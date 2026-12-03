@@ -1,0 +1,251 @@
+:: wharf sex place apply
+{
+(if:(datatype:$location_params) is not datamap)[(set:$location_params to (dm:))]
+(if:(datatype:$wharf_date_room) is not number)[(set:$wharf_date_room to 0)]
+(set:_wsp_ask to (text:$wharf_sex_place))
+(set:$wharf_sex_spot to 0)
+(if:_wsp_ask is not "0" and _wsp_ask is not "" and _wsp_ask is not "public" and (exists:"wharf sex place " + _wsp_ask))[(display:"wharf sex place " + _wsp_ask)]
+(if:(datatype:$wharf_sex_spot) is not datamap and _wsp_ask is "public")[(display:"wharf flash spot pick")]
+(if:(datatype:$wharf_sex_spot) is not datamap)[(display:"wharf sex place hotel")]
+(set:$location_params's "wharf sex spot" to $wharf_sex_spot)
+(set:$location_params's "bj location passage" to "wharf bj location")
+(set:$location_params's "sex location passage" to "wharf sex location")
+(set:$location_params's "bj location name" to $wharf_sex_spot's "label")
+(set:$location_params's "sex location name" to $wharf_sex_spot's "label")
+(set:$location_params's "bj location pic" to $wharf_sex_spot's "img")
+(set:$location_params's "sex location pic" to $wharf_sex_spot's "img")
+(set:$wharf_sex_place to 0)
+(set:$wharf_sex_spot to 0)
+}
+
+:: wharf sex place hotel
+{
+(set:_wsh_has to $wharf_date_room > 0)
+(set:$wharf_sex_spot to (dm:
+	"kind",(cond:_wsh_has,"hotel","room0"),
+	"label",(cond:_wsh_has,"your hotel room","a free room somebody knows about"),
+	"img","dragonmods/wharf/generichotel/HotelRoom" + (text:$wharf_date_room) + ".jpg"
+	))
+}
+
+:: wharf flash spot pick
+{
+(display:"wharf flash spots data")
+(set:_wfp_key to (text:$wharf_flash_here))
+(if:$wharf_flash_spots contains _wfp_key)[
+	(set:_wfp to $wharf_flash_spots's _wfp_key)
+	(set:$wharf_sex_spot to (dm:
+		"kind","public",
+		"key",_wfp_key,
+		"label",_wfp's "label",
+		"img",(cond:$time >= 3,_wfp's "img night",_wfp's "img"),
+		"line",_wfp's "line",
+		"kneel",_wfp's "kneel",
+		"room",_wfp's "room",
+		"couch",_wfp's "couch",
+		"wall",_wfp's "wall",
+		"floor",_wfp's "floor",
+		"desk",_wfp's "desk",
+		"interrupt",_wfp's "interrupt"
+		))
+]
+(set:$wharf_flash_spots to 0)
+}
+
+:: wharf sex spot current
+{
+(set:$wharf_sex_spot to (safeget:$location_params,"wharf sex spot","datamap",(dm:)))
+(unless:$wharf_sex_spot contains "kind")[(display:"wharf sex place hotel")]
+}
+
+:: wharf sex location
+{
+(masteraudio:"stopall")
+(display:"wharf sex spot current")
+(set:_wsl to $wharf_sex_spot)
+(set:_wsl_kind to _wsl's "kind")
+(if:_wsl_kind is "hotel" or _wsl_kind is "room0")[
+	(set:$room to "hotel room")
+	(set:$couch to (twirl:"velvet couch","hotel room couch","tufted couch"))
+	(set:$wall to (twirl:"hotel room wall","hotel wall","wall","wall"))
+	(set:$floor to (twirl:"carpeted floor","hotel room floor","floor"))
+	(set:$desk to (twirl:"hotel room table","center table"))
+](else:)[
+	(set:$room to _wsl's "room")
+	(set:$couch to _wsl's "couch")
+	(set:$wall to _wsl's "wall")
+	(set:$floor to _wsl's "floor")
+	(set:$desk to _wsl's "desk")
+]
+(set:$scene to (dm:"events",(a:"begin","begin")))
+[(pic:_wsl's "img")]<image|
+[(set:$scene to (dm:"events",(a:"begin"),"status","foreplay","interrupt chance",(safeget:_wsl,"interrupt","num",0)))(if:_wsl_kind is "hotel" or _wsl_kind is "room0")[(display:"wharf hotel sex text passage")](else:)[(set:_wsl_lines to _wsl's "line")(twirl: ..._wsl_lines)](nl:2)]<text|(display:"sex transactional initialize")
+(if:_wsl_kind is "room0")[(display:"wharf room zero penalty")(set_npc_satisfaction:(max:0,(get_npc_satisfaction:) - 2))]
+(display:"wharf sex spot interrupt text")
+(set:$location_img to _wsl's "img")(set:$ambience to "beach ambience")(display:"play ambience")
+(set:$wharf_sex_spot to 0)
+}
+
+:: wharf bj location
+{
+(display:"wharf sex spot current")
+(set:_wbl to $wharf_sex_spot)
+(set:_wbl_kind to _wbl's "kind")
+(set:$location_img to _wbl's "img")
+(pic:$location_img)
+}[(if:_wbl_kind is "hotel" or _wbl_kind is "room0")[(display:"wharf hotel sex text passage")](else:)[(set:_wbl_lines to _wbl's "line")(twirl: ..._wbl_lines)]
+(set:$blowjob's "interrupt chance" to (safeget:_wbl,"interrupt","num",0))(nl:2)
+(if:_wbl_kind is "room0")[(display:"wharf room zero penalty")]
+(display:"proposition bj")]<text|
+{
+(if:_wbl_kind is "hotel" or _wbl_kind is "room0")[(set:$kneel_desc to (twirl:"The floors are thickly carpeted, and you wonder how many other girls' knees have been here.","The floor is thickly carpeted, and it is comfy to kneel.","The air of the room smells like smoke."))](else:)[(set:_wbl_kneel to _wbl's "kneel")(set:$kneel_desc to (twirl: ..._wbl_kneel))]
+(display:"wharf sex spot interrupt text")
+(set:$wharf_sex_spot to 0)
+}
+
+:: wharf sex spot interrupt text
+{
+(if:(safeget:$wharf_sex_spot,"kind","str","hotel") is "public")[
+	(set:$interrupt_warn to (twirl:"You hear voices coming your way. Are they going to turn the corner?","Footsteps crunch somewhere close by, then stop.","Somebody laughs, close enough that you freeze for a second."))
+	(set:$interrupt to (twirl:"Too late, somebody rounds the corner.","Too late, a flashlight swings right onto you.","Too late, a couple walks straight into your hiding spot.") + " " + (twirl:"You've been seen!","A guy is standing there, shock written across his face at the lewd public act he's just witnessed.","Someone is standing there, frozen in horror at the act of public indecency he's just witnessed."))
+](else:)[
+	(set:$interrupt_warn to (twirl:"You hear footsteps down the hallway.","You hear muffled voices in the distance. Are they getting close?","You hear someone coming down the hall outside."))
+	(set:$interrupt to (twirl:"Too late, you hear the doorknob turn.","Too late, you hear someone getting close.","Too late, you hear someone approach.") + " " + (twirl:"You've been seen!","A guy is standing there, shock written across his face at the lewd act he's just witnessed.","Someone is standing there, frozen in horror at what he's just walked in on."))
+]
+}
+
+:: wharf room zero penalty
+{
+($notification:"Tip: get a room at a Wharf hotel for the day if you plan on company.")
+(set:$new_mood to (dm:
+	"mood","grossed out",
+	"emoji","🤢",
+	"strength",10,
+	"length",1,
+	"cause","since you hooked up in Room 0 at the Wharf.",
+	"charm buff",-1,
+	"intellect buff",0
+	))
+(display:"new mood")(display:"refresh stats")
+}
+
+:: wharf flash spots data
+{
+(set:$wharf_flash_spots to (dm:
+	"pier entrance",(dm:"label","the shadows under the Pier Entrance",
+		"img","dragonmods/wharf/flashspots/PierEntranceDay.jpg","img night","dragonmods/wharf/flashspots/PierEntranceNight.jpg",
+		"line",(a:"You duck down the sandy steps beside the Pier Entrance and slip in between the pilings. Footsteps thump on the boards right over your head.","He leads you under the pier, where the pilings are crusted with barnacles and the waves hiss in and out a few feet away."),
+		"kneel",(a:"The sand under the pier is cool and damp against your knees.","You kneel in the packed sand, and the boards above you creak every time somebody walks past."),
+		"room","under the pier","couch","driftwood log","wall","barnacled piling","floor","packed sand","desk","crossbeam","interrupt",15),
+	"beach walk rd",(dm:"label","the fire stairs behind the Deep Dive Cinema",
+		"img","dragonmods/wharf/flashspots/BeachWalkRdDay.jpg","img night","dragonmods/wharf/flashspots/BeachWalkRdNight.jpg",
+		"line",(a:"He walks you around the side of the Deep Dive Cinema to the steel fire stairs. Through the exit door you can hear the movie playing.","You climb the fire stairs behind the Deep Dive until the landing hides you from Beach Walk Road. The marquee hums on the other side of the wall."),
+		"kneel",(a:"The metal landing is gritty under your knees.","You kneel on the grated landing, and the whole staircase rattles a little when you move."),
+		"room","fire stair landing","couch","fire stairs","wall","cinema wall","floor","metal landing","desk","stair railing","interrupt",20),
+	"beach walk north",(dm:"label","the doorway between Lala's and the winery",
+		"img","dragonmods/wharf/flashspots/BeachWalkNorthDay.jpg","img night","dragonmods/wharf/flashspots/BeachWalkNorthNight.jpg",
+		"line",(a:"There's a deep, shadowy doorway between Lala's Vintage and the winery, and he pulls you into it. The street is only a few steps away.","You slip into the recessed doorway between Lala's and the winery. It smells like grapes and old perfume, and nobody on Beach Walk North seems to notice you."),
+		"kneel",(a:"The tile in the doorway is cool and smooth under your knees.","You kneel in the corner of the doorway, half hidden behind a potted plant."),
+		"room","doorway","couch","stone step","wall","shop wall","floor","tiled step","desk","door frame","interrupt",25),
+	"beach walk south",(dm:"label","the garden behind The Chapel",
+		"img","dragonmods/wharf/flashspots/BeachWalkSouthDay.jpg","img night","dragonmods/wharf/flashspots/BeachWalkSouthNight.jpg",
+		"line",(a:"Behind The Chapel there's a little walled garden with a stone bench and a lot of roses. He closes the gate behind you.","You follow him through the side gate into the Chapel garden. Somebody's wedding flowers are still wilting on the bench."),
+		"kneel",(a:"The grass behind The Chapel is soft and a little damp.","You kneel on the garden path, and rose petals stick to your knees."),
+		"room","chapel garden","couch","stone bench","wall","garden wall","floor","grass","desk","stone birdbath","interrupt",15),
+	"north beach",(dm:"label","under the lifeguard tower",
+		"img","dragonmods/wharf/flashspots/NorthBeachDay.jpg","img night","dragonmods/wharf/flashspots/NorthBeachNight.jpg",
+		"line",(a:"He leads you across the sand to the lifeguard tower on North Beach. Underneath, between the stilts, the beach can barely see you.","You crouch into the shade under the lifeguard tower. The ocean is loud enough to cover just about anything."),
+		"kneel",(a:"The sand under the tower is cool and soft.","You kneel in the sand between the tower's stilts."),
+		"room","under the lifeguard tower","couch","rescue board","wall","tower stilt","floor","sand","desk","tower ladder","interrupt",20),
+	"south beach",(dm:"label","behind the surf shop's board racks",
+		"img","dragonmods/wharf/flashspots/SouthBeachDay.jpg","img night","dragonmods/wharf/flashspots/SouthBeachNight.jpg",
+		"line",(a:"Behind the surf shop the rental boards are stacked in tall racks, and there's just enough room between them and the wall for two people.","He walks you around the back of the surf shop, past the outdoor shower, to the gap behind the board racks."),
+		"kneel",(a:"The boardwalk planks behind the shop are warm and a little sandy.","You kneel on a folded beach towel somebody left behind the racks."),
+		"room","behind the surf shop","couch","stack of foam boards","wall","surf shop wall","floor","sandy boardwalk","desk","board rack","interrupt",20),
+	"prison road",(dm:"label","the Gas N More restroom",
+		"img","dragonmods/wharf/flashspots/PrisonRoadDay.jpg","img night","dragonmods/wharf/flashspots/PrisonRoadNight.jpg",
+		"line",(a:"The key to the Gas N More restroom hangs from a hubcap. He gets it from the counter without saying a word, and you follow him around back.","You squeeze into the single restroom behind the Gas N More and lock the door. The light buzzes, and the mirror has been scratched up with initials."),
+		"kneel",(a:"The tile floor is cold, and you try not to think about it.","You kneel on a wad of paper towels, which is the best the Gas N More can offer."),
+		"room","gas station restroom","couch","sink counter","wall","tiled wall","floor","restroom floor","desk","sink","interrupt",15),
+	"scu campus",(dm:"label","a stairwell in the Dragon Dormitory",
+		"img","dragonmods/wharf/flashspots/SCUCampusDay.jpg","img night","dragonmods/wharf/flashspots/SCUCampusNight.jpg",
+		"line",(a:"He holds the side door of the Dragon Dormitory open for you, and you duck into the back stairwell. Music thumps down from three floors up.","The back stairwell of the Dragon Dormitory smells like pizza and floor wax. Somebody has taped a sign to the landing that says NO PARTIES, which nobody reads."),
+		"kneel",(a:"The concrete stair is hard under your knees.","You kneel on the landing between floors."),
+		"room","dorm stairwell","couch","stairs","wall","cinderblock wall","floor","concrete landing","desk","handrail","interrupt",25),
+	"main beach walk",(dm:"label","the alley behind Pump & Grind",
+		"img","dragonmods/wharf/flashspots/MainBeachWalkDay.jpg","img night","dragonmods/wharf/flashspots/MainBeachWalkNight.jpg",
+		"line",(a:"He walks you past the front windows of Pump & Grind and around into the alley behind it. Through the back wall you can hear the weights clanking.","The alley behind Pump & Grind is empty except for a dumpster and the fire stairs. He backs you up against the bricks."),
+		"kneel",(a:"The asphalt is gritty under your knees.","You kneel beside the dumpster, out of sight of both ends of the alley."),
+		"room","alley","couch","fire stairs","wall","brick wall","floor","asphalt","desk","dumpster","interrupt",20),
+	"main pier",(dm:"label","the service walk beside the Ferris wheel",
+		"img","dragonmods/wharf/flashspots/MainPierDay.jpg","img night","dragonmods/wharf/flashspots/MainPierNight.jpg",
+		"line",(a:"He leads you down the service walk beside the Ferris wheel, behind the plank fence where the wheel's motor groans loud enough to cover anything.","Back here beside the Ferris wheel, the riders are all looking out at the ocean, and nobody looks down at the service walk."),
+		"kneel",(a:"The boardwalk planks are rough and salt-worn under your knees.","You kneel on the planks while the Ferris wheel motor thrums right beside you."),
+		"room","service walk","couch","machinery housing","wall","plank fence","floor","boardwalk planks","desk","railing","interrupt",20),
+	"lookout point",(dm:"label","behind the viewfinder shelter at Lookout Point",
+		"img","dragonmods/wharf/flashspots/LookoutPointDay.jpg","img night","dragonmods/wharf/flashspots/LookoutPointNight.jpg",
+		"line",(a:"Behind the little shelter that covers the viewfinders at Lookout Point, there's a strip of railing nobody walks to. The wind takes your breath away.","He leads you around the back of the viewfinder shelter. On one side is the shelter wall, and on the other is nothing but ocean."),
+		"kneel",(a:"The weathered boards are rough under your knees.","You kneel on the planks with the wind whipping your hair across your face."),
+		"room","lookout deck","couch","wooden bench","wall","shelter wall","floor","weathered boards","desk","railing","interrupt",15),
+	"north cove",(dm:"label","a sea cave in the North Cove rocks",
+		"img","dragonmods/wharf/flashspots/NorthCoveDay.jpg","img night","dragonmods/wharf/flashspots/NorthCoveNight.jpg",
+		"line",(a:"You pick your way over the rocks to a shallow sea cave in North Cove. The tide pools glitter outside, and the waves echo off the walls.","He helps you down into a hollow in the North Cove rocks. It's cool and damp in here, and the only way anyone sees you is from a boat."),
+		"kneel",(a:"The sand in the cave is wet and cold under your knees.","You kneel on a flat, smooth rock just inside the cave."),
+		"room","sea cave","couch","flat rock","wall","cave wall","floor","wet sand","desk","rock ledge","interrupt",5),
+	"south cove",(dm:"label","inside the mini golf windmill",
+		"img","dragonmods/wharf/flashspots/SouthCoveDay.jpg","img night","dragonmods/wharf/flashspots/SouthCoveNight.jpg",
+		"line",(a:"The maintenance hatch on the mini golf windmill isn't locked. You climb in after him, and the blades creak around overhead.","Inside the mini golf windmill there's just enough room for two people and a lot of spare golf balls. The motor hums through the walls."),
+		"kneel",(a:"You kneel on the plywood floor, and a golf ball rolls into your knee.","The plywood floor inside the windmill is dusty under your knees."),
+		"room","inside the windmill","couch","stack of crates","wall","plywood wall","floor","plywood floor","desk","workbench","interrupt",10),
+	"south alley",(dm:"label","a stockroom off the South Alley",
+		"img","dragonmods/wharf/flashspots/SouthAlleyDay.jpg","img night","dragonmods/wharf/flashspots/SouthAlleyNight.jpg",
+		"line",(a:"One of the shop back doors is propped open with a milk crate. He pulls you into the stockroom and lets the door fall shut.","The stockroom behind the Beach Walk shops is crowded with boxes of T-shirts and souvenir mugs. A single bulb swings overhead."),
+		"kneel",(a:"The concrete floor is dusty, so he tosses down a flattened box for you.","You kneel on a flattened cardboard box between the shelves."),
+		"room","stockroom","couch","stack of boxes","wall","metal shelving","floor","concrete floor","desk","packing table","interrupt",15),
+	"south alley dead end",(dm:"label","behind the Bubba Zipple machine",
+		"img","dragonmods/wharf/flashspots/SouthAlleyDeadEndDay.jpg","img night","dragonmods/wharf/flashspots/SouthAlleyDeadEndNight.jpg",
+		"line",(a:"There's a gap behind the Bubba Zipple machine where its glow doesn't reach. He pulls you into it.","The Bubba Zipple machine hums against your back. Back here, behind it, the dead end is completely dark."),
+		"kneel",(a:"The asphalt is gritty under your knees, and the machine hums right beside your ear.","You kneel on a flattened soda box somebody left behind the machine."),
+		"room","behind the vending machine","couch","milk crate","wall","brick wall","floor","asphalt","desk","vending machine","interrupt",10),
+	"north alley",(dm:"label","the back hallway of Nessus",
+		"img","dragonmods/wharf/flashspots/NorthAlleyDay.jpg","img night","dragonmods/wharf/flashspots/NorthAlleyNight.jpg",
+		"line",(a:"He knows the code for the back door of Nessus. The hallway behind the bar is narrow and dark, and the bass pounds through the wall.","You slip into the back hallway of Nessus, past a stack of beer kegs. Nobody back here is looking at anything but their phone."),
+		"kneel",(a:"The floor of the hallway is sticky, and you try not to think about it.","You kneel between the kegs, and the bass from the bar thumps through the floor."),
+		"room","back hallway","couch","stack of kegs","wall","hallway wall","floor","sticky floor","desk","keg","interrupt",20),
+	"north alley dead end",(dm:"label","the cellar stairs at the end of the North Alley",
+		"img","dragonmods/wharf/flashspots/NorthAlleyDeadEndDay.jpg","img night","dragonmods/wharf/flashspots/NorthAlleyDeadEndNight.jpg",
+		"line",(a:"At the end of the North Alley, a short flight of stone steps runs down to a pair of old cellar doors. Down there, the alley can't see you.","You follow him down the cellar steps. The air coming through the old doors smells like dust and wine."),
+		"kneel",(a:"The bottom step is cold and worn smooth.","You kneel on the stone landing at the foot of the cellar stairs."),
+		"room","cellar stairwell","couch","stone steps","wall","brick wall","floor","stone landing","desk","cellar door","interrupt",5),
+	"private dock",(dm:"label","the boathouse on the Private Dock",
+		"img","dragonmods/wharf/flashspots/PrivateDockDay.jpg","img night","dragonmods/wharf/flashspots/PrivateDockNight.jpg",
+		"line",(a:"At the end of the Private Dock there's a boathouse with a padlock that hasn't been locked in years. Inside it's all coiled rope and life jackets.","He slides the boathouse door shut behind you. Water slaps against the pilings under the floor."),
+		"kneel",(a:"You kneel on a pile of life jackets, which is surprisingly comfortable.","The boathouse floor is damp, so he throws down a boat cushion for you."),
+		"room","boathouse","couch","pile of boat cushions","wall","boathouse wall","floor","plank floor","desk","workbench","interrupt",5),
+	"commercial dock",(dm:"label","between the cargo crates on the Commercial Dock",
+		"img","dragonmods/wharf/flashspots/CommercialDockDay.jpg","img night","dragonmods/wharf/flashspots/CommercialDockNight.jpg",
+		"line",(a:"The cargo crates on the Commercial Dock are stacked two high, and there's a dead-end gap between them. Disco music drifts over from the Love Boat.","He leads you into a maze of shipping crates on the Commercial Dock. Three turns in, nobody could find you."),
+		"kneel",(a:"The dock planks are rough and smell like fish and tar.","You kneel on a folded cargo tarp between the crates."),
+		"room","between the crates","couch","folded cargo tarp","wall","shipping crate","floor","dock planks","desk","wooden crate","interrupt",10),
+	"prison road alley",(dm:"label","a doorway in the Creepy Alley",
+		"img","dragonmods/wharf/flashspots/CreepyAlleyDay.jpg","img night","dragonmods/wharf/flashspots/CreepyAlleyNight.jpg",
+		"line",(a:"Halfway down the Creepy Alley there's a deep doorway with a door that hasn't opened in years. He backs you into it.","You tuck into a recessed doorway in the Creepy Alley. Something drips nearby, and a cat yowls somewhere you can't see."),
+		"kneel",(a:"The concrete step is cracked and gritty under your knees.","You kneel in the doorway, and the alley drips steadily behind you."),
+		"room","alley doorway","couch","concrete step","wall","rusted door","floor","cracked concrete","desk","door frame","interrupt",10),
+	"prison road alley end",(dm:"label","the far end of the Creepy Alley",
+		"img","dragonmods/wharf/flashspots/CreepyAlleyEndDay.jpg","img night","dragonmods/wharf/flashspots/CreepyAlleyEndNight.jpg",
+		"line",(a:"At the very end of the Creepy Alley, past the last lamp, there's a corner nobody has any reason to come to.","He walks you all the way to the end of the Creepy Alley, where the wall is covered in old graffiti and the light doesn't reach."),
+		"kneel",(a:"You kneel on the broken concrete in the dark.","The ground back here is uneven, and you kneel on the flattest patch you can find."),
+		"room","dead end","couch","pile of pallets","wall","graffiti wall","floor","broken concrete","desk","stack of pallets","interrupt",5),
+	"scu service alley",(dm:"label","the loading dock in the SCU Service Alley",
+		"img","dragonmods/wharf/flashspots/SCUServiceAlleyDay.jpg","img night","dragonmods/wharf/flashspots/SCUServiceAlleyNight.jpg",
+		"line",(a:"He hops up onto the loading dock behind the SCU dining hall and pulls you up after him. The roll-up door is half open and the dock is empty.","The loading dock in the SCU Service Alley is stacked with empty milk crates and flattened boxes. The delivery trucks are long gone."),
+		"kneel",(a:"The dock is concrete, so you kneel on a flattened box.","You kneel on the edge of the loading dock behind a wall of milk crates."),
+		"room","loading dock","couch","stack of milk crates","wall","roll-up door","floor","concrete dock","desk","dock bumper","interrupt",15),
+	"parking lot",(dm:"label","between the vans in the Wharf parking lot",
+		"img","dragonmods/wharf/flashspots/ParkingLotDay.jpg","img night","dragonmods/wharf/flashspots/ParkingLotNight.jpg",
+		"line",(a:"The Wharf parking lot is as far as anyone can drive. He walks you down a row of parked vans and pulls you into the narrow gap between two of them.","Between two tall vans at the edge of the Wharf parking lot, nobody walking down to the beach can see you. He keeps one eye on the row anyway."),
+		"kneel",(a:"The packed sand is gritty under your knees.","You kneel in the gap between the vans, close enough to see yourself in the chrome of a bumper."),
+		"room","parking lot","couch","van bumper","wall","side of a van","floor","packed sand","desk","van hood","interrupt",20)
+	))
+}

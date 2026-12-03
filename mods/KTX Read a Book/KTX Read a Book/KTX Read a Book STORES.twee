@@ -1,0 +1,75 @@
+:: KTX books Serendipity option [serendipity_options]
+{
+    (link:"Second-hand books")[
+        (set:$KTX_serendipity_line to "\"Oh yeah, we do have some second-hand books for sale. ")
+        (if:$KTX_books_serendipity's length > 0)[(set:$KTX_serendipity_line to it + "It's not much, but maybe you'll find something.\"")]
+        (else:)[(set:$KTX_serendipity_line to it + "It's really not much at the moment, though.\"")]
+        (set:$next to "KTX books Serendipity browse")
+        (display:"change screen")
+    ]
+}
+
+:: KTX books Serendipity browse
+{
+    (display:"npc screen update")(css:"font-size:4vmin")[<span class='shadow'>**Second-hand Books**</span>](nl:1)
+    [$KTX_serendipity_line(if:$KTX_books_serendipity's length < 1)[(nl:2)You don't see anything of interest.]]<text|
+    []<bookfilter|
+    <div class='options'>
+        [
+            []<books|
+            []<bookpages|
+            (link:"Back")[(set:$next to "serendipity")(display:"next")]
+        ]<options|
+    </div>
+    (set:$KTX_books_browse_source to $KTX_books_serendipity)
+    (set:$KTX_books_browse_target to "KTX books Serendipity select book")
+    (set:$KTX_books_browse_render to "KTX books browse title list")
+    (set:$KTX_books_browse_context to "serendipity")
+    (display:"KTX books browse open")
+}
+
+:: KTX books Serendipity select book
+{
+    <!-- Reset per-book, not per-list: a refusal from one book used to stick to every book after it. -->
+    (set:$KTX_book_reject_msg to "none")
+    (set:_book_id to $KTX_current_book's "id")
+    (replace:?text)[
+        <div class='top_right'>(pic:"image" of $KTX_current_book)</div>
+        (display:"KTX books Serendipity browse " + _book_id)(nl:2)
+        (css:"font-size:3vmin")[<span class='shadow'>Price: (currency:"price" of $KTX_current_book)</span>](nl:1)
+    ]
+    (replace:?bookfilter)[]
+    (replace:?bookpages)[]
+    (replace:?options)[
+        (link:"Buy")[
+            (unless:$KTX_book_reject_msg is "none")[*$KTX_book_reject_msg* ]
+            (else-if:$KTX_books_owned contains _book_id)[*You already own this book.* ]
+            (else-if:$character's "money" >= "price" of $KTX_current_book)[
+                (set:$KTX_books_owned to it + (a:_book_id))
+                (set:$KTX_books_serendipity to it - (a:_book_id))
+                (set:$character's "money" to it - "price" of $KTX_current_book)(display:"refresh stats")
+                (replace:?options)[*Purchased!*]
+                (set:$se to "kaching")(display:"play sound")
+                (live:1s)[
+                    (set:$KTX_serendipity_line to "\"Thank you for the business.\" She winks. \"Anything else?\"")
+                    (cs:"KTX books Serendipity browse")
+                    (stop:)
+                ]
+            ](else:)[*Not enough money.* ]
+        ]
+        (link:"Back")[
+            (set:$KTX_serendipity_line to "\"Take your time, dear.\" She winks.")
+            (cs:"KTX books Serendipity browse")
+        ]
+    ]
+}
+
+:: clothes shopping maternity shop [around]
+(if:$select is "pregnancy books")[(set:$KTX_current_book to $KTX_book_database's "pregnancy book")(display:"KTX books BT pregnancy browse")](else:)[(display:_around)]
+
+:: KTX books BT pregnancy browse
+<div class='top_left_third'>(pic:$KTX_current_book's "image")</div><span class='shadow'>(print:$KTX_current_book's "title")</span>
+<span class="price">Price: (currency:$KTX_current_book's "price")</span>
+(display:"KTX book description " + $KTX_current_book's "id")
+<div class='options'><mark>Reading this book will boost your pregnancy skill making pregnancy minigames easier.</mark>
+(link:"Buy")[(if:$KTX_books_owned contains $KTX_current_book's "id")[ *You already own this book.* ](else-if:$character's "money" >= $KTX_current_book's "price")[(set:$KTX_books_owned to it + (a:$KTX_current_book's "id"))(set:$character's "money" to it - $KTX_current_book's "price")(display:"refresh stats")(set:$se to "kaching")(display:"play sound") *Purchased!* ](else:)[ *Not enough money.* ]](link:"Back")[(set:$next to "clothes shopping maternity")(display:"change screen")]</div>

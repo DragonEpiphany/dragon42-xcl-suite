@@ -1,0 +1,1577 @@
+:: wharf bar crawl init [initialize init_new]
+{
+(if:$wharf_bar_crawl is not defined)[(set:$wharf_bar_crawl to "false")]
+(if:$wharf_greek_pass is not defined)[(set:$wharf_greek_pass to "false")]
+}
+
+:: wharf bar crawl clear [advance_day_post]
+{
+(set:$wharf_bar_crawl to "false")
+}
+
+:: wharf bar crawl leave [advance_time_pre]
+{
+(if:$wharf_bar_crawl is "active")[(set:$wharf_bar_crawl to "failed")]
+}
+
+:: bar crawl greek start [day_scu_campus night_scu_campus]
+{
+(show_tooltip:[(link:"Greek Row")[(set:$wharf_date_loc to "Greek Row")(display:"wharf date processing")(cs:"greek row entrance")]],[(pic:"dragonmods/scu/places/GreekRow.jpg")(nl:1)Greek Row. Ten houses, one long lawn and a lot of red cups.])
+}
+
+:: bar crawl greek nostart [morning_scu_campus]
+{
+(show_tooltip:[(link:"Greek Row")[(set:$wharf_date_loc to "Greek Row")(display:"wharf date processing")(cs:"greek row no entrance")]],[(pic:"dragonmods/scu/places/GreekRow.jpg")(nl:1)Greek Row. Ten houses, one long lawn and a lot of red cups.])
+}
+
+:: bar crawl greek campus [scu_campus]
+{
+(link:"Greek Row")[(set:$wharf_date_loc to "Greek Row")(display:"wharf date processing")(cs:(cond:$time is 1,"greek row no entrance","greek row entrance"))]
+}
+
+:: greek row no entrance
+{
+(display:"greek row prep")
+(pic:"dragonmods/scu/places/GreekRow.jpg")
+<div class='options'><h3>Greek Row</h3></div>
+The place is busy with students. There is no entry here for non-students at this time.
+<div class='options'>
+(link:"SCU Campus")[(set:$npc to 0)(cs:"scu campus")]
+(link:"The Wharf")[(display:"greek row exit")]
+($passage_tags:"greek_row_options")
+</div>
+}
+
+:: greek row entrance
+{
+(display:"greek row prep")
+(pic:"dragonmods/scu/places/GreekRow.jpg")
+<div class='options'><h3>Greek Row</h3></div>
+(if:$time is 2)[(twirl:"Greek Row runs along the edge of the SCU campus, ten big houses facing one long shared lawn. Somebody's playing cornhole, somebody's tanning and somebody's asleep in a hammock with a textbook on his face.","The houses on Greek Row all have their letters up and their doors open. Music from three different stereos fights for the same patch of lawn.")](else:)[(twirl:"Greek Row is lit up like a carnival. Every porch has a party on it, and the lawn is a sea of red cups and string lights.","At night Greek Row gets loud. Someone's set off a confetti cannon, and a chant about one of the houses is rolling down the street.")]
+Your eyes land on $greek_img. That's the house that would have you.
+<div class='options'>
+(link:$greek_img)[(cs:"greek row entrance " + $greek_img)]
+(link:"SCU Campus")[(set:$npc to 0)(cs:"scu campus")]
+(link:"The Wharf")[(display:"greek row exit")]
+($passage_tags:"greek_row_options")
+</div>
+}
+
+:: greek row exit
+{
+(set:$npc to 0)
+(if:$time is 1)[(cs:"morning wharf scu campus")](else-if:$time is 2)[(cs:"wharf scu campus")](else:)[(cs:"night wharf scu campus")]
+}
+
+:: greek row prep
+{
+(display:"wharf bar crawl data dares")
+(unless:$wharf_bar_crawl is "active")[
+(set:$barcrawl_arch to $character's "archetype")
+(unless:(a:"nerd","jock","playboy","loser") contains $barcrawl_arch)[(set:$barcrawl_arch to "average")]
+(if:(is_fem:))[
+(set:$greek_img to $barcrawl_arch of (dm:"nerd","Omega Mu","jock","Epsilon Alpha Tau","playboy","Sigma Delta Tau","loser","Nu Delta","average","Phi Mu Sigma"))
+](else:)[
+(set:$greek_img to $barcrawl_arch of (dm:"nerd","Lambda Lambda Lambda","jock","Sigma Epsilon Chi","playboy","Chi Chi Chi","loser","Sigma Tau Delta","average","Phi Mu Lambda"))
+]
+]
+}
+
+:: greek row rep
+{
+(display:"wharf bar crawl data greeks")
+(set:$barcrawl_rep to $barcrawl_greeks's $greek_img)
+(set:$barcrawl_rep_name to $barcrawl_rep's "name")
+(set:$barcrawl_partner to $barcrawl_rep's "partner")
+(set:_partner_npc to $barcrawl_greeks's $barcrawl_partner)
+(set:$barcrawl_partner_name to _partner_npc's "name")
+(set:$npc to (dm:"name",$barcrawl_rep_name,"img","img/" + ($barcrawl_rep's "img")))
+(display:"npc screen update")
+(append:?right_screen)[|wharf_sidebar_bottom>[($passage_tags:"wharf_sidebar_bottom")]]
+}
+
+:: greek row house
+{
+(display:"greek row rep")
+(pic:"dragonmods/scu/places/" + $greek_img + ".jpg")
+<div class='options'><h3>$greek_img</h3></div>
+$barcrawl_house_desc(nl:2)
+(if:$wharf_bar_crawl is "active" and $barcrawl_step > $barcrawl_route's length)[(print:$barcrawl_rep's "ready")]
+(else-if:$wharf_bar_crawl is "active")[(print:$barcrawl_rep's "active")(display:"wharf bar crawl next text")]
+(else-if:$wharf_bar_crawl is "no")[(print:$barcrawl_rep's "declined")]
+(else-if:$wharf_bar_crawl is "done")[(print:$barcrawl_rep's "done")]
+(else-if:$wharf_bar_crawl is "failed")[(print:$barcrawl_rep's "failed")]
+(else-if:$wharf_bar_crawl is "short")[(print:$barcrawl_rep's "short again")]
+(else:)[(set:_greet to $barcrawl_rep's "greet")(twirl: ..._greet)]
+<div class='options'>
+(if:$wharf_bar_crawl is "false")[(link:"Ask about the bar crawl")[(cs:"wharf bar crawl begin")]]
+(if:$wharf_bar_crawl is "active" and $barcrawl_step > $barcrawl_route's length)[(link:"Turn in your crawl card")[(cs:"wharf bar crawl finale")]]
+(link:"Leave")[(display:"greek row exit")]
+</div>
+}
+
+:: greek row entrance Omega Mu
+{
+(set:$barcrawl_house_desc to (twirl:"Omega Mu's porch has a telescope on it and a hand-lettered sign that says PLEASE DON'T TOUCH THE TELESCOPE. Someone has added SERIOUSLY underneath.","The Omega Mu house glows blue from a dozen monitors in the front windows. Somebody's running a server in the living room, and the porch is warmer than the street."))
+(display:"greek row house")
+}
+
+:: greek row entrance Epsilon Alpha Tau
+{
+(set:$barcrawl_house_desc to (twirl:"The Epsilon Alpha Tau lawn is set up like a training camp, with cones, a volleyball net and a cooler of sports drinks by the steps.","Somebody is doing box jumps on the EAT porch steps. Somebody is always doing box jumps on the EAT porch steps."))
+(display:"greek row house")
+}
+
+:: greek row entrance Sigma Delta Tau
+{
+(set:$barcrawl_house_desc to (twirl:"Sigma Delta Tau's porch has string lights, velvet pillows and a guest list on a clipboard. Your name isn't on it yet.","Music drifts out of the Sigma Delta Tau house, and every window has someone in it, laughing at something you'd like to be in on."))
+(display:"greek row house")
+}
+
+:: greek row entrance Nu Delta
+{
+(set:$barcrawl_house_desc to (twirl:"Nu Delta is the smallest house on the row, with a sagging porch and one shutter that's given up and hangs by a single hinge.","The Nu Delta house has a hand-painted welcome mat that says WELCOME, WE MEAN IT. The paint is still a little wet."))
+(display:"greek row house")
+}
+
+:: greek row entrance Phi Mu Sigma
+{
+(set:$barcrawl_house_desc to (twirl:"Phi Mu Sigma is the cozy one on the row, with flower boxes, a porch swing and a plate of cookies by the door.","The Phi Mu Sigma house looks like the picture on a brochure for Greek life. Even the welcome banner is spelled right."))
+(display:"greek row house")
+}
+
+:: greek row entrance Lambda Lambda Lambda
+{
+(set:$barcrawl_house_desc to (twirl:"Tri-Lambda's house is covered in banners for game nights, LAN parties and a party last spring that people on the row still talk about.","A homemade robot is guarding the Tri-Lambda porch. It's holding a sign that says KNOCK, and one of its eyes blinks when you walk past."))
+(display:"greek row house")
+}
+
+:: greek row entrance Sigma Epsilon Chi
+{
+(set:$barcrawl_house_desc to (twirl:"The Sigma Epsilon Chi lawn is a graveyard of red cups, lacrosse sticks and one inflatable pool that nobody has drained.","Someone on the Sigma Epsilon Chi roof is yelling at someone on the lawn. They're both laughing, and the guy on the lawn is holding a football."))
+(display:"greek row house")
+}
+
+:: greek row entrance Chi Chi Chi
+{
+(set:$barcrawl_house_desc to (twirl:"Chi Chi Chi is the nicest house on the row, with white columns and a fountain someone has filled with champagne.","There's a valet stand outside Chi Chi Chi. Nobody on the row knows whether it's a joke."))
+(display:"greek row house")
+}
+
+:: greek row entrance Sigma Tau Delta
+{
+(set:$barcrawl_house_desc to (twirl:"Sigma Tau Delta's house has a tarp where part of the roof should be and a mattress on the front lawn.","The Sigma Tau Delta letters on the porch are missing the Tau. Someone has drawn it back on in marker."))
+(display:"greek row house")
+}
+
+:: greek row entrance Phi Mu Lambda
+{
+(set:$barcrawl_house_desc to (twirl:"Phi Mu Lambda has a grill going on the lawn and a game of cornhole that never seems to end.","The Phi Mu Lambda porch is full of guys in ball caps waving at everybody who walks by."))
+(display:"greek row house")
+}
+
+:: wharf bar crawl begin
+{
+(pic:"dragonmods/scu/barcrawl/HouseRules.jpg")
+<div class='options'><h3>The Greek Row Bar Crawl</h3></div>
+(print:$barcrawl_rep's "pitch")(nl:2)
+(if:(is_fem:))[$barcrawl_rep_name taps the bottom of the rules. “There's one more rule for girls. You don't buy your own drinks on this crawl. At every bar, a guy buys you one, and he picks. Usually it's the house specialty. Sometimes it's not.”]
+(else:)[$barcrawl_rep_name taps the bottom of the rules. “There's one more rule for guys. At every bar you drink the house specialty, and then you buy a drink for a woman. Her pick, your money.”]
+(nl:2)“And you finish it in one go,” $barcrawl_rep_name adds. “Stop to do anything else and the card's void.”
+<div class='options'>
+(link:"Accept")[(cs:"wharf bar crawl accept")]
+(link:"Decline")[(cs:"wharf bar crawl decline")]
+(link:"Leave")[(display:"greek row exit")]
+</div>
+}
+
+:: wharf bar crawl accept
+{
+(display:"wharf bar crawl build")
+(set:$wharf_bar_crawl to "active")
+(set:$barcrawl_girl_drink to "none")
+(set:$barcrawl_check to "none")
+(display:"wharf bar crawl sidebar refresh")
+(pic:"dragonmods/scu/barcrawl/CrawlCard.jpg")
+<div class='options'><h3>Your Crawl Card</h3></div>
+$barcrawl_rep_name fills in your route by hand and slides the card across to you. It has ten boxes and the $greek_img letters stamped at the top.(nl:2)
+“Halfway through, you check in with $barcrawl_partner,” $barcrawl_rep_name says. “$barcrawl_partner_name is holding their stamp. Don't make them wait.”(nl:2)
+(display:"wharf bar crawl card")
+(display:"wharf bar crawl next text")
+<div class='options'>
+(link:"Leave")[(display:"greek row exit")]
+</div>
+}
+
+:: wharf bar crawl decline
+{
+(set:$wharf_bar_crawl to "no")
+(pic:"dragonmods/scu/places/" + $greek_img + ".jpg")
+<div class='options'><h3>$greek_img</h3></div>
+(print:$barcrawl_rep's "decline")
+<div class='options'>
+(link:"Leave")[(display:"greek row exit")]
+</div>
+}
+
+:: wharf bar crawl build
+{
+(display:"wharf bar crawl data bars")
+(display:"wharf bar crawl data stops")
+(display:"wharf bar crawl data spots")
+(display:"wharf bar crawl data hubs")
+(set:_bar_pool to (a:))
+(for: each _bar_id, ...(datanames:$barcrawl_bars))[(set:_bar_data to $barcrawl_bars's _bar_id)(if:_bar_data's "open" is "true")[(set:_bar_pool to it + (a:_bar_id))]]
+(set:_stop_pool to (a:))
+(for: each _stop_id, ...(datanames:$barcrawl_stops))[(set:_stop_data to $barcrawl_stops's _stop_id)(if:_stop_data's "open" is "true" and (_stop_data's "times" is "both" or $time is 2))[(set:_stop_pool to it + (a:_stop_id))]]
+(set:_bar_pick to (subarray:(twisted: ..._bar_pool),1,7))
+(set:_stop_pick to (subarray:(twisted: ..._stop_pool),1,2))
+(set:_spot_pick to 1st of (twisted: ...(datanames:$barcrawl_spots)))
+(set:$barcrawl_route to (a:
+(dm:"type","bar","id",1st of _bar_pick),
+(dm:"type","bar","id",2nd of _bar_pick),
+(dm:"type","bar","id",3rd of _bar_pick),
+(dm:"type","stop","id",1st of _stop_pick),
+(dm:"type","bar","id",4th of _bar_pick),
+(dm:"type","meet","id",_spot_pick),
+(dm:"type","bar","id",5th of _bar_pick),
+(dm:"type","stop","id",2nd of _stop_pick),
+(dm:"type","bar","id",6th of _bar_pick),
+(dm:"type","bar","id",7th of _bar_pick)
+))
+(set:$barcrawl_step to 1)
+(set:$barcrawl_score to 0)
+(set:$barcrawl_used to (a:))
+}
+
+:: wharf bar crawl card
+{
+<b>$greek_img Bar Crawl</b>(nl:1)
+(for: each _i, ...(range:1,$barcrawl_route's length))[(set:$barcrawl_label_index to _i)(if:_i < $barcrawl_step)[✅ ](else-if:_i is $barcrawl_step)[➡️ ](else:)[⬜ ](display:"wharf bar crawl step label")(nl:1)]
+(if:$barcrawl_step > $barcrawl_route's length)[Turn it in at $greek_img on Greek Row.]
+}
+
+:: wharf bar crawl step label
+{
+(set:_label_step to $barcrawl_route's ($barcrawl_label_index))
+(if:_label_step's "type" is "bar")[(set:_label_bar to $barcrawl_bars's (_label_step's "id"))<b>(print:_label_step's "id")</b>, (print:_label_bar's "hint")]
+(else-if:_label_step's "type" is "stop")[(set:_label_stop to $barcrawl_stops's (_label_step's "id"))<b>(print:_label_stop's "label")</b>, (print:_label_stop's "hint")]
+(else:)[(set:_label_spot to $barcrawl_spots's (_label_step's "id"))<b>Meet $barcrawl_partner_name</b> (print:_label_spot's "label")]
+}
+
+:: wharf bar crawl next text
+{
+(if:$barcrawl_step > $barcrawl_route's length)[<div class='options'><mark>🍻 Your crawl card is full. Take it back to $greek_img on Greek Row.</mark></div>]
+(else:)[(set:$barcrawl_label_index to $barcrawl_step)<div class='options'><mark>🍻 Next: (display:"wharf bar crawl step label")</mark></div>]
+}
+
+:: wharf bar crawl advance
+{
+(if:$result is "pass")[(set:$barcrawl_score to it + 1)]
+(set:$barcrawl_step to it + 1)
+(display:"wharf bar crawl next text")
+(display:"wharf bar crawl sidebar refresh")
+}
+
+:: wharf bar crawl sidebar refresh
+{
+(replace:?wharf_sidebar_bottom)[($passage_tags:"wharf_sidebar_bottom")]
+}
+
+:: wharf bar crawl sidebar [wharf_sidebar_bottom]
+{
+(if:$wharf_bar_crawl is "active")[(show_tooltip:[($notification_still:"🍻 Crawl Card")],[(display:"wharf bar crawl card")])]
+}
+
+:: wharf bar crawl dare
+{
+(if:$barcrawl_check is "fitness")[($fitness_check:$barcrawl_result,(cond:$barcrawl_arch is "average",35,55))]
+(else-if:$barcrawl_arch is "nerd")[($intellect_check:$barcrawl_result,55)]
+(else-if:$barcrawl_arch is "jock")[($fitness_check:$barcrawl_result,55)]
+(else-if:$barcrawl_arch is "playboy")[($charm_check:$barcrawl_result,55)]
+(else-if:$barcrawl_arch is "loser")[<div class='options'>|nerve>[(link:"Do it")[(set:$result to "pass")(replace:?nerve)[(display:$barcrawl_result)]](link:"Chicken out")[(set:$result to "fail")(replace:?nerve)[(display:$barcrawl_result)]]]</div>]
+(else:)[($charm_check:$barcrawl_result,35)]
+}
+
+:: wharf bar crawl bar link [wharfrat_bar_options sirenscall_bar_options nessus_bar_options sindaenewinery_bar_options loveboat_bar_options jazzbar_bar_options endroad_bar_options paradise_bar_options dragonslair_bar_options whisperlounge_bar_options theinn_bar_options wharf_bbccabana_bar_options purpleoyster_bar_options redneckvirgin_bar_options jirkislos_bar_options cuntina_bar_options ettamogah_bar_options silverbullet_bar_options]
+{
+(if:$wharf_bar_crawl is "active" and $barcrawl_step <= $barcrawl_route's length)[
+(set:_link_step to $barcrawl_route's ($barcrawl_step))
+(if:_link_step's "type" is "bar" and _link_step's "id" is $current_location)[
+	(if:$barcrawl_girl_drink is "bought")[(link:"🍻 Bar Crawl: read the next rule")[(cs:"wharf bar crawl girl drink done")]]
+	(else-if:$barcrawl_girl_drink is "owed")[
+		(display:"wharf bar crawl girls here")
+		(if:$barcrawl_girls_here is 0)[(link:"🍻 Bar Crawl: find a woman to buy a drink for")[(cs:"wharf bar crawl bar girl")]]
+		(else:)[(show_tooltip:[(link-repeat:"🍻 Bar Crawl: buy a woman a drink")[]],[Go talk to one of the women here, and buy her a drink.])]
+		(if:(money:) < 5)[(link:"🍻 Bar Crawl: you're out of money")[(cs:"wharf bar crawl broke")]]
+	]
+	(else:)[(link:"🍻 Bar Crawl: your round here")[(cs:"wharf bar crawl bar")]]
+]
+]
+}
+
+:: wharf bar crawl bar
+{
+(set:$barcrawl_bar to $barcrawl_bars's $current_location)
+(pic:"places/bar/drinks/" + ($barcrawl_bar's "drink") + ".jpg")
+<div class='options'><h3>🍻 Bar Crawl: $current_location</h3></div>
+(if:(is_fem:))[
+You set your crawl card face up on the bar where everyone can see it. The rule is simple: someone buys your drink, and he picks it.
+<div class='options'>
+(link:"Let someone buy you a drink")[(cs:"wharf bar crawl bar patron")]
+(link:"Not yet")[(cs:$location_params's "home")]
+</div>
+](else:)[
+(set:_bar_lines to $barcrawl_bar's "lines")
+(if:(dm-names:$barcrawl_bar) contains "house greet")[(display:"wharf bar crawl data greeks")(set:_bar_lines to $barcrawl_greeks's $greek_img's ($barcrawl_bar's "house greet"))]
+(twirl: ..._bar_lines)(nl:2)
+(set:$barcrawl_cost to $barcrawl_bar's "price")
+The rule here is simple: you drink the house specialty, and then you buy a drink for a woman, her choice.
+<div class='options'>
+(if:(money:) >= $barcrawl_cost)[(link:"Order the " + (str-replaced:"The ","",$barcrawl_bar's "label") + " ($" + (text:$barcrawl_bar's "price") + ")")[(cs:"wharf bar crawl bar drink")]](else:)[<mark>You need at least (currency:$barcrawl_cost) for the house specialty.</mark>]
+(link:"Not yet")[(cs:$location_params's "home")]
+</div>
+]
+}
+
+:: wharf bar crawl take drink
+{
+(if:$barcrawl_pay > 0)[(pay_money:$barcrawl_pay)]
+(set:$gain to (twist:$barcrawl_lo,$barcrawl_hi) / 10)
+(display:"drink alcohol")
+(set:$events to it + (a:"drink"))
+(set:$time_events to it + (a:"drink"))
+(display:"refresh stats")
+}
+
+:: wharf bar crawl bar drink
+{
+(set:$barcrawl_purchase to $barcrawl_bar's "drink")
+(set:$barcrawl_drink_label to (str-replaced:"The ","",$barcrawl_bar's "label"))
+(set:$barcrawl_pay to $barcrawl_bar's "price")
+(set:$barcrawl_lo to $barcrawl_bar's "lo")
+(set:$barcrawl_hi to $barcrawl_bar's "hi")
+(pic:"places/bar/drinks/" + $barcrawl_purchase + ".jpg")
+(twirl:"You knock back the $barcrawl_drink_label. It goes down rough and then spreads warm through your chest.","The $barcrawl_drink_label is stronger than it looks. You finish it anyway, and the bartender gives you a nod.","You raise the $barcrawl_drink_label to the room and drink it down in one go. Somebody at a table cheers.")(nl:1)
+(display:"wharf bar crawl take drink")
+(display:"wharf bar crawl girls here")
+(if:$barcrawl_girls_here > 0)[
+(set:$barcrawl_girl_drink to "owed")
+(nl:2)The card says the next one is for her. Pick a woman in here, get talking, and buy her a drink. You've got all the time you need.
+<div class='options'>
+(link:"Back to the bar")[(cs:$location_params's "home")]
+</div>
+](else:)[
+<div class='options'>
+(link:"Find a woman to buy a drink for")[(cs:"wharf bar crawl bar girl")]
+</div>
+]
+}
+
+:: wharf bar crawl girls here
+{
+(set:_gh_never to (a:"mariselle","alexia","stepsis","dredd","bruce"))
+(if:(datatype:$excluded_npcs_from_bar) is array)[(set:_gh_never to it + $excluded_npcs_from_bar)]
+(if:$jobs_code_installed is "true")[(display:"jobs ensure")(set:_gh_never to it + (safeget:$jobs_busy_now,"all","array",(a:)))]
+(set:_gh_list to (a:))
+(if:(datatype:$generic_bar_npcs_present) is array)[(set:_gh_list to $generic_bar_npcs_present)]
+(set:$barcrawl_girls_here to 0)
+(for: each _gh_id, ..._gh_list)[
+	(if:(datatype:_gh_id) is string and (dm-names:$npcs) contains _gh_id and _gh_never does not contain _gh_id)[(set:$barcrawl_girls_here to it + 1)]
+]
+}
+
+:: wharf bar crawl girl drink bought [any_bar_girl_drink_bought]
+{
+(if:$barcrawl_girl_drink is "owed" and $purchase is not "nothing")[(set:$barcrawl_girl_drink to "bought")]
+}
+
+:: wharf bar crawl patrons link [any_bar_chat_patrons]
+{
+(if:$wharf_bar_crawl is "active" and $barcrawl_girl_drink is "bought" and $barcrawl_step <= $barcrawl_route's length)[
+	(set:_pl_step to $barcrawl_route's ($barcrawl_step))
+	(if:_pl_step's "type" is "bar" and _pl_step's "id" is $current_location)[<div class='options'>(link:"🍻 Bar Crawl: read the next rule")[(cs:"wharf bar crawl girl drink done")]</div>]
+]
+}
+
+:: wharf bar crawl girl drink done
+{
+(set:$barcrawl_girl_drink to "none")
+(set:$barcrawl_bar to $barcrawl_bars's $current_location)
+(cs:"wharf bar crawl bar dare")
+}
+
+:: wharf bar crawl broke
+{
+(set:$barcrawl_girl_drink to "none")
+(set:$wharf_bar_crawl to "failed")(display:"wharf bar crawl sidebar refresh")
+(pic:"dragonmods/scu/barcrawl/CrawlCard.jpg")
+You check your wallet and come up short. You can't buy anybody anything, and the bartender draws a line through your crawl card.(nl:2)<div class='options'><mark>🍻 You couldn't buy her drink. The crawl is over.</mark></div>
+<div class='options'>
+(link:"Back to the bar")[(cs:$location_params's "home")]
+</div>
+}
+
+:: wharf bar crawl bar girl
+{
+(set:$barcrawl_girl_drink to "none")
+(display:"wharf bar crawl girls here")
+(display:"wharf bar crawl find her")
+(display:"wharf bar crawl her drink")
+(set:$barcrawl_her_label to (str-replaced:"The ","",$barcrawl_her's "label"))
+(set:_her_price to $barcrawl_her's "price")
+(pic:"places/bar/drinks/" + ($barcrawl_her's "id") + ".jpg")
+(if:$barcrawl_girls_here is 0)[There isn't a woman in the place, so you wait at the bar with your card. Before long one walks in, and you show her your crawl card.](else:)[You spot a girl at the bar who isn't holding a drink yet and show her your crawl card.](nl:2)
+(twirl:"“Seriously? Okay,” she says, laughing. “The $barcrawl_her_label. And you have to tell me what the rest of the card says.”","She reads the card, then looks you up and down. “The $barcrawl_her_label. Since you're buying.”","“I'll take the $barcrawl_her_label,” she says. “But I'm not signing anything.”")(nl:2)
+(if:(money:) < _her_price)[
+	(set:$wharf_bar_crawl to "failed")(display:"wharf bar crawl sidebar refresh")
+	You check your wallet and come up short. She shrugs and turns back to her friends, and the bartender draws a line through your crawl card.(nl:2)<div class='options'><mark>🍻 You couldn't buy her drink. The crawl is over.</mark></div>
+	<div class='options'>
+	(link:"Back to the bar")[(cs:$location_params's "home")]
+	</div>
+](else:)[
+	(pay_money:_her_price)(display:"refresh stats")
+	(twirl:"She clinks her glass against your empty one. “Good luck with the rest of it.”","She takes a sip and nods. “Not bad. Go finish your crawl.”","She raises her glass to you as you step back from the bar, and a couple of her friends wave.")
+	<div class='options'>
+	(link:"Read the next rule")[(cs:"wharf bar crawl bar dare")]
+	</div>
+]
+}
+
+:: wharf bar crawl bar patron
+{
+(display:"generate random guy")
+(npc_append:"tags","generic npc")
+(display:"npc screen update")
+(if:(twist:1,3) < 3)[(set:$barcrawl_purchase to $barcrawl_bar's "drink")(set:$barcrawl_drink_label to (str-replaced:"The ","",$barcrawl_bar's "label"))(set:$barcrawl_lo to $barcrawl_bar's "lo")(set:$barcrawl_hi to $barcrawl_bar's "hi")]
+(else:)[(display:"wharf bar crawl his pick")]
+(set:$barcrawl_pay to 0)
+(pic:"places/bar/drinks/" + $barcrawl_purchase + ".jpg")
+You leave your card face up on the bar and wait. It doesn't take long.(nl:2)
+(if:(npc:"tags") contains "chad")[(twirl:"“Crawl card? Let me guess, you need a guy to buy you a drink,” he says. “You found the right guy.”","“I did that crawl. Twice,” he says, sliding onto the stool next to you. “Let me handle this.”")]
+(else-if:(npc:"tags") contains "creepy")[(twirl:"“I've been watching you read that card,” he says, a little too close. “I'll buy.”","“You need a drink? I'll get you a drink,” he says. “I'm good at that.”")]
+(else-if:(npc:"tags") contains "nerd")[(twirl:"“Is that the Greek Row crawl?” he asks. “C- can I help?”","“I r- read about that crawl,” he says. “I'll get you a drink, if that's okay.”")]
+(else:)[(twirl:"“Hey, is that a crawl card?” he asks. “Let me get you something.”","“Looks like you need a drink,” he says, waving the bartender over. “I've got this one.”")]
+(nl:2)(if:$barcrawl_purchase is $barcrawl_bar's "drink")[He points at the house specialty on the menu, the $barcrawl_drink_label, and the bartender starts pouring.](else:)[He skips the specialty and orders you the $barcrawl_drink_label instead.]
+(if:(masc:) > 90 and (twist:1,2) is 1)[(nl:2)*(twirl:"So weird, a guy buying ME a drink...","Wow, role reversal much?")*]
+<div class='options'>
+(link:"Take the drink")[(cs:"wharf bar crawl bar patron drink")]
+</div>
+}
+
+:: wharf bar crawl bar patron drink
+{
+(pic:"places/bar/drinks/" + $barcrawl_purchase + ".jpg")
+(twirl:"“Thank you,” you say, and you drink the $barcrawl_drink_label while he watches, pleased with himself.","You clink glasses with him and drink. The $barcrawl_drink_label hits fast.","He watches you take the first sip like he mixed it himself. You finish it off and set the glass down on your card.")(nl:1)
+(display:"wharf bar crawl take drink")
+(twirl:"He hangs around long enough to see you finish, then drifts back to his friends.","He asks what the card is for, and you tell him. He wishes you luck and seems to mean it.")
+<div class='options'>
+(link:"Read the next rule")[(cs:"wharf bar crawl bar dare")]
+</div>
+}
+
+:: wharf bar crawl find her
+{
+(set:_never to (a:"mariselle","alexia","stepsis","dredd","bruce"))
+(if:(datatype:$excluded_npcs_from_bar) is array)[(set:_never to it + $excluded_npcs_from_bar)]
+(if:(datatype:$barcrawl_used) is not array)[(set:$barcrawl_used to (a:))]
+(set:_all to (dm-names:$npcs) - _never)
+(if:$jobs_code_installed is "true")[(display:"jobs ensure")(set:_all to _all - (safeget:$jobs_busy_now,"all","array",(a:)))]
+(set:_here to (a:))
+(if:(datatype:$generic_bar_npcs_present) is array)[(set:_here to $generic_bar_npcs_present - ($generic_bar_npcs_present - _all))]
+(set:_fresh_here to _here - $barcrawl_used)
+(set:_fresh to _all - $barcrawl_used)
+(set:$barcrawl_her_id to (cond:
+	_fresh_here's length > 0, (twirl: ..._fresh_here),
+	_fresh's length > 0, (twirl: ..._fresh),
+	_here's length > 0, (twirl: ..._here),
+	_all's length > 0, (twirl: ..._all),
+	"none"))
+(unless:$barcrawl_her_id is "none")[
+	(set:$barcrawl_used to it + (a:$barcrawl_her_id))
+	(if:(exists:"wharf load npc"))[(set:$select to $barcrawl_her_id)(display:"wharf load npc")](else:)[(load_npc:$barcrawl_her_id)]
+	(display:"npc screen update")
+]
+}
+
+:: wharf bar crawl drink menu
+{
+(set:$barcrawl_menu to (a:))
+(set:_drink to (macro: str-type _name, str-type _id, num-type _price, [
+	(set:$barcrawl_menu to it + (a:(dm:"label",_name,"id",_id,"price",_price)))
+	(out:)[]
+]))
+(_drink: "Whisky", "whisky", 7)
+(_drink: "Fruity Cocktail", "fruity cocktail", 12)
+(_drink: "Beer", "beer", 5)
+(_drink: "Tequila shots", "tequila", 6)
+(_drink: "Wine", "wine", 10)
+($passage_tags:"bar_girl_drink_options")
+(if:$current_location is "Silver Bullet Bar")[($passage_tags:"silverbullet_bar_drinks_girl_choose")]
+}
+
+:: wharf bar crawl her drink
+{
+(display:"wharf bar crawl drink menu")
+(set:_base to (a:"beer","wine","whisky","tequila","fruity cocktail"))
+(set:_likes to (a:))
+(if:$barcrawl_her_id is not "none" and (datatype:$npc) is datamap)[
+	(if:$npc contains "likes" and (datatype:$npc's "likes") is array)[(set:_likes to $npc's "likes")]
+]
+(set:_fav to (find: _d where _likes contains _d's "id", ...$barcrawl_menu))
+(set:_special to (find: _d where _base does not contain _d's "id", ...$barcrawl_menu))
+(if:_fav's length > 0 and ((twist:1,4) < 4 or _special's length is 0))[(set:$barcrawl_her to (twirl: ..._fav))]
+(else-if:_special's length > 0)[(set:$barcrawl_her to (twirl: ..._special))]
+(else:)[(set:$barcrawl_her to (twirl: ...$barcrawl_menu))]
+}
+
+:: wharf bar crawl his pick
+{
+(display:"wharf bar crawl drink menu")
+(set:_base to (a:"beer","wine","whisky","tequila","fruity cocktail"))
+(set:_special to (find: _d where _base does not contain _d's "id", ...$barcrawl_menu))
+(set:_pick to (cond:_special's length > 0, (twirl: ..._special), (twirl: ...$barcrawl_menu)))
+(set:$barcrawl_purchase to _pick's "id")
+(set:$barcrawl_drink_label to (str-replaced:"The ","",_pick's "label"))
+(set:_strength to (dm:"beer",(a:10,13),"wine",(a:10,14),"whisky",(a:15,18),"tequila",(a:18,20),"fruity cocktail",(a:9,13)))
+(set:_range to (cond:_strength contains _pick's "id", _strength's (_pick's "id"), (a:14,20)))
+(set:$barcrawl_lo to 1st of _range)
+(set:$barcrawl_hi to 2nd of _range)
+}
+
+:: wharf bar crawl bar dare
+{
+(set:$barcrawl_check to "none")
+(set:_dare to $barcrawl_dares's $barcrawl_arch)
+(set:_dare_lines to _dare's (cond:(is_fem:),"female","male"))
+(set:_dare_line to (twirl: ..._dare_lines))
+(pic:"dragonmods/scu/barcrawl/CrawlCard.jpg")
+<div class='options'><h3>🍻 The Next Rule</h3></div>
+(print:_dare_line)(nl:2)
+(set:$barcrawl_result to "wharf bar crawl bar result go")
+(display:"wharf bar crawl dare")
+}
+
+:: wharf bar crawl bar result go
+{
+(cs:"wharf bar crawl bar result")
+}
+
+:: wharf bar crawl bar result
+{
+(pic:"dragonmods/scu/barcrawl/crawl/Crawl" + (text:(twist:1,20)) + ".jpg")
+(set:_dare to $barcrawl_dares's $barcrawl_arch)
+(if:$result is "pass")[(set:_dare_result to _dare's "pass")](else:)[(set:_dare_result to _dare's "fail")]
+(nl:1)(twirl: ..._dare_result)
+(display:"wharf bar crawl advance")
+<div class='options'>
+(link:"Back to the bar")[(cs:$location_params's "home")]
+</div>
+}
+
+:: wharf bar crawl stop
+{
+(set:_stop_step to $barcrawl_route's ($barcrawl_step))
+(set:$barcrawl_cur to $barcrawl_stops's (_stop_step's "id"))
+|crawl_pic>[(if:$time is 2)[(pic:$barcrawl_cur's "img")](else:)[(pic:$barcrawl_cur's "img night")]]
+<div class='options'><h3>🍻 (print:$barcrawl_cur's "label")</h3></div>
+(if:(is_fem:))[(print:$barcrawl_cur's "female")](else:)[(print:$barcrawl_cur's "male")](nl:2)
+(set:_stop_task to $barcrawl_cur's "task")(print:_stop_task's ($barcrawl_arch))(nl:2)
+(set:$barcrawl_result to "wharf bar crawl stop result")
+(set:$barcrawl_check to (safeget:$barcrawl_cur,"check","str","none"))
+(if:$barcrawl_arch is "average" and (dm-names:$barcrawl_cur) contains "photo")[
+<div class='options'>|crawl_photo>[(link:"Take picture")[(replace:?crawl_pic)[(pic:$barcrawl_cur's "photo")](replace:?crawl_photo)[(display:"wharf bar crawl dare")]]]</div>
+](else:)[(display:"wharf bar crawl dare")]
+}
+
+:: wharf bar crawl stop result
+{
+(if:$result is "pass")[(set:_stop_result to $barcrawl_cur's "pass")](else:)[(set:_stop_result to $barcrawl_cur's "fail")]
+(nl:1)(twirl: ..._stop_result)
+(display:"wharf bar crawl advance")
+<div class='options'>
+(link:"Continue")[(display:"wharf bar crawl back to hub")]
+</div>
+}
+
+:: wharf bar crawl meet
+{
+(set:_meet_step to $barcrawl_route's ($barcrawl_step))
+(set:$barcrawl_cur to $barcrawl_spots's (_meet_step's "id"))
+(set:$barcrawl_pnpc to $barcrawl_greeks's $barcrawl_partner)
+(set:$barcrawl_flirted to "false")
+(set:$npc to (dm:"name",$barcrawl_partner_name,"img","img/" + ($barcrawl_pnpc's "img")))
+(display:"npc screen update")
+(if:$time is 2)[(pic:$barcrawl_cur's "img")](else:)[(pic:$barcrawl_cur's "img night")]
+<div class='options'><h3>🍻 Meet $barcrawl_partner_name</h3></div>
+(print:$barcrawl_cur's "line")(nl:2)
+(set:_meet_lines to $barcrawl_pnpc's "meet")(twirl: ..._meet_lines)(nl:2)
+$barcrawl_partner_name holds up the $barcrawl_partner stamp. It's the halfway mark, and the card's waiting.
+[<div class='options'>
+(link:"Flirt for a bonus stamp")[(set:$barcrawl_flirted to "true")(replace:?meet_choice)[($charm_check:"wharf bar crawl meet result",50)]]
+(link:"Just get the stamp")[(set:$result to "fail")(replace:?meet_choice)[(display:"wharf bar crawl meet result")]]
+</div>]<meet_choice|
+}
+
+:: wharf bar crawl meet result
+{
+(set:_meet_offer to $barcrawl_flirted is "true" and (is_fem:) and $barcrawl_pnpc's "gender" is "male")
+(set:_meet_passed to $result is "pass")
+(if:$barcrawl_flirted is "true")[(if:$result is "pass")[(set:_flirt_lines to $barcrawl_pnpc's "flirt pass")](else:)[(set:_flirt_lines to $barcrawl_pnpc's "flirt fail")](nl:1)(twirl: ..._flirt_lines)]
+(else:)[(nl:1)$barcrawl_partner_name stamps your card with the $barcrawl_partner letters and wishes you luck on the back half.]
+(if:_meet_offer)[(display:"wharf bar crawl hotel")(if:_meet_passed)[(set:_offer_lines to $barcrawl_pnpc's "offer pass")](else:)[(set:_offer_lines to $barcrawl_pnpc's "offer fail")](nl:2)(twirl: ..._offer_lines)]
+(display:"wharf bar crawl advance")
+<div class='options'>
+(if:_meet_offer)[(link:"Blow him")[(set:$barcrawl_hookup to "bj")(cs:"wharf bar crawl hookup setup")](link:"Have sex with him")[(set:$barcrawl_hookup to "sex")(cs:"wharf bar crawl hookup setup")]]
+(link:"Continue")[(display:"wharf bar crawl back to hub")]
+</div>
+}
+
+:: wharf bar crawl hotel
+{
+(set:$barcrawl_hotel to (cond:
+	(a:"beach walk north","north alley","north alley dead end") contains $barcrawl_return,"Bare Bliss Cove",
+	(a:"beach walk south","south beach","south alley","south alley dead end","south cove") contains $barcrawl_return,"the Golden Hours",
+	(a:"north beach","north cove","pier entrance","main pier","lookout point","private dock","commercial dock") contains $barcrawl_return,"the Beachside Bungalows",
+	$barcrawl_return is "main beach walk" and $corinthian_hotel_installed is "true","the Corinthian",
+	"the Glitz Tower"))
+}
+
+:: wharf bar crawl make partner
+{
+(set:_mp_id to "barcrawl " + (lowercase:$barcrawl_pnpc's "name"))
+(if:(datatype:$npcs_men) is datamap and (dm-names:$npcs_men) contains _mp_id)[(set:$npc_to_load to _mp_id)(display:"load npc male")](else:)[
+(if:(datatype:$ph_guy_templates) is not datamap)[(display:"party house data")]
+(set:_mp_arch to $barcrawl_pnpc's "arch")
+(set:_mp_race to $barcrawl_pnpc's "race")
+(set:_mp_templates to $ph_guy_templates's (_mp_arch))
+(set:_mp_template to (twirl: ..._mp_templates))
+(display:"scu generation variable clear")
+(set:$npc to 0)
+(set:$wharf_age to (twist:19,22))
+(set:$wharf_generation to "genz")
+(set:$wharf_first_name to $barcrawl_pnpc's "name")
+(set:$wharf_last_name to $barcrawl_pnpc's "last")
+(set:$wharf_name to $barcrawl_pnpc's "name")
+(set:$wharf_unfamiliar_name to $ph_frat_brother's (_mp_arch))
+(set:$wharf_id to _mp_id)
+(set:$wharf_img to "img/" + ($barcrawl_pnpc's "img"))
+(if:_mp_race is "black")[(display:"generate random male black generic")]
+(else:)[
+(set:$wharf_race to _mp_race)
+(set:$wharf_type to _mp_template's "type")
+(set:$wharf_variant to _mp_template's "variant")
+(set:$wharf_types to (a:_mp_template's "variant"))
+(display:"generate random male generic")
+]
+(set:$npc's "tags" to $ph_guy_tags's (_mp_arch))
+(set:_mp_stats to $ph_guy_stats's (_mp_arch))
+(for: each _mp_field, ...(dm-names:_mp_stats))[(set:_mp_range to _mp_stats's (_mp_field))(set:$npc's (_mp_field) to (twist:1st of _mp_range,2nd of _mp_range))]
+(set:$npc's "breeder" to "false")
+(set:$npc's "appeal" to $npc's "looks")
+(display:"alcohol modify appeal")
+(set:$npc's "id" to _mp_id)
+(set:$npc's "first name" to $barcrawl_pnpc's "name")
+(set:$npc's "last name" to $barcrawl_pnpc's "last")
+(display:"scu generation variable clear")
+(display:"save npc male")
+]
+(set:$npc's "gender" to "male")
+}
+
+:: wharf bar crawl hookup setup
+{
+(display:"wharf bar crawl make partner")
+(display:"npc screen update")
+(display:"wharf bar crawl hotel")
+(set:$location_params to (dm:
+	"name","his room at " + $barcrawl_hotel,
+	"crowded","no",
+	"sleaze",2,
+	"spike chance",0,
+	"change clothes","false",
+	"bj location passage","bar bj room",
+	"bj location name","his room at " + $barcrawl_hotel,
+	"bj location pic","places/bar/private room.jpg",
+	"sex location passage","bar sex room",
+	"sex location name","his room at " + $barcrawl_hotel,
+	"sex location pic","places/bar/private room.jpg",
+	"tags",(a:"indoors"),
+	"ambience","beach ambience",
+	"home","wharf bar crawl hookup after",
+	"home option","Back on the crawl"
+	))
+(if:(exists:"wharf sex place apply"))[(set:$wharf_sex_place to "barcrawl frat room")(display:"wharf sex place apply")]
+(set:$reward to "nothing")(set:$stage to 0)
+(if:$barcrawl_hookup is "bj")[
+(set:$blowjob to (dm:
+	"result passage","proposition bj end",
+	"interrupt chance",0,
+	"interrupt passage","proposition bj interrupt",
+	"interrupt roll",(twist:1,100)
+	))
+(set:$satisfaction to 0)
+(cs:$location_params's "bj location passage")
+](else:)[(cs:$location_params's "sex location passage")]
+}
+
+:: wharf sex place barcrawl frat room
+{
+(display:"wharf bar crawl hotel")
+(set:$wharf_sex_spot to (dm:
+	"kind","special",
+	"label","his room at " + $barcrawl_hotel,
+	"img",$barcrawl_pnpc's "room img",
+	"line",$barcrawl_pnpc's "room line",
+	"kneel",(a:"You kneel on the hotel carpet at the foot of his bed.","You sink to your knees on the carpet between the bed and the dresser."),
+	"room","hotel room",
+	"couch","hotel bed",
+	"wall","hotel room wall",
+	"floor","hotel carpet",
+	"desk","dresser",
+	"interrupt",0
+	))
+}
+
+:: wharf bar crawl hookup after
+{
+(if:$barcrawl_hookup is "bj")[(set:_ha_sat to $satisfaction >= 1)](else:)[(set:_ha_sat to (get_npc_satisfaction:) > 5)]
+(pic:$barcrawl_pnpc's "room img")
+<div class='options'><h3>🍻 $barcrawl_partner_name</h3></div>
+(if:_ha_sat)[(set:$barcrawl_score to it + 1)(set:_ha_lines to $barcrawl_pnpc's "hookup satisfied")(twirl: ..._ha_lines)($notification:"Bonus crawl point")]
+(else:)[(set:_ha_lines to $barcrawl_pnpc's "hookup unsatisfied")(twirl: ..._ha_lines)]
+(nl:2)
+(display:"save npc male")
+(set:$barcrawl_hookup to "none")
+(display:"wharf bar crawl next text")
+<div class='options'>
+(link:"Continue")[(display:"wharf bar crawl back to hub")]
+</div>
+}
+
+:: wharf bar crawl back to hub
+{
+(set:$npc to 0)
+(set:_hub_data to $barcrawl_hubs's $barcrawl_return)
+(if:$time is 2)[(cs:_hub_data's "day")](else:)[(cs:"night " + (_hub_data's "day"))]
+}
+
+:: wharf bar crawl finale
+{
+(pic:"dragonmods/scu/barcrawl/Finale " + $greek_img + ".jpg")
+<div class='options'><h3>$greek_img</h3></div>
+(if:$barcrawl_score < 6)[
+(set:$wharf_bar_crawl to "short")(display:"wharf bar crawl sidebar refresh")
+(print:$barcrawl_rep's "short")
+($notification:"Crawl score: " + (text:$barcrawl_score) + " out of 10. You needed 6.")
+<div class='options'>
+(link:"Leave")[(display:"greek row exit")]
+</div>
+](else:)[
+(set:_finale_lines to $barcrawl_rep's "finale")(twirl: ..._finale_lines)(nl:2)
+(if:$barcrawl_score >= 9)[Word travels fast on Greek Row. By the time the last stamp is checked, people on the other porches are pointing at you.]
+(else:)[It's a solid card. A few dares went sideways, but nobody on the row is going to remember those.]
+(nl:2)$barcrawl_rep_name presses a laminated card into your hand. It has the $greek_img letters on one side and a cartoon of the Beach House on the other. “(if:(is_fem:))[Sorority](else:)[Frat] pass,” $barcrawl_rep_name says. “Show it at the Beach House door and they'll let you in.”
+(set:$wharf_bar_crawl to "done")(display:"wharf bar crawl sidebar refresh")
+(set:$wharf_greek_pass to "true")
+(set:_crawl_stat to (cond:$barcrawl_arch is "nerd","intellect",$barcrawl_arch is "jock","fitness","charm"))
+(gainxp:_crawl_stat, 2 + $barcrawl_score)
+(set:$new_mood to (dm:
+	"mood","confident",
+	"emoji","🍻",
+	"strength",10,
+	"length",1,
+	"cause","since you finished the Greek Row bar crawl.",
+	"charm buff",2 + (floor:$barcrawl_score / 3),
+	"intellect buff",0
+	))
+(display:"new mood")(display:"refresh stats")
+($notification:"Crawl score: " + (text:$barcrawl_score) + " out of 10")
+($notification:"Greek pass earned. The Beach House door is open to you.")
+<div class='options'>
+(link:"Leave")[(display:"greek row exit")]
+</div>
+]
+}
+
+
+:: wharf bar crawl hub links
+{
+(display:"wharf bar crawl sidebar refresh")
+(if:$wharf_bar_crawl is "active")[
+(if:$barcrawl_step <= $barcrawl_route's length)[
+(set:_hub_step to $barcrawl_route's ($barcrawl_step))
+(if:_hub_step's "type" is "stop")[
+(set:_hub_stop to $barcrawl_stops's (_hub_step's "id"))
+(if:_hub_stop's "hub" is $barcrawl_hub)[(link:"🍻 " + (_hub_stop's "label"))[(set:$barcrawl_return to $barcrawl_hub)(if:_hub_stop contains "passage")[(cs:_hub_stop's "passage")](else:)[(cs:"wharf bar crawl stop")]]]
+](else-if:_hub_step's "type" is "meet")[
+(set:_hub_spot to $barcrawl_spots's (_hub_step's "id"))
+(if:_hub_spot's "hub" is $barcrawl_hub)[(link:"🍻 Meet " + $barcrawl_partner_name)[(set:$barcrawl_return to $barcrawl_hub)(cs:"wharf bar crawl meet")]]
+](else:)[
+(if:_hub_step's "id" is "The Travellers Inn" and $barcrawl_hub is "scu campus")[(link:"🍻 The Travellers Inn")[(cs:"generic bar TheInn")]]
+(if:_hub_step's "id" is "Whisper Lounge" and $barcrawl_hub is "south alley")[(link:"🍻 Whisper Lounge")[(if:$time is 2)[(cs:"wharf jazz lounge")](else:)[(cs:"night wharf jazz lounge")]]]
+]
+]
+]
+}
+
+:: wharf bar crawl hub pier entrance [day_wharf_options night_wharf_options]
+{(set:$barcrawl_hub to "pier entrance")(display:"wharf bar crawl hub links")}
+
+:: wharf bar crawl hub beach walk rd [day_wharf_beach_walk_rd night_wharf_beach_walk_rd]
+{(set:$barcrawl_hub to "beach walk rd")(display:"wharf bar crawl hub links")}
+
+:: wharf bar crawl hub beach walk north [day_beach_walk_north night_beach_walk_north]
+{(set:$barcrawl_hub to "beach walk north")(display:"wharf bar crawl hub links")}
+
+:: wharf bar crawl hub beach walk south [day_beach_walk_south night_beach_walk_south]
+{(set:$barcrawl_hub to "beach walk south")(display:"wharf bar crawl hub links")}
+
+:: wharf bar crawl hub north beach [day_north_beach night_north_beach]
+{(set:$barcrawl_hub to "north beach")(display:"wharf bar crawl hub links")}
+
+:: wharf bar crawl hub south beach [day_south_beach night_south_beach]
+{(set:$barcrawl_hub to "south beach")(display:"wharf bar crawl hub links")}
+
+:: wharf bar crawl hub prison road [day_prison_road night_prison_road]
+{(set:$barcrawl_hub to "prison road")(display:"wharf bar crawl hub links")}
+
+:: wharf bar crawl hub scu campus [day_scu_campus night_scu_campus]
+{(set:$barcrawl_hub to "scu campus")(display:"wharf bar crawl hub links")}
+
+:: wharf bar crawl hub main beach walk [day_wharf_beach_walk_main night_wharf_beach_walk_main]
+{(set:$barcrawl_hub to "main beach walk")(display:"wharf bar crawl hub links")}
+
+:: wharf bar crawl hub main pier [day_wharf_main_pier night_wharf_main_pier]
+{(set:$barcrawl_hub to "main pier")(display:"wharf bar crawl hub links")}
+
+:: wharf bar crawl hub lookout point [day_wharf_lookout night_wharf_lookout]
+{(set:$barcrawl_hub to "lookout point")(display:"wharf bar crawl hub links")}
+
+:: wharf bar crawl hub north cove [day_north_cove night_north_cove]
+{(set:$barcrawl_hub to "north cove")(display:"wharf bar crawl hub links")}
+
+:: wharf bar crawl hub south cove [day_south_cove night_south_cove]
+{(set:$barcrawl_hub to "south cove")(display:"wharf bar crawl hub links")}
+
+:: wharf bar crawl hub south alley [day_south_alley night_south_alley]
+{(set:$barcrawl_hub to "south alley")(display:"wharf bar crawl hub links")}
+
+:: wharf bar crawl hub south alley dead end [day_south_deadend_alley night_south_deadend_alley]
+{(set:$barcrawl_hub to "south alley dead end")(display:"wharf bar crawl hub links")}
+
+:: wharf bar crawl hub north alley [day_north_alley night_north_alley]
+{(set:$barcrawl_hub to "north alley")(display:"wharf bar crawl hub links")}
+
+:: wharf bar crawl hub north alley dead end [day_north_deadend_alley night_north_deadend_alley]
+{(set:$barcrawl_hub to "north alley dead end")(display:"wharf bar crawl hub links")}
+
+:: wharf bar crawl hub private dock [day_wharf_private_pier night_wharf_private_pier]
+{(set:$barcrawl_hub to "private dock")(display:"wharf bar crawl hub links")}
+
+:: wharf bar crawl hub commercial dock [day_wharf_commercial_pier night_wharf_commercial_pier]
+{(set:$barcrawl_hub to "commercial dock")(display:"wharf bar crawl hub links")}
+
+:: wharf bar crawl hub prison road alley [day_prison_road_alley night_prison_road_alley]
+{(set:$barcrawl_hub to "prison road alley")(display:"wharf bar crawl hub links")}
+
+:: wharf bar crawl hub scu service alley [day_scu_alley night_scu_alley]
+{(set:$barcrawl_hub to "scu service alley")(display:"wharf bar crawl hub links")}
+
+:: wharf bar crawl hub parking lot [wharf_parking_day wharf_parking_night]
+{(set:$barcrawl_hub to "parking lot")(display:"wharf bar crawl hub links")}
+
+:: wharf bar crawl data hubs
+{
+(set:$barcrawl_hubs to (dm:
+	"pier entrance",(dm:"day","wharf pier one","label","Pier Entrance"),
+	"beach walk rd",(dm:"day","wharf beach walk road","label","Beach Walk Rd"),
+	"beach walk north",(dm:"day","wharf first street two","label","Beach Walk North"),
+	"beach walk south",(dm:"day","wharf first street four","label","Beach Walk South"),
+	"north beach",(dm:"day","wharf north beach","label","North Beach"),
+	"south beach",(dm:"day","wharf south beach","label","South Beach"),
+	"prison road",(dm:"day","wharf prison road","label","Prison Road"),
+	"scu campus",(dm:"day","wharf scu campus","label","SCU Campus"),
+	"main beach walk",(dm:"day","wharf beach walk beach front","label","Main Beach Walk"),
+	"main pier",(dm:"day","wharf pier two","label","Main Pier"),
+	"lookout point",(dm:"day","wharf pier four","label","Lookout Point"),
+	"north cove",(dm:"day","wharf beach five","label","North Cove"),
+	"south cove",(dm:"day","wharf beach one","label","South Cove"),
+	"south alley",(dm:"day","wharf first street alley","label","South Alley"),
+	"south alley dead end",(dm:"day","wharf first street alley dead end","label","South Alley Dead End"),
+	"north alley",(dm:"day","wharf alley north","label","North Alley"),
+	"north alley dead end",(dm:"day","wharf alley bare bliss cove","label","North Alley Dead End"),
+	"private dock",(dm:"day","wharf small pier one","label","Private Dock"),
+	"commercial dock",(dm:"day","wharf little pier one","label","Commercial Dock"),
+	"prison road alley",(dm:"day","wharf prison road alley","label","Creepy Alley"),
+	"scu service alley",(dm:"day","wharf scu campus alley","label","SCU Service Alley"),
+	"parking lot",(dm:"day","wharf parking lot","label","Parking Lot")
+	))
+}
+
+:: wharf bar crawl data greeks
+{
+(set:$barcrawl_greeks to (dm:
+	"Omega Mu",(dm:
+		"name","Priya","gender","female","arch","nerd","partner","Lambda Lambda Lambda",
+		"img","dragonmods/scu/barcrawl/npc/PriyaRaman.jpg",
+		"sirens",(a:"“Omega Mu,” the bartender says, and somebody at a back table groans. “The clipboard house. Fine. Siren's Call, and don't take notes on it.”","The bartender squints at the Omega Mu letters on your card. “Last term one of you asked me for the proof on every bottle back there.” He sets down a Siren's Call. “It's strong. That's the number.”"),
+		"greet",(a:"Priya looks up from a clipboard covered in color-coded tabs. “Oh good, a human subject. I mean, a guest. Welcome to Omega Mu.”","Priya pushes her glasses up with one knuckle. “Welcome to Omega Mu. We have snacks, a 3D printer and a strict no-touching-the-terrarium rule.”"),
+		"pitch","“Every term, Omega Mu runs the crawl as a controlled experiment,” Priya says, flipping to a fresh page. “Seven bars, two field stops and a rendezvous with Tri-Lambda. You drink, you solve whatever the card throws at you, and I log the results. Peer-reviewed by the bartenders. Finish it and you get a pass to the Beach House.”",
+		"decline","“Totally fine. Control groups are important too.” Priya makes a note. “I'll tell the other houses you're off the board for today.”",
+		"declined","“You're in the control group today,” Priya reminds you, without looking up from her clipboard. “Come back tomorrow if you want in.”",
+		"active","“You're mid-experiment!” Priya taps your card. “No contaminating the data by quitting early.”",
+		"ready","Priya spots the full card in your hand and actually squeaks. “Is that a complete data set? Give it here.”",
+		"failed","Priya sighs at your half-stamped card. “Incomplete trial. It happens. The protocol resets tomorrow, so come back and run it clean.”",
+		"done","“You already finished today's crawl,” Priya says. “I've got your results in three different spreadsheets. Go enjoy the Beach House.”",
+		"short","Priya counts the stamps twice, then sets the card down. “Every box is filled, but the results don't hold up. You need at least six stamps for the pass, and this doesn't get there. Run it again tomorrow and get me cleaner data.”",
+		"short again","“Your trial's already logged as inconclusive,” Priya says, tapping her clipboard. “Come back tomorrow and run it again.”",
+		"finale",(a:"Priya counts the stamps twice, then a third time to be sure. “Every box checked. Omega Mu officially recognizes you as a crawl survivor. This goes in the archive.”","Priya holds your card up to the light like it's a lab sample. “Complete. Clean. Slightly beer-stained, which is within tolerance.”"),
+		"meet",(a:"Priya waves a clipboard over her head. “There you are! Tri-Lambda said you'd be late, and I bet them you'd be early. You're right on time, which ruins both our hypotheses.”","Priya is sitting cross-legged on a bench, typing on her phone. “Checkpoint reached,” she says, then looks up and smiles. “Hi. I'm your Omega Mu stamp.”"),
+		"flirt pass",(a:"Priya's cheeks go pink. She stamps your card, then writes her number under the stamp in tiny, precise digits. “For follow-up questions. Purely academic.”","“That was a really good line,” Priya admits, and she stamps the card twice. “Bonus stamp. Don't tell Tri-Lambda I'm biased.”"),
+		"flirt fail",(a:"Priya blinks at you. “Was that a pickup line? I'm going to log it as an attempt.” She stamps the card anyway.","“Interesting approach,” Priya says, in the voice of someone grading a lab report. She stamps your card and moves on.")
+	),
+	"Lambda Lambda Lambda",(dm:
+		"name","Dez","gender","male","arch","nerd","partner","Omega Mu",
+		"img","dragonmods/scu/barcrawl/npc/DesmondOkafor.jpg",
+		"last","Okafor","race","black","room img","dragonmods/scu/barcrawl/rooms/DezRoom.jpg",
+		"offer pass",(a:"Dez spins the stamp on one finger and clears his throat. “So. I have a room at $barcrawl_hotel tonight. If you want to take a short rest before the back half, I mean. With me. In the room.”","Dez glances down the street, then back at you. “Bonus quest, totally optional,” he says. “My room at $barcrawl_hotel is five minutes away. I promise it's cleaner than the Tri-Lambda house.”"),
+		"offer fail",(a:"Dez pockets the stamp but doesn't step back. “The line rolled a one,” he says, “but you're a natural twenty. I've got a room at $barcrawl_hotel, if you want to reroll.”","“Okay, the pickup line failed its save,” Dez says, grinning. “You didn't, though. Want to come up to my room at $barcrawl_hotel for a bit?”"),
+		"room line",(a:"Dez's room at $barcrawl_hotel is covered in dice bags, a laptop full of character sheets and a pizza box he quickly kicks under the bed.","Dez unlocks the door, sweeps a stack of rulebooks off the bed and laughs nervously. “Welcome to the lair.”"),
+		"hookup satisfied",(a:"Dez stamps your card one more time, very carefully, in the bonus box. “Legendary success,” he says, still out of breath.","Dez lies back and stares at the ceiling. “You're getting the bonus stamp,” he says. “I'm also writing a song about this.”"),
+		"hookup unsatisfied",(a:"Dez pulls his hoodie back on and hands you your card. “Fun session,” he says politely, and the bonus box stays empty.","“That was nice,” Dez says, but he doesn't reach for the stamp again."),
+		"sirens",(a:"The bartender spots the Tri-Lambda letters and sighs. “Your guys tried to run a dice game in my back booth during the playoffs. Siren's Call. Roll for it, I don't care.”","“Tri-Lambda,” the bartender says, and a couple of guys at the bar make wizard noises. “Ignore them. Siren's Call, and you drink it with your hands, not a spell.”"),
+		"greet",(a:"Dez is behind a folding table covered in dice and character sheets. “Welcome to Tri-Lambda, traveler. Roll for initiative or grab a soda, your call.”","A tall guy in a Tri-Lambda hoodie spins his chair around. “Dez, house president. Yes, the parties are real. No, nobody knows how we pull them off either.”"),
+		"pitch","“Tonight's campaign,” Dez announces, sliding a laminated card across the table. “Seven taverns, two side quests and one rendezvous with Omega Mu at a secret location. At every tavern, you drink. On every quest, you prove you're the smartest person in the room. Clear the board and you unlock the Beach House.”",
+		"decline","Dez nods solemnly. “Not every hero takes the quest. I'll tell the other houses to leave you alone today.”",
+		"declined","“You passed on the quest today,” Dez says. “The tavern doors reopen tomorrow.”",
+		"active","“The quest is still active,” Dez says, tapping your card. “Tri-Lambda doesn't abandon a campaign mid-dungeon.”",
+		"ready","Dez sees the full card and stands up so fast his chair rolls into the wall. “Boss defeated? Let me see the loot.”",
+		"failed","“Party wipe,” Dez says, looking at your half-empty card. “Respawn's tomorrow. Come back and we'll run it again.”",
+		"done","“You already beat today's campaign,” Dez says, grinning. “Go claim your loot at the Beach House.”",
+		"short","Dez flips through the card and winces. “You cleared every room, but you didn't grab enough loot. Six stamps is the minimum, and you're under. Respawn's tomorrow.”",
+		"short again","“You're still waiting to respawn,” Dez says. “New run tomorrow. Bring a better build.”",
+		"finale",(a:"Dez reads every stamp out loud like he's announcing a level-up. “Seven taverns. Two quests. One rendezvous. Tri-Lambda salutes you.”","Dez laminates your crawl card on the spot with a machine he keeps under the table. “This is going on the wall of legends. It's a small wall, but it's a good wall.”"),
+		"meet",(a:"Dez is leaning on a railing with a twenty-sided die rolling over his knuckles. “Omega Mu sent you? Cool. I'm your checkpoint. Also, you look great, which isn't part of the protocol.”","Dez waves you over with both arms. “Rendezvous successful! I was starting to think you got lost in a random encounter.”"),
+		"flirt pass",(a:"Dez fumbles the stamp, catches it and laughs. “Critical hit,” he says, stamping your card and adding his number in neat block letters. “In case you need a healer later.”","Dez goes quiet, then grins. “Okay, that worked on me. Double stamp.” He presses it down twice."),
+		"flirt fail",(a:"Dez nods like you just described a homebrew rule. “Bold strategy.” He stamps the card and gives you a fist bump.","“Ha. Nice try,” Dez says, stamping the card. “Natural one, but points for rolling.”")
+	),
+	"Epsilon Alpha Tau",(dm:
+		"name","Brooke","gender","female","arch","jock","partner","Sigma Epsilon Chi",
+		"img","dragonmods/scu/barcrawl/npc/BrookeHalvorsen.jpg",
+		"sirens",(a:"“EAT!” somebody at the pool table yells when you hold up your card, and the bartender grins. “Brooke's girls always come in like it's game day. Siren's Call. Chug it like a sports drink.”","The bartender slides a Siren's Call across with a fist bump. “Epsilon Alpha Tau. The last one of yours did lunges between rounds. Please don't.”"),
+		"greet",(a:"Brooke is doing lunges across the porch. “Hey! Epsilon Alpha Tau! You here to work or here to watch?”","A blonde in a volleyball jersey tosses you a sports drink before you can say anything. “Brooke, EAT captain. Hydrate. You look like you're about to go hard.”"),
+		"pitch","“Okay, listen up,” Brooke says, clapping once. “The crawl is a relay, and you're the whole team. Seven bars, two stops, and you check in with Sigma Epsilon Chi halfway. You drink at every bar, and every challenge is physical. Finish the course and the Beach House is yours. Quit, and I make you run stairs.”",
+		"decline","Brooke shrugs and goes back to her lunges. “Rest day. Respect. I'll tell everyone to back off today.”",
+		"declined","“Rest day, remember?” Brooke says between reps. “Tomorrow you're mine.”",
+		"active","“Why are you standing still?” Brooke points at your card. “Clock's running. Go!”",
+		"ready","Brooke sees the full card and shouts loud enough to wake the whole row. “Let's GO! Bring it in!”",
+		"failed","Brooke winces at your card. “You hit the wall. Everybody does once. Tomorrow you run it again and you don't stop.”",
+		"done","“You already crushed it today,” Brooke says, high-fiving you hard enough to sting. “Go celebrate at the Beach House.”",
+		"short","Brooke counts the stamps and shakes her head. “You finished, and that counts for something, but six is the line and you're under it. Rest up. Tomorrow you run it again and you score.”",
+		"short again","“Nope, you're benched for today,” Brooke says. “Hydrate. Tomorrow you get back out there.”",
+		"finale",(a:"Brooke grabs your card and holds it over her head like a trophy. “Full card! EAT, get out here!” Three girls in athletic shorts come out to cheer.","Brooke checks every stamp, then slaps the card back into your hand. “That's a podium finish. I'm proud of you. Don't make it weird.”"),
+		"meet",(a:"Brooke is stretching against a lamppost, one foot up on the rail. “Took you long enough. The Epsilon Alpha Tau stamp is right here. Earn it.”","Brooke jogs up to you, barely winded. “You're my crawler? Cool. Hit me with your best, and make it fast, I'm on a split.”"),
+		"flirt pass",(a:"Brooke laughs and punches your shoulder. “Smooth. Okay.” She stamps your card and writes her number down the side. “Text me if you ever want a running buddy.”","Brooke's grin gets wider. “I like confidence.” She stamps the card twice, hard."),
+		"flirt fail",(a:"Brooke raises an eyebrow. “Did you practice that? You should practice more.” She stamps the card anyway.","“Cute,” Brooke says, already stretching again. She stamps your card without breaking her rhythm.")
+	),
+	"Sigma Epsilon Chi",(dm:
+		"name","Tanner","gender","male","arch","jock","partner","Epsilon Alpha Tau",
+		"img","dragonmods/scu/barcrawl/npc/TannerBriggs.jpg",
+		"last","Briggs","race","white","room img","dragonmods/scu/barcrawl/rooms/TannerRoom.jpg",
+		"offer pass",(a:"Tanner leans in, grinning. “Real talk. I got a room at $barcrawl_hotel. You, me, a quick warmup before the back half? Hydration provided.”","Tanner jerks a thumb up the street. “My room at $barcrawl_hotel is right there. You wanna come up?”"),
+		"offer fail",(a:"“Okay, that line was bad,” Tanner says, laughing. “But you're hot, so it evens out. I got a room at $barcrawl_hotel. Wanna come up?”","Tanner shrugs off the joke. “Whatever. You wanna skip the talking and come up to my room at $barcrawl_hotel?”"),
+		"room line",(a:"Tanner's room at $barcrawl_hotel has a lacrosse bag dumped by the door, protein shakers on every surface and a towel hanging off the TV.","Tanner kicks a pile of gym clothes into the corner. “Housekeeping hates me,” he says proudly."),
+		"hookup satisfied",(a:"Tanner high-fives you, then stamps the bonus box so hard the card dents. “Personal best,” he says.","“Bro,” Tanner says, flat on his back. “That's a bonus stamp. That's two bonus stamps. I only have one, but still.”"),
+		"hookup unsatisfied",(a:"Tanner shrugs and tosses you your card. “Good hustle,” he says, the way a coach says it after a loss.","Tanner is already looking at his phone. He hands back your card without the bonus stamp."),
+		"sirens",(a:"“Sigma Epsilon Chi. Tanner's boys,” the bartender says, already pouring. “He still owes me for a barstool. Siren's Call, and you stay on yours.”","Half the bar starts chanting “keg stand” the second they see your Sigma Epsilon Chi letters. The bartender waves them off and sets down a Siren's Call. “One glass. No hoses.”"),
+		"greet",(a:"Tanner is sitting on a cooler on the lawn with a lacrosse stick across his knees. “Sigma Epsilon Chi, bro! Grab a seat. Not that cooler, that one's for emergencies.”","A huge guy in a backwards cap crushes your hand in a shake. “Tanner. I hold the house record for keg stands. Ask me how long.”"),
+		"pitch","“Bar crawl, bro,” Tanner says, like those are the two holiest words he knows. “Seven bars. At every bar, you drink, and then you do something that makes the bar remember you. Two stops in between, and you check in with the EAT girls halfway. Finish and you get into the Beach House.”",
+		"decline","Tanner looks hurt, then recovers. “All good, bro. I'll tell the houses you're sitting this one out.”",
+		"declined","“You're sitting this one out, bro,” Tanner says. “Tomorrow, though. Tomorrow you're crawling.”",
+		"active","“Bro. Why are you here?” Tanner points at your card. “The bars are that way.”",
+		"ready","Tanner sees the full card and tackles you into a bear hug. “LEGEND. Give me that.”",
+		"failed","Tanner takes your half-empty card and pats you on the back. “You tapped out. It happens to the best of us. Tomorrow, we go again.”",
+		"done","“You already did it today!” Tanner says. “Beach House, bro. Go.”",
+		"short","Tanner stares at the card for a long time. “Bro, you went the distance, but you're short on stamps. You need six. Tomorrow we go again, and you bring it.”",
+		"short again","“You're done for today, bro,” Tanner says, patting your shoulder. “Tomorrow. Big comeback.”",
+		"finale",(a:"Tanner reads your card, then chest-bumps you so hard you take a step back. “Full card! Somebody get this crawler a hat!”","Tanner pins your card to the house corkboard, between a lacrosse schedule and a pizza menu. “Hall of fame, bro.”"),
+		"meet",(a:"Tanner is doing pull-ups on whatever's nearby. He drops down when he sees you. “You're the EAT crawler? Sick. I've got your stamp.”","Tanner jogs up holding a sports drink in each hand. “Hydration station! Then the stamp. Then whatever.”"),
+		"flirt pass",(a:"Tanner grins like he just scored. “Okay, you're fun.” He stamps your card and scrawls his number under it. “Call me if you need a spot.”","Tanner flexes on purpose, then laughs at himself. “Double stamp for that.”"),
+		"flirt fail",(a:"Tanner squints. “Was that a joke? I'm gonna laugh just in case.” He laughs and stamps your card.","“Nice,” Tanner says, clearly not hearing a word. He stamps your card and offers a fist bump.")
+	),
+	"Sigma Delta Tau",(dm:
+		"name","Val","gender","female","arch","playboy","partner","Chi Chi Chi",
+		"img","dragonmods/scu/barcrawl/npc/ValentinaCruz.jpg",
+		"sirens",(a:"The bartender reads the Sigma Delta Tau letters and straightens up a little. “Val's crew. She always sends me the pretty ones.” He sets a Siren's Call in front of you. “On the crawl, it's this. Off the crawl, ask me again.”","“Sigma Delta Tau,” the bartender says, loud enough that the guys at the bar turn around. “There, every head in here is yours. Siren's Call. Make them watch you drink it.”"),
+		"greet",(a:"Val is draped across a porch swing in sunglasses, though the sun isn't really cooperating. “Sigma Delta Tau. Come in, babe, and tell me something interesting.”","A woman in a silk top looks you over slowly and smiles. “Val. Social chair. I decide who gets invited to everything.”"),
+		"pitch","“The crawl,” Val says, sliding her sunglasses down her nose, “is how I find out who's actually charming and who just thinks they are. Seven bars, two stops and a little rendezvous with Chi Chi Chi halfway through. At every bar, you drink, and you work the room. Impress me and the Beach House door opens.”",
+		"decline","Val pouts. “Your loss, babe. I'll tell the other houses you're not on the menu today.”",
+		"declined","“You already said no today, babe,” Val says. “I don't ask twice in one day.”",
+		"active","“Babe.” Val taps your card with one long nail. “Why are you talking to me when there's a whole Wharf to charm?”",
+		"ready","Val sits up when she sees the full card. “Oh? Show me.”",
+		"failed","Val reads your card and clicks her tongue. “You lost your nerve. That's not a crime, it's just boring. Try again tomorrow.”",
+		"done","“You already finished,” Val says. “I've been telling people about you. Go be seen at the Beach House.”",
+		"short","Val turns the card over and back again. “You showed up at every bar and still didn't impress anyone. Six stamps gets you through the door, and you don't have them. Try again tomorrow.”",
+		"short again","“We already talked about your card,” Val says, without looking up. “Tomorrow, sweetie.”",
+		"finale",(a:"Val reads every stamp, then kisses the corner of the card and hands it back. “Officially charming. I'll make sure everyone hears about it.”","Val laughs, low and pleased. “Full card. You've got game, babe. I'm putting you on every list I have.”"),
+		"meet",(a:"Val is leaning against a railing like she was posed there. “Chi Chi Chi said you were cute. They undersold it. Come get your stamp.”","Val raises a hand without getting up. “Over here, crawler. Make it worth my time.”"),
+		"flirt pass",(a:"Val bites her lip and laughs. “Okay. That was good.” She stamps your card and writes her number with a lipstick kiss next to it.","“Mm,” Val says, stepping closer. “You can stay.” She stamps the card twice."),
+		"flirt fail",(a:"Val pats your cheek. “Sweet. Keep practicing.” She stamps the card.","Val looks at you for a long beat. “No,” she decides, and stamps your card anyway.")
+	),
+	"Chi Chi Chi",(dm:
+		"name","Rhett","gender","male","arch","playboy","partner","Sigma Delta Tau",
+		"img","dragonmods/scu/barcrawl/npc/RhettCalloway.jpg",
+		"last","Calloway","race","white","room img","dragonmods/scu/barcrawl/rooms/RhettRoom.jpg",
+		"offer pass",(a:"Rhett tucks the stamp into his pocket. “I keep a room at $barcrawl_hotel for nights like this,” he says. “Come up. The crawl can wait twenty minutes.”","Rhett leans close enough that you can smell his cologne. “Let me show you my room at $barcrawl_hotel. I think you'll like the view.”"),
+		"offer fail",(a:"“The line needed work,” Rhett says, smiling anyway. “The rest of you doesn't. I have a room at $barcrawl_hotel.”","Rhett lets the silence hang, then shrugs. “Forget the line. Come up to my room at $barcrawl_hotel and show me what you actually meant.”"),
+		"room line",(a:"Rhett's room at $barcrawl_hotel is spotless. There's a bottle chilling on the dresser, two glasses already set out and a shirt pressed for tomorrow.","Rhett dims the lights before you're all the way through the door. He has clearly done this before."),
+		"hookup satisfied",(a:"Rhett stamps the bonus box and signs his initials next to it. “I don't do that for everyone,” he says.","Rhett is quiet for a second, then laughs. “Okay. You earned it.” He stamps the bonus box."),
+		"hookup unsatisfied",(a:"Rhett buttons his shirt and hands back your card. “Thanks for stopping by,” he says, and the bonus box stays empty.","“Not bad,” Rhett says, which from him sounds a lot like a no. The bonus box stays empty."),
+		"sirens",(a:"The bartender glances at the Chi Chi Chi letters and rolls his eyes. “Rhett's people. You want it in a real glass, right?” He pours your Siren's Call into a plastic cup anyway.","“Tri-Chi,” the bartender says flatly, and two girls at the end of the bar look over. “Yeah, they always do. Siren's Call. Try to finish it before you start working the room.”"),
+		"greet",(a:"Rhett is holding court on the porch with a drink in a real glass, not a red cup. “Welcome to Chi Chi Chi. We're the ones the other houses talk about.”","A guy in a linen shirt, unbuttoned one button too far, smiles at you. “Rhett. You've probably heard of me. Come in.”"),
+		"pitch","“Here's the game,” Rhett says, swirling his drink. “Seven bars, two stops, and halfway through you meet one of the Sigma Delta Tau girls. At every bar you drink, and you charm somebody. Numbers, free rounds, whatever you can get. Finish and you get a pass to the Beach House. Fail and, well, nobody remembers the ones who fail.”",
+		"decline","Rhett shrugs. “Suit yourself. I'll tell the other houses to give you some room today.”",
+		"declined","“You passed today,” Rhett says. “Come back tomorrow when you're feeling braver.”",
+		"active","“You're still on the clock,” Rhett says, glancing at your card. “Go be charming somewhere I'll hear about it.”",
+		"ready","Rhett takes your full card and smiles slowly. “Look at you.”",
+		"failed","Rhett looks at your card and sighs through his nose. “You ran out of nerve. Shake it off. Tomorrow's another night.”",
+		"done","“You already did it,” Rhett says. “Enjoy the Beach House. Mention my name.”",
+		"short","Rhett smiles, but he doesn't take the card. “You walked the whole route, I'll give you that. But the Beach House wants six stamps, and you came back light. Tomorrow's another night.”",
+		"short again","“Same card, same answer,” Rhett says. “Come see me tomorrow.”",
+		"finale",(a:"Rhett reads the card and raises his glass to you. “To the newest legend of the Wharf.”","Rhett pockets your card. “I'm framing this. Don't let it go to your head.”"),
+		"meet",(a:"Rhett is waiting with two drinks, which he hands to a couple walking by the second he sees you. “Sigma Delta Tau sent me the cutest crawler. I'm Rhett. Shall we?”","Rhett pushes off the wall and smiles at you. “There you are. I'd started to think you stood me up.”"),
+		"flirt pass",(a:"Rhett laughs, surprised. “Oh, you're good.” He stamps your card and tucks his business card in with it.","Rhett leans in close. “I'll remember that.” He stamps your card twice."),
+		"flirt fail",(a:"Rhett smiles politely. “Cute.” He stamps the card.","“I've heard that one before,” Rhett says, stamping your card. “But you said it nicely.”")
+	),
+	"Nu Delta",(dm:
+		"name","Mabel","gender","female","arch","loser","partner","Sigma Tau Delta",
+		"img","dragonmods/scu/barcrawl/npc/MabelFinch.jpg",
+		"sirens",(a:"The bartender squints at your card. “Nu Delta? They're still a house?” He thinks about it, then pours a Siren's Call. “Good for you. Seriously. Drink up.”","Nobody chants when you hold up your Nu Delta card. The bartender sets down a Siren's Call and taps the bar twice. “Answer the call,” he says, just to you, and somehow that's better."),
+		"greet",(a:"Mabel opens the door four inches. “Oh! A person. Hi. Welcome to Nu Delta. Sorry about the porch, we're fixing the porch.”","A girl in an oversized cardigan is sweeping the steps of a house with one shutter hanging off. “You're here on purpose? Wow. Welcome to Nu Delta.”"),
+		"pitch","“So the crawl is kind of our one big thing,” Mabel says, twisting her sleeve. “Seven bars, two stops, and halfway through you meet someone from Sigma Tau Delta, which is fine, they're nice, they're like us. At every bar you drink, and you do the dare. The dares are embarrassing. That's the point. If you finish, you get into the Beach House. Nobody from Nu Delta has ever finished.”",
+		"decline","Mabel nods quickly. “No, totally, that's fair. I'll tell everyone not to bug you today. Not that anyone listens to me.”",
+		"declined","“You said no today, which is fine,” Mabel says. “Really. I'll be here tomorrow. I'm always here.”",
+		"active","“You're still going? That's amazing,” Mabel whispers. “Keep going. Please.”",
+		"ready","Mabel sees the full card and covers her mouth with both hands. “Oh my gosh. Oh my gosh.”",
+		"failed","Mabel looks at your card and gives you a small, sad smile. “That's further than I ever got. Try again tomorrow? I'll be here.”",
+		"done","“You did it already!” Mabel says. “I told the girls. Nobody believed me. Go to the Beach House before they change their minds.”",
+		"short","Mabel counts the stamps twice, like the number might change. “You finished the whole thing, which is amazing, but they won't let you in with fewer than six stamps. I'm so sorry. Try again tomorrow? I'll be here.”",
+		"short again","“They still won't take that card,” Mabel says softly. “Tomorrow, okay? I believe in you.”",
+		"finale",(a:"Mabel holds your card like it might break. “You finished. Someone from our house finished.” She sniffles. “Sorry. Allergies.”","Mabel tapes your card to the fridge, right in the middle. “That's going to stay there forever. Or until the fridge dies.”"),
+		"meet",(a:"Mabel is sitting on a bench, clutching the stamp in both hands. “Hi! You found me. Nobody ever finds me. Sigma Tau Delta said you were coming.”","Mabel waves, then second-guesses the wave and lowers her hand. “Are you the crawler? Sorry. Hi. I have your stamp.”"),
+		"flirt pass",(a:"Mabel turns bright red. “Me? Really?” She stamps your card and writes her number in tiny handwriting. “You don't have to use it.”","Mabel laughs, a real one, and covers her face. “Okay. Okay. Double stamp. Don't tell anyone.”"),
+		"flirt fail",(a:"Mabel nods politely. “Ha. Yeah.” She stamps your card and stares hard at the ground.","“Oh, that's nice,” Mabel says, stamping your card with great concentration.")
+	),
+	"Sigma Tau Delta",(dm:
+		"name","Gordie","gender","male","arch","loser","partner","Nu Delta",
+		"img","dragonmods/scu/barcrawl/npc/GordiePruitt.jpg",
+		"last","Pruitt","race","white","room img","dragonmods/scu/barcrawl/rooms/GordieRoom.jpg",
+		"offer pass",(a:"Gordie stares at the stamp in his hand. “So, uh, I'm staying at $barcrawl_hotel because we got kicked out of the house again,” he says. “Do you, um, want to see it? The room. With me in it.”","“Okay, this is crazy,” Gordie says, “but I have a room at $barcrawl_hotel, and I'm pretty sure you just flirted with me. Do you want to come up?”"),
+		"offer fail",(a:"Gordie laughs too loud. “That was awful. I love it. Do you want to come up to my room at $barcrawl_hotel? You can say no. Everyone does.”","“I'll be honest,” Gordie says, “nobody has ever flirted with me badly before. Or at all. My room at $barcrawl_hotel is right there, if you want.”"),
+		"room line",(a:"Gordie's room at $barcrawl_hotel has a mattress dragged onto the floor, even though there's a perfectly good bed frame right next to it. He doesn't explain.","Gordie shoves a pile of laundry into the bathroom and shuts the door on it. “So. Welcome.”"),
+		"hookup satisfied",(a:"Gordie stamps the bonus box and holds the card up to the light like a winning lottery ticket. “I'm framing this,” he whispers.","“That was the best night of my life,” Gordie says, completely serious, and he stamps the bonus box twice."),
+		"hookup unsatisfied",(a:"Gordie hands back your card. “Still the best night I've had this year,” he says, and the bonus box stays empty.","“It's okay,” Gordie says, mostly to himself. He forgets about the bonus stamp entirely."),
+		"sirens",(a:"“Sigma Tau Delta,” the bartender reads, and his face goes flat. “Gordie's still banned. You're not Gordie, right?” He pours a Siren's Call. “Cash first.”","The guys at the bar laugh when they see your Sigma Tau Delta letters. The bartender doesn't. “They lost the charter twice,” he says, pouring your Siren's Call. “Show them how to finish something.”"),
+		"greet",(a:"Gordie is on a mattress on the front lawn, which seems to be where he lives. “Welcome to Sigma Tau Delta! We lost our charter twice, but we got it back once.”","A guy with a patchy beard and a peeling Sigma Tau Delta shirt waves at you. “Hey! Gordie. You want a warm soda? We only have warm soda.”"),
+		"pitch","“Okay, the crawl,” Gordie says, sitting up on the mattress. “Seven bars, two stops, and halfway through you meet one of the Nu Delta girls. At every bar you drink, and you do the dare on the card. The dares are humiliating. I wrote most of them about myself. If you finish, you get into the Beach House, which nobody from our house has done. Ever.”",
+		"decline","Gordie lies back down. “Yeah, no, that's smart. I'll tell the other houses to leave you alone. They mostly leave me alone anyway.”",
+		"declined","“You already said no,” Gordie says from the mattress. “Smart. I should've said no a lot more in my life.”",
+		"active","“Dude, you're still crawling?” Gordie sits up. “Don't stop. You're our only hope.”",
+		"ready","Gordie sees the full card and falls off the mattress. “No way. No WAY.”",
+		"failed","Gordie looks at your card and nods. “Yeah, that's about where I passed out too. Tomorrow, man. Tomorrow's always there.”",
+		"done","“You already did it!” Gordie says. “I told the guys. They think I'm lying. Go to the Beach House and prove it.”",
+		"short","Gordie squints at the card. “Dude, you made it to the end. That's more than me. But the Beach House guys want six stamps, and you didn't get there. Tomorrow, man.”",
+		"short again","“Still not enough stamps, man,” Gordie says from the mattress. “Tomorrow's always there.”",
+		"finale",(a:"Gordie holds your card up to the sky. “A Sigma Tau Delta crawler finished the crawl!” Somewhere inside the house, a guy yells “No way!” and something breaks.","Gordie staples your card to the front door. “Now everybody sees it. Even the other houses.”"),
+		"meet",(a:"Gordie is waiting with a bouquet of flowers he obviously pulled out of a planter. “Nu Delta's crawler! These are for you. Please don't tell the city.”","Gordie waves both arms like he's guiding in a plane. “Over here! I've got your stamp! I didn't lose it this time!”"),
+		"flirt pass",(a:"Gordie stares at you. “Wait. Are you flirting with me?” He stamps your card twice and writes his number, then crosses it out and writes it again, neater.","Gordie laughs so hard he snorts. “Nobody's ever said that to me.” He stamps your card like he's going to remember this night for the rest of his life."),
+		"flirt fail",(a:"Gordie nods. “Yeah, I'd also turn me down.” He stamps your card.","Gordie laughs a beat late. “Ha! Good one.” He stamps your card.")
+	),
+	"Phi Mu Sigma",(dm:
+		"name","Kayla","gender","female","arch","average","partner","Phi Mu Lambda",
+		"img","dragonmods/scu/barcrawl/npc/KaylaBrennan.jpg",
+		"sirens",(a:"“Phi Mu Sigma,” the bartender says. “The normal house.” He smiles for the first time all night and sets down a Siren's Call. “Nobody in here's going to give you any trouble.”","The bartender bangs the bar twice. “Phi Mu Sigma on the crawl!” Half the bar yells “Answer the call!” back, and you get a Siren's Call and a round of applause."),
+		"greet",(a:"Kayla is on the porch with a stack of flyers and a friendly smile. “Hey! Welcome to Phi Mu Sigma. We're the normal house, I promise.”","A girl in a Phi Mu Sigma sweatshirt waves from a lawn chair. “Hi! I'm Kayla. Want a cookie? They're from a box, but they're good.”"),
+		"pitch","“So, the crawl,” Kayla says. “It's honestly really fun. Seven bars, two stops, and you meet someone from Phi Mu Lambda halfway. You drink at every bar and do something small and fun. Take a picture, make a friend, that kind of thing. If you finish, you get a pass to the Beach House.”",
+		"decline","“No worries at all,” Kayla says. “I'll let the other houses know you're taking it easy today.”",
+		"declined","“Taking it easy today, right?” Kayla says. “Totally fine. The crawl will be here tomorrow.”",
+		"active","“How's it going?” Kayla looks at your card. “You're doing great. Keep going!”",
+		"ready","Kayla sees the full card and lights up. “You finished! Come here, come here.”",
+		"failed","Kayla gives your card a sympathetic look. “That's okay. It's a lot of drinking. Come back tomorrow and try again.”",
+		"done","“You already did it,” Kayla says. “Have fun at the Beach House!”",
+		"short","Kayla counts the stamps and bites her lip. “You finished, which is great! But you need six stamps for the pass, and you're a little short. Come back tomorrow and try again?”",
+		"short again","“Aw, you can't turn it in twice,” Kayla says. “Come back tomorrow and try again!”",
+		"finale",(a:"Kayla hugs you, card and all. “I knew you'd do it. Okay, the girls want a picture.”","Kayla stamps your card with the house stamp, a smiley face. “Official. You're one of us now, kind of.”"),
+		"meet",(a:"Kayla is sitting on a railing, swinging her feet. “Hey! You're the Phi Mu Lambda crawler? I'm Kayla. How's it going so far?”","Kayla waves you over with a smile. “You found me! I was starting to worry.”"),
+		"flirt pass",(a:"Kayla laughs and tucks her hair behind her ear. “That's really sweet.” She stamps your card and adds her number. “If you want to hang out sometime.”","Kayla grins. “Okay, you're fun. Double stamp.”"),
+		"flirt fail",(a:"Kayla smiles kindly. “Ha, thanks.” She stamps your card.","“Aw,” Kayla says, and stamps your card with a friendly pat on the arm.")
+	),
+	"Phi Mu Lambda",(dm:
+		"name","Matt","gender","male","arch","average","partner","Phi Mu Sigma",
+		"img","dragonmods/scu/barcrawl/npc/MattDelgado.jpg",
+		"last","Delgado","race","latin","room img","dragonmods/scu/barcrawl/rooms/MattRoom.jpg",
+		"offer pass",(a:"Matt rubs the back of his neck. “So, this is forward, but I've got a room at $barcrawl_hotel. Want to come up for a bit before you finish the crawl?”","Matt grins. “Hey, no pressure, but my room at $barcrawl_hotel is right around the corner.”"),
+		"offer fail",(a:"Matt laughs. “Okay, the line was rough. You're still cute, though. Want to come up to my room at $barcrawl_hotel?”","“I'll be honest, I didn't really hear the line,” Matt says. “I was too busy looking at you. Want to come up to my room at $barcrawl_hotel?”"),
+		"room line",(a:"Matt's room at $barcrawl_hotel is neat and normal, just a duffel bag, a phone charger and a Phi Mu Lambda hoodie tossed over the chair.","Matt holds the door for you and turns on the lamp. “It's not much,” he says, “but the bed is comfy.”"),
+		"hookup satisfied",(a:"Matt stamps the bonus box and grins. “Okay, that was amazing,” he says.","“Wow,” Matt says, still catching his breath, and he stamps the bonus box without a second thought."),
+		"hookup unsatisfied",(a:"Matt hands back your card with an easy smile. “That was fun,” he says, and the bonus box stays empty.","“Thanks,” Matt says kindly, but he doesn't pick up the stamp again."),
+		"sirens",(a:"“Phi Mu Lambda,” the bartender says, nodding. “Matt's house. Good guys, decent tippers.” He slides you a Siren's Call. “Keep that streak going.”","The bartender bangs the bar twice when he sees your Phi Mu Lambda letters, and half the room yells “Answer the call!” back. “Siren's Call,” he says. “Easy one for the easy house.”"),
+		"greet",(a:"Matt is grilling hot dogs on the front lawn. “Hey, welcome to Phi Mu Lambda. Want a hot dog? There's plenty.”","A guy in a ball cap gives you an easy nod. “Matt. Phi Mu Lambda. We're chill. Come on in.”"),
+		"pitch","“It's a bar crawl, dude,” Matt says, flipping a hot dog. “Seven bars, two stops, and you meet one of the Phi Mu Sigma girls halfway. You have a drink at every bar and do something small. Selfie with some strangers, toast the room, nothing crazy. If you finish, you get a pass for the Beach House.”",
+		"decline","“Totally cool,” Matt says. “I'll let everybody know you're taking a day.”",
+		"declined","“You're taking a day, dude,” Matt says. “Come back tomorrow. I'll save you a hot dog.”",
+		"active","“You're still out there, right?” Matt checks your card. “Nice. Keep it rolling.”",
+		"ready","Matt sees the full card and drops his tongs. “Dude! You did it!”",
+		"failed","Matt shrugs. “Didn't make it? No big deal. Run it back tomorrow.”",
+		"done","“You already finished today,” Matt says. “Beach House, man. Go have fun.”",
+		"short","Matt counts the stamps and shrugs. “You finished, but you need six to get in, and you're under. No big deal. Run it back tomorrow.”",
+		"short again","“Card's already turned in, man,” Matt says. “Run it back tomorrow.”",
+		"finale",(a:"Matt gives you a hug with one arm and a hot dog with the other. “Proud of you, dude.”","Matt holds up your card for the guys on the porch. They all cheer, mostly because he told them to."),
+		"meet",(a:"Matt is leaning against a rail with his hands in his pockets. “Hey! You're the Phi Mu Sigma crawler? I'm Matt. How's the crawl treating you?”","Matt waves. “There you are. I was about to send a search party.”"),
+		"flirt pass",(a:"Matt laughs and rubs the back of his neck. “That's, yeah, okay.” He stamps your card and writes his number on it. “If you want to grab food sometime.”","Matt grins. “You're fun. Double stamp.”"),
+		"flirt fail",(a:"Matt smiles. “Ha, nice.” He stamps your card.","“Appreciate it,” Matt says, and stamps your card with a friendly nod.")
+	)
+	))
+}
+
+:: wharf bar crawl data dares
+{
+(set:$barcrawl_dares to (dm:
+	"nerd",(dm:
+		"male",(a:"The next rule is in neat handwriting, initialed by $barcrawl_rep_name: name every spirit in the $barcrawl_drink_label without asking. The bartender agrees to judge.","The card says to beat a stranger at bar trivia. There's a guy at the end of the bar who looks like he knows a lot about baseball.","The card wants you to total the whole bar's tab from memory. The bartender slides over a stack of receipts to check your math."),
+		"female",(a:"The card says to name every spirit in the $barcrawl_drink_label without asking. The bartender leans on the bar, amused, and agrees to judge.","The card says to win a round of bar trivia against the smuggest guy in the room. He's easy to spot.","The card says to work out how many drinks the bartender has poured tonight from the tip jar alone. The bartender is curious enough to count."),
+		"pass",(a:"You nail it, and the bartender actually applauds. A guy at the bar holds up his hand for a high five, and you give him one.","You get it right. The bartender initials your card with a flourish. “Smart one,” the bartender says."),
+		"fail",(a:"You get it wrong, and the bartender tells you the right answer with a little too much enjoyment. Still, a stamp's a stamp.","Close, but no. The bartender stamps your card out of pity and pours you a glass of water.")
+	),
+	"jock",(dm:
+		"male",(a:"The card says chug race. A regular at the end of the bar cracks his knuckles and slams his glass down next to yours.","The card says arm wrestle the biggest guy in the bar. He's already rolling up his sleeve.","The card says twenty push-ups on the bar floor while the bartender counts. The floor's a little sticky."),
+		"female",(a:"The card says chug race. A guy at the bar laughs until you pick up the glass, and then he stops laughing.","The card says arm wrestle a guy at the bar and win. He thinks it's cute. You'll see.","The card says hold a plank on the bar rail until the song ends. The bartender turns the music up."),
+		"pass",(a:"You win, clean. The bar erupts, and somebody bangs a fist on the counter until the bartender stamps your card.","You finish first and the room cheers. Your arms burn, but the stamp looks great."),
+		"fail",(a:"You lose, and you lose loud. Somebody films it. The bartender stamps your card anyway, because you showed up.","You don't quite make it. The bar gives you a sympathy cheer and the bartender stamps your card.")
+	),
+	"playboy",(dm:
+		"male",(a:"The card says get someone's number written on it, in their handwriting. There's a woman two stools down who's been watching you since you walked in.","The card says talk the bartender into a free shot. The bartender looks like a hard sell.","The card says get a stranger to slow dance with you to whatever's playing, even if it's not a slow song."),
+		"female",(a:"The card says get a guy to write his number on it, and then walk away without giving him yours. There's no shortage of volunteers.","The card says get the bartender to name a drink after you. The bartender raises an eyebrow and waits.","The card says get three guys to buy the next crawler a round. You just need to find three guys."),
+		"pass",(a:"It works. It works so well that the person next to you asks how you did it. The bartender stamps your card with a wink.","Easy. You make it look effortless, and the bartender stamps your card before you even ask."),
+		"fail",(a:"It doesn't land. There's a polite smile and a long silence. The bartender stamps your card and tells you not to quit your day job.","You get shot down, gently but completely. The bartender stamps your card anyway and pats your hand.")
+	),
+	"loser",(dm:
+		"male",(a:"The card says stand on your stool and tell the whole bar, loudly, that you're a $greek_img pledge and you've never been kissed.","The card says sing the chorus of whatever's playing, solo, with full commitment. The bartender hands you a straw to use as a microphone.","The card says ask the most intimidating person in the bar to rate your outfit from one to ten, and accept the answer."),
+		"female",(a:"The card says climb onto your stool and announce that you're the official mascot of $greek_img tonight. In a mascot voice.","The card says ask a total stranger to give you a piggyback ride to the bathroom and back.","The card says do your best impression of the bartender, out loud, to the bartender."),
+		"pass",(a:"You do it. Your face is on fire, but you do it, and a couple of people actually clap. The bartender stamps your card, grinning.","You commit completely. It's terrible, and the bar loves it. Somebody yells the name of your house as the bartender stamps your card."),
+		"fail",(a:"You chicken out. The bartender saw the whole thing and stamps your card with a little sad face drawn next to it.","You can't make yourself do it. The bartender stamps your card, shaking their head with a smile.")
+	),
+	"average",(dm:
+		"male",(a:"The card says get a selfie with the loudest table in the bar, everybody holding up their drinks.","The card says get a stranger to raise a glass and toast $greek_img with you.","The card says learn one regular's name and their whole life story before the song ends."),
+		"female",(a:"The card says get a selfie with a total stranger at the bar, both of you making the same face.","The card says get a table of strangers to toast $greek_img with you.","The card says get someone to teach you a bar trick, and pull it off on the first try."),
+		"pass",(a:"Done and done. The picture's great, and the bartender stamps your card like it's a passport.","It goes perfectly. The bartender stamps your card and tells you to come back sometime."),
+		"fail",(a:"It's a little awkward, and the photo's blurry. It still counts. The bartender stamps your card.","Nobody really goes for it, but the bartender takes pity on you and stamps the card.")
+	)
+	))
+}
+
+:: wharf bar crawl data bars
+{
+(set:$barcrawl_bars to (dm:
+	"Bare Bliss Cove Cabana",(dm:
+		"open","true","drink","black magic","label","Black Magic","price",18,"lo",20,"hi",26,
+		"hint","the tiki bar on North Beach",
+		"lines",(a:"“Crawl card, huh? Then you want the Black Magic,” the bartender says, already reaching for the dark rum. “Nobody leaves the cabana without trying it.”","The bartender spots the Greek letters on your card and laughs. “Black Magic. It's the only answer here.”")
+	),
+	"Bitches Paradise",(dm:
+		"open","true","drink","the slave","label","The Slave","price",18,"lo",18,"hi",22,
+		"hint","at the Pier Entrance",
+		"lines",(a:"The bartender looks you up and down. “A crawler. Here you drink The Slave. You don't get a vote.”","The bartender taps a black lacquered nail on the menu. “The Slave. Kneel to it or leave.”")
+	),
+	"Dragons Lair Lounge",(dm:
+		"open","true","drink","blood wine","label","Blood Wine","price",25,"lo",18,"hi",24,
+		"hint","downstairs in the Dragon's Lair gaming store on the Main Beach Walk",
+		"lines",(a:"Jack slides a dice tray out of the way. “Another crawler? Blood Wine. It's what the dungeon serves.”","Jack doesn't even ask. He just reaches for the dark bottle. “Blood Wine. House rules for crawlers.”")
+	),
+	"End of the Road",(dm:
+		"open","true","drink","desperation","label","Desperation","price",15,"lo",12,"hi",22,
+		"hint","on Prison Road",
+		"lines",(a:"“You came all the way out here for the crawl? Desperation, then,” the bartender says. “Seems fitting.”","The bartender glances at the prison lights through the window. “Desperation. Everybody out here has had one.”")
+	),
+	"Loveboat Bar",(dm:
+		"open","true","drink","liquid courage","label","Liquid Courage","price",11,"lo",14,"hi",18,
+		"hint","on the Commercial Dock",
+		"lines",(a:"“Welcome aboard!” Isaac says. “Your captain recommends the Liquid Courage, and so do the Greeks.”","Isaac spins under the disco ball. “Liquid Courage. That's the crawl drink on this boat.”")
+	),
+	"Nessus",(dm:
+		"open","true","drink","hurricane","label","Hurricane","price",9,"lo",16,"hi",20,
+		"hint","in the North Alley",
+		"lines",(a:"“Crawl kid,” the bartender says over the metal. “Hurricane. That's the drink of the ninth circle.”","The bartender doesn't look up from the speakers. “Hurricane. Don't spill it, the floor's seen enough.”")
+	),
+	"The Silk and Sax",(dm:
+		"open","true","drink","gin sour","label","Gin Sour","price",7,"lo",12,"hi",15,
+		"hint","on the Main Pier",
+		"lines",(a:"“The crawl stops here every term,” the bartender says. “Gin Sour. Nice and slow, like the music.”","The bartender nods toward the saxophone player. “Gin Sour. Sip it like you mean it.”")
+	),
+	"Sindaenes Winery",(dm:
+		"open","true","drink","miruvor","label","Miruvor","price",35,"lo",10,"hi",14,
+		"hint","the Winery on Beach Walk North",
+		"lines",(a:"Sindaene herself sets down a small glass. “A crawler in my tasting room. You'll take a pour of Miruvor, and you'll actually taste it.”","“Miruvor,” Sindaene says. “A small pour, at a crawl price, because the Greeks keep my cellar busy.”")
+	),
+	"The Sirens Call",(dm:
+		"open","true","drink","sirens call","label","Siren's Call","house greet","sirens","price",9,"lo",8,"hi",12,
+		"hint","on the SCU Campus",
+		"lines",(a:"“Answer the call!” the bartender yells, and half the bar yells it back. “Siren's Call for the crawler!”","The bartender bangs the bar twice. “Another crawler. You know what you're drinking.”")
+	),
+	"The Travellers Inn",(dm:
+		"open","true","drink","raging flamer","label","Raging Flamer","price",19,"lo",22,"hi",26,
+		"hint","ask around the SCU Campus",
+		"lines",(a:"“You found us. Most crawlers never do,” Joe Sarano says, grinning. “Raging Flamer. Don't breathe on it.”","Suzie Morehead sets a glass in front of you and lights it. “Raging Flamer. Crawl rules.”")
+	),
+	"Wharf Rat",(dm:
+		"open","true","drink","keoke coffee","label","Keoke Coffee","price",15,"lo",12,"hi",16,
+		"hint","on Beach Walk South",
+		"lines",(a:"“Crawler! Keoke Coffee,” the bartender says. “You'll need the caffeine for the rest of the route.”","The bartender is singing along to the Dead. “Keoke Coffee. Keeps the crawl alive.”")
+	),
+	"Whisper Lounge",(dm:
+		"open","true","drink","martini","label","Martini","price",8,"lo",16,"hi",19,
+		"hint","through a door in the South Alley",
+		"lines",(a:"The bartender leans close and keeps her voice low. “Martini. Quietly.”","“Shh,” the bartender says. “Crawlers drink martinis here, and they don't shout about it.”")
+	),
+	"Purple Oyster Bar",(dm:
+		"open",(cond:$PurpleOyster_installed is "true","true","false"),"drink","purple oyster w-pearl","label","Purple Oyster with a Pearl","price",17,"lo",26,"hi",32,
+		"hint","out at the Lookout",
+		"lines",(a:"“Purple Oyster with a Pearl,” the bartender says. “Swallow the pearl. It's tradition.”","The bartender drops a pearl into a purple glass. “For the crawler. Don't chew.”")
+	),
+	"Redneck Virgin",(dm:
+		"open",(cond:$RedneckVirgin_installed is "true","true","false"),"drink","twisted tea","label","Twisted Tea","price",5,"lo",8,"hi",11,
+		"hint","in the South Alley",
+		"lines",(a:"“Twisted Tea for the college kid!” the bartender hollers, and the whole bar raises a can.","The bartender cracks a can and slides it over. “Twisted Tea. That's how we crawl out here.”")
+	),
+	"Jirkislos",(dm:
+		"open",(cond:$Jirkislos_installed is "true","true","false"),"drink","dick drink","label","Dick Drink","price",16,"lo",16,"hi",20,
+		"hint","Jirkislo's Bar on Beach Walk Rd",
+		"lines",(a:"“Crawl card? Then you're having a Dick Drink,” the bartender says, grinning as she reaches for the shaker. “Jirkislo's rules.”","The bartender doesn't even look at the menu. “Dick Drink. Everybody on the crawl gets one, and everybody finishes it.”")
+	),
+	"Cuntina",(dm:
+		"open",(cond:$Cuntina_installed is "true","true","false"),"drink","razor crest companion","label","Razor Crest Companion","price",15,"lo",16,"hi",20,
+		"hint","out on the Commercial Pier",
+		"lines",(a:"“Razor Crest Companion,” the bartender says, sliding it down the bar. “This is the way.”","The bartender doesn't ask where you're from. “Razor Crest Companion. Crawlers only.”")
+	),
+	"Ettamogah Pub",(dm:
+		"open",(cond:$Ettamogah_installed is "true","true","false"),"drink","beer","label","XXXX Gold","price",5,"lo",10,"hi",13,
+		"hint","the Aussie pub on South Beach",
+		"lines",(a:"“Crawl card? Then it's a schooner of XXXX Gold, and you finish it,” the bartender says, already pulling the tap.","The bartender slaps a coaster down in front of you. “XXXX Gold, mate. Every drop, or the card's no good.”")
+	),
+	"Silver Bullet Bar",(dm:
+		"open",(cond:$SilverBullet_installed is "true","true","false"),"drink","hurricane","label","Hurricane","price",9,"lo",18,"hi",24,
+		"hint","on the Main Pier",
+		"lines",(a:"Lexi leans over the bar and taps your crawl card with a long pink nail. “Ooh, a crawler! You get a Hurricane, and you have to finish it while I watch.”","Cora slides a Hurricane across the bar with a grin. “Crawl rules. Drink it all, and don't let the dancers distract you.”")
+	)
+	))
+}
+
+:: wharf bar crawl data stops
+{
+(set:$barcrawl_stops to (dm:
+	"zoltar",(dm:
+		"open","true","times","both","hub","pier entrance",
+		"label","Zoltar the Fortune Teller","hint","the Fortune Teller at the Pier Entrance",
+		"img","dragonmods/wharf/Zoltar.jpg","img night","dragonmods/wharf/Zoltar.jpg",
+		"male","The Zoltar machine glows at the edge of the pier, his painted eyes following you. Your card says the crawl doesn't count unless Zoltar weighs in.",
+		"female","Zoltar's painted turban gleams under the pier lights. A couple of girls in sashes are taking pictures with him, and your card says you're next.",
+		"task",(dm:"nerd","The card says to work out how Zoltar picks a fortune before you pay him, then predict yours.","jock","The card says to do push-ups in front of Zoltar until his fortune card prints.","playboy","The card says to flirt with Zoltar until he gives you the love fortune. In front of everyone.","loser","The card says to ask Zoltar, out loud, whether you'll ever be popular, and read his answer to the crowd.","average","The card says to get a picture with Zoltar and his fortune card."),
+		"pass",(a:"Zoltar's card slides out of the slot. GREAT FORTUNE AWAITS THOSE WHO FINISH WHAT THEY START. Somebody behind you says “Ooh.”","The machine whirs, Zoltar's eyes flash, and the fortune lands right in your hand. It says exactly what you wanted it to say."),
+		"fail",(a:"Zoltar's card reads TRY AGAIN. You aren't sure if that's the fortune or an error message.","The machine eats your dollar and gives you nothing. Zoltar's painted face looks smug.")
+	),
+	"lottery",(dm:
+		"open","true","times","both","hub","pier entrance",
+		"label","The Lottery Booth","hint","at the Pier Entrance",
+		"img","dragonmods/wharf/places/LotteryTickets.jpg","img night","dragonmods/wharf/places/LotteryTickets.jpg",
+		"male","The lottery booth at the Pier Entrance has a hand-painted sign that says EVERYBODY'S A WINNER. The guy inside looks like he stopped believing that a long time ago.",
+		"female","The guy in the lottery booth perks up when you walk over with your crawl card. He's seen a lot of crawlers.",
+		"task",(dm:"nerd","The card says to calculate the odds on the cheapest scratcher before you buy one, and be right.","jock","The card says to scratch a ticket using only your elbow.","playboy","The card says to get the guy in the booth to give you a ticket for free.","loser","The card says to announce to the line that you're buying a ticket because it's your only plan for the future.","average","The card says to buy a scratcher and scratch it with a stranger."),
+		"pass",(a:"You win five dollars. The booth guy acts like it's the jackpot, and so do you.","It goes perfectly, and the booth guy initials your crawl card under the counter like it's a secret."),
+		"fail",(a:"Your ticket's a loser. The booth guy shrugs. “Everybody's a winner,” he says, in the flattest voice you've ever heard.","Nothing. The booth guy stamps your card with a date stamp because it's the only stamp he has.")
+	),
+	"ferris",(dm:
+		"open","true","times","both","hub","main pier",
+		"label","The Ferris Wheel","hint","at the end of the Main Pier",
+		"img","dragonmods/scu/barcrawl/FerrisWheelDay.jpg","img night","dragonmods/scu/barcrawl/FerrisWheelNight.jpg","photo","dragonmods/scu/barcrawl/FerrisWheel.jpg",
+		"male","The Ferris wheel turns slowly at the end of the Main Pier, every car swaying out over the water.",
+		"female","The Ferris wheel's lights reflect off the water under the pier. The operator waves you to the front of the line when he sees your crawl card.",
+		"task",(dm:"nerd","The card says to count every car on the wheel and work out how long one rotation takes, before you get off.","jock","The card says to ride with your hands up the whole way, no holding on.","playboy","The card says to share a car with a stranger and get a kiss at the top.","loser","The card says to scream the name of your house at the top, loud enough for the whole pier to hear.","average","The card says to get a photo from the top of the wheel with the whole Wharf behind you."),
+		"pass",(a:"At the top, the whole Wharf spreads out under you, the pier lights running out into the dark water. You nail it, and the operator stamps your card when you get off.","It goes exactly right. The car rocks at the top, and the view is worth every drink so far."),
+		"fail",(a:"It doesn't go your way, and the wheel takes its time bringing you back down. The operator stamps your card anyway.","You blow it right at the top. At least the view is nice.")
+	),
+	"arcade",(dm:
+		"open","true","times","both","hub","main pier",
+		"label","The Arcade","hint","on the Main Pier",
+		"img","dragonmods/scu/barcrawl/Arcade.jpg","img night","dragonmods/scu/barcrawl/Arcade.jpg",
+		"male","The Arcade is all flashing lights, ringing bells and the smell of popcorn. Half the machines are older than you.",
+		"female","The Arcade is loud and bright, and a group of teenagers stops playing to watch you walk in with a crawl card.",
+		"task",(dm:"nerd","The card says to beat the high score on the oldest machine in the place.","jock","The card says to win the punching bag game. Top score, no excuses.","playboy","The card says to win a stuffed animal and give it to the cutest stranger in the arcade.","loser","The card says to challenge a kid to air hockey and lose gracefully.","average","The card says to win enough tickets for a prize. Any prize."),
+		"pass",(a:"The machine lights up and plays a little song for you. The kids around you cheer like you won the lottery.","You walk away with the win and a string of tickets long enough to trip on."),
+		"fail",(a:"The machine buzzes at you, rudely. A kid pats you on the arm on his way past.","You lose to a machine from before you were born. It feels personal.")
+	),
+	"viewfinder",(dm:
+		"open","true","times","both","hub","lookout point",
+		"label","The Lookout Point Viewfinders","hint","at Lookout Point",
+		"img","dragonmods/wharf/locations/LookoutPointNoon.jpg","img night","dragonmods/wharf/locations/LookoutPointNight.jpg",
+		"male","Lookout Point juts out past the end of the pier. The whole coastline is out there, and every coin-operated viewfinder points a different way.",
+		"female","The wind at Lookout Point pulls at your hair. The viewfinders line the railing, and the whole coast is waiting on the other side of them.",
+		"task",(dm:"nerd","The card says to name every landmark you can see through the viewfinder, no phone.","jock","The card says to do pull-ups on the railing while the viewfinder timer runs.","playboy","The card says to get a stranger to share a viewfinder with you, cheek to cheek.","loser","The card says to look through the viewfinder and narrate the view to the crowd like a nature documentary.","average","The card says to take a picture of the view and send it to someone you haven't talked to in a while."),
+		"pass",(a:"The view through the lens is all water and light, the Wharf curving away down the coast. You pull it off, and a couple at the railing claps.","You nail it just as the timer clicks off. The coastline goes dark in the lens, but you saw everything you needed to."),
+		"fail",(a:"The viewfinder clicks off halfway through. You stand there with your face pressed against a black lens while people watch.","It doesn't go well, but the view from the railing is still beautiful, and you take a second to look at it without the lens.")
+	),
+	"swim",(dm:
+		"open","true","times","both","hub","north beach",
+		"label","The Water at North Beach","hint","on North Beach",
+		"img","dragonmods/wharf/activities/BeachSwim.jpg","img night","dragonmods/wharf/activities/BeachSwim.jpg",
+		"male","North Beach is wide and pale, and the waves roll in slow. Your card wants you in the water.",
+		"female","The sand on North Beach is still warm under your feet. Your card wants you in the water, and a couple of guys on towels sit up to watch.",
+		"task",(dm:"nerd","The card says to work out where the next wave is going to break, and be standing exactly there.","jock","The card says to swim out to the buoy and back without stopping.","playboy","The card says to get somebody on the beach to come into the water with you.","loser","The card says to run into the water fully dressed, screaming.","average","The card says to get your feet wet and take a picture to prove it."),
+		"pass",(a:"You come out of the water dripping and grinning. Someone on the beach whistles.","The water's colder than you expected, and you do it anyway. The stamp on your card is a little soggy, but it counts."),
+		"fail",(a:"A wave knocks you flat. You come up spitting salt water to a round of applause from the beach.","You lose your nerve at the waterline. The ocean doesn't care, and neither, it turns out, does the card.")
+	),
+	"volleyball",(dm:
+		"open","true","times","day","hub","south beach","check","fitness",
+		"label","Pickup Volleyball","hint","on South Beach",
+		"img","dragonmods/scu/barcrawl/BeachVolleyball.jpg","img night","dragonmods/scu/barcrawl/BeachVolleyball.jpg",
+		"male","There's a pickup volleyball game going on South Beach, and somebody's yelling about the score.",
+		"female","The pickup game on South Beach stops when you walk up waving a crawl card. Both teams want you.",
+		"task",(dm:"nerd","The card says to explain the physics of a perfect serve, and then hit one.","jock","The card says to join the game and score the winning point.","playboy","The card says to join a team and get the other side cheering for you.","loser","The card says to ask to play, and then play exactly as badly as you really are.","average","The card says to play one point. Just one."),
+		"pass",(a:"The ball hits the sand right where you meant it to. Your whole team piles on you.","You make the play, and both teams high-five you on your way off the court."),
+		"fail",(a:"You take the ball straight to the face. Both teams wince, and then both teams laugh.","You whiff it completely. Your team is very nice about it, which is somehow worse.")
+	),
+	"chapel",(dm:
+		"open","true","times","both","hub","beach walk south",
+		"label","The Chapel","hint","on Beach Walk South",
+		"img","dragonmods/wharf/places/Chapel.jpg","img night","dragonmods/wharf/places/Chapel.jpg",
+		"male","The Chapel is a temple to Aphrodite, white columns and roses, and someone just got married here. There's still rice on the steps.",
+		"female","Roses climb the columns of Aphrodite's temple. One of the temple workers smiles at your crawl card like she's seen a hundred of them.",
+		"task",(dm:"nerd","The card says to read the inscription over the door and translate it.","jock","The card says to carry one of the newlyweds down the steps. They're very into it.","playboy","The card says to get a blessing from one of the temple workers, with a kiss on the cheek.","loser","The card says to leave an offering to Aphrodite and pray out loud for a date.","average","The card says to light a candle for Aphrodite and make a wish."),
+		"pass",(a:"The candle flame jumps as you finish, and the temple worker laughs. “She likes you,” she says.","You pull it off, and someone throws a handful of leftover rice over your head for luck."),
+		"fail",(a:"It doesn't go the way you planned, but the temple worker gives you a rose anyway. “Aphrodite's patient,” she says.","Nothing happens, which is probably the right amount of divine attention for a crawler.")
+	),
+	"cellar",(dm:
+		"open","true","times","both","hub","north alley",
+		"label","The Cellar Doors","hint","at the end of the North Alley",
+		"img","dragonmods/scu/barcrawl/CellarDoors.jpg","img night","dragonmods/scu/barcrawl/CellarDoors.jpg",
+		"male","The cellar doors at the end of the North Alley are old and heavy. Every crawler before you has tried something with them.",
+		"female","The cellar doors at the end of the North Alley have a dozen crawl stamps on them already, faded and peeling.",
+		"task",(dm:"nerd","The card says to figure out the trick to the cellar door lock.","jock","The card says to lift one of the cellar doors without help.","playboy","The card says to talk someone walking by into opening the cellar doors for you.","loser","The card says to knock on the cellar doors and ask whoever's inside if you can move in.","average","The card says to take a picture in front of the cellar doors without getting scared off."),
+		"pass",(a:"You do it, and from somewhere under the doors you hear a cough. Someone's been sleeping down there. You stamp your card and leave them in peace.","It works. The doors groan, and the air that comes up smells like old wine and dust."),
+		"fail",(a:"Something moves on the other side of the doors, and you're out of that alley fast.","The doors don't budge. Somebody down below says “Go away” very clearly.")
+	),
+	"glades",(dm:
+		"open","true","times","both","hub","prison road",
+		"label","The Gates of Glades Correctional","hint","at the end of Prison Road",
+		"img","dragonmods/wharf/places/GladesCorrectional.jpg","img night","dragonmods/wharf/places/GladesCorrectional.jpg",
+		"male","Glades Correctional sits at the end of Prison Road behind two fences and a lot of razor wire. A guard in the tower watches you walk up with your crawl card.",
+		"female","The guard in the Glades Correctional tower sits up straighter when you walk up to the fence with your crawl card.",
+		"task",(dm:"nerd","The card says to count every camera on the front gate.","jock","The card says to jog a lap of the fence line. The guard is timing you.","playboy","The card says to get the guard in the tower to wave at you.","loser","The card says to stand at the gate and yell that you're turning yourself in.","average","The card says to take a selfie with the prison sign without getting yelled at."),
+		"pass",(a:"The guard in the tower shakes his head, but he's smiling. You get out of there before he changes his mind.","You pull it off, and somewhere behind the walls, someone whistles at you."),
+		"fail",(a:"A voice on a loudspeaker tells you to step away from the fence. You step away from the fence.","The guard just stares at you until you leave. It's very effective.")
+	),
+	"gym",(dm:
+		"open","true","times","both","hub","main beach walk",
+		"label","Pump & Grind Fitness","hint","on the Main Beach Walk",
+		"img","dragonmods/wharf/gym/logo.png","img night","dragonmods/wharf/gym/logo.png",
+		"male","Pump & Grind smells like rubber mats and protein shakes. A couple of guys at the rack nod at your crawl card. They've seen crawlers before.",
+		"female","The front desk girl at Pump & Grind sees your crawl card and sighs. “The Greeks,” she says. “Every week.”",
+		"task",(dm:"nerd","The card says to work out your exact one-rep max on the bench, with the math to prove it.","jock","The card says to beat the posted house record on the rowing machine.","playboy","The card says to get a trainer to spot you and give you their number.","loser","The card says to walk in, stare at the weights, and walk out after saying “not today,” loudly.","average","The card says to do one full set on any machine and take a gym selfie."),
+		"pass",(a:"You crush it. A guy at the rack gives you a slow clap, and the front desk stamps your card.","You finish strong, sweaty and a little dizzy from the drinks, but you finish."),
+		"fail",(a:"You give it everything and it isn't enough. The front desk stamps your card and hands you a towel.","You tap out early. Nobody at Pump & Grind judges you. Out loud.")
+	),
+	"hoard",(dm:
+		"open","true","times","both","hub","main beach walk",
+		"label","Dragon's Hoard Jewelers","hint","on the Main Beach Walk",
+		"img","dragonmods/wharf/dragonshoard/DragonsHoardJewelersDay.jpg","img night","dragonmods/wharf/dragonshoard/DragonsHoardJewelersDay.jpg",
+		"male","Dragon's Hoard is a jewelry store dressed up like a dragon's cave, gold everywhere and glass cases glowing under red lights.",
+		"female","Every case at Dragon's Hoard sparkles at you. The clerk sees your crawl card and moves the most expensive tray out of reach.",
+		"task",(dm:"nerd","The card says to guess the carat weight of the biggest diamond in the window, and be close.","jock","The card says to hold a pose in the window display, like a statue, for a whole song.","playboy","The card says to try on the most expensive ring in the store and get the clerk to take your picture.","loser","The card says to ask the clerk to put a ring on layaway and pay one single dollar.","average","The card says to pick out the ring you'd buy if you won the lottery."),
+		"pass",(a:"The clerk is impressed despite every effort not to be. She stamps your card with a gold sticker.","You nail it, and a couple shopping for engagement rings applauds."),
+		"fail",(a:"The clerk walks you to the door, politely and firmly.","It doesn't go well. The clerk stamps your card just to get you out of the store faster.")
+	),
+	"dragonslair",(dm:
+		"open","true","times","both","hub","main beach walk",
+		"label","The Dragon's Lair Gaming Store","hint","on the Main Beach Walk",
+		"img","dragonmods/wharf/places/DragonLair.jpg","img night","dragonmods/wharf/places/DragonLair.jpg",
+		"male","The Dragon's Lair gaming store is packed with tables, card binders and people arguing about rules.",
+		"female","The whole Dragon's Lair goes quiet when you walk in. Somebody drops a card binder.",
+		"task",(dm:"nerd","The card says to beat someone at a game of X-Change Battles. Any deck, any opponent.","jock","The card says to arm wrestle someone over a game table. The loser buys the booster pack.","playboy","The card says to get someone to trade you a card they really don't want to trade.","loser","The card says to ask the clerk for the worst card in the store, and frame it.","average","The card says to buy a booster pack and open it with a stranger."),
+		"pass",(a:"The table erupts. You've got a new rival and possibly a new friend.","You win, and three different people ask you to join their play group."),
+		"fail",(a:"You lose spectacularly, and the guy who beat you shakes your hand like a gentleman.","It goes wrong, but the clerk stamps your card and gives you a free sleeve of card protectors.")
+	),
+	"cemetery",(dm:
+		"open",(cond:$cemetery_gates_installed is "true","true","false"),"times","day","hub","north cove",
+		"label","Jirkislo's Grave","hint","in the cemetery past North Cove",
+		"img","dragonmods/wharf/places/CemeteryGate.jpg","img night","dragonmods/wharf/places/CemeteryGateNight.jpg",
+		"male","The cemetery gates past North Cove are open, but the sign is very clear about closing at sunset. Your card sends you to one grave in particular. Jirkislo's.",
+		"female","The cemetery past North Cove is quiet except for the gulls. Your card sends you to Jirkislo's grave, and you can already feel it watching.",
+		"task",(dm:"nerd","The card says to figure out the spooky feature on Jirkislo's grave that everybody talks about.","jock","The card says to do a handstand next to Jirkislo's headstone. He'd appreciate it.","playboy","The card says to leave a lipstick kiss on Jirkislo's headstone without getting caught.","loser","The card says to ask Jirkislo's grave for advice, out loud, and wait for an answer.","average","The card says to leave a red cup on Jirkislo's grave. It's tradition."),
+		"pass",(a:"Something on the grave clicks, and you swear you hear somebody laughing. You get out of there with your card and most of your dignity.","You pull it off. As you leave, the wind picks up and rattles the cups other crawlers have left behind."),
+		"fail",(a:"You don't manage it, but the grave seems to know you were there. The air goes cold.","It goes wrong, and you leave faster than you came in. You could swear the headstone is smirking.")
+	),
+	"library",(dm:
+		"open",(cond:$library_installed is "true","true","false"),"times","both","hub","beach walk south",
+		"label","The Summer City Library","hint","on Beach Walk South",
+		"img","dragonmods/wharf/places/LibraryOutside.jpg","img night","dragonmods/wharf/places/LibraryOutside.jpg",
+		"male","The Summer City Library is cool and quiet after the bars. The librarian eyes your crawl card and puts a finger to her lips before you've said anything.",
+		"female","The library smells like old paper and air conditioning. The librarian sees your crawl card and sighs the sigh of someone who's done this before.",
+		"task",(dm:"nerd","The card says to find the oldest book in the library about Joe Sarano and quote a line from it.","jock","The card says to carry a stack of encyclopedias up the stairs without dropping one.","playboy","The card says to get the librarian to shush you, and then get her to laugh.","loser","The card says to check out a book on how to make friends, out loud, at the front desk.","average","The card says to find something about Joe Sarano and take a picture of it."),
+		"pass",(a:"The librarian stamps your crawl card with the due date stamp. It's the nicest thing a librarian has ever done for you.","You pull it off in perfect silence. Even the librarian looks impressed."),
+		"fail",(a:"You get shushed so hard it echoes. The librarian stamps your card and points at the door.","It doesn't go well. A man reading the newspaper gives you a long, disappointed look.")
+	),
+	"gallery",(dm:
+		"open",(cond:$gallery_installed is "true","true","false"),"times","both","hub","beach walk north",
+		"label","The Art Gallery","hint","on Beach Walk North",
+		"img","dragonmods/wharf/places/ArtGallery.jpg","img night","dragonmods/wharf/places/ArtGallery.jpg",
+		"male","The Art Gallery is white walls and quiet lighting. The gallery girl looks up from her desk when you walk in holding a crawl card.",
+		"female","The Art Gallery is very quiet and very expensive. The gallery girl smiles at your crawl card like it's performance art.",
+		"task",(dm:"nerd","The card says to name the artist of every painting in the front room.","jock","The card says to hold the same pose as the statue in the lobby until someone notices.","playboy","The card says to get the gallery girl to tell you which painting she'd buy.","loser","The card says to stand in front of a painting and cry, convincingly.","average","The card says to pick a favorite painting and explain it to a stranger."),
+		"pass",(a:"The gallery girl laughs and stamps your card with the gallery's embossing seal.","You pull it off, and a collector asks if you're part of the exhibit."),
+		"fail",(a:"The gallery girl politely suggests you come back sober.","It falls flat. The statue in the lobby somehow looks more convincing than you.")
+	),
+	"eternal",(dm:
+		"open",(cond:$eternal_summer_install is "true","true","false"),"times","both","hub","beach walk rd",
+		"label","Eternal Summer National Park","hint","off Beach Walk Rd",
+		"img","dragonmods/wharf/activities/EternalSummer.jpg","img night","dragonmods/wharf/activities/EternalSummer.jpg",
+		"male","The trailhead to Eternal Summer National Park is green and humid, the terraformed jungle running right up to the edge of the Wharf.",
+		"female","The air at the Eternal Summer trailhead is thick and sweet. A ranger sees your crawl card and rolls her eyes.",
+		"task",(dm:"nerd","The card says to identify three plants on the trail that shouldn't grow this close to the ocean.","jock","The card says to run the first mile of the Long Trail and back.","playboy","The card says to get a hiker to share their trail mix with you.","loser","The card says to get lost on purpose and ask a ranger for help.","average","The card says to take a picture at the trailhead sign."),
+		"pass",(a:"You come back out of the trees sweaty and triumphant. The ranger stamps your card.","You pull it off, and the jungle hums around you like it approves."),
+		"fail",(a:"The jungle wins. You come back covered in leaves and bug bites.","It goes wrong, but the ranger stamps your card and hands you a bottle of water.")
+	),
+	"summerpark",(dm:
+		"open",(cond:$summer_park_installed is "true","true","false"),"times","day","hub","beach walk rd",
+		"label","Summer Park","hint","off Beach Walk Rd",
+		"img","dragonmods/wharf/places/SummerPark.jpg","img night","dragonmods/wharf/places/SummerPark.jpg",
+		"male","Summer Park is home to the Gardens of Aphrodite, flowers in every color climbing over arches and fountains.",
+		"female","The Gardens of Aphrodite in Summer Park are in full bloom. A couple on a bench watches you walk in with your crawl card.",
+		"task",(dm:"nerd","The card says to name the rarest flower in the Gardens of Aphrodite.","jock","The card says to sprint a full lap of the gardens.","playboy","The card says to pick a flower and give it to a stranger.","loser","The card says to sit on a bench and feed the birds until one lands on you.","average","The card says to smell the roses. Literally."),
+		"pass",(a:"You pull it off, and the gardens feel a little brighter for it.","It goes perfectly. Someone takes a picture of you without asking, which feels like a compliment."),
+		"fail",(a:"A groundskeeper asks you to please stay on the path.","It doesn't work out, but the roses smell great anyway.")
+	),
+	"daves",(dm:
+		"open",(cond:$old_man_dave_installed is "true","true","false"),"times","both","hub","beach walk rd","passage","old man daves main",
+		"label","Old Man Dave's Used Book Store","hint","the used bookstore on Beach Walk Rd",
+		"img","dragonmods/oldmandaves/OldManDave.jpg","img night","dragonmods/oldmandaves/OldManDave.jpg",
+		"male","Old Man Dave's is stacked floor to ceiling with paperbacks. Dave looks up from behind the counter and sees your crawl card. “Another one,” he says. “You know the deal. Beat me and you get your stamp.”",
+		"female","Old Man Dave's smells like dust and coffee. Dave peers at your crawl card over his glasses. “Beat me at my challenge and I'll stamp it.”"
+	)
+	))
+}
+
+:: wharf bar crawl data spots
+{
+(set:$barcrawl_spots to (dm:
+	"pier sign",(dm:"hub","pier entrance","label","under the Wharf sign at the Pier Entrance","img","dragonmods/wharf/locations/Pier0Noon.jpg","img night","dragonmods/wharf/locations/Pier0Night.jpg","line","The big Wharf sign arches over the Pier Entrance, and the boards under your feet run straight out over the water."),
+	"lottery booth",(dm:"hub","pier entrance","label","by the Lottery Booth at the Pier Entrance","img","dragonmods/wharf/locations/Pier0Noon.jpg","img night","dragonmods/wharf/locations/Pier0Night.jpg","line","The Lottery Booth's lights blink in a lazy pattern, and a line of hopefuls shuffles past with their tickets."),
+	"beach walk rd",(dm:"hub","beach walk rd","label","outside the Deep Dive Cinema on Beach Walk Rd","img","dragonmods/wharf/locations/BeachWalkRd.jpg","img night","dragonmods/wharf/locations/BeachWalkRdNight.jpg","line","The marquee over the Deep Dive Cinema hums, and the smell of popcorn drifts out every time the doors open."),
+	"beach walk north",(dm:"hub","beach walk north","label","in front of Lala's Vintage Clothing on Beach Walk North","img","dragonmods/wharf/locations/BeachWalkNorth.jpg","img night","dragonmods/wharf/locations/BeachWalkNorthNight.jpg","line","Lala's window is full of mannequins in loud vintage prints, and the street smells like the winery next door."),
+	"chapel steps",(dm:"hub","beach walk south","label","on the steps of The Chapel on Beach Walk South","img","dragonmods/wharf/locations/BeachWalkSouth.jpg","img night","dragonmods/wharf/locations/BeachWalkSouthNight.jpg","line","Rose petals from somebody's wedding are scattered across the Chapel steps."),
+	"lifeguard tower",(dm:"hub","north beach","label","at the lifeguard tower on North Beach","img","dragonmods/wharf/locations/NorthBeachNoon.jpg","img night","dragonmods/wharf/locations/NorthBeachNight.jpg","line","The lifeguard tower stands out on the sand, and the waves come in long and slow."),
+	"surf shop",(dm:"hub","south beach","label","by the surf shop on South Beach","img","dragonmods/wharf/locations/SouthBeach.jpg","img night","dragonmods/wharf/locations/SouthBeachNight.jpg","line","A row of surfboards leans against the shop wall, and a radio somewhere is playing beach music."),
+	"gas n more",(dm:"hub","prison road","label","at the Gas N More on Prison Road","img","dragonmods/wharf/locations/PrisonRoadNoon.jpg","img night","dragonmods/wharf/locations/PrisonRoadNight.jpg","line","The Gas N More's sign buzzes, and the prison lights glow at the far end of the road."),
+	"dragon dormitory",(dm:"hub","scu campus","label","outside the Dragon Dormitory on the SCU Campus","img","dragonmods/wharf/locations/WharfSCUCampusDay.jpg","img night","dragonmods/wharf/locations/WharfSCUCampusDay.jpg","line","Music pours out of half the windows in the Dragon Dormitory, and somebody's lowered a bucket on a rope from the third floor."),
+	"main beach walk",(dm:"hub","main beach walk","label","in front of Pump & Grind on the Main Beach Walk","img","dragonmods/wharf/locations/BeachWalkMain.jpg","img night","dragonmods/wharf/locations/BeachWalkMainNight.jpg","line","The Main Beach Walk is crowded with people in flip-flops, and the gym windows are full of people running nowhere."),
+	"ferris wheel",(dm:"hub","main pier","label","under the Ferris wheel on the Main Pier","img","dragonmods/wharf/locations/TheWharf.jpg","img night","dragonmods/wharf/locations/TheWharfNight.jpg","line","The Ferris wheel turns slowly overhead, and its lights flicker on the water below the pier."),
+	"fish market",(dm:"hub","main pier","label","at the fish market railing on the Main Pier","img","dragonmods/wharf/locations/TheWharf.jpg","img night","dragonmods/wharf/locations/TheWharfNight.jpg","line","Gulls wheel over the fish market, waiting for anyone to drop anything."),
+	"lookout point",(dm:"hub","lookout point","label","at the viewfinders on Lookout Point","img","dragonmods/wharf/locations/LookoutPointNoon.jpg","img night","dragonmods/wharf/locations/LookoutPointNight.jpg","line","Out at Lookout Point the wind is stronger, and the whole coast is laid out in front of you."),
+	"north cove rocks",(dm:"hub","north cove","label","on the rocks at North Cove","img","dragonmods/wharf/locations/NorthCove.jpg","img night","dragonmods/wharf/locations/NorthCoveNight.jpg","line","The tide pools at North Cove shine, and the waves slap against the rocks in a steady rhythm."),
+	"mini golf",(dm:"hub","south cove","label","by the mini golf windmill in South Cove","img","dragonmods/wharf/locations/SouthCove.jpg","img night","dragonmods/wharf/locations/SouthCoveNight.jpg","line","The mini golf windmill creaks around and around, and someone on the course is losing their temper."),
+	"south alley",(dm:"hub","south alley","label","halfway down the South Alley","img","dragonmods/wharf/locations/AlleySouth.jpg","img night","dragonmods/wharf/locations/AlleySouthNight.jpg","line","The South Alley is narrow and dim, and the back doors of the Beach Walk shops are propped open with milk crates."),
+	"zipple machine",(dm:"hub","south alley dead end","label","by the Bubba Zipple machine in the South Alley Dead End","img","dragonmods/wharf/locations/AlleySouthDeadEnd.jpg","img night","dragonmods/wharf/locations/AlleySouthDeadEndNight.jpg","line","The Bubba Zipple machine glows in the dead end, the only bright thing back here."),
+	"nessus door",(dm:"hub","north alley","label","outside the door of Nessus in the North Alley","img","dragonmods/wharf/locations/AlleyNorthNoon.jpg","img night","dragonmods/wharf/locations/AlleyNorthNight.jpg","line","The bass from Nessus thumps through the wall, and a stray cat is watching you from a dumpster."),
+	"north dead end",(dm:"hub","north alley dead end","label","at the far end of the North Alley Dead End","img","dragonmods/wharf/locations/AlleyNorthDeadEnd.jpg","img night","dragonmods/wharf/locations/AlleyNorthDeadEndNight.jpg","line","The North Alley Dead End is quiet, just brick walls and the faint smell of the ocean."),
+	"private dock",(dm:"hub","private dock","label","at the end of the Private Dock","img","dragonmods/wharf/locations/PrivatePier.jpg","img night","dragonmods/wharf/locations/PrivatePierNight.jpg","line","Expensive boats bob at the Private Dock, and none of them look like they've ever been used."),
+	"loveboat gangplank",(dm:"hub","commercial dock","label","by the Loveboat's gangplank on the Commercial Dock","img","dragonmods/wharf/locations/CommercialPier.jpg","img night","dragonmods/wharf/locations/CommercialPierNight.jpg","line","Disco music drifts off the Loveboat, and the dock lights sway with the water."),
+	"creepy alley",(dm:"hub","prison road alley","label","in the Creepy Alley off Prison Road","img","dragonmods/wharf/locations/PrisonRoadAllyNoon.jpg","img night","dragonmods/wharf/locations/PrisonRoadAllyNight.jpg","line","The Creepy Alley lives up to its name. Something is dripping somewhere you can't see."),
+	"service alley",(dm:"hub","scu service alley","label","in the SCU Service Alley","img","dragonmods/wharf/locations/SCUServiceAlleyDay.jpg","img night","dragonmods/wharf/locations/SCUServiceAlleyDay.jpg","line","Delivery trucks have left the SCU Service Alley smelling like cardboard and old fryer oil."),
+	"parking lot",(dm:"hub","parking lot","label","in the Wharf parking lot","img","dragonmods/wharf/places/WharfParkingLot.jpg","img night","dragonmods/wharf/places/WharfParkingLot.jpg","line","The parking lot is full of cars with SCU stickers, and somebody's tailgating out of a pickup truck.")
+	))
+}
+
+:: wharf bar crawl daves step
+{
+(set:_crawl_daves to false)
+(if:$wharf_bar_crawl is "active" and $barcrawl_step <= $barcrawl_route's length)[
+	(set:_daves_step to $barcrawl_route's ($barcrawl_step))
+	(if:_daves_step's "type" is "stop" and _daves_step's "id" is "daves")[(set:_crawl_daves to true)]
+]
+}
+
+:: wharf bar crawl daves options [omd_options]
+{
+(display:"wharf bar crawl daves step")
+(if:_crawl_daves)[
+	(set:$barcrawl_cur to $barcrawl_stops's "daves")
+	(if:$omd_crawl_insured is "true")[(link:"🍻 Show Dave your Crawl Insurance")[(cs:"wharf bar crawl daves insured")]]
+	(link:"🍻 Crawl challenge")[(cs:"old man daves challenge")]
+]
+(if:$omd_crawl_insurance_unlocked is "true" and $omd_crawl_insured is not "true" and (is_fem:))[(link:"Crawl Insurance")[(cs:"wharf bar crawl daves insurance")]]
+}
+
+:: wharf bar crawl daves result [omd_challenge_result]
+{
+(display:"wharf bar crawl daves step")
+(if:_crawl_daves)[
+	(if:$omd_last_result is "win")[
+		(set:$barcrawl_score to it + 1)(set:$barcrawl_step to it + 1)
+		<mark>🍻 Dave grumbles, but he stamps your crawl card.</mark>(nl:1)
+	](else-if:(is_fem:))[
+		<mark>🍻 Dave taps your crawl card. “I can still stamp this,” he says, “if you make it worth my while.”</mark>(nl:1)
+		(link:"🍻 Blow Dave for the stamp")[(cs:"wharf bar crawl daves bj")]
+		(link:"🍻 No stamp")[(set:$barcrawl_step to it + 1)(cs:"old man daves main")]
+	](else:)[
+		(set:$barcrawl_step to it + 1)
+		(set:$omd_crawl_insurance_unlocked to "true")
+		<mark>🍻 Dave hands your crawl card back with a kind smile. “Rules are rules, son. No stamp today. Come back sometime as a pretty girl, and we can talk about some crawl insurance.”</mark>(nl:1)
+	]
+]
+}
+
+:: wharf bar crawl daves insured
+{
+(pic:"dragonmods/oldmandaves/OldManDave.jpg")
+(set:$barcrawl_score to it + 1)(set:$barcrawl_step to it + 1)
+Dave sees your crawl card, chuckles, and stamps it without looking up from his book. “You're covered, sweetheart. Always.”(nl:2)
+(display:"wharf bar crawl next text")
+<div class='options'>
+(link:"Back to the store")[(cs:"old man daves main")]
+</div>
+}
+
+:: wharf bar crawl daves insurance
+{
+(pic:"dragonmods/oldmandaves/OldManDave.jpg")
+Dave sets his book down. “Crawl insurance,” he says, like he's been waiting for you to ask. “Those Greek kids send someone in here every week, and most of them can't beat me at anything. You spend a little time with me in the playroom, and from now on, any time you walk in with a crawl card, I stamp it. No challenge, no questions.”(nl:2)
+<div class='options'>
+(link:"Follow him to the playroom")[(set:$omd_crawl_insured to "true")(cs:"old man daves fuck pc female prep")]
+(link:"Not today")[(cs:"old man daves main")]
+</div>
+}
+
+:: wharf bar crawl daves bj
+{
+(set:$barcrawl_score to it + 1)(set:$barcrawl_step to it + 1)
+(display:"old man daves load dave")
+(set:$blowjob to (dm:
+	"result passage", "proposition bj end",
+	"interrupt chance", 0,
+	"interrupt passage", "proposition bj interrupt",
+	"interrupt roll", (twist:1,100)
+))
+(set:$reward to "nothing")(set:$stage to 0)
+(cs:"wharf bar crawl daves bj room")
+}
+
+:: wharf bar crawl daves bj room
+{
+(set:$location_img to "dragonmods/oldmandaves/DaveSexRoom.jpg")
+(pic:$location_img)
+}Dave leads you up to his playroom and settles into the armchair, crawl card and stamp on the side table where you can both see them.
+{
+(set:$kneel_desc to (twirl:"The playroom carpet is thick and soft under your knees.","You kneel on the rug in front of Dave's armchair."))
+(set:$interrupt_warn to "You hear the shop bell ring downstairs.")
+(set:$interrupt to "Too late, someone is coming up the stairs. You've been seen!")
+(display:"proposition bj")
+}

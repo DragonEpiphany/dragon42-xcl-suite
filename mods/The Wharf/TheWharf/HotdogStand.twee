@@ -1,0 +1,199 @@
+:: hotdog stand initialize [initialize init_new]
+{
+(set:$hotdog_installed to "true")
+(if:(datatype:$hotdog_shift) is not datamap)[(set:$hotdog_shift to (dm:"slot","none"))]
+(if:(datatype:$hotdog_stats) is not datamap)[(set:$hotdog_stats to (dm:"dogs",0,"specials",0,"spikes",0))]
+(if:$hotdog_soda is not "true")[(set:$hotdog_soda to "false")]
+(if:$hotdog_spike is not "true")[(set:$hotdog_spike to "false")]
+(if:$hotdog_after_spike is not "true")[(set:$hotdog_after_spike to "false")]
+(display:"hotdog stand data")
+}
+
+:: hotdog stand data
+{
+(set:$hotdog_price to 5)
+(set:$hotdog_combo_price to 7)
+(set:$hotdog_date_price to 10)
+(set:$hotdog_spike_base to 10)
+}
+
+:: hotdog stand register men [jobs_register_men]
+{
+(set:$jobs_men_new to (dm:"id","Hotdog vendor","location","Hotdog Stand","title","hotdog vendor","open",(a:"morning","day","night"),"check","hotdog stand street link","links","false"))
+(display:"jobs men add job")
+}
+
+:: hotdog stand street link [day_south_beach morning_south_beach night_south_beach]
+{(set:_hs_pic to (cond:$time is 1 or $time is 2,"HotdogStand","HotdogStandNight"))(show_tooltip:[(link:"Hotdog Stand")[(if:$wharf_date is "true")[(set:$wharf_date_loc to "Hotdog Stand")(display:"wharf date processing")](cs:"hotdog stand")]],[(print:"<img class='greyborder' src='img/dragonmods/wharf/places/" + _hs_pic + ".jpg' width=80% height=auto>")(nl:1)Hotdog Cart. Get yourself a nice dog.])}
+
+:: hotdog slot
+{(set:$hotdog_slot_key to (str:$day) + " " + (str:$time))}
+
+:: hotdog pic
+{(set:_hp_pic to (cond:$time is 1 or $time is 2,"HotdogStand","HotdogStandNight"))}(print:"<img class='greyborder' src='img/dragonmods/wharf/places/" + _hp_pic + ".jpg' width=100% height=auto>")
+
+:: hotdog shift ensure
+{
+(display:"hotdog slot")
+(if:(datatype:$hotdog_shift) is not datamap)[(set:$hotdog_shift to (dm:"slot","none"))]
+(if:$hotdog_shift's "slot" is not $hotdog_slot_key)[(display:"hotdog shift pick")]
+}
+
+:: hotdog shift pick
+{
+(set:_sp_kind to "random")
+(set:_sp_id to "none")
+(if:$mf_installed is "true")[(set:_sp_kind to "none")]
+(if:$mf_installed is "true" and (exists:"jobs men fill here") and (exists:"mf need man") and (exists:"mf load man"))[
+	(set:$mf_men_place to "Hotdog Stand")
+	(display:"jobs men fill here")
+	(if:(datatype:$jobs_men_on_now) is datamap)[
+		(set:_sp_on to (safeget:$jobs_men_on_now,"Hotdog vendor","array",(a:)))
+		(if:_sp_on's length > 0)[(set:_sp_id to (text:1st of _sp_on))]
+	]
+	(if:_sp_id is "none")[
+		(set:_sp_avoid to (a:))
+		(if:(datatype:$jobs_roster_men) is datamap)[(set:_sp_avoid to (dm-names:$jobs_roster_men))]
+		(set:$mf_need to (dm:"place","Hotdog Stand","avoid",_sp_avoid,"slot","yes","art",(safeget:(safeget:$jobs_men_list,"Hotdog vendor","datamap",(dm:)),"art","array",(a:"1x1","16x9","9x16"))))
+		(display:"mf need man")
+		(if:$mf_man_id is not "none")[(set:_sp_id to $mf_man_id)]
+	]
+	(if:$wharf_date is "true" and $wharf_date_id is _sp_id)[(set:_sp_id to "none")]
+	(if:_sp_id is not "none")[(set:_sp_kind to "framework")]
+]
+(set:$hotdog_shift to (dm:"slot",$hotdog_slot_key,"kind",_sp_kind,"id",_sp_id,"offered","false"))
+}
+
+:: hotdog load vendor
+{
+(if:$hotdog_shift's "kind" is "framework")[
+	(set:$mf_man_id to $hotdog_shift's "id")
+	(display:"mf load man")
+](else:)[
+	(set:$npc_type to "normal")
+	(display:"generate random guy")
+]
+(display:"npc screen update")
+}
+
+:: hotdog exit
+{(set:$hotdog_after_spike to "false")(unless:$wharf_date is "true")[(set:$npc to 0)](if:$time is 1)[(if:$wharf_date is "true")[(cs:"morning wharf south beach alt")](else:)[(cs:"morning wharf south beach")]](else-if:$time is 2)[(cs:"wharf which south beach")](else:)[(cs:"night wharf which south beach")]}
+
+:: hotdog stand
+{(set:$current_location to "Hotdog Stand")(display:"hotdog shift ensure")(set:$hotdog_soda to "false")(set:$hotdog_spike to "false")(set:$hotdog_after_spike to "false")(unless:$wharf_date is "true" or $hotdog_shift's "kind" is "none")[(display:"hotdog load vendor")]}(display:"hotdog pic")
+(if:$wharf_date is "true")[(display:"wharf date scoring")]
+(if:$hotdog_shift's "kind" is "none")[(display:"hotdog say closed")
+<div class='options'>(if:$police_job_mod_present is "true")[(display:"police business check in")](link:"Leave")[(display:"hotdog exit")]</div>](else:)[(display:"hotdog say arrive")
+<div class='options'>(if:$wharf_date is "true")[(if:(money:) >= $hotdog_date_price)[(link:"Buy hotdogs for you both ($" + (str:$hotdog_date_price) + ")")[(cs:"hotdog buy")]]](else:)[(if:(money:) >= $hotdog_price)[(link:"Buy a hotdog ($" + (str:$hotdog_price) + ")")[(cs:"hotdog buy")]](if:(money:) >= $hotdog_combo_price)[(link:"Hotdog and a soda ($" + (str:$hotdog_combo_price) + ")")[(set:$hotdog_soda to "true")(cs:"hotdog buy")]]](if:$police_job_mod_present is "true")[(display:"police business check in")](link:"Leave")[(display:"hotdog exit")]</div>]
+
+:: hotdog say closed
+{(twirl:"The hotdog cart is shuttered, its umbrella folded down and the grill cold. A sign taped to the counter says BACK SOON, but nobody is working it this shift.","The cart is locked up tight, with the cooler chained shut and the striped umbrella tied closed. Whoever runs it has not shown up yet.","There is no smell of onions today. The hotdog cart sits on the sand with its shutters down and nobody behind it.")}
+
+:: hotdog say arrive
+{(if:$wharf_date is "true")[(twirl:"The cart's umbrella throws a little circle of shade on the sand, and the smell of grilled onions reaches you a good twenty feet out. It's a cheap date, but it's a good one.","There's a short line at the hotdog cart, mostly sandy kids and dads with wallets out. The guy at the grill keeps the dogs rolling and doesn't look up.","The hotdog cart is doing a steady trade, and the smell of the grill is enough to make both of you hungry.")](else-if:$time is 1)[(twirl:"The guy at the hotdog cart is just firing up the grill, scraping it down and laying out the first dogs of the day. He looks up when you walk over and gives you a long once-over.","It's early, but the hotdog cart is already open, and the vendor is leaning on the counter with a coffee, watching the joggers go by. He watches you, too.")](else-if:$time is 2)[(twirl:"The hotdog cart is doing a good lunch trade. The vendor works the grill under his striped umbrella, flipping dogs and calling out orders, and when it's your turn he takes his time looking you over.","Grilled onions and hot mustard. The smell of the hotdog cart reaches you halfway across the sand. The vendor wipes his hands on his apron and gives you a grin.")](else:)[(twirl:"The hotdog cart is lit up with a string of bulbs against the dark beach, and the vendor is still working the grill for the late crowd. He looks you up and down as you walk into the light.","Night on the beach, and the hotdog cart is the brightest thing on the sand. The vendor's bored until he sees you, and then he isn't.")]}
+
+:: hotdog buy
+{(set:_hb_cost to (cond:$wharf_date is "true",$hotdog_date_price,$hotdog_soda is "true",$hotdog_combo_price,$hotdog_price))(pay_money:_hb_cost)(set:$hotdog_stats's "dogs" to it + 1)(set:$hotdog_spike to "false")(if:$wharf_date is not "true" and (is_male:) and $hotdog_soda is "true")[(display:"hotdog spike roll")]}(display:"hotdog pic")
+(if:$wharf_date is "true")[(display:"hotdog say date")
+<div class='options'>(link:"Leave")[(display:"hotdog exit")]</div>](else-if:(is_male:))[(display:"hotdog say guy")(if:$hotdog_spike is "true")[(nl:2)(display:"hotdog spike")](else:)[
+<div class='options'>(link:"Leave")[(display:"hotdog exit")]</div>]](else-if:$hotdog_shift's "offered" is "true")[(display:"hotdog say girl again")
+<div class='options'>(link:"Leave")[(display:"hotdog exit")]</div>](else:)[(display:"hotdog say girl")(nl:2)(display:"hotdog say pitch")
+(display:"hotdog offer")]
+
+:: hotdog say date
+{(twirl:"You get two dogs loaded up with everything and eat them on the seawall with your feet hanging over the sand. Mustard ends up somewhere it shouldn't, and that's half the fun.","The vendor hands over two hotdogs and two napkins that won't be nearly enough. You eat while you walk, bumping shoulders, and it's better than it has any right to be.","You split the order and trade bites. The onions are perfect and the bun is going soggy in the best way.")}
+
+:: hotdog say guy
+{(twirl:"He builds you a dog with everything, slaps it into a paper boat and takes your money without a second look. It's a good hotdog. It's exactly what you came for.","The vendor drops a dog on a bun, squirts a line of mustard down it and hands it over. “Enjoy, buddy.” You do. It's a good dog.","You get your hotdog and eat it standing at the counter, watching the beach. Nothing special, and that's fine.")(if:$hotdog_soda is "true")[ (twirl:"He fishes a soda out of the cooler and cracks it for you.","He pours you a soda from the cooler behind the cart.","He sets a sweating cup of soda next to your dog.")]}
+
+:: hotdog say girl
+{(twirl:"He builds your hotdog slowly, a lot more slowly than he did for the guy before you, and his eyes don't stay on the grill.","He hands you your dog and leans on the counter, close enough that you can smell the grill smoke on him.","He takes your money, and his fingers stay on yours a beat longer than they need to.")(if:$hotdog_soda is "true")[ (twirl:"He cracks a soda for you with a wink.","He pours your soda and slides it over with a grin.")]}
+
+:: hotdog say pitch
+{(twirl:"“Tell you what,” he says, low enough that the people behind you can't hear. “For a pretty thing like you, I've got something special. My special weiner, on the house. Just step around back.”","“That's the regular,” he says, nodding at your hotdog. “But a girl like you deserves the special. Foot long, all the toppings, fresh off the grill. It's back behind the cart, if you're hungry.”","He glances up and down the beach, then leans in. “You know, the regulars get the dogs. The really pretty ones get my special weiner. On the house.” He tilts his head toward the back of the cart.")}
+
+:: hotdog say girl again
+{(twirl:"He hands over your dog with a wink. “Offer's still open, sweetheart. Any time.”","“Back for more?” he says, grinning, and slides your hotdog across. “The special's still on the menu.”","He doesn't say anything this time, but the look he gives you says the offer stands.")}
+
+:: hotdog offer
+{(set:$hotdog_shift's "offered" to "true")}<div class='options'>(link:"“I'll try the special.”")[(if:$hotdog_after_spike is "true")[(display:"register reluctance")(display:"refresh stats")](cs:"hotdog special")](if:(is_pp:))[(link:"“Just the regular, thanks.” (Use Action Point)")[(if:$hotdog_after_spike is "true")[(display:"register reluctance")(display:"refresh stats")](set:$action_params to (dm:"cost",1,"result","hotdog decline","type","change screen"))(display:"use action point")]](else:)[(link:"“Just the regular, thanks.”")[(if:$hotdog_after_spike is "true")[(display:"register reluctance")(display:"refresh stats")](cs:"hotdog decline")]]</div>
+
+:: hotdog decline
+{(set:$hotdog_after_spike to "false")}(display:"hotdog pic")
+(twirl:"He shrugs and goes back to the grill. “Your loss, sweetheart.”","“Suit yourself,” he says, though his eyes follow you all the way back out to the sand.","He laughs like you told a joke. “Offer stands. Enjoy your dog.”")
+<div class='options'>(link:"Leave")[(display:"hotdog exit")]</div>
+
+:: hotdog special
+{(set:$hotdog_after_spike to "false")(set:_hsp_pic to (cond:$time is 1 or $time is 2,"BehindCart","BehindCartNight"))(if:$npc contains "cockimg")[(replace:?right_options)[(pic:(npc:"cockimg"),"squared")]]}(print:"<img class='greyborder' src='img/dragonmods/wharf/hotdog/" + _hsp_pic + ".jpg' width=100% height=auto>")
+(twirl:"He flips a little sign on the counter to BACK IN 5 and leads you around behind the cart, into the shade between the umbrella and the big cooler. Nobody on the beach can see you back here, but you can hear all of them.","He calls out that the grill needs a minute and waves you around the back of the cart. The umbrella and the stacked coolers make a little room just big enough for two, with the whole beach going on a few feet away.","Behind the cart it's hot, cramped and smells like onions. He pulls a folded towel off the cooler and drops it on the sand at his feet.") (twirl:"He unzips his shorts, and his","He's already undoing his apron, and then his shorts, and his","He pushes down the front of his shorts, and his") (npc:"cockdesc") cock (twirl:"springs out right in front of your face","bobs out, already half hard","swings out in front of you").(nl:2)“(twirl:"There it is. The special weiner,","Fresh off the grill,","Foot long, as promised. Well, close enough,")” he says(twirl:", grinning down at you."," with a wink.",".") “(twirl:"Get on your knees, sweetheart.","Go on, have a taste.","Don't let it get cold.")”
+<div class='options'>(link:"Begin")[(set:$blowjob to (dm:"load","normal","result passage","hotdog special end"))(cs:"blowjob transactional initialize")]</div>
+
+:: hotdog special end
+{(set:$hotdog_stats's "specials" to it + 1)(if:$hotdog_shift's "kind" is "framework" and (exists:"save npc male"))[(display:"save npc male")]}(display:"hotdog pic")
+(twirl:"He tucks himself back into his shorts, flips the sign back around and steps up to the grill like nothing happened. A minute later he hands you a hotdog and a soda over the counter. “On the house, like I said. Come back any time.”","He pulls you up by the hand, wipes your chin with a napkin from the dispenser and builds you a dog with everything on it. “Best customer I've had all week,” he says, loud enough for the next guy in line to hear.","You come back around the cart a little unsteady, and he's already got a hotdog and a cold soda waiting for you on the counter. “Special's on the menu whenever you want it,” he says, and winks.")
+<div class='options'>(link:"Leave")[(display:"hotdog exit")]</div>
+
+:: hotdog spike roll
+{
+(set:$hotdog_spike to "false")
+(unless:$drugging is "Non-con: Disabled" or $today_events contains "spiked")[
+	(set:_sr to $hotdog_spike_base)
+	(if:$drink_spike_activity is "Drink Spikes: Low")[(set:_sr to (floor:_sr * 0.65))]
+	(else-if:$drink_spike_activity is "Drink Spikes: High")[(set:_sr to (ceil:_sr * 1.35))]
+	(if:(twist:1,100) <= _sr)[(set:$hotdog_spike to "true")]
+]
+}
+
+:: hotdog spike
+{
+(set:$spike_context to "hotdog")
+(set:$spike_motive to "lust")
+(set:$today_events to it + (a:"spiked"))
+(set:$threshold to (twist:6,9))
+(set:_v to (twist:1,4))
+(if:_v is 1)[
+	He turns his back to fill your cup, and for a second his hand goes into his apron pocket.
+	(set:$hotdog_spike_option to "Drink it.")
+	(set:$hotdog_spike_result to "It's flat and too sweet, with something chalky in the last mouthful. By the time you set the cup down, the tingling has started.")
+	(set:$hotdog_avoid_option to "Check the cup.")
+	(set:$hotdog_avoid_result to "There's a white swirl settling at the bottom of the cup. You set it back on the counter, and he just shrugs and pours it out on the sand.")
+](else-if:_v is 2)[
+	“That one's on me,” he says, sliding the soda over with a grin that's a little too wide.
+	(set:$hotdog_spike_option to "Take the free soda.")
+	(set:$hotdog_spike_result to "You drink. He leans on the counter and watches you do it, like he's waiting for something.")
+	(set:$hotdog_avoid_option to "Ask why it's free.")
+	(set:$hotdog_avoid_result to "“Just being friendly,” he says, and dumps it into the sand when you don't touch it.")
+](else-if:_v is 3)[
+	You look away to wave off a seagull going for your hotdog. When you turn back, your soda is fizzing a lot harder than it was.
+	(set:$hotdog_spike_option to "Drink anyway.")
+	(set:$hotdog_spike_result to "The fizz is the last thing you notice before heat starts spreading out from your stomach.")
+	(set:$hotdog_avoid_option to "Look closer.")
+	(set:$hotdog_avoid_result to "There's the ghost of a pill still dissolving at the bottom. You leave the cup right where it is.")
+](else:)[
+	“You look like you could use a change,” he says, setting your soda down very gently. “Of scenery, I mean.”
+	(set:$hotdog_spike_option to "Laugh and drink.")
+	(set:$hotdog_spike_result to "“That's the spirit,” he says, as the soda hits your stomach and starts to burn.")
+	(set:$hotdog_avoid_option to "Don't touch it.")
+	(set:$hotdog_avoid_result to "You push the cup back across the counter. “Your loss, buddy,” he says, and pours it out.")
+]
+}<div class='options'>(link:$hotdog_avoid_option)[($intellect_check:"hotdog spike check",(5 * $threshold) + (10 * $character's "alcohol status"))](link:$hotdog_spike_option)[(cs:"hotdog spike occurs")]</div>
+
+:: hotdog spike check
+{(if:$result is "pass")[(cs:"hotdog spike avoid")](else-if:$roll_type is "normal" and ($needed - $roll) <= 2)[(cs:"hotdog spike close call")](else:)[(cs:"hotdog spike occurs")]}
+
+:: hotdog spike occurs
+{{($passage_tags:"pill_spiked")}(set:$spike_context to "hotdog")(set:$spike_motive to "lust")(display:"dynamic spike pressure hit")(display:"dynamic spike select pill")(set:$hotdog_stats's "spikes" to it + 1)(set:$hotdog_after_spike to "true")(set:$take_card_disabled to "hotdog spike finish")}(print:$hotdog_spike_result)(nl:2)(display:"spike transform")
+
+:: hotdog spike finish
+{(set:$hotdog_shift's "offered" to "true")}(nl:2)He leans over the counter and takes a good long look at you. “(twirl:"Now you're more my type,","There we go. Much better,","Well, would you look at that,")” he says. “(twirl:"Still hungry? I've got something special for you. My special weiner, on the house.","Tell you what. For a pretty girl, the special's free. Step around back.","Bet you're hungrier now. Come around back and I'll give you the special.")”(nl:2)(display:"spike reluctance")
+(display:"hotdog offer")
+
+:: hotdog spike avoid
+{(set:$spike_context to "hotdog")(display:"dynamic spike pressure avoid")}(display:"hotdog pic")
+(print:$hotdog_avoid_result)
+<div class='options'>(link:"Leave")[(display:"hotdog exit")]</div>
+
+:: hotdog spike close call
+{(set:$spike_context to "hotdog")}(display:"hotdog pic")
+(display:"dynamic spike close call")
+<div class='options'>(link:"Leave")[(display:"hotdog exit")]</div>

@@ -1,0 +1,1106 @@
+:: KTX Read a Book init [initialize init_new]
+<!-- Initialize each global independently and idempotently. X-Lowe 5.0 no longer reliably treats an -->
+<!-- unset global as 0, so we guard on TYPE ('is a dm' / 'is an array'): this repairs an unset, 0, or -->
+<!-- corrupted value while preserving a good one. Never leave a datamap/array global as a bare number, -->
+<!-- or a later (dm-names:) on it throws before any book is even validated. -->
+(unless:$KTX_book_database is a dm)[(set:$KTX_book_database to (dm:))]               <!-- stores all books present in the game -->
+(unless:$KTX_books_bookstore is an array)[(set:$KTX_books_bookstore to (a:))]        <!-- will contain books available at new bookstore (not implemented) -->
+(unless:$KTX_books_serendipity is an array)[(set:$KTX_books_serendipity to (a:))]    <!-- stores books available at Serendipity Comics -->
+(unless:$KTX_books_owned is an array)[(set:$KTX_books_owned to (a:))]                <!-- stores books owned by player character -->
+(unless:$KTX_book_errors is an array)[(set:$KTX_book_errors to (a:))]                <!-- tracks errors when registering books with the database -->
+(unless:$KTX_available_skills is a dm)[
+    (set:$KTX_available_skills to (dm:
+        "intellect","Intellect 🧑‍🎓",
+        "charm","Charm ☘️",
+        "fitness","Fitness 🏋️‍♂️",
+        "pregnancy","Pregnancy Skill 🤰",
+        "milking","Milking Skill 🍈🪠🍼",
+        "bj","Blowjob Skill 🧎‍♀️🍆👅💦",
+        "titfuck","Titfuck Skill 🧎‍♀️🍈🍆🍈",
+        "handjob","Handjob Skill 🧎‍♀️✊🍆💦",
+        "dance","Sexy Dancing 💃",
+        "female masturbation","Female Masturbation Skill 👉🌮💦",
+        "girl pleasure","Skill Pleasuring Women 👅🍑💦",
+        "female pleasure","Skill Pleasuring Women 👅🍑💦",
+        "orgasm control",(cond:(is_male:),"Orgasm Control Skill 😜🍆💦","Orgasm Control Skill 😜🍑💦"),
+        "arousal denial","Arousal Denial Skill 💖😈🥺",
+        "gag reflex","Gag Reflex Suppression 🍆💦😨🤢",
+        "passive sex","Passive Sex Skill 🙇‍♀️👉👌",
+        "active sex","Active Sex Skill 🔥👉👌",
+        "male masturbation","Male Masturbation Skill ✊🍆💦"
+    ))
+]
+(display:"KTX books init moods")
+(display:"KTX books browse init")
+(display:"KTX books initialization")
+(if:(passage_exists:"Library book init"))[(display:"Library book init")]
+(if:(passage_exists:"Bare Bliss Cove book init"))[(display:"Bare Bliss Cove book init")]
+($passage_tags:"read_a_book_initialization")
+
+:: refresh possible activities [around]
+{
+    (display: _around)
+    (activities: true, "Read a book", "morning", false, "none", "📖")
+    (activities: true, "Read a book", "daytime", false, "none", "📖")
+    (activities: true, "Read a book", "evening", false, "none", "📖")
+}
+
+:: KTX Read a Book macros [header]
+{
+    <!-- Macro to add a book to the database -->
+    (set:$KTX_register_book to (macro: any-type _arg, [
+
+        <!-- Make sure database has been initialized -->
+        (unless:$KTX_book_database is a dm)[(out:)[
+            (display:"KTX Read a Book init")
+            ($KTX_register_book:_arg)
+        ]]
+
+        <!-- Verify argument's core data -->
+        (set:_errors to (a:))
+        (unless:_arg is a dm)[(set:_errors to it + (a:"type"))]
+        (else:)[
+            (unless:((dm-names:_arg) contains all of (a:"id","title","image","total pages")) )[(set:_errors to it + (a:"core"))]
+            (else-if:(dm-names:$KTX_book_database) contains _arg's "id")[(set:_errors to it + (a:"duplicate"))]
+            (else:)[
+                (set:_passage to "KTX book description " + _arg's "id")
+                (if:not (passage_exists:_passage))[(set:_errors to it + (a:"desc na"))]
+                (unless:_arg's "total pages" is a num)[(set:_errors to it + (a:"pages nan"))]
+                (if:_errors's length < 1)[
+                    <!-- Set up book datamap -->
+                    (set:_book to (dm:
+                        "id",_arg's id,
+                        "title",_arg's title,
+                        "image",_arg's image,
+                        "total pages",_arg's "total pages",
+                        "pages read",0,
+                        "result passage","none",
+                        "difficulty",50,
+                        "material",20,
+                        "tags",(a:),
+                        "skills","none",
+                        "entertainment","default"
+                    ))
+                    (if:(dm-names:_arg) contains "author")[(set:_book's author to _arg's author)]
+
+                    <!-- Check for optional result passage -->
+                    (set:_passage to "KTX book result " + _arg's "id")
+                    (if:(passage_exists:_passage))[(set:_book's "result passage" to _passage)]
+
+                    <!-- Check for and set up custom book difficulty -->
+                    (if:(dm-names:_arg) contains "difficulty")[
+                        (unless:_arg's "difficulty" is a num)[
+                            (unless:(a:"hard","medium","easy","passage") contains _arg's "difficulty")[
+                                (set:_errors to it + (a:"diff invalid"))
+                            ](else-if:_arg's "difficulty" is "passage")[
+                                (set:_passage to "KTX book difficulty " + _arg's "id")
+                                (if:not (passage_exists:_passage))[(set:_errors to it + (a:"diff psg na"))]
+                                (else:)[(set:_book's "difficulty" to "passage")]
+                            ](else:)[
+                                (set:_book's "difficulty" to (cond:
+                                    _arg's "difficulty" is "hard",80,
+                                    _arg's "difficulty" is "easy",20,
+                                    50
+                                ))
+                            ]
+                        ](else:)[
+                            (if:_arg's "difficulty" < 0 or _arg's "difficulty" > 100)[(set:_errors to it + (a:"diff clamped"))]
+                            (set:_book's "difficulty" to (clamp:_arg's "difficulty",0,100))
+                        ]
+                    ]
+
+                    <!-- Check for custom reading material values and convert them into reading speed (pages per hour) if necessary -->
+                    (if:(dm-names:_arg) contains "material")[
+                        (unless:_arg's "material" is a num)[
+                            (unless:(a:"light","dense","very dense") contains _arg's "material")[
+                                (set:_errors to it + (a:"mat invalid"))
+                            ](else:)[
+                                (set:_book's "material" to (cond:
+                                    _arg's "material" is "light",20,
+                                    _arg's "material" is "dense",11,
+                                    6
+                                ))
+                            ]
+                        ](else:)[
+                            (if:_arg's "material" < 1 or _arg's "material" > 50)[(set:_errors to it + (a:"mat clamped"))]
+                            (set:_book's "material" to (clamp:_arg's "material",1,50))
+                        ]
+                    ]
+
+                    <!-- Check for optional tags -->
+                    (if:(dm-names:_arg) contains "tags")[
+                        (set:_book's tags to (cond:
+                            _arg's tags is an array,_arg's tags,
+                            (a:_arg's tags)
+                        ))
+                    ]
+
+                    <!-- Set up optional moods. Note that these will get verified when they're applied -->
+                    (if:(dm-names:_arg) contains "engrossed moods")[
+                        (set:_book's "engrossed moods" to (cond:
+                            _arg's "engrossed moods" is an array,_arg's "engrossed moods",
+                            (a:_arg's "engrossed moods")
+                        ))
+                    ]
+                    (if:(dm-names:_arg) contains "cursory moods")[
+                        (set:_book's "cursory moods" to (cond:
+                            _arg's "cursory moods" is an array,_arg's "cursory moods",
+                            (a:_arg's "cursory moods")
+                        ))
+                    ]
+
+                    <!-- Verify and set up skill data -->
+                    (if:(dm-names:_arg) contains "skills")[
+                        (unless:_arg's "skills" is "none")[
+                            (set:_book's "skills" to (a:))
+                            (set:_skills to (cond:
+                                _arg's "skills" is an array,_arg's "skills",
+                                (a:_arg's "skills")
+                            ))
+                            (for: each _entry,..._skills)[
+                                (set:_skill to (cond:_entry is a dm, _entry,(dm:"skill",_entry)))
+                                (if:(dm-names:_skill) contains "skill")[
+                                    (if:(dm-names:$KTX_available_skills) contains _skill's "skill")[
+                                        (set:_new_skill to (dm:
+                                            "skill",_skill's skill,
+                                            "xp gained",0
+                                        ))
+                                        (if:(dm-names:_skill) contains "xp max")[
+                                            (unless:_skill's "xp max" is a num)[
+                                                (set:_errors to it + (a:"xp max nan"))
+                                            ](else:)[
+                                                (if:_skill's "xp max" < 1)[
+                                                    (set:_errors to it + (a:"xp max low"))
+                                                    (set:_new_skill's "xp max" to 1)
+                                                ](else:)[
+                                                    (set:_new_skill's "xp max" to _skill's "xp max")
+                                                ]
+                                            ]
+                                        ]
+                                        (unless:(dm-names:_new_skill) contains "xp max")[
+                                            (set:_new_skill's "xp max" to (cond:(a:"intellect","charm","fitness","pregnancy","milking") contains _skill's "skill",100,50))
+                                        ]
+                                        (if:(dm-names:_skill) contains "xp min")[
+                                            (unless:_skill's "xp min" is a num)[
+                                                (set:_errors to it + (a:"xp min nan"))
+                                            ](else:)[
+                                                (if:_skill's "xp min" > _new_skill's "xp max")[
+                                                    (set:_errors to it + (a:"xp min upp"))
+                                                    (set:_new_skill's "xp min" to _new_skill's "xp max")
+                                                ](else-if:_skill's "xp min" < 0)[
+                                                    (set:_errors to it + (a:"xp min low"))
+                                                    (set:_new_skill's "xp min" to 0)
+                                                ](else:)[
+                                                    (set:_new_skill's "xp min" to _skill's "xp min")
+                                                ]
+                                            ]
+                                        ]
+                                        (unless:(dm-names:_new_skill) contains "xp min")[(set:_new_skill's "xp min" to (round:_new_skill's "xp max" * 0.6))]
+                                        (set:_book's "skills" to it + (a:_new_skill))
+                                    ]
+                                ]
+                            ]
+                            (if:length of _book's "skills" < 1)[
+                                (set:_book's "skills" to "none")
+                                (set:_errors to it + (a:"all skills invalid"))
+                            ](else-if:length of _book's "skills" < length of _skills)[
+                                (set:_errors to it + (a:"some skills invalid"))
+                            ]
+                        ]
+                    ]
+                    (if:_book's "skills" is "none")[(set:_book's "tags" to it - (a:"repeat for xp"))]
+
+                    <!-- Verify and set up base entertainment value -->
+                    (if:(dm-names:_arg) contains "entertainment")[
+                        (if:_arg's "entertainment" is a num)[
+                            (if:_arg's "entertainment" < 1 or _arg's "entertainment" > 5)[(set:_errors to it + (a:"rating clamped"))]
+                            (set:_book's "entertainment" to (clamp:_arg's "entertainment",1,5))
+                        ](else:)[(set:_errors to it + (a:"rating nan"))]
+                    ]
+                    (unless:_book's "entertainment" is a num)[(set:_book's "entertainment" to (cond:_book's "tags" contains "fiction",4,3))]
+
+                    <!-- If applicable verify and set up data for store listings -->
+                    (if:_book's "tags" contains some of (a:"serendipity","bookstore"))[
+                        (set:_store_errors to (a:))
+                        (unless:(dm-names:_arg) contains "price")[(set:_store_errors to it + (a:"price na"))]
+                        (else:)[(if:_arg's "price" is not a num)[(set:_store_errors to it + (a:"price nan"))]]
+                        (if:_store_errors's length < 1)[
+
+                            <!-- Verify extra browse passage for comic store -->
+                            (if:_book's "tags" contains "serendipity")[
+                                (set:_passage to "KTX books Serendipity browse " + _book's "id")
+                                (unless:(passage_exists:_passage))[
+                                    (set:_store_errors to it + (a:"comic browse na"))
+                                    (set:_book's "tags" to it - (a:"serendipity"))
+                                ](else:)[
+                                    (set:_book's "price" to _arg's "price")
+                                    (unless:$KTX_books_serendipity contains _book's "id")[(set:$KTX_books_serendipity to it + (a:_book's "id"))]
+                                ]
+                            ]
+                            (else:)[
+                                (set:_book's "price" to _arg's "price")
+                                (unless:$KTX_books_bookstore contains _book's "id")[(set:$KTX_books_bookstore to it + (a:_book's "id"))]
+                            ]
+                        ](else:)[(set:_book's "tags" to it - (a:"serendipity","bookstore"))]
+                        (if:_store_errors's length > 0)[(set:_errors to it + _store_errors)]
+                    ](else:)[
+                        (set:$KTX_books_serendipity to it - (a:_book's "id"))
+                        (set:$KTX_books_bookstore to it - (a:_book's "id"))
+                    ]
+
+                    <!-- Add book to database and player inventory -->
+                    (set:_book's "id" of $KTX_book_database to _book)
+                    (if:_book's "tags" contains "owned" and not ($KTX_books_owned contains _book's "id"))[(set:$KTX_books_owned to it + (a:_book's "id"))]
+                ]
+            ]
+        ]
+        <!-- Save error IDs -->
+        (if:_errors's length > 0)[(set:$KTX_book_errors to it + (a:(a:_arg,_errors)) )]
+        (out:)[]
+    ]))
+
+    <!-- Macro to delete a book from the database -->
+    (set:$KTX_delete_book to (macro: any-type _book_id, [
+        <!-- Verify database status and input data -->
+        (set:_errors to (a:))
+        (if:$KTX_book_database is a dm)[
+            (unless:_book_id is a str)[(set:_errors to (a:"delete id nas"))]
+            (else-if:(dm-names:$KTX_book_database) contains _book_id)[
+                <!-- Remove book from database and inventory arrays -->
+                (move:_book_id of $KTX_book_database into _void)
+                (set:$KTX_books_bookstore to it - (a:_book_id))
+                (set:$KTX_books_serendipity to it - (a:_book_id))
+                (set:$KTX_books_owned to it - (a:_book_id))
+            ](else:)[(set:_errors to (a:"delete id nf"))]
+        ](else:)[(set:_errors to (a:"delete db nf"))]
+        
+        <!-- Save error IDs -->
+        (if:_errors's length > 0)[
+            (unless:$KTX_book_errors is an array)[(set:$KTX_book_errors to (a:))]
+            (set:$KTX_book_errors to it + (a:(a:_book_id,_errors)) )
+        ]
+        (out:)[]
+    ]))
+
+    <!-- Macro to update a book in the database (replaces old entry unless there are critical errors; keeps inventory status)-->
+    (set:$KTX_update_book to (macro: any-type _book, [
+        <!-- Verify database status and input data -->
+        (set:_error to (a:))
+        (if:$KTX_book_database is a dm)[
+            (if:_book is a dm)[
+                (if:(dm-names:$KTX_book_database) contains _book's "id")[
+                    <!-- Backup old book data; then register new book data -->
+                    (move:_book's "id" of $KTX_book_database into _book_old)
+                    (set:_errors_pre to $KTX_book_errors's length)
+                    ($KTX_register_book:_book)
+
+                    <!-- Check for critical errors and restore old book data if applicable -->
+                    (if:$KTX_book_errors's length > _errors_pre)[
+                        (if:($KTX_book_errors's last)'s 2nd contains some of (a:"type","duplicate","core","desc na","pages nan","comic browse na","price na","price nan"))[
+                            (set:($KTX_book_errors's last)'s 2nd to it + (a:"update reverted"))
+                            (set:_book's "id" of $KTX_book_database to _book_old)
+                        ]
+                    ]
+                ](else:)[(set:_error to (a:"update id nf"))]
+            ](else:)[(set:_error to (a:"update type"))]
+        ](else:)[(set:_error to (a:"update db nf"))]
+        
+        <!-- Save error IDs -->
+        (if:_error's length > 0)[
+            (unless:$KTX_book_errors is an array)[(set:$KTX_book_errors to (a:))]
+            (set:$KTX_book_errors to it + (a:(a:_book,_error)) )
+        ]
+        (out:)[]
+    ]))
+}
+
+:: KTX books error messages [daily]
+{
+    <!-- Error messages will be shown the first morning after trying to add erroneous book(s) to the database -->
+    <!-- Guard the length read: a 0/missing value here would itself throw and masquerade as a mod error -->
+    (if:$KTX_book_errors is an array and $KTX_book_errors's length > 0)[
+        (append:?screen)[{
+            (nl:2)<mark>WARNING: Error(s) during book initialization. 😨 </mark>(nl:2)
+            (set:$index to 1)
+            (for: each _entry, ...$KTX_book_errors)[
+                (color:"bisque")[Entry #$index](nl:2)
+                Arguments received:(nl:1)(verbatim-source:_entry's 1st)(nl:2)
+                (if:_entry's 2nd contains some of (a:"type","update type"))[ERROR: Book is not a datamap. 🙄(nl:1)]
+                (if:_entry's 2nd contains "duplicate")[ERROR: Duplicate ID. A book with that designation is already in database. 😮(nl:1)]
+                (if:_entry's 2nd contains "core")[ERROR: Missing necessary datamap-names. 🤨(nl:1)]
+                (if:_entry's 2nd contains "desc na")[ERROR: Missing book description passage. 🧐(nl:1)]
+                (if:_entry's 2nd contains "rating nan")[ERROR: Base entertainment value is not a number. 🤔(nl:1)]
+                (if:_entry's 2nd contains "rating clamped")[ERROR: Base entertainment value out of bounds. ⛓️‍💥(nl:1)]
+                (if:_entry's 2nd contains "pages nan")[ERROR: Total pages is not a number. 🤔(nl:1)]
+                (if:_entry's 2nd contains "diff invalid")[ERROR: Invalid value in book 'difficulty'. 🤔(nl:1)]
+                (if:_entry's 2nd contains "diff psg na")[ERROR: Missing book difficulty passage. 🧐(nl:1)]
+                (if:_entry's 2nd contains "diff clamped")[ERROR: Book 'difficulty' value out of bounds. ⛓️‍💥(nl:1)]
+                (if:_entry's 2nd contains "mat invalid")[ERROR: Invalid value in book's 'material'. 🤔(nl:1)]
+                (if:_entry's 2nd contains "mat clamped")[ERROR: Book's 'material' value out of bounds. ⛓️‍💥(nl:1)]
+                (if:_entry's 2nd contains "all skills invalid")[ERROR: Skill(s) not found. 😳(nl:1)]
+                (if:_entry's 2nd contains "some skills invalid")[ERROR: One or more skill(s) not found. 😳(nl:1)]  
+                (if:_entry's 2nd contains "xp max nan")[ERROR: Maximum skill XP is not a number. 🤔(nl:1)]
+                (if:_entry's 2nd contains "xp min nan")[ERROR: Minimum skill XP is not a number(if:_entry's 2nd contains "xp max nan")[, either]. 🤔(nl:1)]
+                (if:_entry's 2nd contains "xp max low")[ERROR: Maximum skill XP too low. Must be at least 1. 😉(nl:1)]                
+                (if:_entry's 2nd contains "xp min low")[ERROR: Minimum skill XP is negative. Must be at least 0. 😉(nl:1)]
+                (if:_entry's 2nd contains "xp min upp")[ERROR: Minimum skill XP exceeds maximum skill XP. 🤯(nl:1)]
+                (if:_entry's 2nd contains "comic browse na")[ERROR: Missing comic store browse passage. 🧐(nl:1)]
+                (if:_entry's 2nd contains "price na")[ERROR: Missing store price. 😏(nl:1)]
+                (if:_entry's 2nd contains "price nan")[ERROR: Store price is not a number. 🤔(nl:1)]
+                (if:_entry's 2nd contains some of (a:"delete db nf","update db nf"))[ERROR: Book database not initialized. 🤨(nl:1)]
+                (if:_entry's 2nd contains "delete id nas")[ERROR: Book ID is not a string. 🤔(nl:1)]
+                (if:_entry's 2nd contains some of (a:"delete id nf","update id nf"))[ERROR: Book ID not found in database. 🧐(nl:1)]
+                (if:_entry's 2nd contains some of (a:"update type","update db nf","update id nf","update reverted"))[*Book data not updated...*(nl:1)]
+                (else-if:_entry's 2nd contains some of (a:"type","duplicate","core","desc na","pages nan"))[*Book not added to database...*(nl:1)]
+                (else-if:_entry's 2nd contains some of (a:"delete db nf","delete id nas","delete id nf"))[*Book not deleted from database...*(nl:1)]
+                (else:)[
+                    (if:_entry's 2nd contains "all skills invalid")[*Skill XP gain disabled...*(nl:1)]
+                    (else-if:_entry's 2nd contains "some skills invalid")[*Invalid skills removed...*(nl:1)]
+                    (if:_entry's 2nd contains some of (a:"diff invalid","diff psg na","mat invalid","xp max nan","xp min nan","rating nan"))[*Invalid or missing value(s) set to default...*(nl:1)]
+                    (if:_entry's 2nd contains some of (a:"diff clamped","mat clamped","xp max low","xp min low","xp min upp","rating clamped"))[*Out of bounds value(s) brought in line...*(nl:1)]
+                    (if:_entry's 2nd contains some of (a:"price na","price nan"))[*Book not added to store inventories...*(nl:1)]
+                    (else-if:_entry's 2nd contains "comic browse na")[*Book not added to comic store inventory...*(nl:1)]
+                ]
+                (nl:1)
+                (set:$index to it + 1)
+            ]
+        }]
+        (set:$KTX_book_errors to (a:))
+    ]
+}
+
+:: Read a book
+{
+    <!-- This became necessary to avoid a strange bug that occured after visiting the wharf earlier the same day -->
+    (set:$events to (a:))(cs:"Read a book 2")
+}
+
+:: Read a book 2 [fullscreen]
+{
+    <!-- The following passages are based on the base game's 'Watch a movie' -->
+    (unless:(is_male:))[(set:$filter to "lounge")(set:$clothing_type to $filter)(display:"load outfit")]
+    ($play:"ambience","bedroom")(set:$current_location to "Your Bedroom")
+    (screen:"location and time",[(display:"KTX Read a book begin")])
+}
+
+:: KTX Read a book begin
+{
+    <!-- Changed so this screen always comes up first -->
+    (print:"<img class='greyborder' src='img/places/home/books/bookshelf " + (cond:$time < 3,"2","3") + ".jpg' width='100%' height=auto>")(nl:1)
+    You settle in for (cond:$time is 1,"the morning",$today_events contains "Read Book","another reading session",$time is 2,"the day","the evening") taking a look at your bookshelf.
+    (if:$KTX_books_owned's length < 1)[ With a frown you realize you don't actually own any books. Oops!(if:$time is 1)[(set:$morning_activity to "Nothing")](else-if:$time is 2)[(set:$daytime_activity to "Nothing")](else:)[(set:$evening_activity to "Nothing")](set:$link to "Just " + (twirl:"lounge","chill","relax","hang out") + "...")(set:$next to "advance time")]
+    (else:)[(set:$link to "Browse...")(set:$next to "KTX read book options")](nl:1)
+    <div class='options'>(link:$link)[(display:"change screen")]</div>
+}
+
+:: KTX read book options
+{
+    Which book do you want to read (cond:$time < 3,"today","tonight")? (nl:2)
+    []<bookfilter|
+    <span class='fourth'><span class='borderless'>
+    []<books|</span></span>
+    []<bookpages|
+    (display:"KTX read book browse")(nl:2)
+    <div class='options'>(link:"Change your mind and just " + (twirl:"lounge.","chill.","hang out.","relax."))[(if:$time is 1)[(set:$morning_activity to "Nothing")](else-if:$time is 2)[(set:$daytime_activity to "Nothing")](else:)[(set:$evening_activity to "Nothing")](display:"advance time")]</div>
+}
+
+:: KTX read book browse
+{
+    (set:$KTX_books_browse_source to $KTX_books_owned)
+    (set:$KTX_books_browse_target to "KTX read select book")
+    (set:$KTX_books_browse_render to "KTX books browse grid")
+    (set:$KTX_books_browse_context to "read")
+    (display:"KTX books browse open")
+}
+
+:: KTX read select book
+{
+    (set:$KTX_book_reject_msg to "none")
+    (display:"KTX read book description")
+    <div class='options'>
+        (unless:$KTX_current_book's "tags" contains "finished" and not ($KTX_current_book's "tags" contains "repeat for xp"))[
+            (link:"Read")[
+                (unless:$KTX_book_reject_msg is "none")[*$KTX_book_reject_msg* ]
+                (else:)[
+                    (set:$KTX_books_image to "<img class='greyborder' src='img/places/home/books/reading " + (cond:$time < 3,"2","3") + ".jpg' width='100%' height=auto>")
+                    (display:"KTX read book difficulty setup")
+                ]
+            ]
+        ]
+        (link:"Back")[(cs:"KTX read book options")]
+    </div>
+}
+
+:: KTX read book description
+{
+    (print:"<div class='top_left_third'><img class='greyborder' src='img/" + $KTX_current_book's "image" + "' width=100% height=auto></div>")
+    (css:"font-size:4vmin")[<span class='shadow'>**(print:$KTX_current_book's "title")**</span>](nl:1)
+    (if:(dm-names:$KTX_current_book) contains "author")[*by (print:$KTX_current_book's "author")*(nl:2)](else:)[(nl:1)]
+    (display:"KTX book description " + $KTX_current_book's "id")(nl:2)
+    (unless:$KTX_current_book's "skills" is "none")[(display:"KTX read book description skills")]
+
+    <!-- Check if Library Card is installed and the current book is checked out. -->
+    <!-- Test the TYPE first: without that mod none of these globals exist, and X-Lowe 5.0 does not -->
+    <!-- reliably read an unset global as 0, so a bare '> 0' throws on every book description. -->
+    (if:$library_checked_out_books is an array and $library_return_timer is a num and $library_return_timer > 0)[
+        (if:$library_checked_out_books contains $KTX_current_book's id)[
+            <!-- Show a different message if you also bought a copy -->
+            <span class='shadow'>(color:"bisque")[(if:(count:$KTX_books_owned,$KTX_current_book's id) > 1)[One of your copies of this book](else:)[This book] is borrowed from the library.]</span>
+            (nl:2)
+            <!-- $library_late_fees is only ever set once a book actually goes overdue -->
+            (set:_overdue to ($library_late_fees is a str and $library_late_fees is "true"))
+            (set:_return_date to 15 - $library_return_timer + $day)
+            (if:$time is 4)[(set:_return_date to it + 1)]
+            Return date: Day _return_date(if:_return_date is ($day + 1))[ ⚠️ <span class='shadow'>(color:"bisque")[Tomorrow!]</span> ⚠️](else-if:_overdue)[ 🚨 <span class='shadow'>(color:"red")[Overdue!]</span> 🚨](else-if:_return_date is $day)[ ⚠️ <span class='shadow'>(color:"bisque")[Today!]</span> ⚠️]
+            (if:_overdue)[(nl:1)Current late fee: <span class='shadow'>(color:"red")[$$library_late_fees_amount]</span> 💵]
+            (nl:2)
+        ]
+    ]
+    Completion: (print:$KTX_current_book's "pages read")/(print:$KTX_current_book's "total pages") pages
+    (if:$KTX_current_book's "tags" contains "finished")[(nl:2)
+        <span class='shadow'>(color:"bisque")[You've already (twirl:"completed","finished") the book(if:$KTX_current_book's "tags" contains "repeat for xp" and $KTX_book_reject_msg is "none")[ but you can (twirl:"keep reading","peruse it again","study it further") for additional skill XP].]</span>
+    ]
+}
+
+:: KTX read book description skills
+|=
+Trains:
+||||||=
+(for: each _skill, ...$KTX_current_book's "skills")[(print:_skill's "skill" of $KTX_available_skills)(nl:1)]
+|==|
+
+:: KTX read book difficulty setup
+{
+    <!-- Retrieve and verify difficulty value set by custom passage or set to default -->
+    (set:_error to false)
+    (if:$KTX_current_book's "difficulty" is a num)[(set:$KTX_book_difficulty to $KTX_current_book's "difficulty")]
+    (else:)[
+        (display:"KTX book difficulty " + $KTX_current_book's "id")
+        (unless:$KTX_book_difficulty is a num)[
+            (replace:?screen)[($notification_still:"ERROR: Book 'difficulty' is not a number. Using default. ⚙️")]
+            (set:_error to true)
+            (set:$KTX_book_difficulty to 50)
+        ](else:)[(if:$KTX_book_difficulty < 0 or $KTX_book_difficulty > 100)[
+            (replace:?screen)[($notification_still:"ERROR: Book 'difficulty' value out of bounds. Value clamped. ✂️")]
+            (set:_error to true)
+            (set:$KTX_book_difficulty to (clamp:$KTX_book_difficulty,0,100))
+        ]]
+    ]
+    (if:_error)[(append:?screen)[(nl:1)<div class='options'>(link:"Okay, I guess...")[(display:"KTX read book skill check")]</div>]]
+    (else:)[(display:"KTX read book skill check")]
+}
+
+:: KTX read book skill check
+{
+    (set:$blackjack_params to (dm:
+        "challenge","Concentrate on your book.",
+        "near victory","dynamic",
+        "near defeat","dynamic",
+        "skill check","intellect",
+        "bad icon","🌚",
+        "good icon","🌝",
+        "skill check difficulty",$KTX_book_difficulty,
+        "difficulty","medium",
+        "npc","enabled",
+        "victory","Good job!",
+        "defeat","Ugh...",
+        "points to win",20,
+        "type","learn",
+        "points",10,
+        "result passage","KTX read book result",
+        "backdrop",$KTX_books_image,
+        "backdrop type","variable"
+    ))
+    (set:$blackjack_params's "good action" to "become engrossed in the book")
+    (set:$blackjack_params's "bad action" to "lose the thread " + (twirl:"at times","now and then"))
+    (set:$blackjack_params's "difficulty factor" to "your intellect")
+    (set:$sex_loop_continue to "true")
+    (set:$next to "lights out initialize")(display:"change screen")
+}
+
+:: KTX read book result
+{
+    (print:$KTX_books_image)(nl:1)
+    (replace:?right_options)[(pic:$KTX_current_book's "image")]
+
+    <!-- Datamap tracking the results of the current reading session (can be used in the book's custom result passage) -->
+    (set:$KTX_current_book_session to (dm:
+        "result",$result,
+        "duration",0,
+        "pages read",0,
+        "just finished","false",
+        "enjoyment",(cond:(win:),$KTX_current_book's "entertainment" - 2,$KTX_current_book's "entertainment" - 3),
+        "id gain",0,
+        "id gain message",0,
+        "masc gain",0,
+        "arousal gain",0,
+        "arousal gain message",0,
+        "mood","none",
+        "mood str factor",1,
+        "mood lgth factor",1,
+        "xp base gains",0,
+        "errors",(a:)
+    ))
+
+    <!-- Set up results page and perform default calculations -->
+    |summary>[(display:"KTX read book summary")]
+    |custom>[]
+    |identity>[(display:"KTX read book archetype effects")]
+    |gender>[(display:"KTX read book gender effects")]
+    |arousal>[(display:"KTX read book arousal effects")]
+    |enjoyment>[]
+    |mood>[(display:"KTX read book mood setup")]
+    |boredom>[]
+    |skills>[(display:"KTX read book base XP gain")]
+
+    <!-- Display optional result passage -->
+    (unless:$KTX_current_book's "result passage" is "none")[(replace:?custom)[(display:$KTX_current_book's "result passage")]]
+
+    <!-- Report and apply effects -->
+    (display:"KTX read book apply identity gain")
+    (display:"KTX read book apply masculinity gain")
+    (display:"KTX read book apply arousal gain")
+    (display:"KTX read book report enjoyment")
+    (display:"KTX read book update mood")
+    (display:"KTX read book update boredom")
+    (display:"KTX read book apply XP gain")
+
+    <!-- Update database -->
+    (set:$KTX_current_book's "id" of $KTX_book_database to $KTX_current_book)
+    (set:$today_events to $today_events + (a:"Read Book"))
+
+    ($simple_option:"advance time","Continue")
+}
+
+:: KTX read book summary
+{
+    <!-- Set up session summary -->
+    (set:_summary to (cond:
+        (win:),"You delve into the book and read ",
+        "Your thoughts were drifting a bit but you read "
+    ))
+
+    <!-- Calculate base session length -->
+    (set:_int_duration_factor to 1 + ( ((get_intellect:) - 6) * 0.05))                                  <!-- smart characters have longer reading sessions -->
+    (set:_win_factor to (cond:(win:),1.2,0.8))                                                          <!-- becoming engrossed in the book makes you read longer, as well -->
+    (set:_session_length to 3 * _int_duration_factor * _win_factor)                                     <!-- theoretical session length regardless of remaining pages -->
+
+    <!-- Calculate base pages read -->
+    (set:_pages_per_hour to $KTX_current_book's "material")                                             <!-- effective reading speed depends on book's information density -->
+    (set:_int_speed_factor to 1 + ((min:(get_intellect:) - 5,4) * 3 / 100) )                            <!-- smart characters read faster -->
+    (set:_rng_factor to 1 + ( (twist:-5,5) / 100) )                                                     <!-- add +/- 5% random variation -->
+    (set:_power_through_threshold to _pages_per_hour * _int_speed_factor / 5)                           <!-- threshold for powering through the final pages if only a few are left (equals 12 extra minutes) -->
+    (set:_pages_read to (round:_pages_per_hour * _session_length * _int_speed_factor * _rng_factor))    <!-- theoretical pages read regardless of remaining pages -->
+    (set:_pages_read to (max:_pages_read,1))
+
+    <!-- Adjust session length and pages read -->
+    (set:_pages_left to $KTX_current_book's "total pages" - $KTX_current_book's "pages read")
+    (if:_pages_left < 1)[                                                                               <!-- when rereading an already finished book for extra XP -->    
+        (if:_pages_read > $KTX_current_book's "total pages")[                           
+            (set:_session_length to it * ($KTX_current_book's "total pages") / _pages_read)
+            (set:_pages_read to $KTX_current_book's "total pages")
+        ]
+    ](else-if:_pages_left - _pages_read < _power_through_threshold)[                                    <!-- if exceeding remaining pages or powering through -->        
+        (set:_session_length to it * _pages_left / _pages_read)
+        (set:_pages_read to _pages_left)
+    ]
+    (set:$KTX_current_book_session's "duration" to _session_length)
+    (set:$KTX_current_book_session's "pages read" to _pages_read)
+
+    <!-- Add feedback on session length to summary -->
+    (set:_summary to (cond:
+        _session_length > 3.5,_summary + (cond:$time is 1,"the whole\nmorning ",$time is 2,"the better\npart of the day ","deep into\nthe night "),
+        _session_length > 2.5,_summary + (cond:$time < 3,"for a\ncouple of hours","the whole\nevening "),
+        _session_length < 1,_summary + "for less\nthan an hour ",
+        _summary + "for an\nhour or two "
+    ))
+
+    <!-- Add feedback on pages read or learning result -->
+    (if:_pages_left < 1)[
+        <!-- when rereading an already finished book for extra XP -->    
+        (set:_summary to it + " learning ")
+        (if:(win:))[(set:_summary to it + "quite a lot.")]
+        (else:)[(set:_summary to it + "a few things.")]
+    ](else:)[
+        <!-- when reading an unfinished book -->
+        (if:_pages_read is $KTX_current_book's "total pages")[
+            <!-- finishing the book in the first session -->
+            (set:_summary to it + (twirl:" completing"," finishing") + " the book " + (twirl:"all at once.","in one go."))
+            (set:$KTX_current_book's "tags" to it + (a:"finished"))
+            (set:$KTX_current_book_session's "just finished" to "true")
+        ](else:)[
+            (set:_summary to it + " covering ")
+            (if:_pages_read >= _pages_left)[
+                <!-- completing the book in the current (but not the first) session -->
+                (set:_summary to it + (twirl:"the remaining ","the final "))
+                (set:$KTX_current_book's "tags" to it + (a:"finished"))
+                (set:$KTX_current_book_session's "just finished" to "true")
+            ](else:)[
+                <!-- flavor text thresholds -->
+                (set:_high_count to (cond:
+                    _pages_per_hour > 15,65,
+                    _pages_per_hour > 8,49,
+                    24
+                ))
+                (set:_low_count to (cond:
+                    _pages_per_hour > 15,40,
+                    _pages_per_hour > 8,26,
+                    16
+                ))
+                (set:_summary to (cond:
+                    _pages_read > _high_count,_summary + "a whopping ",
+                    _pages_read < 2,_summary + "a single page.",
+                    _pages_read < _low_count,_summary + "a meager ",
+                    _summary
+                ))          
+            ]
+            (unless:_pages_read < 2)[(set:_summary to it + (text:_pages_read) + " pages.")]
+        ]
+        (set:$KTX_current_book's "pages read" to it + _pages_read)
+    ]
+
+    <!-- Display the assembled reading session summary -->
+    <div class='options'><mark>_summary</div></mark>
+}
+
+:: KTX read book archetype effects
+{
+    <!-- Increase or decrease enjoyment for matching or opposing archetypes -->
+    (set:_archetype to (cond:(is_bim:),"bimbo",$character's archetype))
+    (if:$KTX_current_book's "tags" contains _archetype)[(set:$KTX_current_book_session's "enjoyment" to it + 2)]
+    (else-if:$KTX_current_book's "tags" contains "nerd" and (a:"jock","playboy","bimbo") contains _archetype)[(set:$KTX_current_book_session's "enjoyment" to it - 1)]
+    (else-if:$KTX_current_book's "tags" contains "loser" and (a:"jock","playboy") contains _archetype)[(set:$KTX_current_book_session's "enjoyment" to it - 1)]
+    (else-if:$KTX_current_book's "tags" contains "jock" and (a:"nerd","loser") contains _archetype)[(set:$KTX_current_book_session's "enjoyment" to it - 1)]
+    (else-if:$KTX_current_book's "tags" contains "bimbo" and _archetype is "nerd")[(set:$KTX_current_book_session's "enjoyment" to it - 1)]
+
+    <!-- Set default identity gain for matching archetypes -->
+    (if:$KTX_current_book's "tags" contains _archetype and (win:) and not (is_bim:))[(set:$KTX_current_book_session's "id gain" to 1)]
+}
+
+:: KTX read book apply identity gain
+{
+    <!-- Verify identity gain value -->
+    (set:_error to 0)
+    (set:$gain to $KTX_current_book_session's "id gain")
+    (if:$gain is a num)[(if:$gain is < 0)[(set:_error to "ERROR: Negative identity gain value. Identity loss not supported. 🫠")]]
+    (else:)[(set:_error to "ERROR: Invalid identity gain value. 🫠")]
+
+    <!-- Verify and/or set custom message and apply identity gain -->
+    (if:_error is 0)[(if:$gain > 0)[
+        (set:$custom_message to (cond:$KTX_current_book_session's "id gain message" is a str,$KTX_current_book_session's "id gain message",0))
+        (set:_archetype to (cond:(is_bim:),"bimbo",$character's archetype))
+        (if:$custom_message is 0 and $KTX_current_book's "tags" contains _archetype)[
+            (set:_guy_girl to (cond:(is_fem:),"girl","guy"))
+            (set:$custom_message to (cond:
+                _archetype is "bimbo","OMG! That book was, like, *so* you!\nYour fragile mind restores some lost identity.",
+                _archetype is "nerd","Some of your identity is restored from reading such a " + (twirl:"nerdy","geeky") + " book.",
+                _archetype is "jock","This was a good read for sporty " + _guy_girl + "s like you.\nYou regain some identity.",
+                _archetype is "playboy","As a player yourself you can relate to this book and regain some lost identity.",
+                _archetype is "loser","You feel validated by this book. Some of your identity is restored.",
+                "The book truly speaks to an " + (twirl:"ordinary ","average ") + _guy_girl + " like you\nhelping you regain some identity."
+            ))
+        ]
+        (replace:?identity)[(display:"gain identity")]
+    ]](else:)[
+        (set:$KTX_current_book_session's "errors" to it + (a:_error))
+        (replace:?identity)[($notification_still:_error)]
+    ]
+}
+
+:: KTX read book gender effects
+{
+    <!-- Determine effects for feminine or masculine books -->
+    (if:$KTX_current_book's "tags" contains some of (a:"feminine","masculine"))[
+        (set:_masc to $character's "masculinity")
+        (set:_effective_masc to (cond:(is_fem:),_masc - 20,_masc)) <!-- rationale: pink pills affect attitudes subconsciously -->
+
+        <!-- Calculate enjoyment dependant on effective masculinity -->
+        (set:_enjoyment to (cond:
+            _effective_masc <= 20,1,
+            _effective_masc <= 40,(twist:0,1),
+            _effective_masc < 60,0,
+            _effective_masc < 80,(twist:-1,0),
+            -1
+        ))
+        (unless:$KTX_current_book's "tags" contains "feminine")[(set:_enjoyment to 0 - it)] <!-- invert for masculine books -->
+        (set:$KTX_current_book_session's "enjoyment" to it + _enjoyment)
+
+        <!-- Calculate base masculinity gain dependant on actual masculinity -->
+        (set:$gain to (cond:
+            _masc <= 20,0,
+            _masc <= 40,(twist:-1,0),
+            _masc < 60,-1,
+            _masc < 80,(twist:-2,-1),
+            -2
+        ))
+        (unless:$KTX_current_book's "tags" contains "feminine")[(set:$gain to it + 2)]      <!-- invert for masculine books -->
+        (unless:(win:))[                                                                    <!-- half for cursory reading -->
+            (if:(abs:$gain) > 1)[(set:$gain to $gain / 2)]
+            (else-if:(abs:$gain) > 0)[(set:$gain to it * (twist:0,1))]
+        ]                              
+    ](else:)[(set:$gain to 0)]
+    (set:$KTX_current_book_session's "masc gain" to $gain)
+}
+
+:: KTX read book apply masculinity gain
+{
+    <!-- Verify masculinity gain value and apply effects -->
+    (set:$gain to $KTX_current_book_session's "masc gain")
+    (if:$gain is a num)[(unless:$gain is 0)[(replace:?gender)[<div class='options'>(display:"gain masculinity")</div>]]]
+    (else:)[
+        (set:_error to "ERROR: Invalid masculinity gain value. ⚧️")
+        (set:$KTX_current_book_session's "errors" to it + (a:_error))
+        (replace:?gender)[($notification_still:_error)]
+    ]
+}
+
+:: KTX read book arousal effects
+{
+    <!-- Set default arousal gain value -->
+    (if:$KTX_current_book's "tags" contains "erotic")[
+        (set:$gain to (twist:1,3))
+        (if:(win:))[(set:$gain to it + 2)]
+        (if:$character's "arousal" > 3)[(set:$KTX_current_book_session's "enjoyment" to it + 1)] <!-- Increase enjoyment for already horny characters reading erotic books -->
+    ](else-if:$KTX_current_book's "tags" contains "dry" and $character's "arousal" > 0)[
+        (set:$gain to (twist:-1,0))
+        (if:(win:))[(set:$gain to it - (twist:1,2))]
+    ](else:)[(set:$gain to 0)]
+    (set:$KTX_current_book_session's "arousal gain" to $gain)
+}
+
+:: KTX read book apply arousal gain
+{
+    <!-- Verify and/or set custom message and apply arousal gain -->
+    (set:$gain to $KTX_current_book_session's "arousal gain")
+    (if:$gain is a num)[
+        (unless:$gain is 0 or ($gain < 0 and $character's "arousal" < 1))[
+            (set:$custom_message to (cond:$KTX_current_book_session's "arousal gain message" is a str,$KTX_current_book_session's "arousal gain message",0))
+            (if:$custom_message is 0)[
+                (set:_intensifier to (cond:$gain > 3 or $gain < -1,"very ",""))
+                (set:_read to (cond:$gain > 0,(twirl:"hot","titillating") + " read","dry matter"))
+                (set:_verb to (cond:$gain > 0,"gain","lose"))
+                (set:$custom_message to "That was a " + _intensifier + _read + " and you " + _verb + " some arousal.")
+            ]
+            (replace:?arousal)[{
+                (if:$gain > 0)[
+                    (set:$scene_type to "ff")
+                    (display:"KTX read book register erotic memory")
+                    <div class='options'>(display:"gain arousal")</div>
+                ](else:)[(display:"KTX books lose arousal")]
+            }]
+        ]
+    ](else:)[
+        (set:_error to "ERROR: Invalid arousal gain value. 🥵")
+        (set:$KTX_current_book_session's "errors" to it + (a:_error))
+        ($notification_still:_error)
+    ]
+}
+
+:: KTX read book register erotic memory
+{
+    (set:_activity to $current_activity)(set:$current_activity to "Night") <!-- Workaround to register correct location with memory -->
+    (remember:"KTX hot book",$gain,"none","none",$KTX_current_book's "id","arousal gain " + (text:$gain))
+    (set:$current_activity to _activity)
+}
+
+:: KTX books lose arousal
+{
+    (if: $stats_refresh is 0)[(set:$stats_refresh to "refresh stats")]
+    <div class='options'><mark>(print:$custom_message) 😑</mark></div>
+    (set:$character's "arousal" to (max:$character's "arousal" + $gain,0))
+    (set:$custom_message to 0)(display:$stats_refresh)
+}
+
+:: KTX read book mood setup
+{
+    (set:_mood to "none")
+    (set:_mood_bonus to 0)
+
+    <!-- Check for applicable moods -->
+    (if:(win:) and (dm-names:$KTX_current_book) contains "engrossed moods")[(set:_mood to 1st of (twisted:$KTX_current_book's "engrossed moods"))]
+    (else-if:not (win:) and (dm-names:$KTX_current_book) contains "cursory moods")[(set:_mood to 1st of (twisted:$KTX_current_book's "cursory moods"))]
+
+    <!-- Set enjoyment bonus for built-in moods -->
+    (if:(dm-names:$KTX_books_moods) contains _mood)[
+        (if:(a:"intellectual","hilarious","flirty","cocky","relaxed","confident","heartened","creative","mellow","dreamy") contains _mood)[(set:_mood_bonus to 1)]
+        (else-if:(a:"disenchanted","enraged","annoyed","offended","humiliated","confused","horrified") contains _mood)[(set:_mood_bonus to -1)]
+        (else-if:(a:"emotional","wistful","weepy") contains _mood)[
+            (if:$character's "masculinity" >= 80)[(set:_mood_bonus to -1)]
+            (else-if:$character's "masculinity" <= 40)[(set:_mood_bonus to 1)]
+        ]
+        (else-if:_mood is "romantic")[
+            (if:$character's "masculinity" <= 40 or (is_bim:) or $character's archetype is "playboy")[(set:_mood_bonus to 1)]
+            (else-if:$character's "masculinity" >= 80)[(set:_mood_bonus to -1)]
+        ]
+    ]
+
+    <!-- Determine enjoyment bonus for custom moods and update session variables-->
+    (unless:_mood is "none")[
+        (if:_mood is a dm)[
+                (if:(dm-names:_mood) contains "charm buff")[(set:_mood_bonus to it + _mood's "charm buff")]
+                (if:(dm-names:_mood) contains "intellect buff")[(set:_mood_bonus to it + _mood's "intellect buff")]
+                (set:_mood_bonus to (clamp:_mood_bonus,-1,1))
+        ]
+        (set:$KTX_current_book_session's "enjoyment" to it + _mood_bonus)
+        (set:$KTX_current_book_session's "mood" to _mood)
+        (if:(win:))[
+            (set:$KTX_current_book_session's "mood str factor" to 1.5)
+            (set:$KTX_current_book_session's "mood lgth factor" to 2)
+        ]
+    ]
+}
+
+:: KTX read book report enjoyment
+{
+    <!-- Report enjoyment and update negative moods -->
+    (set:_enjoyment to $KTX_current_book_session's "enjoyment")
+    (set:_message to (cond:
+        _enjoyment > 2,"You enjoyed reading this book very much. 😀",
+        _enjoyment > 0,"You enjoyed reading this book. 🙂",
+        _enjoyment < -1,"You did NOT enjoy reading this book. 😒",
+        "You didn't enjoy reading this book all that much. 😐"
+    ))
+    (replace:?enjoyment)[{
+        ($notification_still:_message)
+        (if:_enjoyment > 0)[
+            (set:$gain to (min:_enjoyment,6))
+            (set:$reason to "Because of that")
+            (if:(a:"disenchanted","enraged","confused","worried","emotional","wistful","weepy") contains $mood's mood)[(display:"KTX books gain positive mood")]
+            (else:)[(display:"gain positive mood")]
+        ]
+    }]
+}
+
+:: KTX books gain positive mood
+{
+    <!-- Only dampen negative(-ish) moods if you do not gain the same mood again -->
+    (set:_new_mood to $KTX_current_book_session's "mood")
+    (if:_new_mood is a dm)[(set:_new_mood to _new_mood's "mood")]
+    (unless:$mood's mood is _new_mood)[
+        (set:$mood's "length" to it - $gain)
+        (set:$mood's "strength" to it - $gain)
+        (if:$mood's "length" < 1 or $mood's "strength" < 1)[<div class='options'><mark>$reason, you're not (print:$mood's "mood") anymore.</mark></div>(display:"reset mood")](else:)[<div class='options'><mark>$reason, you're still (print:$mood's "mood"), but not as much (mood strength and length lowered by $gain).</mark></div>]
+    ]
+}
+
+:: KTX read book update mood
+{
+    <!-- Verify and finalize new mood -->
+    (set:_mood to $KTX_current_book_session's "mood")
+    (unless:_mood is "none")[
+        (replace:?mood)[{
+            (if:(dm-names:$KTX_books_moods) contains _mood)[(set:_mood to _mood of $KTX_books_moods)]
+            (if:_mood is a dm)[
+                <!-- Adjust mood strength and duration -->
+                (set:_mood_str_limit to (max:_mood's "strength",8))
+                (set:_mood's "strength" to (clamp:(round:_mood's "strength" * $KTX_current_book_session's "mood str factor"),1,_mood_str_limit))
+                (set:_mood_lgth_limit to (max:_mood's "length",12))
+                (set:_mood's "length" to (clamp:(round:_mood's "length" * $KTX_current_book_session's "mood lgth factor"),1,_mood_lgth_limit))
+
+                <!-- Apply new mood -->
+                (set:$new_mood to _mood)
+                (display:"new mood")
+                (display:"refresh stats")
+            ](else:)[
+                (set:_error to "ERROR: Mood is not a datamap. 😵")
+                (set:$KTX_current_book_session's "errors" to it + (a:_error))
+                ($notification_still:_error)
+            ]
+        }]
+    ]
+}
+
+:: KTX read book update boredom
+{
+    <!-- Update boredom based on enjoyment -->
+    (set:_enjoyment to $KTX_current_book_session's "enjoyment")
+    (unless:_enjoyment is 0)[
+        (set:_enjoyment to (clamp:_enjoyment,-10,10))
+        (set:$your_boredom to (clamp:$your_boredom - _enjoyment,0,25))
+        (replace:?boredom)[{
+            (if:_enjoyment > 0)[($notification_still:"Your boredom has decreased.")]
+            (else:)[($notification_still:"Your boredom has increased.")]
+        }]
+    ]
+}
+
+:: KTX read book base XP gain
+{
+    <!-- Set skill XP gain base value (before XP multiplier) -->
+    (unless:$KTX_current_book's "skills" is "none")[
+        (set:$KTX_current_book_session's "xp base gains" to (dm:))
+        (for: each _skill,...$KTX_current_book's "skills")[
+            (set:_gain_max to _skill's "xp max" - _skill's "xp gained")
+            (set:_gain_base to (cond:(win:),_skill's "xp max",_skill's "xp min"))
+            (set:_gain_base to (round:_gain_base * $KTX_current_book_session's "pages read" / $KTX_current_book's "total pages"))
+            (if:(win:))[(set:_gain_base to (max:_gain_base,1))]
+            (set:_gain_base to (min:_gain_base,_gain_max))
+            (if:_gain_base > 0)[(set:_skill's "skill" of $KTX_current_book_session's "xp base gains" to _gain_base)]
+        ]
+    ]
+}
+
+:: KTX read book apply XP gain
+{
+    <!-- Gain XP if applicable -->
+    (if:$KTX_current_book_session's "xp base gains" is a dm)[
+        (set:_gains to $KTX_current_book_session's "xp base gains")
+        (set:_skills to (dm-names:_gains))
+        (replace:?skills)[{
+            (for: each _skill,..._skills)[
+                <!-- Get and verify XP gain base value -->
+                (unless:_gains's (_skill) is a num)[
+                    <!-- Someone messed up my numbers! -->
+                    (set:_error to "ERROR: " + (upperfirst:(text:_skill)) + " skill's XP gain base value is not a number. 😧")
+                    (set:$KTX_current_book_session's "errors" to it + (a:_error))
+                    ($notification_still:_error)
+                ](else:)[
+                    <!-- Call corresponding XP gain passage -->
+                    (set:$gain_base to _gains's (_skill))
+                    (if:(a:"intellect","charm","fitness","pregnancy","milking") contains _skill)[(display:_skill + " gain xp")]
+                    (else:)[<div class='options'>[]<score|</div>(set:$skill_check to _skill)(display:"KTX books gain skill XP")]
+
+                    <!-- Update book data -->
+                    (unless:$KTX_current_book's "skills" is "none")[
+                        (set:_skill_data to (find: _entry where _entry's "skill" is _skill, ...$KTX_current_book's "skills"))
+                        (if:length of _skill_data > 0)[
+                            (set:_skill_data to 1st of _skill_data)
+                            (set:_skill_data's "xp gained" to it + $gain_base)
+                            (set:$KTX_current_book's "skills" to (altered: _entry via _entry + (dm:"xp gained",_skill_data's "xp gained") where _entry's "skill" is _skill, ...$KTX_current_book's "skills"))
+                        ]
+                    ]
+                ]
+            ]
+        }]
+        <!-- Remove repetition tag if all skill gains are maxed out -->
+        (if:$KTX_current_book's "tags" contains "repeat for xp")[
+            (if:(none-pass: where its "xp gained" < its "xp max", ...$KTX_current_book's "skills"))[(set:$KTX_current_book's "tags" to it - (a:"repeat for xp"))]
+        ]      
+    ]
+}
+
+:: KTX books gain skill XP
+{
+  <!-- Mostly based on "blackjack gain XP" -->
+  (set:$gain to (round:$gain_base * $score_multiplier))
+
+  (set:_gain_xp to (macro: str-type _skill_name, str-type _xp_name, dm-type _talent, codehook-type _set, [
+    (set:$skill_name to _skill_name)
+    (set:$message to "($gain_base base x " + (text:$score_multiplier) + "x multiplier)")
+    (set:$archetype_msg to "")
+    (set:$current_skill to _talent)
+    (display:"generic gain xp calc")
+    (out:)[{
+      _set
+    }]
+  ]))
+
+  (if:$skill_check is "bj")[(_gain_xp: "BJ skill", "blowjob", $blowjob_talent, [(set:$blowjob_talent to $current_skill)(gain_blowjob:0)])]
+  (else-if:$skill_check is "titfuck")[(_gain_xp: "titfuck skill", "titfuck", $titfuck_talent, [(set:$titfuck_talent to $current_skill)(gain_titfuck:0)])]
+  (else-if:$skill_check is "handjob")[(_gain_xp: "handjob skill", "handjob", $handjob_talent, [(set:$handjob_talent to $current_skill)(gain_handjob:0)])]
+  (else-if:$skill_check is "dance")[(_gain_xp: "dancing skill", "dance", $sexy_dancing_talent, [(set:$sexy_dancing_talent to $current_skill)(gain_sexy_dancing:0)])]
+  (else-if:$skill_check is "female masturbation")[(_gain_xp: "masturbation skill", "masturbation", $female_masturbation_talent, [(set:$female_masturbation_talent to $current_skill)(gain_female_masturbation:0)])]
+  (else-if:$skill_check is "girl pleasure" or $skill_check is "female pleasure")[(_gain_xp: "Female pleasure skill", "female pleasure", $pleasuring_girls_talent, [(set:$pleasuring_girls_talent to $current_skill)(gain_pleasuring_girls:0)])]
+  (else-if:$skill_check is "orgasm control")[(_gain_xp: "orgasm control skill", "orgasm control", $orgasm_control, [(set:$orgasm_control to $current_skill)(gain_orgasm_control:0)])]
+  (else-if:$skill_check is "arousal denial")[(_gain_xp: "arousal denial", "arousal denial", $arousal_denial, [(set:$arousal_denial to $current_skill)(gain_arousal_denial:0)])]
+  (else-if:$skill_check is "gag reflex")[(_gain_xp: "gag reflex skill", "gag reflex", $gag_reflex, [(set:$gag_reflex to $current_skill)(gain_gag_reflex:0)])]
+  (else-if:$skill_check is "passive sex")[(_gain_xp: "passive sex skill", "passive sex", $sub_sex_talent, [(set:$sub_sex_talent to $current_skill)(gain_sub_sex:0)])]
+  (else-if:$skill_check is "active sex")[(_gain_xp: "active sex skill", "active sex", $dom_sex_talent, [(set:$dom_sex_talent to $current_skill)(gain_dom_sex:0)])]
+  (else-if:$skill_check is "male masturbation")[(_gain_xp: "male masturbation skill", "masturbation", $male_masturbation_talent, [(set:$male_masturbation_talent to $current_skill)(gain_male_masturbation:0)])]
+  (else:)[
+    (set:_error to "ERROR: Could not find '" + (text:$skill_check) + "' skill. 😳")
+    (set:$KTX_current_book_session's "errors" to it + (a:_error))
+    ($notification_still:_error)
+  ]
+}
+
+:: KTX books male masturbation load memory [male_masturbation_memories]
+{
+    (if:(recall:"KTX hot book"))[
+        <!-- Find that naughty book -->
+        (set:_hot_book to (intersection:(dm-names:$KTX_book_database),$memory's "tags"))
+        (if:_hot_book's length > 0)[
+            (set:$KTX_current_book to (_hot_book's 1st) of $KTX_book_database)
+            (set:_hot_book to $KTX_current_book's "title")
+        ](else:)[
+            (set:$KTX_current_book to 0)
+            (set:_hot_book to "the book you read " + (memory_time:$memory))
+        ]
+
+        <!-- Set cum factor based on arousal gained when book was read; decays with time -->
+        (set:_arousal_gain to (find: _tag where _tag contains "arousal gain", ...($memory's "tags")))
+        (if:_arousal_gain's length > 0)[(set:_arousal_gain to (num:(words:(1st of _arousal_gain))'s last))]
+        (else:)[(set:_arousal_gain to 3)]
+        (if:$memory's day < $day)[(set:_arousal_gain to (max:_arousal_gain - $day + $memory's day,1))]
+
+        (set:$options to it + (a:(dm:
+            "link","That hot scene from " + _hot_book + "...",
+            "id","KTX hot book",
+            "cum factor",(rnd:(3 + _arousal_gain) / 10,1)
+        )))
+    ]
+}
+
+:: male masturbation no porn KTX hot book
+{
+    (display:"masturbation jerk image")
+    (set:_title to "that book")
+    (unless:$KTX_current_book is 0)[(replace:?right_options)[(pic:$KTX_current_book's "image")(nl:1)](set:_title to $KTX_current_book's "title")]
+    You (twirl:"recall","think back to") one of the (twirl:"steamier","hotter","sexier") scenes you read in _title (memory_time:$memory)...
+    ($simple_option:"male masturbation no porn result","Cum.")
+    (forget:"KTX hot book")
+}
+
+:: inventory separate buttons [around]
+{
+    (display:_around)
+
+    <!-- Show bookshelf button in inventory when at home -->
+    (if:$next is "day" or $current_activity is "Night" or ($current_activity is "Do chores" and $current_location is "Your Bedroom"))[
+        (nl:1)
+        (link:"Bookshelf")[
+            (if:$KTX_books_owned's length > 0)[
+                (set:$previous to (text:$next))
+                (set:$KTX_previous_location to $current_location)
+                (set:$current_location to "Your Bookshelf")
+                (display:"click")
+                (replace:?screen)[(display:"KTX book inventory")]
+            ]
+            (else:)[*Your bookshelf is empty.*]
+        ]
+    ]
+}
+
+:: KTX book inventory
+{
+    <!-- Inventory passages mostly similar to 'Read a book' code -->
+    (display:"location and time")
+    Books (twirl:"in possession","you own","on your shelf"):(nl:2)
+    []<bookfilter|
+    <span class='fourth'><span class='borderless'>
+    []<books|</span></span>
+    []<bookpages|
+    (display:"KTX book inventory browse")(nl:2)
+    <div class='options'>(link:"Back")[
+        (display:"click")
+        (set:$current_location to $KTX_previous_location)
+        (set:$next to (text:$previous))
+        (display:"go back")
+    ]</div>
+}
+
+:: KTX book inventory browse
+{
+    (set:$KTX_books_browse_source to $KTX_books_owned)
+    (set:$KTX_books_browse_target to "KTX book inventory select book")
+    (set:$KTX_books_browse_render to "KTX books browse grid")
+    (set:$KTX_books_browse_context to "inventory")
+    (display:"KTX books browse open")
+}
+
+:: KTX book inventory select book
+{
+    (set:$KTX_book_reject_msg to "none")
+    (display:"KTX read book description")
+    <div class='options'>(link:"Back")[(cs:"KTX book inventory")]</div>
+}

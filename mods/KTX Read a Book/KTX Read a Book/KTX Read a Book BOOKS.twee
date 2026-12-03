@@ -1,0 +1,280 @@
+:: KTX books initialization
+(if:$KTX_books_version is not defined or $KTX_books_version < 1)[
+    <!-- Set up books and add them to the database -->
+    (set:$KTX_books_to_add to (a:
+        (dm:
+            "id","brief history of time",
+            "author","Stephen Hawking",
+            "title","A Brief History of Time",
+            "difficulty","passage",
+            "material","dense",
+            "entertainment",3,
+            "image","ui/items/books/brief history.jpg",
+            "total pages",256,
+            "tags",(a:"non-fiction","nerd","serendipity","dry"),
+            "price",30,
+            "engrossed moods","intellectual",
+            "cursory moods",(a:"confused","none"),
+            "skills",(dm:
+                "skill","intellect",
+                "xp max",100,
+                "xp min",20
+            )
+        ),
+        (dm:
+            "id","ham on rye",
+            "author","Charles Bukowski",
+            "title","Ham on Rye",
+            "difficulty","passage",
+            "entertainment",4,
+            "image","ui/items/books/ham on rye.jpg",
+            "total pages",288,
+            "tags",(a:"fiction","loser","serendipity"),
+            "price",20,
+            "engrossed moods",(a:"heartened","wistful","none"),
+            "cursory moods",(a:"disenchanted","annoyed","none","none")
+        ),
+        (dm:
+            "id","bright lights",
+            "author","Jay McInerney",
+            "title","Bright Lights, Big City",
+            "difficulty","medium",
+            "material",13,
+            "entertainment",4,
+            "image","ui/items/books/bright lights.jpg",
+            "total pages",208,
+            "tags",(a:"fiction","serendipity"),
+            "price",20,
+            "engrossed moods",(a:"hilarious","cocky","disenchanted"),
+            "cursory moods",(a:"disenchanted","none","none")
+        ),
+        (dm:
+            "id","sports almanac",
+            "title","Grays Sports Almanac",
+            "difficulty","passage",
+            "material",9,
+            "entertainment",1,
+            "image","ui/items/books/sports almanac.jpg",
+            "total pages",155,
+            "tags",(a:"non-fiction","jock","serendipity","masculine"),
+            "price",32
+        ),
+        (dm:
+            "id","pregnancy book",
+            "author","Heidi Murkoff",
+            "title","What to Expect When You're Expecting",
+            "difficulty","passage",
+            "entertainment",3,
+            "image","ui/items/books/pregnancy book.jpg",
+            "total pages",351,
+            "tags",(a:"non-fiction","feminine","repeat for xp","bookstore"),
+            "price",40,
+            "skills",(dm:
+                "skill","pregnancy",
+                "xp max",50,
+                "xp min",40
+            )
+        )
+    ))
+    (for: each _book, ...$KTX_books_to_add)[
+        (unless:(dm-names:$KTX_book_database) contains _book's id)[($KTX_register_book:_book)]
+        (else-if:_book's id of $KTX_book_database is not _book)[($KTX_update_book:_book)]
+    ]
+    (set:$KTX_books_version to 1)
+]
+
+<!-- Special variables for the pregnancy book. These live OUTSIDE the version gate on purpose: the -->
+<!-- gate only runs once, and 'KTX book result pregnancy book' reads both of them on every session, -->
+<!-- so a save that skipped the gate used to throw the moment the book was opened. -->
+(unless:$KTX_pregnancy_book_pos_gained is a num)[(set:$KTX_pregnancy_book_pos_gained to 0)]
+(unless:$KTX_pregnancy_book_pos_max is a num)[(set:$KTX_pregnancy_book_pos_max to 5)]
+
+:: KTX books Serendipity browse brief history of time
+{
+    "Ooh, that's a real classic! Stephen Hawking was such a genius. If you want to learn more about the universe there's no better way to start."
+    (if:(is_bim:))[(set:$KTX_book_reject_msg to "That sounds super boring!")]
+    (else-if:$character's archetype is "jock")[(set:$KTX_book_reject_msg to "Why would I buy such a nerdy book?")]
+}
+
+:: KTX book description brief history of time
+*A Brief History of Time: From the Big Bang to Black Holes* is the bestselling book on theoretical physics by Stephen Hawking, first published in 1988.
+
+While it is intended for lay audiences it is still a very geeky reading matter.(if:(is_bim:))[(set:$KTX_book_reject_msg to "That sounds super boring!")]
+
+:: KTX book difficulty brief history of time
+{
+    (if:$character's archetype is "nerd")[(set:$KTX_book_difficulty to 80)] <!-- nerds supposedly have prior knowledge of the subject -->
+    (else:)[(set:$KTX_book_difficulty to 90)]
+}
+
+:: KTX book result brief history of time
+{
+    (if:(a:"jock","loser") contains $character's archetype)[This really isn't your subject matter (if:(win:))[but](else:)[and]](else-if:$character's archetype is "nerd")[This is right up your alley (if:(win:))[and](else:)[but]](else:)[It's a difficult subject (if:(win:))[but](else:)[and]] the book is (if:(win:))[quite enlightening. You gain a deeper understanding of ](else:)[hard to follow at times. Still, you learn some things about ] the fabric of the universe.
+    (if:$character's archetype is "nerd")[(set:$KTX_current_book_session's "arousal gain" to 0)] <!-- nerds don't lose arousal from reading this book -->
+}
+
+:: KTX books Serendipity browse ham on rye
+"Ah, Bukowski, hm? A friend of mine read that book when she was struggling with college. She said it made her feel less like a failure." She smiles (twirl:"softly","warmly").
+
+:: KTX book description ham on rye
+*Ham on Rye* is a semi-autobiographical novel by Charles Bukowski from 1982 about the coming-of-age of its flawed and socially outcast protagonist during the time of the Great Depression. 
+
+:: KTX book difficulty ham on rye
+{
+    (if:$character's archetype is "loser")[(set:$KTX_book_difficulty to 10)] <!-- losers can identify with the protagonist -->
+    (else:)[(set:$KTX_book_difficulty to 20)]
+}
+
+:: KTX book result ham on rye
+{
+    <!-- no sympathy for the protagonist from jocks and playboys -->
+    (if:(a:"jock","playboy") contains $character's archetype and (a:"heartened","wistful") contains $KTX_current_book_session's "mood")[
+        (set:$KTX_current_book_session's "mood" to "none")
+        (set:$KTX_current_book_session's "enjoyment" to it - 1)
+    ]
+    <!-- flavor text depending on current chapter, archetype and mood -->
+    (set:_starting_page to $KTX_current_book's "pages read" - $KTX_current_book_session's "pages read")
+    (if:_starting_page < 30)[The first chapters of the book are describing the protagonist Henry Chinaski's earliest years from his birth in Germany in the 1920s to his childhood in California.]
+    (else-if:_starting_page < 90)[The current chapters are covering young Henry Chinaski's early school years. You learn about his ineptness at sports and him witnessing a great deal of bullying.]
+    (else-if:_starting_page < 200)[In tonight's chapters you're reading about (twirl:"the protagonist","Henry Chinaski","the main character")'s adolescent years and his struggles with acne and social inadequacy.]
+    (else:)[The final chapters of the book are portraying the protagonist's growth into young adulthood as he begins to find some comfort in literature.]
+    (if:$character's archetype is "loser")[ It is easy for you to imagine yourself in the place of an outcast like him.]
+    (else-if:$character's archetype is "nerd")[ You can sympathize with some of the difficulties (twirl:"the character","Henry") is facing.]
+    (else-if:$character's archetype is "average" or (is_bim:))[ You may not be as unfortunate as the main character but you still have at least some sympathy for his plight.]
+    (else:)[ It's hard for you to muster up any sympathy for a loser like (twirl:"this","the main character").]
+    (if:$KTX_current_book_session's "mood" is "wistful")[ The story of his life is a sad one and you can't help feeling a bit melancholic yourself.]
+    (else-if:$KTX_current_book_session's "mood" is "heartened")[ Reading about another's troubles is strangely comforting and you feel a little better about yourself.]
+    (else-if:$KTX_current_book_session's "mood" is "disenchanted")[ The world Bukowski is depicting is unforgiving and cruel and you can't help feel a little disillusioned about life in general.]
+    (else-if:$KTX_current_book_session's "mood" is "annoyed")[ At times the main character and his cynicism can be rather annoying, getting on your nerves quite a bit.]
+    (else-if:$KTX_current_book_session's "enjoyment" < 0)[ To be honest, it's a bit of a boring read.]
+}
+
+:: KTX books Serendipity browse sports almanac
+{
+    "Huh, I didn't realize we had this in here." She shrugs.(nl:2)
+    Looking you over she adds: "(if:$character's archetype is "nerd")[Hm, maybe I could interest you in it for the collector's value?" She winks.](else-if:(is_male:))[(if:$character's archetype is "jock")[You look like the kind of guy who might be into this kind of stuff, though".](else:)[It's just a collection of sports statistics. *Manly* sports mostly. Could that be something for you?"]](else:)[I'm sure not sure if this is really for you, dear. But hey, if you want to buy it go ahead!" She winks.]
+}
+
+:: KTX book description sports almanac
+This surprisingly slender book is a compilation of sports statistics and scores for the years 1950 to 2000. It was originally released on December 31, 2000, and covers a wide range of sports including but not restricted to football, baseball, hockey, horse racing, boxing, golf, tennis, auto racing, darts and rodeo.
+
+:: KTX book difficulty sports almanac
+{
+    <!-- masculine characters have and easier time getting into this --> 
+    (set:_effective_masc to (cond:(is_fem:),$character's "masculinity" - 20,$character's "masculinity")) <!-- rationale: pink pills affect attitudes subconsciously -->
+    (set:$KTX_book_difficulty to (cond:
+        _effective_masc < 50,80,
+        130 - _effective_masc
+    ))
+    (if:$character's archetype is "jock")[(set:$KTX_book_difficulty to it - 20)] <!-- jocks love this kind of thing -->
+}
+
+:: KTX book result sports almanac
+{
+    <!-- see if we can find something interesting (jocks always get a bonus anyway)-->
+    (unless:$character's archetype is "jock")[(if:(twist:1,3) is 1)[(set:$KTX_current_book_session's "enjoyment" to it + 1)]]
+
+    (if:(win:))[
+        You dive into the almanac's plentiful statistics(if:$character's archetype is "jock")[ imagining yourself in the place of some of the winners].
+        (if:$KTX_current_book_session's "enjoyment" > 0)[ There are so many different sports in here it's easy to find something that sparks your interest.]
+        (else-if:$KTX_current_book_session's "enjoyment" < 0)[ No matter how long you're searching, though, you don't really find anything all that interesting and eventually put the book aside.]
+        (else:)[ Despite browsing for a good while you're not really feeling it tonight and eventually put the book aside.]
+    ]
+    (else:)[
+        You leaf through the pages of the almanac looking for something interesting.
+        (if:$KTX_current_book_session's "enjoyment" < 0)[ Tonight you don't really find anything, though. After some half-hearted skimming you eventually put the book aside.]
+        (else-if:$KTX_current_book_session's "enjoyment" > 0)[ There are so many different sports in here it's easy to find something.]
+        (else:)[ Tonight you don't really find anything special, but at least you've killed some time. Shrugging you put the book away and prepare for the night.]
+    ]
+    (if:$KTX_current_book_session's "enjoyment" > 0)[
+        (twirl:
+            " You take particular notice of the insane winning streak of one the teams from the ",
+            " For example, there was that one player who was voted MVP five years in a row in the ",
+            " Like that unbelievable thrashing victory by a total underdog some time in the "
+        )(twirl:"fifties","sixties","seventies","eighties","nineties").
+    ]
+}
+
+:: KTX books Serendipity browse bright lights
+{
+    "*Bright Lights, Big City*, huh? Kinda like Summer City, just darker." (twirl:"Abruptly","Suddenly") her demeanor changes and she looks at you intensely.(nl:2)
+    "You came to the comic store not expecting to find that book here. On a whim you decide to buy it." She holds her stare for half a minute before erupting into laughter.(nl:2)
+    "Sorry, I was just imitating the book's writing style." She winks.
+}
+
+:: KTX book description bright lights
+The first novel by Jay McInerney, originally published in 1984, describes its young protagonist's life in the fast lane of the early 1980s New York City and his eventual escape from it. Widely heralded for its poignant and witty portrayal of a lifestyle the book is also notable for its second person narrative.
+
+:: KTX book result bright lights
+(if:(win:))[The (twirl:"style","narrative") may be unusual but after a while you hardly notice it anymore, getting immersed in](else:)[The book's unusual (twirl:"writing style","narrative","second person point of view") can make it a bit difficult to really get into] the story as you read about (twirl:"its journalist","the unnamed") (twirl:"protagonist","protagonist","main character")'s life of excess and inevitable hangovers. (if:$KTX_current_book_session's "mood" is "hilarious")[At times the book is deadly funny and you can't help but laugh at the absurdity of it all.](else-if:$KTX_current_book_session's "mood" is "cocky")[The author does not mince his words and the rambunctiousness of the tale rubs off on you a little.](else-if:$KTX_current_book_session's "mood" is "disenchanted")[Between his self-destructive behavior and the materialistic culture he finds himself in it's hard not to become a little disillusioned yourself.](else:)[(if:(win:))[If anything](else:)[Still], it's an entertaining read and an evening well-spent.]
+
+:: KTX book description pregnancy book
+Often referred to as America's pregnancy bible this book aims to educate the reader in a reassuring and easy-to-understand way about everything related to pregnancy and childbirth. Its advice is presented in a question-and-answer format covering many topics like pregnancy testing, food choices, bodily symptoms, medication and more.
+
+:: KTX book difficulty pregnancy book
+{
+    (set:$KTX_book_difficulty to (round:$character's "masculinity" * 6 / 10 ) + 20) <!-- book difficulty range: 20 (easy) to 80 (hard) -->
+}
+
+:: KTX book result pregnancy book
+{
+    (if:(is_preg:) and (knows_preg:))[
+        <!-- determine base gain to pregnancy positivity -->
+        (set:$gain to (cond:
+            (win:) or (pill:"Breeder"),1,
+            (twist:1,3) is 1,-1,
+            0
+        ))
+
+        <!-- display flavor text and set up mood effects -->
+        (if:(pill:"Breeder"))[
+            (if: $pill_known is "true")[Thanks to the breeder pill you're on dealing with your pregnancy makes you very excited and the]
+            (else:)[You're not sure why but dealing with your pregnancy really gets you going. The] thought of your belly swelling bigger and bigger is a huge turn-on.
+            (if:(win:))[ Still, you manage to focus enough on the book's educational content and gain a lot of valuable insight into the (twirl:"subject","topic").]
+            (else:)[ You have a bit of trouble focusing on the important points but you still gain some insights into the (twirl:"subject","topic").]
+        ](else:)[
+            (if:$gain > 0)[
+                The book provides a lot of useful information about dealing with your circumstances and you feel more prepared for what is yet to come.
+                (set:$KTX_current_book_session's "mood" to "heartened")
+                (set:$KTX_current_book_session's "enjoyment" to it + 1)
+            ](else-if:$gain < 0)[
+                You learn some tips about dealing with your circumstances, but you can't help visualizing all the horrible things that may still await you.
+                (set:$KTX_current_book_session's "mood" to "worried")
+                (set:$KTX_current_book_session's "enjoyment" to it - 1)
+            ](else:)[The book holds a lot of useful information about dealing with your circumstances, but you can't quite absorb all of it.]
+        ]
+
+        <!-- adjust pregnancy positivity gain (respect bounds; bonus if book is finished on a high note) and apply effects -->
+        (if:$gain > 0)[
+            (unless:$KTX_pregnancy_book_pos_gained < $KTX_pregnancy_book_pos_max)[(set:$gain to 0)]
+            (else-if:$KTX_current_book_session's "just finished" is "true" and ($KTX_pregnancy_book_pos_gained + 1) < $KTX_pregnancy_book_pos_max)[(set:$gain to it + 1)]
+        ](else-if:$gain < 0 and $KTX_pregnancy_book_pos_gained <= -$KTX_pregnancy_book_pos_max)[(set:$gain to 0)]
+        (unless:$gain is 0)[
+            (set:$KTX_pregnancy_book_pos_gained to it + $gain)
+            (display:"pregnancy positivity")
+        ]
+    ](else-if:(is_fem:))[
+        <!-- flavor text for girls who are not pregnant or not aware yet -->
+        (if:(pill:"Breeder"))[
+            (if: $pill_known is "true")[The breeder pill you're on makes you very excited about this topic and the]
+            (else:)[You're not sure why but this topic really gets you going. The] thought of your belly swelling up with new life is a huge turn-on.
+            (if:(win:))[ Still, you manage to focus enough on the book's educational content and gain a lot of valuable insight into the subject.]
+            (else:)[ You have a bit of trouble focusing on the important points but you still gain some insights into the subject.]
+        ]
+        (else-if:$global_events contains some of (a:"baby","baby removed"))[You've been through a pregnancy before but it still can't hurt to educate yourself on this some more. Reading the book you gain (if:(win:))[lots of](else:)[a few] new insights into the (twirl:"subject","topic").]
+        (else-if:$character's "masculinity" < 70)[Even if you're not pregnant right now(if:$stats's "creampies received" > 0)[ as far as you're aware], it can never hurt to be prepared. Reading the book you learn (if:(win:))[a lot](else:)[a few things] about dealing with that (twirl:"scenario","situation").]
+        (else:)[You're not quite sure why you're reading this. Maybe it's just to be prepared for the worst or maybe there is a deeper reason. Either way, you learn (if:(win:))[a lot](else:)[a few things] about dealing with a possible pregnancy.]
+    ](else:)[
+        <!-- flavor text for guys -->
+        (if:$global_events contains some of (a:"baby","baby removed"))[You may be a guy right now but you've been through a pregnancy before. It probably can't hurt to educate yourself on this some more. Reading the book you gain (if:(win:))[lots of](else:)[a few] new insights into the (twirl:"subject","topic").]
+        (else-if:$character's "masculinity" < 70)[You're not even capable of becoming pregnant at the moment, but you can't deny the topic holds a certain... fascination. Reading the book you learn (if:(win:))[a lot](else:)[a few things] about dealing with that potential (twirl:"scenario","situation").]
+        (else-if:$character's "masculinity" < 85)[You're not sure why you're even reading this. After all, you're not planning to get pregnant any time soon. Or are you? Either way, you learn (if:(win:))[a lot](else:)[a few things] about dealing with that hypothetical (twirl:"scenario","situation").]
+        (else:)[You're not sure why you're even reading this. There's no way you're ever going to become pregnant! Either way, you learn (if:(win:))[a lot](else:)[a few things] about dealing with a hypothetical pregnancy.]
+    ]
+
+    <!-- Additional breeder "bonuses" -->
+    (if:(pill:"Breeder"))[
+        (set:$KTX_current_book_session's "arousal gain" to (twist:3,5))
+        (set:$KTX_current_book_session's "enjoyment" to it + 3)
+    ]
+}

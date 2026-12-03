@@ -1,0 +1,161 @@
+:: mf reluctance initialize [initialize init_new]
+{
+(set:$mf_reluctance_installed to "true")
+(if:(datatype:$mf_reluctance) is not datamap)[(set:$mf_reluctance to (dm:))]
+(if:(datatype:$mf_reluct_tick_slot) is not string)[(set:$mf_reluct_tick_slot to "none")]
+(display:"mf reluctance data")
+}
+
+:: mf reluctance data
+{
+(set:$mf_reluct_reasons to (dm:
+	"demo",(dm:"min",8,"max",10,"floor",8,"lives as","male","ticks","false"),
+	"job",(dm:"min",4,"max",7,"floor",0,"lives as","male","ticks","true"),
+	"always",(dm:"min",0,"max",2,"floor",0,"lives as","female","ticks","true")
+))
+(set:$mf_reluct_step to 5)
+(set:$mf_reluct_flip to 2)
+(set:$mf_reluct_tag_nudge to (dm:"chad",1,"fuckboy",1,"breeder",1,"nerd",-1,"gentleman",-1))
+(set:$mf_reluct_girl_names to (a:"Candy","Cherry","Honey","Peaches","Sunny","Bambi","Destiny","Kayla","Brittany","Amber","Crystal","Tiffany","Misty","Kandi","Summer","Daisy","Jasmine","Bree","Lexi","Mandy"))
+(set:$mf_comfort_base to 5)
+(set:$mf_comfort_traits to (dm:"slut",-3,"bimbo",-3,"kind",-1,"bitch",1,"religious",3))
+(set:$mf_reluct_bands to (dm:"high",7,"low",3))
+}
+
+:: mf reluctance set
+{
+(set:$mf_reluct_value to -1)
+(if:(datatype:$mf_reluctance) is not datamap)[(display:"mf reluctance initialize")]
+(if:(datatype:$mf_reluct_reasons) is not datamap)[(display:"mf reluctance data")]
+(if:(datatype:$mf_reluct_ask) is datamap)[
+	(set:_rs_id to (text:(safeget:$mf_reluct_ask,"id","str","none")))
+	(set:_rs_why to (text:(safeget:$mf_reluct_ask,"why","str","job")))
+	(set:_rs_job to (text:(safeget:$mf_reluct_ask,"job","str","none")))
+	(unless:$mf_reluct_reasons contains _rs_why)[(set:_rs_why to "job")]
+	(if:_rs_id is not "none")[
+		(if:$mf_reluctance contains _rs_id)[
+			(if:$mf_reluctance's _rs_id's "job" is "none" and _rs_job is not "none")[(set:$mf_reluctance's _rs_id's "job" to _rs_job)]
+		](else:)[
+			(set:_rs_r to $mf_reluct_reasons's _rs_why)
+			(set:_rs_v to (twist:_rs_r's "min",_rs_r's "max"))
+			(if:(datatype:$npcs_men) is datamap)[
+				(if:$npcs_men contains _rs_id)[
+					(set:_rs_tags to (safeget:$npcs_men's _rs_id,"tags","array",(a:)))
+					(for: each _rs_t, ...(dm-names:$mf_reluct_tag_nudge))[(if:_rs_tags contains _rs_t)[(set:_rs_v to it + $mf_reluct_tag_nudge's _rs_t)]]
+				]
+			]
+			(set:_rs_v to (max:_rs_r's "min",(min:_rs_r's "max",_rs_v)))
+			(set:_rs_name to "none")
+			(if:_rs_r's "lives as" is "female")[(set:_rs_name to (either:...$mf_reluct_girl_names))]
+			(dm-add:$mf_reluctance,_rs_id,(dm:"value",_rs_v,"why",_rs_why,"lives as",_rs_r's "lives as","shifts",0,"since",$day,"job",_rs_job,"girl name",_rs_name,"number","false"))
+			(if:_rs_r's "lives as" is "female")[(set:$mf_reluct_lock_id to _rs_id)(display:"mf reluctance lock")]
+		]
+		(set:$mf_reluct_value to $mf_reluctance's _rs_id's "value")
+	]
+]
+(set:$mf_reluct_ask to 0)
+}
+
+:: mf reluctance of
+{
+(set:$mf_reluct_value to -1)
+(if:(datatype:$mf_reluctance) is datamap and (datatype:$mf_reluct_ask) is string)[
+	(if:$mf_reluctance contains $mf_reluct_ask)[(set:$mf_reluct_value to $mf_reluctance's $mf_reluct_ask's "value")]
+]
+(set:$mf_reluct_ask to 0)
+}
+
+:: mf comfort of
+{
+(if:(datatype:$mf_comfort_traits) is not datamap)[(display:"mf reluctance data")]
+(set:$mf_reluct_value to $mf_comfort_base)
+(if:(datatype:$npcs) is datamap and (datatype:$mf_reluct_ask) is string)[
+	(if:$npcs contains $mf_reluct_ask)[
+		(set:_cf_traits to (safeget:$npcs's $mf_reluct_ask,"traits","array",(a:)))
+		(for: each _cf_t, ...(dm-names:$mf_comfort_traits))[(if:_cf_traits contains _cf_t)[(set:$mf_reluct_value to it + $mf_comfort_traits's _cf_t)]]
+	]
+]
+(set:$mf_reluct_value to (max:0,(min:10,$mf_reluct_value)))
+(set:$mf_reluct_ask to 0)
+}
+
+:: mf reluctance lock
+{
+(if:(datatype:$mf_reluct_lock_id) is string and (datatype:$mf_people) is datamap)[
+	(if:$mf_people contains $mf_reluct_lock_id)[(set:$mf_people's $mf_reluct_lock_id's "rule" to "locked")]
+]
+(set:$mf_reluct_lock_id to 0)
+}
+
+:: mf reluctance people [mf_register_people]
+{
+(if:(datatype:$mf_reluctance) is datamap)[
+	(for: each _rp_id, ...(dm-names:$mf_reluctance))[
+		(if:$mf_reluctance's _rp_id's "lives as" is "female")[(set:$mf_reluct_lock_id to _rp_id)(display:"mf reluctance lock")]
+	]
+]
+}
+
+:: mf reluctance on shift
+{
+(set:$mf_reluct_on to "false")
+(set:_os_id to $mf_reluct_check_id)
+(set:_os_job to (text:(safeget:$mf_reluctance's _os_id,"job","str","none")))
+(if:_os_job is not "none")[
+	(if:_os_job contains "clone:" and _os_job's length > 6)[
+		(set:_os_girl to (substring:_os_job,7,_os_job's length))
+		(if:(datatype:$jobs_roster_clones) is datamap)[
+			(if:$jobs_roster_clones contains _os_girl)[
+				(set:_os_e to $jobs_roster_clones's _os_girl)
+				(if:(text:(safeget:_os_e,"man","str","none")) is _os_id and (safeget:_os_e,"shifts","array",(a:)) contains $mf_slot)[(set:$mf_reluct_on to "true")]
+			]
+		]
+	](else:)[
+		(if:(datatype:$jobs_roster_men) is datamap)[
+			(if:$jobs_roster_men contains _os_id)[
+				(set:_os_e to $jobs_roster_men's _os_id)
+				(if:_os_e's "job" is _os_job and (safeget:_os_e,"shifts","array",(a:)) contains $mf_slot)[(set:$mf_reluct_on to "true")]
+			]
+		]
+	]
+]
+(set:$mf_reluct_check_id to 0)
+}
+
+:: mf reluctance tick [advance_time_pre]
+{
+(if:(datatype:$mf_reluctance) is datamap and (datatype:$mf_reluct_reasons) is datamap and (exists:"mf slot"))[
+	(display:"mf slot")
+	(if:$mf_reluct_tick_slot is not $mf_slot_key)[
+		(set:$mf_reluct_tick_slot to $mf_slot_key)
+		(for: each _rt_id, ...(dm-names:$mf_reluctance))[
+			(set:_rt_r to $mf_reluctance's _rt_id)
+			(set:_rt_why to $mf_reluct_reasons's (_rt_r's "why"))
+			(if:_rt_why's "ticks" is "true")[
+				(set:$mf_reluct_check_id to _rt_id)
+				(display:"mf reluctance on shift")
+				(if:$mf_reluct_on is "true")[(set:$mf_reluct_shift_id to _rt_id)(display:"mf reluctance shift worked")]
+			]
+		]
+	]
+]
+}
+
+:: mf reluctance shift worked
+{
+(if:(datatype:$mf_reluct_shift_id) is string and (datatype:$mf_reluctance) is datamap)[
+	(if:$mf_reluctance contains $mf_reluct_shift_id)[
+		(set:_sw_id to $mf_reluct_shift_id)
+		(set:_sw_why to $mf_reluct_reasons's ($mf_reluctance's _sw_id's "why"))
+		(set:$mf_reluctance's _sw_id's "shifts" to it + 1)
+		(if:$mf_reluctance's _sw_id's "shifts" % $mf_reluct_step is 0 and $mf_reluctance's _sw_id's "value" > _sw_why's "floor")[(set:$mf_reluctance's _sw_id's "value" to it - 1)]
+		(if:$mf_reluctance's _sw_id's "lives as" is "male" and _sw_why's "ticks" is "true" and $mf_reluctance's _sw_id's "value" <= $mf_reluct_flip)[
+			(set:$mf_reluctance's _sw_id's "lives as" to "female")
+			(if:$mf_reluctance's _sw_id's "girl name" is "none")[(set:$mf_reluctance's _sw_id's "girl name" to (either:...$mf_reluct_girl_names))]
+			(set:$mf_reluct_lock_id to _sw_id)
+			(display:"mf reluctance lock")
+		]
+	]
+]
+(set:$mf_reluct_shift_id to 0)
+}

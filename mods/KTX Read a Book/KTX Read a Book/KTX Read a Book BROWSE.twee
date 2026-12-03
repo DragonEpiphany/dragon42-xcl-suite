@@ -1,0 +1,246 @@
+:: KTX books browse init
+{
+    <!-- Filter chip labels. Any tag not listed here still gets a chip, it just falls back to its raw -->
+    <!-- name with a capital letter. Other mods can add their own labels from a passage tagged        -->
+    <!-- [read_a_book_browse_tags] (fired at the bottom of this passage).                             -->
+    (unless:$KTX_books_tag_labels is a dm)[(set:$KTX_books_tag_labels to (dm:))]
+    (set:$KTX_books_tag_labels to it + (dm:
+        "fiction","Fiction 📕",
+        "non-fiction","Non-fiction 📘",
+        "erotic","Erotic 🔥",
+        "dry","Dry 🥱",
+        "feminine","Feminine 🎀",
+        "masculine","Masculine 🍺",
+        "nerd","Nerdy 🤓",
+        "jock","Sporty 🏈",
+        "loser","Downbeat 🫠",
+        "bimbo","Bimbo 💅",
+        "playboy","Playboy 😎",
+        "average","Everyday 🙂",
+        "finished","Finished ✅"
+    ))
+
+    <!-- Bookkeeping tags. These drive game logic rather than describing the book, so they are never -->
+    <!-- offered as a filter. Mods adding their own internal tags should append to this array.       -->
+    (unless:$KTX_books_hidden_tags is an array)[(set:$KTX_books_hidden_tags to (a:))]
+    (set:$KTX_books_hidden_tags to it + (a:"owned","serendipity","bookstore","repeat for xp"))
+    (if:$KTX_books_hidden_tags's length > 0)[(set:$KTX_books_hidden_tags to (unique:...$KTX_books_hidden_tags))]
+
+    <!-- Browse state. Guarded on TYPE, same as the rest of the mod's globals. -->
+    (unless:$KTX_books_per_page is a num and $KTX_books_per_page > 0)[(set:$KTX_books_per_page to 8)]
+    (unless:$KTX_books_browse_filter is a str)[(set:$KTX_books_browse_filter to "all")]
+    (unless:$KTX_books_browse_page is a num)[(set:$KTX_books_browse_page to 1)]
+    (unless:$KTX_books_browse_pages is a num)[(set:$KTX_books_browse_pages to 1)]
+    (unless:$KTX_books_browse_source is an array)[(set:$KTX_books_browse_source to (a:))]
+    (unless:$KTX_books_browse_visible is an array)[(set:$KTX_books_browse_visible to (a:))]
+    (unless:$KTX_books_browse_slice is an array)[(set:$KTX_books_browse_slice to (a:))]
+    (unless:$KTX_books_browse_target is a str)[(set:$KTX_books_browse_target to "KTX read select book")]
+    (unless:$KTX_books_browse_render is a str)[(set:$KTX_books_browse_render to "KTX books browse grid")]
+    (unless:$KTX_books_browse_context is a str)[(set:$KTX_books_browse_context to "none")]
+    (unless:$KTX_books_browse_last_context is a str)[(set:$KTX_books_browse_last_context to "none")]
+
+    ($passage_tags:"read_a_book_browse_tags")
+}
+
+:: KTX Read a Book browse macros [header]
+{
+    <!-- Resolve a raw array of book IDs into the list that should actually be shown:             -->
+    <!--   * IDs with no database entry are dropped (a stale save or another mod can leave them)  -->
+    <!--   * duplicates are collapsed (the Library Card mod adds a second copy of a book you own) -->
+    <!--   * the tag filter is applied ("all" and "unfinished" are synthetic, everything else is  -->
+    <!--     matched against the book's own 'tags' array)                                         -->
+    (set:$KTX_books_visible_list to (macro: any-type _ids, any-type _filter, [
+        (set:_out to (a:))
+        (if:_ids is an array and $KTX_book_database is a dm and _ids's length > 0)[
+            (set:_tag_filter to (cond:_filter is a str,_filter,"all"))
+            (set:_names to (dm-names:$KTX_book_database))
+            (for: each _id, ...(unique:..._ids))[
+                (if:_names contains _id)[
+                    (set:_tags to "tags" of ($KTX_book_database's _id))
+                    (unless:_tags is an array)[(set:_tags to (a:))]
+                    (if:_tag_filter is "all" or (_tag_filter is "unfinished" and not (_tags contains "finished")) or _tags contains _tag_filter)[
+                        (set:_out to it + (a:_id))
+                    ]
+                ]
+            ]
+        ]
+        (output-data:_out)
+    ]))
+
+    <!-- Every filterable tag present in a list of book IDs, in first-seen order. -->
+    (set:$KTX_books_list_tags to (macro: any-type _ids, [
+        (set:_out to (a:))
+        (if:_ids is an array and $KTX_book_database is a dm and _ids's length > 0)[
+            (set:_hidden to (cond:$KTX_books_hidden_tags is an array,$KTX_books_hidden_tags,(a:)))
+            (set:_names to (dm-names:$KTX_book_database))
+            (for: each _id, ..._ids)[
+                (if:_names contains _id)[
+                    (set:_tags to "tags" of ($KTX_book_database's _id))
+                    (unless:_tags is an array)[(set:_tags to (a:))]
+                    (for: each _tag, ..._tags)[
+                        (unless:_hidden contains _tag or _out contains _tag)[(set:_out to it + (a:_tag))]
+                    ]
+                ]
+            ]
+        ]
+        (output-data:_out)
+    ]))
+}
+
+:: KTX books browse open
+{
+    <!-- Entry point. Callers set $KTX_books_browse_source, ...target, ...render and ...context, -->
+    <!-- declare the ?bookfilter / ?books / ?bookpages hooks, then display this passage.         -->
+    <!-- Page and filter survive a trip into a book's description and back, but reset when the   -->
+    <!-- player moves to a different list (shelf vs. inventory vs. a store).                     -->
+    (unless:$KTX_books_browse_last_context is $KTX_books_browse_context)[
+        (set:$KTX_books_browse_last_context to $KTX_books_browse_context)
+        (set:$KTX_books_browse_page to 1)
+        (set:$KTX_books_browse_filter to "all")
+    ]
+    (replace:?books)[($notification:"Browsing...")]
+    (defer:)[(display:"KTX books browse refresh")]
+}
+
+:: KTX books browse refresh
+{
+    <!-- Recalculate the visible list for the current filter -->
+    (set:$KTX_books_browse_visible to ($KTX_books_visible_list:$KTX_books_browse_source,$KTX_books_browse_filter))
+
+    <!-- If the active filter has gone empty (bought the last comic, finished the last unread book), -->
+    <!-- silently fall back to 'all' rather than showing the player a dead end.                      -->
+    (if:$KTX_books_browse_visible's length < 1 and $KTX_books_browse_filter is not "all")[
+        (set:$KTX_books_browse_filter to "all")
+        (set:$KTX_books_browse_visible to ($KTX_books_visible_list:$KTX_books_browse_source,"all"))
+    ]
+
+    <!-- Page arithmetic -->
+    (unless:$KTX_books_per_page is a num and $KTX_books_per_page > 0)[(set:$KTX_books_per_page to 8)]
+    (set:$KTX_books_browse_pages to (max:(ceil:$KTX_books_browse_visible's length / $KTX_books_per_page),1))
+    (set:$KTX_books_browse_page to (clamp:$KTX_books_browse_page,1,$KTX_books_browse_pages))
+
+    <!-- Repaint. The filter bar goes last because its own links re-enter this passage. -->
+    (replace:?books)[(display:$KTX_books_browse_render)]
+    (replace:?bookpages)[(display:"KTX books browse pagination")]
+    (replace:?bookfilter)[(display:"KTX books browse filter bar")]
+}
+
+:: KTX books browse filter bar
+{
+    (set:_all to ($KTX_books_visible_list:$KTX_books_browse_source,"all"))
+    (set:_tags to ($KTX_books_list_tags:_all))
+    (set:_unfinished to ($KTX_books_visible_list:$KTX_books_browse_source,"unfinished")'s length)
+
+    <!-- Nothing worth filtering: a short shelf whose books all share the same tag. -->
+    (if:_all's length > $KTX_books_per_page or _tags's length > 1)[
+        <!-- Chip list: All, then Unread when it actually splits the list, then one per present tag -->
+        (set:_chips to (a:(a:"all","All 📚")))
+        (if:_unfinished > 0 and _unfinished < _all's length)[(set:_chips to it + (a:(a:"unfinished","Unread 🔖")))]
+        (for: each _tag, ..._tags)[
+            (set:_label to (cond:
+                (dm-names:$KTX_books_tag_labels) contains _tag,$KTX_books_tag_labels's (_tag),
+                (upperfirst:_tag)
+            ))
+            (set:_chips to it + (a:(a:_tag,_label)))
+        ]
+
+        (font-size:0.8)[
+            (set:_n to 0)
+            (for: each _chip, ..._chips)[
+                (set:_n to it + 1)
+                (if:_chip's 1st is $KTX_books_browse_filter)[
+                    <span class='shadow'>(color:"bisque")[**(print:_chip's 2nd)**]</span>
+                ](else:)[
+                    (link:_chip's 2nd)[
+                        (set:$KTX_books_browse_filter to _chip's 1st)
+                        (set:$KTX_books_browse_page to 1)
+                        (defer:)[(display:"KTX books browse refresh")]
+                    ]
+                ]
+                (if:_n < _chips's length)[<span>&nbsp;·&nbsp;</span>]
+            ]
+        ](nl:1)
+    ]
+}
+
+:: KTX books browse pagination
+{
+    (if:$KTX_books_browse_pages > 1)[
+        <!-- Never print more than nine page numbers, or a big library pushes the grid off screen. -->
+        (set:_window to 4)
+        (set:_first to (max:$KTX_books_browse_page - _window,1))
+        (set:_last to (min:_first + (_window * 2),$KTX_books_browse_pages))
+        (set:_first to (max:_last - (_window * 2),1))
+
+        ($centered:[
+            (link-repeat:"⬅️")[
+                (set:$KTX_books_browse_page to (cond:it <= 1,$KTX_books_browse_pages,it - 1))
+                (defer:)[(display:"KTX books browse refresh")]
+            ]<span>&nbsp;&nbsp;</span>
+            (if:_first > 1)[…<span>&nbsp;&nbsp;</span>]
+            (for: each _page, ...(range:_first,_last))[
+                (if:_page is $KTX_books_browse_page)[<span class='shadow'>(color:"bisque")[**(print:(text:_page))**]</span>]
+                (else:)[(link:(text:_page))[
+                    (set:$KTX_books_browse_page to _page)
+                    (defer:)[(display:"KTX books browse refresh")]
+                ]]
+                <span>&nbsp;&nbsp;</span>
+            ]
+            (if:_last < $KTX_books_browse_pages)[…<span>&nbsp;&nbsp;</span>]
+            (link-repeat:"➡️")[
+                (set:$KTX_books_browse_page to (cond:it >= $KTX_books_browse_pages,1,it + 1))
+                (defer:)[(display:"KTX books browse refresh")]
+            ]
+        ])
+    ]
+}
+
+:: KTX books browse page slice
+{
+    <!-- Shared by every renderer: cuts $KTX_books_browse_visible down to the current page. -->
+    (set:$KTX_books_browse_slice to (a:))
+    (if:$KTX_books_browse_visible's length > 0)[
+        (set:_start to (($KTX_books_browse_page - 1) * $KTX_books_per_page) + 1)
+        (set:_end to (min:_start + $KTX_books_per_page - 1,$KTX_books_browse_visible's length))
+        (if:_start <= _end)[(set:$KTX_books_browse_slice to (subarray:$KTX_books_browse_visible,_start,_end))]
+    ]
+}
+
+:: KTX books browse grid
+{
+    <!-- Cover-image grid, used by the bookshelf and the inventory. Expects to be rendered -->
+    <!-- inside <span class='fourth'><span class='borderless'>.                            -->
+    (display:"KTX books browse page slice")
+    (if:$KTX_books_browse_slice's length < 1)[
+        (font-size:0.8)[(color:"bisque")[No books match this filter.]]
+    ](else:)[
+        (for: each _book_id, ...$KTX_books_browse_slice)[
+            (set:_current_book to $KTX_book_database's _book_id)
+            (set:_cover to "<img class='greyborder' src='img/" + "image" of _current_book + "' width=100% height=auto>")
+            (link:_cover)[
+                (set:$KTX_current_book to _current_book)
+                (cs:$KTX_books_browse_target)
+            ]
+        ]
+    ]
+}
+
+:: KTX books browse title list
+{
+    <!-- Title + price list, used by store fronts. Unlike the grid this hands off with (display:) -->
+    <!-- so the store can repaint its own panels instead of changing screen.                      -->
+    (display:"KTX books browse page slice")
+    (if:$KTX_books_browse_slice's length < 1)[
+        (font-size:0.8)[(color:"bisque")[Nothing here matches that.]]
+    ](else:)[
+        (for: each _book_id, ...$KTX_books_browse_slice)[
+            (set:_current_book to $KTX_book_database's _book_id)
+            (set:_label to "title" of _current_book)
+            (if:(dm-names:_current_book) contains "price")[(set:_label to it + " ($" + (text:"price" of _current_book) + ")")]
+            (link:_label)[
+                (set:$KTX_current_book to _current_book)
+                (display:$KTX_books_browse_target)
+            ]
+        ]
+    ]
+}

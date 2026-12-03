@@ -1,0 +1,89 @@
+# meta
+metaVersion: 1
+name: "Big Buying"
+version: "1.27.1"
+loversLabId: "33307"
+author: "Dragon42/Shadowspawn"
+baseGameVersion:
+  atLeast: "0.27"
+# /meta
+
+:: shop purchase options
+{
+  <div class='options'>
+    (set:_purchase to (macro: num-type _amt, [
+      (set:$amount to _amt)
+      (cs:"shop purchase item")
+      (output:)[]
+    ]))
+    
+      (set: $choice to 1)
+      (dropdown: bind $choice, "1: " + (str:(currency:$price * 1)), "2: " + (str:(currency:$price * 2)) , "3: " + (str:(currency:$price * 3)), "4: " + (str:(currency:$price * 4)), "5: " + (str:(currency:$price * 5)), "10: " + (str:(currency:$price * 10)))
+      (nl:1)
+      (link:"Purchase")[(cs:"shop purchase item")]
+      <br/>
+    
+    (link:"Back")[
+      (cs:"shop inventory")
+    ]
+  </div>
+}
+:: shop purchase item
+{
+  (set: _firstchar to (split: ":", $choice)'s 1st)
+  (set: $amount to (num:_firstchar))
+  (set:$price to $price * $amount)
+  (set:$offer to "none")
+  (if:$select is "Plus")[
+    (set:$result to "cantafford")
+    (set:$line to "plus pill reject")(display:$sublocation_params's "voice")"Sorry," (cond:(is_male:"npc"),"he","she") says. "You'll need a signed statement from a psychologist approving you to purchase a Plus. It's a big commitment, you know!"
+  ](else-if:(money:) >= $price)[
+    (set:$result to "purchase")
+    (pay_money:$price)
+    (set:$pill_inventory's $select to ($pill_inventory's $select + $amount))
+    (set:_numText to (cond:
+      $amount is 1, "One",
+      $amount is 2, "Two",
+      $amount is 3, "Three",
+      $amount is 4, "Four",
+      $amount is 5, "Five",
+      $amount is 10, "Ten",
+      (text:$amount)
+    ))
+    _numText
+    (js: "Harlowe.variable('$pills_db')?.get(Harlowe.variable('$select'))?.get('vendor') || ''")
+    $select™
+    (cond: $amount > 1, "pills", "pill")
+    purchased! Thanks for the business.
+  ](else-if: ((money:) >= (ceil:$price/2)) and $select is "Basic" and $amount is 1 and $sublocation_params's "home" is "X-Change Pharmacy")[
+    (set:$offer to "true")
+    "Uh, you don't have enough money for that. Sorry. Unless you're willing to **work something out?**"(set:$line to "work something out")(display:"pharmacist voice line")
+  ](else:)[
+    (set:$result to "cantafford")
+    "Yeah, I don't think you can afford that."(set:$line to "cant afford that")(display:$sublocation_params's "voice")
+  ]
+  <div class='options'>
+    (if:$offer is "true" and (is_male:))[
+      (link:"'Work Something Out'")[
+        (cs:"event shop deal")
+      ]
+    ]
+    (link:"Browse More")[
+      (cs:"shop inventory")
+    ]
+    (link:"Back")[
+      (cs:$sublocation_params's "home")
+    ]
+    (display:"location home link")
+  </div>
+}
+:: outfit options
+{
+(link:"Buy")[(display:"outfit buy")](nl:1)(link:"Buy five")[(set:$fav to "false")(display:"outfit buy five")](nl:1)(display:"outfit left right")(nl:1)(link:"Back")[(replace:?right_options)[](set:$type to "back")(cs:"clothes shopping browse")]
+}
+:: outfit buy five
+{
+(set:$type to "buy")(if:(($select_outfit's price) * 5) > $character's money)[*(twirl:"Not enough money.","You can't afford this.")*](else:)[(if:$outfit_inventory contains $select_outfit's id and ($global_events contains "newu rented" or $global_events contains "newu rental"))[*You can already use this outfit, as a rental, with your New-U purchase.*](else-if:$outfit_inventory contains $select_outfit's id)[*You already have (print:(count:$outfit_inventory,$select_outfit's id)) of those.*(nl:1)(link:"Confirm Purchase")[(set:$character's "money" to $character's "money" - (($select_outfit's price) * 5))(display:"outfit favorite")(set:$se to "kaching")(display:"play sound")(set:$outfit_inventory to $outfit_inventory + (a:$select_outfit's id) + (a:$select_outfit's id) + (a:$select_outfit's id) + (a:$select_outfit's id) + (a:$select_outfit's id))(display:"check purchased outfit")(if:$select_outfit's tags contains "chores")[(if:$chores_outfit_ids is 0)[(set:$chores_outfit_ids to (ds:))](set:$chores_outfit_ids to it + (ds:$select_outfit's "id"))](display:"refresh stats")*Purchased!*(live:0.5s)[(replace:?options)[(display:"outfit options")](stop:)]]](else:)[(set:$character's "money" to $character's "money" - (($select_outfit's price) * 5))(display:"outfit favorite")(set:$se to "kaching")(display:"play sound")(set:$outfit_inventory to $outfit_inventory + (a:$select_outfit's id) + (a:$select_outfit's id) + (a:$select_outfit's id) + (a:$select_outfit's id) + (a:$select_outfit's id))(display:"check purchased outfit")(if:$select_outfit's tags contains "chores")[(if:$chores_outfit_ids is 0)[(set:$chores_outfit_ids to (ds:))](set:$chores_outfit_ids to it + (ds:$select_outfit's "id"))](display:"refresh stats") *Purchased!* (live:0.5s)[(replace:?options)[(display:"outfit options")](stop:)]]]
+}
+:: big buying zipple packs [zipple_purchase_options]
+{(if:(money:) >= 150)[(link:"Buy a 6-pack ($125 more)")[(replace:?drink_options)[<mark>(pay_money:125)(set:$bubba_zipple to it + (repeated:6,(text:$drink_select)))(display:"refresh item inventory")A 6-pack placed in your inventory.(newtrack:"clink","aud/se/clink.mp3")($play:"sound","clink")</mark>(nl:1)(link:"Buy more")[(display:"bubba zipple purchase drink")](link:"Back")[(cs:$back)]]]](if:(money:) >= 300)[(link:"Buy a 12-pack ($275 more)")[(replace:?drink_options)[<mark>(pay_money:275)(set:$bubba_zipple to it + (repeated:12,(text:$drink_select)))(display:"refresh item inventory")A 12-pack placed in your inventory.(newtrack:"clink","aud/se/clink.mp3")($play:"sound","clink")</mark>(nl:1)(link:"Buy more")[(display:"bubba zipple purchase drink")](link:"Back")[(cs:$back)]]]](if:(money:) >= 600)[(link:"Buy a case ($575 more)")[(replace:?drink_options)[<mark>(pay_money:575)(set:$bubba_zipple to it + (repeated:24,(text:$drink_select)))(display:"refresh item inventory")A case of 24 placed in your inventory.(newtrack:"clink","aud/se/clink.mp3")($play:"sound","clink")</mark>(nl:1)(link:"Buy more")[(display:"bubba zipple purchase drink")](link:"Back")[(cs:$back)]]]]}

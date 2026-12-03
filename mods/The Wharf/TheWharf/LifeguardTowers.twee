@@ -1,0 +1,572 @@
+:: lifeguard towers initialize [initialize init_new]
+{
+(set:$lifeguard_installed to "true")
+(if:(datatype:$lg_duty) is not datamap)[(set:$lg_duty to (dm:"slot","none","north",(a:),"south",(a:)))]
+(if:$lg_side is not "north" and $lg_side is not "south")[(set:$lg_side to "north")]
+(if:(datatype:$lg_who) is not datamap)[(set:$lg_who to (dm:"kind","none","id","none"))]
+(display:"lifeguard faye ensure")
+(display:"lifeguard towers data")
+}
+
+:: lifeguard towers data
+{
+(set:$lg_faye_days to (a:"Monday","Wednesday","Saturday"))
+}
+
+:: lifeguard faye ensure
+{
+(set:_fe_new to (dm:"form","none","greeted","false","told","false","bred","false","breaks",0,"father","none","proposed","false","engaged","false","shown","none"))
+(if:(datatype:$wharf_faye) is not datamap)[(set:$wharf_faye to _fe_new)](else:)[(set:$wharf_faye to _fe_new + $wharf_faye)]
+(if:$wharf_faye's "form" is "none")[
+	(if:$wharf_josh_status is "met" and $wharf_jill_status is not "met")[(set:$wharf_faye's "form" to "josh")]
+	(else-if:$wharf_jill_status is "met" and $wharf_josh_status is not "met")[(set:$wharf_faye's "form" to "jill")]
+	(else-if:$wharf_jill_status is "met" and $wharf_josh_status is "met")[(set:$wharf_faye's "form" to (cond:(is_male:),"jill","josh"))]
+]
+}
+
+:: lifeguard tower north link [day_north_beach morning_north_beach night_north_beach]
+{(set:_ln_pic to (cond:$time is 1,"TowerNorthMorning",$time is 2,"TowerNorth","TowerNorthNight"))(show_tooltip:[(link:"Lifeguard Tower")[(set:$lg_side to "north")(cs:"lifeguard tower")]],[(print:"<img class='greyborder' src='img/dragonmods/wharf/lifeguards/" + _ln_pic + ".jpg' width=80% height=auto>")(nl:1)Lifeguard Tower. Somebody's always watching the water.])}
+
+:: lifeguard tower south link [day_south_beach morning_south_beach night_south_beach]
+{(set:_ls_pic to (cond:$time is 1,"TowerSouthMorning",$time is 2,"TowerSouth","TowerSouthNight"))(show_tooltip:[(link:"Lifeguard Tower")[(set:$lg_side to "south")(cs:"lifeguard tower")]],[(print:"<img class='greyborder' src='img/dragonmods/wharf/lifeguards/" + _ls_pic + ".jpg' width=80% height=auto>")(nl:1)Lifeguard Tower. Somebody's always watching the water.])}
+
+:: lifeguard tower pic
+{(set:_tp_pic to "Tower" + (cond:$lg_side is "north","North","South") + (cond:$time is 1,"Morning",$time is 2,"","Night"))}(print:"<img class='greyborder' src='img/dragonmods/wharf/lifeguards/" + _tp_pic + ".jpg' width=100% height=auto>")
+
+:: lifeguard under pic
+(print:"<img class='greyborder' src='img/dragonmods/wharf/lifeguards/UnderTower.jpg' width=100% height=auto>")
+
+:: lifeguard exit
+{(unless:$wharf_date is "true")[(set:$npc to 0)](if:$lg_side is "north")[(if:$time is 1)[(if:$wharf_date is "true")[(cs:"morning wharf north beach alt")](else:)[(cs:"morning wharf north beach")]](else-if:$time is 2)[(cs:"wharf which north beach")](else:)[(cs:"night wharf which north beach")]](else:)[(if:$time is 1)[(if:$wharf_date is "true")[(cs:"morning wharf south beach alt")](else:)[(cs:"morning wharf south beach")]](else-if:$time is 2)[(cs:"wharf which south beach")](else:)[(cs:"night wharf which south beach")]]}
+
+:: lifeguard back links
+<div class='options'>(link:"Back")[(cs:"lifeguard tower")](link:"Leave")[(display:"lifeguard exit")]</div>
+
+:: lifeguard tower
+{(set:$current_location to "Lifeguard Tower")(display:"lifeguard faye ensure")(unless:$wharf_date is "true")[(set:$npc to 0)(display:"location and time")](if:$time is 1 or $time is 2)[(display:"lifeguard duty ensure")]}(display:"lifeguard tower pic")
+(if:$time is 1 or $time is 2)[(if:$time is 1)[(twirl:"The lifeguard tower stands over the sand on its tall white legs, the red flag barely moving in the morning air. The lifeguards are just settling in, binoculars out and whistles around their necks.","It's early, and the water is still glassy. Up on the tower the lifeguards are drinking coffee and watching the few swimmers who are already out.")](else:)[(twirl:"The lifeguard tower is the center of the beach, with towels and umbrellas spread out all around it. The lifeguards up top keep their eyes on the water and their whistles close.","Heat comes up off the sand in waves. Up on the tower the lifeguards scan the surf with sunglasses on and zinc on their noses.")]
+{(set:_lt_list to $lg_duty's $lg_side)(set:_lt_shown to (a:))(for: each _lt_e, ..._lt_list)[(set:$lg_icon_e to _lt_e)(display:"lifeguard icon")(if:$lg_icon is not "none")[(set:_lt_shown to it + (a:(a:_lt_e,$lg_icon)))]]}(if:_lt_shown's length is 0)[
+Nobody's up on the tower right now. The chair is empty and the binoculars are hanging off the rail.](else:)[
+On duty today:
+<span class='third'>(for: each _lt_p, ..._lt_shown)[(if:$wharf_date is "true")[(show_tooltip:[(link-repeat:(media:2nd of _lt_p,"portrait","wobbly"))[]],[Not while you're on a date.])](else:)[(link-repeat:(media:2nd of _lt_p,"portrait","wobbly"))[(set:$lg_who to 1st of _lt_p)(cs:"lifeguard talk")]]]</span>]
+<div class='options'>(if:$police_job_mod_present is "true")[(display:"police business check in")](link:"Leave")[(display:"lifeguard exit")]</div>](else:)[The tower is shut up for the night, with the shutters down and a chain across the ladder. A sign on the rail reads NO LIFEGUARD ON DUTY. SWIM AT YOUR OWN RISK.
+<div class='options'>(link:"Leave")[(display:"lifeguard exit")]</div>]
+
+:: lifeguard icon
+{
+(set:$lg_icon to "none")
+(set:_li_kind to (safeget:$lg_icon_e,"kind","str","none"))
+(set:_li_id to (text:(safeget:$lg_icon_e,"id","str","none")))
+(if:_li_kind is "faye")[
+	(set:_li_form to (cond:$wharf_faye's "form" is "none",(cond:(is_male:),"jill","josh"),$wharf_faye's "form"))
+	(if:_li_form is "josh")[(set:$lg_icon to "npc/guys/joshfaye/bar_icon.jpg")]
+	(else-if:(datatype:$npcs) is datamap and $npcs contains "jillfaye")[(set:_li_kind to "girl")(set:_li_id to "jillfaye")]
+	(else:)[(set:$lg_icon to "dragonmods/wharf/lifeguards/JillProfile.jpg")]
+]
+(unless:(datatype:$lg_shots) is datamap)[(display:"lifeguard shots data")]
+(if:$lg_icon is "none" and $lg_icon_e contains "icon" and _li_kind is not "framework" and (_li_kind is not "girl" or $lg_shots contains _li_id))[(set:$lg_icon to (text:$lg_icon_e's "icon"))]
+(else-if:_li_kind is "girl")[
+	(if:(datatype:$npcs) is datamap and $npcs contains _li_id and $lg_shots contains _li_id and not ((datatype:$pseudo_girls) is datamap and $pseudo_girls contains _li_id))[
+		(set:_li_keep to (a:$select,$image_location,$cosplay_type,$bar_cosplay,$cosplay_check,$flag))
+		(set:$select to _li_id)
+		(set:$image_location to "lifeguard")
+		(set:$cosplay_type to "none")
+		(set:$bar_cosplay to "bar")
+		(set:$cosplay_check to "false")
+		(display:"any location bar girl image")
+		(if:(datatype:$any_location_icon) is string and $any_location_icon is not "")[(set:$lg_icon to $any_location_icon)]
+		(set:$select to 1st of _li_keep)
+		(set:$image_location to 2nd of _li_keep)
+		(set:$cosplay_type to 3rd of _li_keep)
+		(set:$bar_cosplay to 4th of _li_keep)
+		(set:$cosplay_check to 5th of _li_keep)
+		(set:$flag to 6th of _li_keep)
+	]
+]
+(else-if:_li_kind is "framework")[
+	(if:(datatype:$npcs_men) is datamap and $npcs_men contains _li_id)[
+		(set:$lg_dir_man to $npcs_men's _li_id)
+		(display:"lifeguard man dir")
+		(if:$lg_shots contains $lg_dir)[
+			(set:$lg_man_img to (text:(safeget:$npcs_men's _li_id,"img","str","")))
+			(display:"lifeguard man icon")
+			(if:$lg_icon is "none" and $lg_icon_e contains "icon")[(set:$lg_icon to (text:$lg_icon_e's "icon"))]
+		]
+	]
+]
+}
+
+:: lifeguard man dir
+{
+(set:$lg_dir to (replaced:"img/","",(text:(safeget:$lg_dir_man,"mf cat dir","str",""))))
+(if:$lg_dir is "")[
+	(set:$lg_dir to (str-replaced:"img/","",(text:(safeget:$lg_dir_man,"img","str",""))))
+	(for: each _md_f, "portrait_normal.jpg","standin.jpg","bar_icon.jpg")[(set:$lg_dir to (str-replaced:_md_f,"",$lg_dir))]
+]
+(set:$lg_dir_man to 0)
+}
+
+:: lifeguard man icon
+{
+(set:$lg_icon to "none")
+(set:_mi_dir to (str-replaced:"img/","",$lg_man_img))
+(for: each _mi_f, "portrait_normal.jpg","standin.jpg","bar_icon.jpg")[(set:_mi_dir to (str-replaced:_mi_f,"",_mi_dir))]
+(if:(exists:"mf icon men data"))[
+	(display:"mf icon men data")
+	(if:$mf_icon_dirs contains _mi_dir)[(set:$lg_icon to _mi_dir + "bar_icon.jpg")]
+	(set:$mf_icon_dirs to 0)
+	(set:$mf_icon_slots to 0)
+]
+}
+
+:: lifeguard pick icon man
+{
+(set:$lg_pick_man to "none")
+(set:$lg_pick_icon to "none")
+(display:"mf ensure")
+(set:$mf_art_need to $lg_pick_art)(set:$lg_pick_art to 0)(display:"mf art set")(set:_pi_okset to $mf_art_ok)(set:$mf_art_ok to 0)
+(display:"mf update now")
+(if:(datatype:$mf_settings) is datamap and $mf_settings's "men" is "on")[
+	(if:(datatype:$mf_male_pools) is not datamap or $mf_pools_day is not $day)[(display:"mf pools build")]
+	(set:_pi_ready to (safeget:(safeget:$mf_male_pools,"catalog","datamap",(dm:)),"slots","array",(a:)))
+	(display:"mf icon men data")
+	(set:_pi_slots to $mf_icon_slots)
+	(set:$mf_icon_dirs to 0)
+	(set:$mf_icon_slots to 0)
+	(set:_pi_slots to _pi_slots - (_pi_slots - _pi_ready))
+	(unless:(datatype:$lg_man_slots) is array)[(display:"lifeguard shots data")]
+	(set:_pi_slots to _pi_slots - (_pi_slots - $lg_man_slots))
+	(if:(exists:"wg members data"))[(display:"wg members data")(if:(datatype:$wg_slot_gang) is datamap)[(set:_pi_slots to _pi_slots - (dm-names:$wg_slot_gang))]]
+	(set:_pi_avoid to (a:))
+	(if:(datatype:$jobs_roster_men) is datamap)[(set:_pi_avoid to (dm-names:$jobs_roster_men))]
+	(if:$wharf_date is "true" and (datatype:$wharf_date_id) is string)[(set:_pi_avoid to it + (a:$wharf_date_id))]
+	(if:_pi_slots's length > 0)[
+		(set:_pi_try to (shuffled:..._pi_slots))
+		(if:_pi_try's length > 12)[(set:_pi_try to (subarray:_pi_try,1,12))]
+		(for: each _pi_s, ..._pi_try)[
+			(set:_pi_id to "mfc " + _pi_s)
+			(if:$lg_pick_man is "none" and _pi_okset contains _pi_id and not ($mf_where contains _pi_id) and not (_pi_avoid contains _pi_id))[
+				(set:$mf_pool_ask to (a:"catalog",_pi_s))
+				(display:"mf pool man")
+				(if:$mf_man_id is not "none")[
+					(set:$lg_man_img to (text:(safeget:$npcs_men's $mf_man_id,"img","str","")))
+					(display:"lifeguard man icon")
+					(if:$lg_icon is not "none")[(set:$lg_pick_man to $mf_man_id)(set:$lg_pick_icon to $lg_icon)]
+				]
+			]
+		]
+	]
+	(if:$lg_pick_man is not "none")[
+		(set:$mf_seen_list to (a:$lg_pick_man))
+		(set:$mf_seen_place to $mf_men_place)
+		(display:"mf seen record")
+		(set:$mf_put to (a:$lg_pick_man,$mf_men_place,"seen"))
+		(display:"mf put")
+	]
+]
+}
+
+:: lifeguard duty ensure
+{
+(set:_de_key to (str:$day) + " " + (str:$time))
+(if:(datatype:$lg_duty) is not datamap)[(set:$lg_duty to (dm:"slot","none","north",(a:),"south",(a:)))]
+(if:$lg_duty's "slot" is not _de_key)[(display:"lifeguard duty pick")]
+}
+
+:: lifeguard duty pick
+{
+(set:_dp_keep to $npc)
+(set:_dp_out to (dm:"slot",(str:$day) + " " + (str:$time),"north",(a:),"south",(a:)))
+(set:$lg_clone_used to (a:))
+(set:_dp_date to "none")
+(if:$wharf_date is "true" and (datatype:$wharf_date_id) is string)[(set:_dp_date to $wharf_date_id)]
+(for: each _dp_side, "north","south")[
+	(set:_dp_list to (a:))
+	(set:_dp_place to (cond:_dp_side is "north","North Beach","South Beach"))
+	(set:_dp_faye to "false")
+	(if:_dp_side is "south" and $lg_faye_days contains $day_of_week)[(set:_dp_faye to "true")]
+	(set:_dp_girls to (a:))
+	(if:(exists:"jobs ensure"))[
+		(display:"jobs ensure")
+		(if:(datatype:$jobs_on_now) is datamap)[(set:_dp_girls to (safeget:$jobs_on_now,_dp_side + " beach lifeguard","array",(a:)))]
+	]
+	(set:_dp_girls to _dp_girls - (a:"jillfaye",_dp_date))
+	(set:$lg_clone_guards to (a:))
+	($passage_tags:"lifeguard_clone_guards")
+	(if:_dp_faye is "true" and _dp_girls's length > 1)[(set:_dp_girls to (a:1st of _dp_girls))]
+	(for: each _dp_g, ..._dp_girls)[(set:$lg_icon_e to (dm:"kind","girl","id",_dp_g))(display:"lifeguard icon")(if:$lg_icon is not "none")[(set:_dp_list to it + (a:$lg_icon_e + (dm:"icon",$lg_icon)))]]
+	(if:$lg_clone_guards's length > 0)[(for: each _dp_c, ...$lg_clone_guards)[(if:(random:1,4) is 1 and not ((datatype:$lg_clone_used) is array and $lg_clone_used contains _dp_c's "clone"))[(set:_dp_list to it + (a:_dp_c))(set:$lg_clone_used to (cond:(datatype:$lg_clone_used) is array,$lg_clone_used,(a:)) + (a:_dp_c's "clone"))]]]
+	(set:_dp_man to "none")
+	(set:_dp_man_icon to "none")
+	(if:$mf_installed is "true" and (exists:"mf pool man") and (exists:"mf load man") and (exists:"mf icon men data"))[
+		(set:$mf_men_place to _dp_place)
+		(if:(exists:"jobs men fill here"))[
+			(display:"jobs men fill here")
+			(if:(datatype:$jobs_men_on_now) is datamap)[
+				(set:_dp_on to (safeget:$jobs_men_on_now,_dp_place + " lifeguard man","array",(a:)))
+				(if:_dp_on's length > 0)[
+					(set:$lg_icon_e to (dm:"kind","framework","id",(text:1st of _dp_on)))
+					(display:"lifeguard icon")
+					(if:$lg_icon is not "none")[(set:_dp_man to (text:1st of _dp_on))(set:_dp_man_icon to $lg_icon)]
+				]
+			]
+		]
+		(if:_dp_man is "none")[(set:$lg_pick_art to (safeget:(safeget:$jobs_men_list,_dp_place + " lifeguard man","datamap",(dm:)),"art","array",(a:"1x1","16x9","9x16")))(display:"lifeguard pick icon man")(set:_dp_man to $lg_pick_man)(set:_dp_man_icon to $lg_pick_icon)]
+		(if:_dp_man is _dp_date)[(set:_dp_man to "none")]
+	]
+	(if:_dp_man is not "none")[(set:_dp_list to it + (a:(dm:"kind","framework","id",_dp_man,"icon",_dp_man_icon)))]
+	(if:_dp_faye is "true" and _dp_date is not "jillfaye" and _dp_date is not "joshfaye")[(set:_dp_list to it + (a:(dm:"kind","faye","id","faye")))]
+	(set:_dp_out's _dp_side to (cond:_dp_list's length > 3,(subarray:_dp_list,1,3),_dp_list))
+]
+(set:$lg_duty to _dp_out)
+(set:$npc to _dp_keep)
+}
+
+:: lifeguard load
+{
+(set:_ld_kind to $lg_who's "kind")
+(if:_ld_kind is "girl" and $lg_who contains "clone")[(set:$clone_wars_hold_at to $current_location)(set:$clone_wars_key to $lg_who's "clone")(display:"clone wars load key")(set:$clone_wars_hold_at to "none")]
+(else-if:_ld_kind is "girl")[(set:$job_load_id to $lg_who's "id")(display:"jobs load staff")]
+(else-if:_ld_kind is "framework")[(set:$mf_man_id to $lg_who's "id")(display:"mf load man")]
+(else-if:_ld_kind is "random")[(set:$npc to (deep-clone:$lg_who's "npc"))]
+(else-if:_ld_kind is "faye")[(display:"lifeguard faye load")]
+(display:"npc screen update")
+}
+
+:: lifeguard faye load
+{
+(set:$lg_faye_now to (cond:$wharf_faye's "form" is "none",(cond:(is_male:),"jill","josh"),$wharf_faye's "form"))
+(if:$lg_faye_now is "josh")[
+	(if:(exists:"named man joshfaye"))[(display:"named man joshfaye")](else:)[(set:$npc to (dm:"name","Josh","id","joshfaye","img","img/dragonmods/wharf/lifeguards/JoshProfile.jpg","tags",(a:"fuckboy","bull")))]
+	(if:(datatype:(safeget:$npc,"tags","array",(a:))) is array and (safeget:$npc,"tags","array",(a:)) does not contain "breeder")[(set:$npc's "tags" to (safeget:$npc,"tags","array",(a:)) + (a:"breeder"))]
+	(if:$wharf_faye's "form" is "none")[(set:$npc's "name" to "Lifeguard")]
+](else:)[
+	(if:(datatype:$npcs) is datamap and (dm-names:$npcs) contains "jillfaye")[(set:$npc to (deep-clone:$npcs's "jillfaye") + (dm:"img","img/dragonmods/wharf/lifeguards/JillProfile.jpg"))](else:)[(set:$npc to (dm:"name","Jill","img","img/dragonmods/wharf/lifeguards/JillProfile.jpg"))]
+	(if:$wharf_faye's "form" is "none")[(set:$npc's "name" to "Lifeguard")]
+]
+}
+
+:: lifeguard talk
+{(display:"lifeguard load")(set:_lk_kind to $lg_who's "kind")(set:_lk_name to (text:(npc:"name")))}(if:_lk_kind is "faye")[(cs:"lifeguard faye talk")](else-if:_lk_kind is "girl")[(display:"lifeguard person pic")
+(display:"lifeguard say busy girl")
+(display:"lifeguard back links")](else-if:(is_fem:) and $wharf_date is not "true")[(display:"lifeguard person pic")
+(display:"lifeguard say offer")
+(display:"lifeguard offer links")](else:)[(display:"lifeguard person pic")
+(display:"lifeguard say busy guy")
+<div class='options'>(if:_lk_kind is "framework" and (exists:"mf man chat"))[(link:"Chat")[(set:$mf_man_id to $lg_who's "id")(set:$mf_chat_return to "lifeguard tower")(cs:"mf man chat")]](link:"Back")[(cs:"lifeguard tower")](link:"Leave")[(display:"lifeguard exit")]</div>]
+
+:: lifeguard say busy girl
+{(set:_bg_name to (text:(npc:"name")))}(twirl:_bg_name + " doesn't take her eyes off the water. “Can't talk, I'm working. That kid in the yellow floaties is about to give me a heart attack.”","“Hey,” " + _bg_name + " says, without looking at you. “Unless somebody's drowning, I'm busy.”",_bg_name + " lowers her binoculars just long enough to give you a look. “Sorry, I'm on the clock. Catch me after my shift.”","“Not now,” " + _bg_name + " says, and she blows her whistle at a couple of guys who are swimming out way too far. “Seriously, not now.”")
+
+:: lifeguard say busy guy
+(twirl:"The lifeguard gives you a nod and keeps scanning the surf. “Sorry, man, I'm on shift.”","“What's up?” He doesn't look away from the water. “Can't really talk. Busy beach today.”","He points two fingers at his eyes and then at the ocean. “Watching the water, bro. Catch you later.”")
+
+:: lifeguard say offer
+(twirl:"He takes one look at you and slides his sunglasses up into his hair. “You know what? I'm due for a break.” He jerks his head toward the shade under the tower. “Ten minutes. Nobody's drowning in ten minutes.”","“Hey, gorgeous.” He calls down to the other lifeguard, “Cover me, I'm taking my break,” and then he climbs halfway down the ladder and drops onto the sand next to you. “There's some shade under the tower. Real private.”","He looks you up and down, slowly, and grins. “I've got a fifteen-minute break, and I'm not wasting it on a sandwich. Come on, under the tower.”")
+
+:: lifeguard offer links
+<div class='options'>(link:"“Lead the way.”")[(cs:"lifeguard break start")](if:(is_pp:))[(link:"“No thanks, I just wanted to say hi.” (Use Action Point)")[(set:$action_params to (dm:"cost",1,"result","lifeguard decline","type","change screen"))(display:"use action point")]](else:)[(link:"“No thanks, I just wanted to say hi.”")[(cs:"lifeguard decline")]]</div>
+
+:: lifeguard decline
+(display:"lifeguard tower pic")
+(twirl:"He shrugs and climbs back up. “Your loss. Offer stands.”","“Suit yourself,” he says, and goes back to watching the water, but he takes another look at you first.")
+(display:"lifeguard back links")
+
+:: lifeguard break params
+{
+(set:$location_params to (dm:
+	"name","Lifeguard Tower",
+	"changing location name","the shade under the tower",
+	"changing location pic","dragonmods/wharf/lifeguards/UnderTower.jpg",
+	"sex location passage","lifeguard under tower sex area",
+	"sex location name","under the lifeguard tower",
+	"location refresh","location and time and inventory",
+	"tags",(a:"outdoors","beach"),
+	"ambience","beach ambience",
+	"pause screen option","Lifeguard Tower",
+	"home","lifeguard break end",
+	"home option","Lifeguard Tower"))
+}
+
+:: lifeguard break start
+{
+(display:"lifeguard break params")
+(set:$stage to 0)
+(set:$reward to "nothing")
+(cs:"lifeguard under tower sex area")
+}
+
+:: lifeguard under tower sex area
+{
+(masteraudio:"stopall")
+(set:$command to "none")
+(set:$interrupt to "none")
+(set:$interrupt_warn to "none")
+(set:$room to "lifeguard tower")
+(set:$couch to "stack of rescue boards")
+(set:$wall to (twirl:"tower leg","big white leg of the tower","cross-brace"))
+(set:$floor to (twirl:"sand","cool sand","beach towel"))
+(set:$desk to "stack of rescue boards")
+[(pic:"dragonmods/wharf/lifeguards/UnderTower.jpg")]<image|
+[(set:$scene to (dm:"events",(a:"begin"),"status","foreplay","interrupt chance",0))(display:"lifeguard break text")]<text|(display:"sex transactional initialize")
+(set:$location_img to "<img class='greyborder' src='img/dragonmods/wharf/lifeguards/UnderTower.jpg' width=100% height=auto>")(set:$ambience to "beach ambience")(display:"play ambience")
+}
+
+:: lifeguard break text
+(twirl:"The shade under the tower is cool and smells like salt and sunscreen. He backs you up against one of the big white legs, his red shorts already sliding down, and the noise of the beach goes on all around you as if nobody notices.","He pulls you in behind the tower's ladder, where the legs and a stack of rescue boards hide you from the beach. His hands are hot from the sun, and they're all over you before you've said a word.")
+
+:: lifeguard break end
+{
+(set:_be_kind to $lg_who's "kind")
+(set:_be_route to "false")
+(if:_be_kind is "faye" and $wharf_faye's "form" is "josh")[(set:_be_route to "true")(set:$wharf_faye's "breaks" to it + 1)]
+(if:_be_kind is "framework" and (exists:"save npc male"))[(display:"save npc male")]
+(if:_be_route is "true" and (exists:"save npc male") and (safeget:$npc,"id","str","") is "joshfaye")[(display:"save npc male")]
+(set:_be_secret to "false")
+(if:_be_route is "true" and $wharf_faye's "breaks" >= 3 and $wharf_faye's "told" is not "true")[(set:_be_secret to "true")]
+}(display:"lifeguard under pic")
+(if:_be_route is "true" and $wharf_faye's "bred" is not "true")[(set:$wharf_faye's "bred" to "true")He stays inside you a long moment, breathing hard against your neck. “I'm not sorry,” he says. “I don't do condoms, and I don't pull out. Not with you.” He kisses your shoulder. “You'd look good carrying my kid.”](else-if:_be_route is "true")[(twirl:"“That's another shot at it,” he says, grinning, one hand flat on your stomach. “One of these is going to take.”","“Keep coming back like this and I'm going to knock you up,” he says, and he doesn't sound like that would bother him at all.","He pulls you back against his chest. “I want a houseful of kids. Big family, loud kitchen, the whole thing. You first.”")](else:)[(twirl:"He pulls his shorts back up, kisses you once, hard, and he's climbing the ladder before you've caught your breath. “Best break I've had all week.”","Somebody's whistle goes off down the beach, and he swears, grins and jogs back to the tower. “Duty calls. Come see me again.”","You straighten out your clothes in the shade while he climbs back up to the chair. From up there he gives you a little salute.")]
+(if:_be_secret is "true")[(nl:2)(display:"lifeguard josh secret")](else:)[(display:"lifeguard back links")]
+
+:: lifeguard josh secret
+{(set:$wharf_faye's "told" to "true")}Josh sits down in the sand under the tower, his back against the leg, and for once he's quiet. “I should tell you something before this gets any more serious.” He rubs his neck. “I wasn't born Josh. My name's Jill. I'm on Blue, and I take it every morning, because you met me like this, and this is how you want me.” He looks up at you. “Nothing else about it is fake. I swear.”
+<div class='options'>(link:"“I don't care. Come here.”")[(cs:"lifeguard josh secret answer")](link:"“Thanks for telling me.”")[(cs:"lifeguard josh secret answer")]</div>
+
+:: lifeguard josh secret answer
+(display:"lifeguard under pic")
+He lets out a long breath and pulls you down into his lap. “Okay. Good. Okay.”
+(display:"lifeguard back links")
+
+:: lifeguard faye talk
+{(set:_ft_form to $lg_faye_now)(set:_ft_rescued to (cond:$wharf_faye's "form" is "none","false","true"))(set:$lg_preg to "false")(if:(is_fem:) and (is_preg:) and (knows_preg:))[(set:$lg_preg to "true")(if:$wharf_faye's "father" is "none")[(set:$wharf_faye's "father" to (cond:(safeget:$preg_npc,"id","str","") is "joshfaye","true","false"))]]}(display:"lifeguard person pic")
+(if:_ft_rescued is "false")[(if:_ft_form is "jill")[(display:"lifeguard say busy girl")
+(display:"lifeguard back links")](else-if:(is_fem:))[(display:"lifeguard say offer")
+(display:"lifeguard offer links")](else:)[(display:"lifeguard say busy guy")
+(display:"lifeguard back links")]](else-if:_ft_form is "josh")[(display:"lifeguard josh talk")](else:)[(display:"lifeguard jill talk")]
+
+:: lifeguard josh talk
+(if:(is_male:))[(if:$wharf_faye's "greeted" is not "true")[(set:$wharf_faye's "greeted" to "true")Josh looks down from the tower, then looks again. He takes his sunglasses off. “No way. It's you, isn't it? The riptide girl.” He laughs and shakes his head. “I never forget a face. You make a weird guy, though. No offense. Stay out of the rips, okay?”](else:)[(twirl:"“Hey, it's you.” Josh gives you a crooked grin. “Still not used to it. Come back when you're you again.”","Josh gives you a nod from the chair. “Can't talk, I've got a beach full of idiots. You know where to find me.”")]
+(display:"lifeguard back links")](else-if:$wharf_faye's "engaged" is "true")[(twirl:"“Hey, fiancée.” Josh grins like he's never going to get tired of saying it. “The chapel's not going anywhere. Neither am I.”","Josh climbs down to put his hand on your belly, and then he climbs back up. “Just checking on them.”")
+(display:"lifeguard offer links")](else-if:$lg_preg is "true" and $wharf_faye's "father" is "true" and $wharf_faye's "proposed" is not "true")[(cs:"lifeguard faye propose")](else-if:$lg_preg is "true" and $wharf_faye's "father" is "true")[“Still carrying it,” Josh says, and pats the pocket of his shorts. “Whenever you're ready.”
+<div class='options'>(link:"“Yes. Let's do it.”")[(cs:"lifeguard faye yes")](link:"“Lead the way.”")[(cs:"lifeguard break start")](link:"Leave")[(display:"lifeguard exit")]</div>](else-if:$lg_preg is "true")[Josh's eyes drop to your stomach, and his face goes still. “Huh.” He looks back out at the water. “Congratulations, I guess. I'm working.” He doesn't look at you again.
+(display:"lifeguard back links")](else-if:$wharf_faye's "greeted" is not "true")[(set:$wharf_faye's "greeted" to "true")Josh spots you before you're halfway across the sand, and he's down the ladder in a second. “Hey! The riptide girl!” He looks you over, and it isn't the look of a man checking for injuries. “You look a lot better than the last time I saw you. Less coughing up seawater.”
+(display:"lifeguard offer links")](else:)[(twirl:"“There she is.” Josh is down the ladder before you reach the tower. “I was hoping you'd come by. I've got a break coming, and I know exactly how I want to spend it.”","Josh whistles at you, the long, low kind, not the lifeguard kind. “Under the tower. Now. I've been thinking about you all morning.”")
+(display:"lifeguard offer links")]
+
+:: lifeguard jill talk
+(if:(is_male:))[(if:$wharf_faye's "greeted" is not "true")[(set:$wharf_faye's "greeted" to "true")Jill looks down at you over the top of her sunglasses. “Well, well. The idiot who fought the tide.” She smirks. “Swim parallel to the shore next time, genius. And if you want to thank me properly, I pour drinks at the Beach Bonfire at night. Up here, I'm working.”](else:)[(twirl:"“You again.” Jill doesn't look away from the water, but she's smiling. “Bonfire. Tonight. Not here.”","“If you're going swimming, I'm not saving you twice,” Jill says. “Probably.”")]
+(display:"lifeguard back links")](else-if:$wharf_faye's "engaged" is "true")[(twirl:"“Hey, wifey.” Jill grins down at you from the chair. “Practicing.”","“Stay out of the water,” Jill says. “You're swimming for two now. I'm not losing either of you.”")
+(display:"lifeguard jill home links")](else-if:$lg_preg is "true" and $wharf_faye's "father" is "true" and $wharf_faye's "proposed" is not "true")[(cs:"lifeguard faye propose")](else-if:$lg_preg is "true" and $wharf_faye's "father" is "true")[“The ring's in my bag,” Jill says. “Next to the Blue. Both of them are yours.”
+<div class='options'>(link:"“Yes. Let's do it.”")[(cs:"lifeguard faye yes")](link:"Go home with her after her shift")[(cs:"lifeguard jill home")](link:"Leave")[(display:"lifeguard exit")]</div>](else-if:$lg_preg is "true")[Jill takes one look at you, and her face goes cold. “Seriously?” She turns back to the water. “Get off my beach.”
+<div class='options'>(link:"Leave")[(display:"lifeguard exit")]</div>](else-if:$wharf_faye's "told" is not "true")[(set:$wharf_faye's "told" to "true")Jill squints at you from the chair, then pushes her sunglasses up into her red hair. “No. Way.” She climbs halfway down the ladder for a better look. “The riptide idiot. As a girl.” A slow smile spreads across her face. “Okay, now I'm interested. Can I tell you a secret?” She leans down close. “I've got a Blue in my bag. Born Jill, but I can be Josh whenever I want. And Josh would love to meet you like this.” She winks. “Come home with me after my shift.”
+(display:"lifeguard jill home links")](else-if:$wharf_faye's "breaks" > 0)[(twirl:"“I'm not waiting for some guy to get around to giving me a family,” Jill says. “I'll make my own. Starting with you.”","“You know Josh doesn't pull out, right?” Jill says sweetly. “That's not an accident.”","Jill reaches down from the ladder and lays her palm flat against your stomach, quite possessively. “Mine,” she says. “Eventually.”")
+(display:"lifeguard jill home links")](else:)[(twirl:"“Hey, you.” Jill hangs off the ladder by one arm. “My shift ends soon. Coming home with me?”","Jill looks you over with a hungry little smile. “I've got a fresh Blue in my bag and nothing to do tonight.”")
+(display:"lifeguard jill home links")]
+
+:: lifeguard jill home links
+<div class='options'>(link:"Go home with her after her shift")[(cs:"lifeguard jill home")](link:"“Maybe another time.”")[(display:"lifeguard exit")]</div>
+
+:: lifeguard jill home
+{(replace:?right_options)[(pic:"dragonmods/wharf/lifeguards/BluePillTowel.jpg","squared")]}(print:"<img class='greyborder' src='img/dragonmods/wharf/lifeguards/JillPlace.jpg' width=100% height=auto>")
+Jill's apartment is small and bright, full of sandy beach bags and swim trophies. She kicks the door shut, digs a Blue out of her bag and holds it up between two fingers so you can watch. “Ready to meet Josh?”
+<div class='options'>(link:"Begin")[(cs:"lifeguard jill sex start")]</div>
+
+:: lifeguard jill sex start
+{
+(if:(exists:"named man joshfaye"))[(display:"named man joshfaye")](else:)[(set:$npc to (dm:"name","Josh","id","joshfaye","img","img/dragonmods/wharf/lifeguards/JoshProfile.jpg","tags",(a:"fuckboy","bull")))]
+(if:(safeget:$npc,"tags","array",(a:)) does not contain "breeder")[(set:$npc's "tags" to (safeget:$npc,"tags","array",(a:)) + (a:"breeder"))]
+(display:"npc screen update")
+(set:$location_params to (dm:
+	"name","Jill's Apartment",
+	"changing location name","Jill's bathroom",
+	"changing location pic","dragonmods/wharf/lifeguards/JillPlace.jpg",
+	"sex location passage","lifeguard jill sex area",
+	"sex location name","Jill's apartment",
+	"location refresh","location and time and inventory",
+	"tags",(a:"clean","indoors"),
+	"ambience","indoors afternoon",
+	"pause screen option","Jill's Apartment",
+	"home","lifeguard jill after",
+	"home option","Jill's Apartment"))
+(set:$stage to 0)
+(set:$reward to "nothing")
+(cs:"lifeguard jill sex area")
+}
+
+:: lifeguard jill sex area
+{
+(masteraudio:"stopall")
+(set:$command to "none")
+(set:$interrupt to "none")
+(set:$interrupt_warn to "none")
+(set:$room to "bedroom")
+(set:$couch to "bed")
+(set:$wall to (twirl:"bedroom wall","wall","shelf of swim trophies"))
+(set:$floor to (twirl:"floor","pile of beach towels"))
+(set:$desk to "dresser")
+[(pic:"dragonmods/wharf/lifeguards/JillPlace.jpg")]<image|
+[(set:$scene to (dm:"events",(a:"begin"),"status","foreplay","interrupt chance",0))She swallows it. The change takes her right there in front of you, her shoulders spreading and her voice dropping, until Josh is the one pulling you toward the bed. “Hi,” he says, grinning. “I've heard a lot about you.”]<text|(display:"sex transactional initialize")
+(set:$location_img to "<img class='greyborder' src='img/dragonmods/wharf/lifeguards/JillPlace.jpg' width=100% height=auto>")(set:$ambience to "indoors afternoon")(display:"play ambience")
+}
+
+:: lifeguard jill after
+{
+(set:$wharf_faye's "breaks" to it + 1)
+(if:(exists:"save npc male") and (safeget:$npc,"id","str","") is "joshfaye")[(display:"save npc male")]
+(set:$lg_faye_now to "jill")
+(if:(datatype:$npcs) is datamap and (dm-names:$npcs) contains "jillfaye")[(set:$npc to (deep-clone:$npcs's "jillfaye") + (dm:"img","img/dragonmods/wharf/lifeguards/JillProfile.jpg"))](else:)[(set:$npc to (dm:"name","Jill","img","img/dragonmods/wharf/lifeguards/JillProfile.jpg"))]
+(display:"npc screen update")
+}(print:"<img class='greyborder' src='img/dragonmods/wharf/lifeguards/JillPlace.jpg' width=100% height=auto>")
+(twirl:"He doesn't pull out, and he doesn't let you go, either. “Big family,” he murmurs into your neck. “That's the plan. I don't do anything halfway.”","You lie there with his hand spread over your stomach, and you can feel him already starting to shift back. By the time you're dressed, it's Jill again, in the doorway, looking extremely pleased with herself.")
+
+You walk back down to the sand with your legs still a little shaky. Up on the tower, the next shift has already taken over.
+<div class='options'>(link:"Leave")[(display:"lifeguard exit")]</div>
+
+:: lifeguard faye propose
+{(set:$wharf_faye's "proposed" to "true")(set:_fp_who to $lg_faye_now)}(if:_fp_who is "josh")[(pic:"dragonmods/wharf/marriage/JoshProposal.jpg")
+Josh sees you coming, and something about how you're walking tells him before you've said a word. He drops down the ladder and stops in front of you. “You're pregnant. Aren't you?” You nod. He laughs out loud, picks you up and spins you around, right there in front of half the beach, and then he puts you down and goes down on one knee in the sand. There's a ring in his hand, and you realize he's been carrying it for a while. “Marry me. I mean it. Let's do this for real.”](else:)[(pic:"dragonmods/wharf/marriage/JillProposal.jpg")
+Jill sees your face and comes straight down the ladder, whistle bouncing. “Tell me.” You tell her. She lets out a whoop that turns half the heads on the beach, throws her arms around you, and then she steps back and goes down on one knee in the sand, in her red swimsuit, in front of everybody. “I put that baby in you,” she says. “Now I'm putting a ring on you. Marry me.”]
+<div class='options'>(link:"“Yes.”")[(cs:"lifeguard faye yes")](link:"“I need to think about it.”")[(cs:"lifeguard faye think")]</div>
+
+:: lifeguard faye yes
+{
+(set:$wharf_faye's "engaged" to "true")
+(set:$wharf_faye's "proposed" to "true")
+(set:$wharf_marriage to "true")
+(set:$sugar_daddy to (cond:$lg_faye_now is "josh","Josh","Jill"))
+(set:$wharf_marriage_gender to (cond:$lg_faye_now is "josh","male","female"))
+(set:$marriage_name to $character's "name")
+}(if:$lg_faye_now is "josh")[(pic:"dragonmods/wharf/marriage/JoshProposal.jpg")
+He's on his feet with his arms around you, and the people on the towels nearby start clapping. “The chapel on First Street,” he says into your hair. “Whenever you're ready. I'll be there.”($notification_still:"Engaged to Josh")](else:)[(pic:"dragonmods/wharf/marriage/JillProposal.jpg")
+She jumps up and kisses you hard enough to knock your sunglasses crooked. “The chapel on First Street. Don't you dare get cold feet.”($notification_still:"Engaged to Jill")]
+(display:"lifeguard back links")
+
+:: lifeguard faye think
+(display:"lifeguard person pic")
+(if:$lg_faye_now is "josh")[He nods slowly and closes his hand around the ring. “Okay. I'm not going anywhere. Neither is this ring.”](else:)[Jill gets up and brushes the sand off her knees. “Fine. Think. I'm a very patient woman.” She is not a patient woman.]
+(display:"lifeguard back links")
+
+:: lifeguard faye conceived [new_pregnancy]
+{
+(if:(datatype:$wharf_faye) is datamap)[
+	(set:$wharf_faye's "father" to (cond:(safeget:$preg_npc,"id","str","") is "joshfaye","true","false"))
+	(set:$wharf_faye's "proposed" to "false")
+]
+}
+
+:: lifeguard riptide follow
+{
+(set:$lg_side to "south")
+(display:"lifeguard faye ensure")
+(if:$wharf_faye's "form" is "none")[(set:$wharf_faye's "form" to "josh")]
+(set:$lg_who to (dm:"kind","faye","id","faye"))
+(display:"lifeguard faye load")
+(display:"npc screen update")
+(cs:"lifeguard break start")
+}
+
+:: lifeguard shots data [initialize init_new]
+{
+(set:$lg_shots to (dm:
+	"aaliyahclark","npc/girls/aaliyahclark/locations/lifeguard/1/lifeguard_normal.jpg",
+	"angelyoungs","npc/girls/angelyoungs/locations/lifeguard/1/lifeguard_normal.jpg",
+	"aspenromanoff","npc/girls/aspenromanoff/locations/lifeguard/1/lifeguard_normal.jpg",
+	"bobbisue","npc/girls/bobbisue/locations/lifeguard/1/lifeguard_normal.jpg",
+	"carolina","npc/girls/carolina/locations/lifeguard/1/lifeguard_normal.jpg",
+	"claratrinity","npc/girls/claratrinity/locations/lifeguard/1/lifeguard_normal.jpg",
+	"cocolovelock","npc/girls/cocolovelock/locations/lifeguard/1/lifeguard_normal.jpg",
+	"daisyfox","npc/girls/daisyfox/locations/lifeguard/1/lifeguard_normal.jpg",
+	"eliza","npc/girls/eliza/locations/lifeguard/1/lifeguard_normal.jpg",
+	"elsajean","npc/girls/elsajean/locations/lifeguard/1/lifeguard_normal.jpg",
+	"eva","npc/girls/eva/locations/lifeguard/1/lifeguard_normal.jpg",
+	"gabbie","npc/girls/gabbie/locations/lifeguard/1/lifeguard_normal.jpg",
+	"gwenwinters","npc/girls/gwenwinters/locations/lifeguard/1/lifeguard_normal.jpg",
+	"haleyspades","npc/girls/haleyspades/locations/lifeguard/1/lifeguard_normal.jpg",
+	"harley","npc/girls/harley/locations/lifeguard/1/lifeguard_normal.jpg",
+	"hollyjane","npc/girls/hollyjane/locations/lifeguard/1/lifeguard_normal.jpg",
+	"jadeganja","npc/girls/jadeganja/locations/lifeguard/1/lifeguard_normal.jpg",
+	"jessarhodes","npc/girls/jessarhodes/locations/lifeguard/1/lifeguard_normal.jpg",
+	"jia","npc/girls/jia/locations/lifeguard/1/lifeguard_normal.jpg",
+	"jillfaye","npc/girls/jillfaye/locations/lifeguard/1/lifeguard_normal.jpg",
+	"karlee grey","npc/girls/karlee grey/locations/lifeguard/1/lifeguard_normal.jpg",
+	"kendralust","npc/girls/kendralust/locations/lifeguard/1/lifeguard_normal.jpg",
+	"kenzimarie","npc/girls/kenzimarie/locations/lifeguard/1/lifeguard_normal.jpg",
+	"kimmykimm","npc/girls/kimmykimm/locations/lifeguard/1/lifeguard_normal.jpg",
+	"leah","npc/girls/leah/locations/lifeguard/1/lifeguard_normal.jpg",
+	"lilithlust","npc/girls/lilithlust/locations/lifeguard/1/lifeguard_normal.jpg",
+	"little caprice","npc/girls/little caprice/locations/lifeguard/1/lifeguard_normal.jpg",
+	"liya","npc/girls/liya/locations/lifeguard/1/lifeguard_normal.jpg",
+	"lucie","npc/girls/lucie/locations/lifeguard/1/lifeguard_normal.jpg",
+	"luluchu","npc/girls/luluchu/locations/lifeguard/1/lifeguard_happy.jpg",
+	"janika eason","npc/girls/dragongirls/janika eason/locations/lifeguard/1/lifeguard_normal.jpg",
+	"mollylittle","npc/girls/mollylittle/locations/lifeguard/1/lifeguard_normal.jpg",
+	"novanoctum","npc/girls/novanoctum/locations/lifeguard/1/lifeguard_normal.jpg",
+	"reecewithers","npc/girls/reecewithers/locations/lifeguard/1/lifeguard_normal.jpg",
+	"sarahbanks","npc/girls/sarahbanks/locations/lifeguard/1/lifeguard_normal.jpg",
+	"tristansummers","npc/girls/tristansummers/locations/lifeguard/1/lifeguard_normal.jpg",
+	"viridianganja","npc/girls/viridianganja/locations/lifeguard/1/lifeguard_normal.jpg",
+	"whitneystevens","npc/girls/whitneystevens/locations/lifeguard/1/lifeguard_normal.jpg",
+	"willowwane","npc/girls/willowwane/locations/lifeguard/1/lifeguard_normal.jpg",
+	"npc/guys/bobbywales/","npc/guys/bobbywales/locations/lifeguard/1/lifeguard_normal.jpg",
+	"npc/guys/dragongenerated/genx/redneck/4/","npc/guys/dragongenerated/genx/redneck/4/locations/lifeguard/1/lifeguard_normal.jpg",
+	"npc/guys/dragongenerated/genz/deadhead/11/","npc/guys/dragongenerated/genz/deadhead/11/locations/lifeguard/1/lifeguard_normal.jpg",
+	"npc/guys/dragongenerated/genz/deadhead/2/","npc/guys/dragongenerated/genz/deadhead/2/locations/lifeguard/1/lifeguard_normal.jpg",
+	"npc/guys/dragongenerated/genz/deadhead/5/","npc/guys/dragongenerated/genz/deadhead/5/locations/lifeguard/1/lifeguard_normal.jpg",
+	"npc/guys/dragongenerated/genz/deadhead/8/","npc/guys/dragongenerated/genz/deadhead/8/locations/lifeguard/1/lifeguard_normal.jpg",
+	"npc/guys/dragongenerated/genz/gang/11/","npc/guys/dragongenerated/genz/gang/11/locations/lifeguard/1/lifeguard_happy.jpg",
+	"npc/guys/dragongenerated/genz/gang/13/","npc/guys/dragongenerated/genz/gang/13/locations/lifeguard/1/lifeguard_normal.jpg",
+	"npc/guys/dragongenerated/genz/gang/16/","npc/guys/dragongenerated/genz/gang/16/locations/lifeguard/1/lifeguard_normal.jpg",
+	"npc/guys/dragongenerated/genz/gang/17/","npc/guys/dragongenerated/genz/gang/17/locations/lifeguard/1/lifeguard_normal.jpg",
+	"npc/guys/dragongenerated/genz/gang/19/","npc/guys/dragongenerated/genz/gang/19/locations/lifeguard/1/lifeguard_normal.jpg",
+	"npc/guys/dragongenerated/genz/gang/22/","npc/guys/dragongenerated/genz/gang/22/locations/lifeguard/1/lifeguard_normal.jpg",
+	"npc/guys/dragongenerated/genz/gang/25/","npc/guys/dragongenerated/genz/gang/25/locations/lifeguard/1/lifeguard_normal.jpg",
+	"npc/guys/dragongenerated/genz/gang/26/","npc/guys/dragongenerated/genz/gang/26/locations/lifeguard/1/lifeguard_normal.jpg",
+	"npc/guys/dragongenerated/genz/gang/27/","npc/guys/dragongenerated/genz/gang/27/locations/lifeguard/1/lifeguard_normal.jpg",
+	"npc/guys/dragongenerated/genz/gang/32/","npc/guys/dragongenerated/genz/gang/32/locations/lifeguard/1/lifeguard_normal.jpg",
+	"npc/guys/dragongenerated/genz/gang/40/","npc/guys/dragongenerated/genz/gang/40/locations/lifeguard/1/lifeguard_normal.jpg",
+	"npc/guys/dragongenerated/genz/nerd/13/","npc/guys/dragongenerated/genz/nerd/13/locations/lifeguard/1/lifeguard_normal.jpg",
+	"npc/guys/dragongenerated/genz/nerd/16/","npc/guys/dragongenerated/genz/nerd/16/locations/lifeguard/1/lifeguard_normal.jpg",
+	"npc/guys/dragongenerated/genz/nerd/21/","npc/guys/dragongenerated/genz/nerd/21/locations/lifeguard/1/lifeguard_normal.jpg",
+	"npc/guys/dragongenerated/genz/nerd/22/","npc/guys/dragongenerated/genz/nerd/22/locations/lifeguard/1/lifeguard_normal.jpg",
+	"npc/guys/dragongenerated/genz/nerd/24/","npc/guys/dragongenerated/genz/nerd/24/locations/lifeguard/1/lifeguard_normal.jpg",
+	"npc/guys/dragongenerated/genz/rocker/2/","npc/guys/dragongenerated/genz/rocker/2/locations/lifeguard/1/lifeguard_normal.jpg",
+	"npc/guys/joshfaye/","npc/guys/joshfaye/locations/lifeguard/1/lifeguard_normal.jpg",
+	"npc/guys/tommyjacey/","npc/guys/tommyjacey/locations/lifeguard/1/lifeguard_normal.jpg",
+	"npc/guys/wine/genz/asian1/","npc/guys/wine/genz/asian1/locations/lifeguard/1/lifeguard_normal.jpg"
+))
+(set:$lg_man_slots to (a:"battlers tony","nerds young11","nerds young16","nerds young17","nerds young19","nerds young8","gap countrymid1","new gangyoung11","new gangyoung13","new gangyoung16","new gangyoung17","new gangyoung22","new gangyoung30","new gangyoung31","new gangyoung32","new gangyoung34","new gangyoung37","new gangyoung40","new deadheadyoung2","new deadheadyoung5","new deadheadyoung8","new deadheadyoung11"))
+}
+
+:: lifeguard special sets data [initialize init_new]
+{
+(set:$lg_special_sets to (dm:
+	"alexia",(dm:"dir","npc/girls/alexia/","sets",(a:2)),
+	"mariselle",(dm:"dir","npc/girls/mariselle/","sets",(a:2,3)),
+	"hollyjane",(dm:"dir","npc/girls/hollyjane/","sets",(a:2))
+))
+(set:$lg_off_rotation to (a:"alexia","mariselle"))
+(unless:(datatype:$lg_special_who) is string)[(set:$lg_special_who to "none")]
+(unless:(datatype:$lg_special_set) is number)[(set:$lg_special_set to 0)]
+(unless:(datatype:$lg_special_mood) is string)[(set:$lg_special_mood to "normal")]
+}
+
+:: lifeguard special pic
+{
+(unless:(datatype:$lg_special_sets) is datamap)[(display:"lifeguard special sets data")]
+(set:_lsp to (safeget:$lg_special_sets,$lg_special_who,"datamap",(dm:)))
+(if:_lsp contains "sets" and _lsp's "sets" contains $lg_special_set)[(print:"<img class='greyborder' src='img/" + _lsp's "dir" + "locations/lifeguard/" + (text:$lg_special_set) + "/lifeguard_" + $lg_special_mood + ".jpg' width=100% height=auto>")](else:)[(display:"lifeguard tower pic")]
+}
+
+:: lifeguard person pic
+{
+(unless:(datatype:$lg_shots) is datamap)[(display:"lifeguard shots data")]
+(set:_lpp to "none")
+(if:$lg_who's "kind" is "girl")[(set:_lpp to (safeget:$lg_shots,(text:$lg_who's "id"),"str","none"))]
+(else-if:$lg_who's "kind" is "faye")[(set:_lpp to (safeget:$lg_shots,(cond:$lg_faye_now is "josh","npc/guys/joshfaye/","jillfaye"),"str","none"))]
+(else-if:$lg_who's "kind" is "framework" and (datatype:$npcs_men) is datamap and $npcs_men contains $lg_who's "id")[
+	(set:$lg_dir_man to $npcs_men's ($lg_who's "id"))
+	(display:"lifeguard man dir")
+	(set:_lpp to (safeget:$lg_shots,$lg_dir,"str","none"))
+]
+(if:_lpp is not "none")[(print:"<img class='greyborder' src='img/" + _lpp + "' width=100% height=auto>")](else:)[(display:"lifeguard tower pic")]
+}

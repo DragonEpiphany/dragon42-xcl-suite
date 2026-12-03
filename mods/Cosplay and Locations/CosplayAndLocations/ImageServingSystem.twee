@@ -1,0 +1,217 @@
+:: image serving init [initialize init_new]
+{
+(set:$iss_active to "true")
+(unless:(datatype:$iss_daily) is datamap)[(set:$iss_daily to (dm:))]
+(if:$bar_girl_daily_outfits is defined)[(set:$bar_girl_daily_outfits to 0)]
+(unless:(datatype:$iss_candidates) is array)[(set:$iss_candidates to (a:))]
+(unless:$iss_daily_form is 2)[(set:$iss_daily to (dm:))(set:$iss_daily_form to 2)]
+(if:$iss_resident is not defined)[(set:$iss_resident to 0)]
+(set:$iss_new_images to 0)
+(set:$iss_new_outfit to 0)
+(set:$iss_wardrobe to (dm:))
+(display:"iss wardrobe data")
+($passage_tags:"iss_wardrobe_add")
+(set:$iss_homebar to (dm:))
+(set:$iss_folders to (dm:))
+($passage_tags:"iss_people_add")
+}
+
+:: iss dir pick
+{
+(set:$iss_dir to (safeget:(cond:(datatype:$iss_folders) is datamap,$iss_folders,(dm:)),(text:$select),"str","npc/girls/" + (text:$select)))
+(set:$iss_strip_dir to $iss_dir)
+(if:(datatype:$npcs) is datamap)[(if:(dm-names:$npcs) contains (text:$select))[(if:(datatype:(text:$select) of $npcs) is datamap)[(set:$iss_dir to (safeget:(text:$select) of $npcs,"iss dir","str",$iss_dir))]]]
+}
+
+:: iss homebar pick
+{
+(unless:(datatype:$iss_homebar) is datamap)[(set:$iss_homebar to (dm:))]
+(set:_hb_sets to (safeget:$iss_homebar,(text:$select),"array",(a:1)))
+(if:(datatype:$npcs) is datamap)[(if:(dm-names:$npcs) contains (text:$select))[(if:(datatype:(text:$select) of $npcs) is datamap)[(set:_hb_sets to (safeget:(text:$select) of $npcs,"iss homebar","array",_hb_sets))]]]
+(set:_hb_venue to 0)
+(if:(datatype:$jobs_bars) is datamap)[(set:_hb_venue to (safeget:$jobs_bars,(text:$current_location),"num",0))]
+(set:$bar_cosplay to "homebar")
+(set:$flag to "cosplay")
+(set:$alt_images to "true")
+(set:$outfit_npc to (cond:_hb_venue > 1 and _hb_sets contains _hb_venue,_hb_venue,1))
+}
+
+:: iss add images
+{
+(set:_ai_g to 1st of $iss_new_images)
+(set:_ai_inv to 2nd of $iss_new_images)
+(unless:$iss_wardrobe contains _ai_g)[(dm-add:$iss_wardrobe,_ai_g,(dm:"inventory",(dm:),"outfits",(dm:)))]
+(for: each _ai_k, ...(dm-names:_ai_inv))[
+	(set:_ai_n to _ai_inv's _ai_k)
+	(if:_ai_n > (safeget:$iss_wardrobe's _ai_g's "inventory",_ai_k,"num",0))[(set:$iss_wardrobe's _ai_g's "inventory"'s _ai_k to _ai_n)]
+]
+(set:$iss_new_images to 0)
+}
+
+:: iss add outfit
+{
+(set:_ao_g to 1st of $iss_new_outfit)
+(set:_ao_label to 2nd of $iss_new_outfit)
+(set:_ao_row to 3rd of $iss_new_outfit)
+(unless:$iss_wardrobe contains _ao_g)[(dm-add:$iss_wardrobe,_ao_g,(dm:"inventory",(dm:),"outfits",(dm:)))]
+(set:$iss_wardrobe's _ao_g's "outfits"'s _ao_label to _ao_row)
+(set:$iss_new_outfit to 0)
+}
+
+:: image serving daily reset [advance_day_pre]
+{
+(set:$iss_daily to (dm:))
+}
+
+:: iss daily entry
+{
+(unless:(datatype:$iss_daily) is datamap)[(set:$iss_daily to (dm:))]
+(unless:$iss_daily contains $iss_girl)[(dm-add:$iss_daily,$iss_girl,(dm:"outfit",0,"set",(dm:),"picks",(dm:),"work",(dm:)))]
+}
+
+:: iss designate
+{
+(if:$iss_daily's $iss_girl's "outfit" is 0)[
+	(if:_dm_key is "bar")[(set:$iss_daily's $iss_girl's "outfit" to _dm_n)]
+	(if:$iss_wardrobe contains $iss_girl)[
+		(set:_dg_rows to $iss_wardrobe's $iss_girl's "outfits")
+		(set:_dg_hit to "")
+		(for: each _dg_label, ...(dm-names:_dg_rows))[
+			(set:_dg_row to _dg_rows's _dg_label)
+			(if:_dg_hit is "" and _dg_row contains "bar" and _dg_row contains _dm_key and (safeget:_dg_row,"weight","num",1) > 0)[
+				(set:_dg_val to _dg_row's _dm_key)
+				(if:(cond:(datatype:_dg_val) is number,(a:_dg_val),_dg_val) contains _dm_n)[(set:_dg_hit to _dg_label)]
+			]
+		]
+		(if:_dg_hit is not "")[
+			(set:_dg_row to _dg_rows's _dg_hit)
+			(set:_dg_set to (dm:))
+			(for: each _dg_k, ...(dm-names:_dg_row))[
+				(unless:(a:"weight","cosplay/waitress","cosplay/bartender") contains _dg_k)[
+					(set:_dg_val to _dg_row's _dg_k)
+					(dm-add:_dg_set,_dg_k,(cond:(datatype:_dg_val) is number,(a:_dg_val),_dg_val))
+				]
+			]
+			(set:$iss_daily's $iss_girl's "set" to _dg_set)
+			(unless:_dm_key is "bar")[(set:$iss_daily's $iss_girl's "outfit" to 1st of _dg_set's "bar")]
+		]
+	]
+]
+}
+
+:: iss uniform number
+{
+(set:$iss_number to 0)
+(display:"iss daily entry")
+(set:$iss_key to "cosplay/" + $iss_role)
+(if:$iss_daily's $iss_girl's "work" contains $iss_key)[
+	(set:$iss_number to $iss_daily's $iss_girl's "work"'s $iss_key)
+](else-if:$iss_daily's $iss_girl's "picks" contains $iss_key)[
+	(set:$iss_number to $iss_daily's $iss_girl's "picks"'s $iss_key)
+](else:)[
+	(set:_un_list to (a:))
+	(if:(datatype:$jobs_uniforms) is datamap)[
+		(if:$jobs_uniforms contains $iss_girl)[(set:_un_list to (safeget:$jobs_uniforms's $iss_girl,$iss_role,"array",(a:)))]
+	]
+	(if:_un_list's length > 0)[
+		(set:$iss_number to (either:..._un_list))
+	](else-if:$iss_wardrobe contains $iss_girl)[
+		(set:_un_top to (safeget:$iss_wardrobe's $iss_girl's "inventory",$iss_key,"num",0))
+		(if:_un_top > 0)[(set:$iss_number to (twist:1,_un_top))]
+	]
+	(if:$iss_number > 0)[(set:$iss_daily's $iss_girl's "picks"'s $iss_key to $iss_number)]
+]
+}
+
+:: iss serve uniform
+{
+(set:$iss_girl to (text:$select))
+(display:"iss uniform number")
+(if:$iss_number > 0)[
+	(set:$bar_cosplay to $iss_role)
+	(set:$flag to "cosplay")
+	(set:$outfit_npc to $iss_number)
+	(set:$variant to 1)
+	(display:"any location set paths")
+	(display:"any location set base images")
+](else:)[(display:"any bar cosplay load")]
+}
+
+:: iss stash resident
+{
+(set:$iss_resident to (dm:
+	"npc", (cond:$npc is defined,$npc,0),
+	"select", (cond:$select is defined,$select,0),
+	"npc select", (cond:$npc_select is defined,$npc_select,0),
+	"relationship", (cond:$relationship is defined,$relationship,0),
+	"icon", (cond:$any_location_icon is defined,$any_location_icon,""),
+	"normal", (cond:$any_location_normal is defined,$any_location_normal,""),
+	"happy", (cond:$any_location_happy is defined,$any_location_happy,""),
+	"unhappy", (cond:$any_location_unhappy is defined,$any_location_unhappy,""),
+	"path", (cond:$any_location_path is defined,$any_location_path,""),
+	"strip1", (cond:$any_location_strip1 is defined,$any_location_strip1,""),
+	"strip2", (cond:$any_location_strip2 is defined,$any_location_strip2,""),
+	"strip3", (cond:$any_location_strip3 is defined,$any_location_strip3,""),
+	"variant", (cond:$variant is defined,$variant,1),
+	"bar cosplay", (cond:$bar_cosplay is defined,$bar_cosplay,"bar"),
+	"flag", (cond:$flag is defined,$flag,"none"),
+	"outfit", (cond:$outfit_npc is defined,$outfit_npc,0)
+))
+}
+
+:: iss restore resident
+{
+(if:(datatype:$iss_resident) is datamap)[
+	(set:_iss_r to $iss_resident)
+	(set:$npc to _iss_r's "npc")
+	(set:$select to _iss_r's "select")
+	(set:$npc_select to _iss_r's "npc select")
+	(set:$relationship to _iss_r's "relationship")
+	(set:$any_location_icon to _iss_r's "icon")
+	(set:$any_location_normal to _iss_r's "normal")
+	(set:$any_location_happy to _iss_r's "happy")
+	(set:$any_location_unhappy to _iss_r's "unhappy")
+	(set:$any_location_path to _iss_r's "path")
+	(set:$any_location_strip1 to _iss_r's "strip1")
+	(set:$any_location_strip2 to _iss_r's "strip2")
+	(set:$any_location_strip3 to _iss_r's "strip3")
+	(set:$variant to _iss_r's "variant")
+	(set:$bar_cosplay to _iss_r's "bar cosplay")
+	(set:$flag to _iss_r's "flag")
+	(set:$outfit_npc to _iss_r's "outfit")
+	(set:$iss_resident to 0)
+	(if:(datatype:$npc) is datamap)[(display:"npc screen update")]
+]
+}
+
+:: image serving number
+{
+(display:"iss daily entry")
+(if:$iss_daily's $iss_girl's "picks" contains $iss_key)[
+	(set:$iss_number to $iss_daily's $iss_girl's "picks"'s $iss_key)
+](else-if:$iss_daily's $iss_girl's "set" contains $iss_key)[
+	(set:$iss_number to (either:...$iss_daily's $iss_girl's "set"'s $iss_key))
+](else:)[
+	(set:$iss_number to (twist:1,$iss_max))
+]
+(set:$iss_daily's $iss_girl's "picks"'s $iss_key to $iss_number)
+}
+
+:: image serving debug
+{
+Image Serving System:(nl:1)
+(link-repeat:"Roll a new day of outfits")[
+	(set:$iss_daily to (dm:))
+	(replace:?iss_report)[Every daily outfit was cleared. The next lookup rerolls.]
+](nl:1)
+(link-repeat:"Show today's outfits")[
+	(replace:?iss_report)[
+		(if:(length of (dm-names:$iss_daily)) is 0)[No girl has been looked up yet today.]
+		(else:)[(for: each _id, ...(dm-names:$iss_daily))[(print:_id) wears outfit (print:$iss_daily's _id's "outfit")(nl:1)(for: each _k, ...(dm-names:$iss_daily's _id's "picks"))[ . . (print:(str-replaced:"_"," ",_k)) is (print:$iss_daily's _id's "picks"'s _k)(nl:1)]]]
+	]
+](nl:1)
+|iss_report>[](nl:2)
+}
+:: Image Serving cl options [dragonmods_cl]
+{(display:"image serving debug")
+}

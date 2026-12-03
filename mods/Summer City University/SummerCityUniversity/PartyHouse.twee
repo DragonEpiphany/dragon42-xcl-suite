@@ -1,0 +1,648 @@
+:: party house init [initialize init_new]
+{
+(if:$partyhouse_state is not defined)[(set:$partyhouse_state to "none")]
+}
+
+:: party house clear [advance_day_post]
+{
+(set:$partyhouse_state to "none")
+}
+
+:: party house time [advance_time_pre]
+{
+(if:$partyhouse_state is "active")[(set:$partyhouse_state to "done")]
+}
+
+:: scu beach house door [day_beach_house night_beach_house morning_beach_house]
+{
+(if:$time is 1)[(show_tooltip:[(link-repeat:"<font style='opacity: 0.5;color: #ffe4c4'>Party House</font>")[]],[The Party House isn't open yet.])]
+(else-if:$wharf_greek_pass is "true")[(link:"Go inside")[(cs:"party house enter")]]
+(else:)[(link:"Approach")[The door warden turns you away. (if:(is_fem:))[“You need a Sorority Pass to enter. Try going to the Greek Houses of SCU.”](else:)[“You need a Frat Pass to enter. Try going to the Greek Houses of SCU.”]]]
+}
+
+:: scu beach house
+{
+(if:$time is 1)[(cs:"morning wharf beach house")](else-if:$time is 2)[(cs:"wharf beach house")](else:)[(cs:"night wharf beach house")]
+}
+
+:: party house enter
+{
+(if:$time is not 3)[
+(if:$time is 2)[(pic:"dragonmods/wharf/places/BeachHouseDay.jpg")](else:)[(pic:"dragonmods/wharf/places/BeachHouseNight.jpg")]
+<div class='options'><h3>Party House</h3></div>
+(if:$time < 3)[The Beach House is dead in the daytime. Somebody's asleep in a hammock on the porch, and the floor is still sticky from last night. The party starts in the evening.](else:)[The party's over. The last stragglers are asleep on the deck, and the door warden is stacking chairs. Come back tomorrow evening.]
+<div class='options'>
+(link:"Back outside")[(display:"scu beach house")]
+</div>
+](else-if:$partyhouse_state is "done")[
+(pic:"dragonmods/wharf/places/BeachHouseNight.jpg")
+<div class='options'><h3>Party House</h3></div>
+The party is still going, but you've had your night here. The door warden waves you off with a grin.
+<div class='options'>
+(link:"Back outside")[(display:"scu beach house")]
+</div>
+](else:)[
+(display:"party house data")
+(display:"party house build")
+(pic:"dragonmods/scu/partyhouse/Arrival.jpg")
+<div class='options'><h3>Party House</h3></div>
+(print:$ph_arrival's ($ph_arch))(nl:2)
+(if:$barcrawl_partner is defined)[$greek_img is throwing it with $barcrawl_partner, and both houses are here in force.(nl:2)]
+(if:$barcrawl_rep_name is defined and $barcrawl_partner_name is defined)[(twirl:"$barcrawl_rep_name waves at you from across the hall, and $barcrawl_partner_name raises a cup in your direction.","$barcrawl_rep_name and $barcrawl_partner_name are working the door together, checking passes and handing out cups.")(nl:2)]
+Four rooms, four people worth talking to and a lot of competition. Whoever you leave with tonight, you're going to have to win.
+<div class='options'>
+(link:"Join the party")[(cs:"party house hub")]
+</div>
+]
+}
+
+:: party house build
+{
+(set:$partyhouse_state to "active")
+(set:$ph_arch to "average")
+(if:$barcrawl_arch is defined)[(set:$ph_arch to $barcrawl_arch)]
+(if:(is_fem:))[(set:$ph_he to "he")(set:$ph_He to "He")(set:$ph_him to "him")(set:$ph_his to "his")]
+(else:)[(set:$ph_he to "she")(set:$ph_He to "She")(set:$ph_him to "her")(set:$ph_his to "her")]
+(set:$current_location to "The Party House")
+(set:$current_location_icon to 0)
+(set:$location_params to (dm:
+	"name","The Party House",
+	"crowded","yes",
+	"sleaze",5,
+	"spike chance",0,
+	"spike passage","bar spike",
+	"ambience","bar muffled ambience",
+	"change clothes","false",
+	"bj location passage","bar bj room",
+	"bj location name","an empty upstairs bathroom",
+	"bj location pic","places/bar/private room.jpg",
+	"sex location passage","bar sex room",
+	"sex location name","one of the upstairs bedrooms",
+	"sex location pic","places/bar/private room.jpg",
+	"tags",(a:"indoors","party","nightlife"),
+	"home","party house hub",
+	"home option","Go back to the party"
+	))
+(set:$ambience to "bar ambience")(display:"play ambience")
+(set:$ph_engaged to "false")
+(if:(is_fem:))[
+(set:$ph_targets to (a:))
+(set:_guy_rolls to (subarray:(twisted: ...(range:1,13)),1,4))
+(set:$ph_guy_index to 0)
+(for: each _guy_roll, ..._guy_rolls)[(set:$ph_guy_roll to _guy_roll)(set:$ph_guy_index to it + 1)(if:(exists:"mf party brother"))[(display:"mf party brother")](else:)[(display:"party house make guy")](set:$ph_targets to it + (a:$npc))]
+(set:$npc to 0)
+](else:)[
+(set:_pool to (a:))
+(for: each _girl, ...(datanames:$npcs))[(if:$npcs's _girl contains "tags")[(if:$npcs's _girl's "tags" contains "cosplay_party_college")[(set:_pool to it + (a:_girl))]]]
+(set:_pool to _pool - (a:"alexia","mariselle"))
+(if:$excluded_npcs_from_bar is defined)[(set:_pool to _pool - $excluded_npcs_from_bar)]
+(if:_pool's length > 0)[(set:$ph_targets to (subarray:(twisted: ..._pool),1,(min:4,_pool's length)))](else:)[(set:$ph_targets to (a:))]
+(set:$ph_girl_outfit to (dm:))
+(for: each _girl, ...$ph_targets)[(dm-add:$ph_girl_outfit,_girl,(twist:1,(cond:$iss_wardrobe contains _girl,(safeget:$iss_wardrobe's _girl's "inventory","locations/party_college","num",1),1)))]
+]
+(set:$ph_mood to "normal")
+(set:$ph_rival_count to 7)
+(if:(is_fem:))[
+(set:_rival_pool to (a:))
+(for: each _girl, ...(datanames:$npcs))[(if:$npcs's _girl contains "tags")[(if:$npcs's _girl's "tags" contains "cosplay_party_college")[(set:_rival_pool to it + (a:_girl))]]]
+(set:_rival_pool to _rival_pool - (a:"alexia","mariselle"))
+(if:$excluded_npcs_from_bar is defined)[(set:_rival_pool to _rival_pool - $excluded_npcs_from_bar)]
+(set:_picked to (a:))
+(set:$ph_rivals to (dm:))
+(if:_rival_pool's length > 0)[
+	(for: each _girl, ...(subarray:(twisted: ..._rival_pool),1,(min:$ph_rival_count,_rival_pool's length)))[
+		(set:_outfits to (cond:$iss_wardrobe contains _girl,(safeget:$iss_wardrobe's _girl's "inventory","locations/party_college","num",1),1))
+		(set:_rn to (safeget:$npcs's (_girl),"name","str",_girl))
+		(set:_picked to it + (a:_rn))
+		(set:$ph_rival_arch to (twirl:"nerd","jock","playboy","loser","average"))(display:"party house rival stats")
+		(dm-add:$ph_rivals,_rn,(dm:"arch",$ph_rival_arch,"house",$ph_arch_house_f's ($ph_rival_arch),"img","npc/girls/" + _girl + "/locations/party_college/" + (text:(twist:1,_outfits)) + "/party_college_normal.jpg") + $ph_rival_stats)
+	]
+]
+](else:)[
+(set:_names to (a:"Austin","Blake","Chase","Derek","Evan","Garrett","Hunter","Kyle","Logan","Mason","Nate","Tyler","Brody","Cole"))
+(set:_picked to (subarray:(twisted: ..._names),1,$ph_rival_count))
+(set:$ph_rivals to (dm:))
+(for: each _rn, ..._picked)[
+	(set:$ph_rival_arch to (twirl:"nerd","jock","playboy","loser","average"))(display:"party house rival stats")
+	(dm-add:$ph_rivals,_rn,(dm:"arch",$ph_rival_arch,"house",$ph_arch_house_m's ($ph_rival_arch),"img","dragonmods/scu/partyhouse/guys/" + (lowercase:$ph_rival_arch) + "/" + (text:(twist:1,13)) + ".jpg") + $ph_rival_stats)
+]
+]
+(set:$ph_rooms to (dm:
+	"keg",(dm:"target",1,"rivals",(a:),"status","open","winner",""),
+	"living room",(dm:"target",2,"rivals",(a:),"status","open","winner",""),
+	"kitchen",(dm:"target",3,"rivals",(a:),"status","open","winner",""),
+	"bedroom",(dm:"target",4,"rivals",(a:),"status","open","winner","")
+	))
+(for: each _id, ...(a:"keg","living room","kitchen","bedroom"))[(set:_rd to $ph_rooms's (_id))(if:_rd's "target" > $ph_targets's length)[(set:$ph_rooms's (_id)'s "status" to "taken")]]
+(set:_room_order to (twisted:"keg","living room","kitchen","bedroom"))
+(for: each _i, ...(range:1,_picked's length))[(set:_rn to _picked's (_i))(set:_rm to _room_order's ((_i - 1) % 4 + 1))(set:$ph_rooms's (_rm)'s "rivals" to it + (a:_rn))]
+(set:$ph_wander to 0)
+(set:$ph_room to "keg")
+}
+
+:: party house rival stats
+{
+(set:_rsb to $ph_rival_stat_base's ($ph_rival_arch))
+(set:$ph_rival_stats to (dm:"charm",(clamp:(1st of _rsb) + (twist:-1,1),1,10),"intellect",(clamp:(2nd of _rsb) + (twist:-1,1),1,10),"fitness",(clamp:(3rd of _rsb) + (twist:-1,1),1,10)))
+}
+
+:: party house make guy
+{
+(set:_cat to $ph_arch)
+(if:$ph_guy_roll is 13)[
+(set:_race to _cat of (dm:"loser","black","average","white","playboy","latin","jock","black","nerd","asian"))
+(set:_plays to _cat of (dm:"loser","playboy","average","loser","playboy","nerd","jock","average","nerd","jock"))
+](else:)[
+(set:_race to (cond:$ph_guy_roll <= 3,"asian",$ph_guy_roll <= 6,"black",$ph_guy_roll <= 9,"latin","white"))
+(set:_plays to _cat)
+]
+(set:_names to $ph_name_pools's (_race))
+(set:_firsts to _names's "first")(set:_lasts to _names's "last")
+(set:_first to (twirl: ..._firsts))
+(set:_last to (twirl: ..._lasts))
+(set:_templates to $ph_guy_templates's (_plays))
+(set:_template to (twirl: ..._templates))
+(display:"scu generation variable clear")
+(set:$npc to 0)
+(set:$wharf_age to (twist:18,22))
+(set:$wharf_generation to "genz")
+(set:$wharf_first_name to _first)
+(set:$wharf_last_name to _last)
+(set:$wharf_name to _first)
+(set:$wharf_unfamiliar_name to (_cat of $ph_frat_brother))
+(set:$wharf_id to "ph frat " + (lowercase:_first) + " " + (text:$day) + " " + (text:$ph_guy_index))
+(set:$wharf_img to "img/dragonmods/scu/partyhouse/guys/" + (lowercase:_cat) + "/" + (text:$ph_guy_roll) + ".jpg")
+(if:_race is "black")[(display:"generate random male black generic")]
+(else:)[
+(set:$wharf_race to _race)
+(set:$wharf_type to _template's "type")
+(set:$wharf_variant to _template's "variant")
+(set:$wharf_types to (a:_template's "variant"))
+(display:"generate random male generic")
+]
+(set:$npc's "tags" to $ph_guy_tags's (_plays))
+(set:_stats to $ph_guy_stats's (_plays))
+(for: each _field, ...(datanames:_stats))[(set:_range to _stats's (_field))(set:$npc's (_field) to (twist:1st of _range,2nd of _range))]
+(set:$npc's "breeder" to "false")
+(set:$npc's "appeal" to $npc's "looks")
+(display:"alcohol modify appeal")
+(set:$npc's "ph plays" to _plays)
+(set:$npc's "mold breaker" to (cond:$ph_guy_roll is 13,"true","false"))
+(set:$npc's "ph meet img" to "dragonmods/scu/partyhouse/guys/" + (lowercase:_cat) + "/" + (_cat of (dm:"average","Normal","jock","Jock","loser","Loser","nerd","Nerd","playboy","Playboy")) + (text:$ph_guy_roll) + ".jpg")
+(display:"scu generation variable clear")
+}
+
+:: party house target pic
+{
+(if:(is_fem:))[(set:_ph_room_pic to $ph_room_info's ($ph_room))(pic:_ph_room_pic's "img")]
+(else:)[(set:_girl_id to $npc's "id")(pic:"npc/girls/" + _girl_id + "/locations/party_college/" + (text:$ph_girl_outfit's (_girl_id)) + "/party_college_" + $ph_mood + ".jpg")]
+}
+
+:: party house mold line
+{
+(if:(is_fem:) and $npc's "mold breaker" is "true")[(nl:2)(print:$ph_mold_lines's ($ph_arch))]
+}
+
+:: party house cleanup
+{
+(if:$npc is a datamap and not (is_fem:))[(npcportrait:"normal")(display:"save npc")]
+(remove_meters:"your","impression")(set_impression:0)
+(set:$npc to 0)
+(set:$ph_res to 0)
+}
+
+:: party house hub
+{
+(display:"party house cleanup")
+(display:"location and time")
+(pic:"dragonmods/scu/partyhouse/PartyHub.jpg")
+<div class='options'><h3>The Party House</h3></div>
+(set:_hub_lines to $ph_hub_lines's ($ph_arch))(twirl: ..._hub_lines)
+(set:_spoken to 0)
+(for: each _id, ...(a:"keg","living room","kitchen","bedroom"))[(set:_rd to $ph_rooms's (_id))(if:_rd's "status" is "taken")[(set:_spoken to it + 1)]]
+(if:_spoken > 0)[(nl:2)Spoken for so far: _spoken of 4.]
+(if:(twist:1,4) is 1 and $barcrawl_rep_name is defined and $barcrawl_partner_name is defined)[(nl:2)(twirl:"$barcrawl_rep_name squeezes past you in the hall with a tray of cups. “Go get them,” $barcrawl_rep_name says, and keeps moving.","$barcrawl_partner_name is sitting on the stairs, keeping a running tally of who's leaving with who.","$barcrawl_rep_name and $barcrawl_partner_name are arguing over the playlist by the stairs, and both of them wave you over to settle it.")]
+<div class='options'>
+(set:_rd to $ph_rooms's "keg")(if:_rd's "status" is "open")[(link:"Bar & Keg")[(set:$ph_room to "keg")(cs:"party house room")]](else:)[<font style='opacity: 0.5;color: #ffe4c4'>Bar & Keg, empty</font>]
+(set:_rd to $ph_rooms's "living room")(if:_rd's "status" is "open")[(link:"Living Room")[(set:$ph_room to "living room")(cs:"party house room")]](else:)[<font style='opacity: 0.5;color: #ffe4c4'>Living Room, empty</font>]
+(set:_rd to $ph_rooms's "kitchen")(if:_rd's "status" is "open")[(link:"Kitchen")[(set:$ph_room to "kitchen")(cs:"party house room")]](else:)[<font style='opacity: 0.5;color: #ffe4c4'>Kitchen, empty</font>]
+(set:_rd to $ph_rooms's "bedroom")(if:_rd's "status" is "open")[(link:"Bedroom")[(set:$ph_room to "bedroom")(cs:"party house room")]](else:)[<font style='opacity: 0.5;color: #ffe4c4'>Bedroom, empty</font>]
+</div>
+<div class='options'>
+(if:$ph_engaged is "true")[(link:"Leave")[(set:$partyhouse_state to "done")(display:"party house cleanup")(cs:"night wharf leave")]]
+(else:)[(link:"Leave")[(display:"scu beach house")]]
+</div>
+}
+
+:: party house load target
+{
+(set:$ph_cur to $ph_rooms's ($ph_room))
+(set:_target to $ph_targets's ($ph_cur's "target"))
+(if:(is_fem:))[(set:$npc to _target)](else:)[(set:_loaded to (load_npc:_target))]
+(set:$ph_target_name to (npc:"name"))
+(display:"npc screen update")
+}
+
+:: party house room
+{
+(display:"party house load target")
+(set:$ph_mood to "normal")
+(set:_info to $ph_room_info's ($ph_room))
+(display:"party house target pic")
+<div class='options'><h3>(print:_info's "label")</h3></div>
+(set:_desc to _info's "desc")(print:_desc's ($ph_arch))(nl:2)
+(if:(npc:"events") contains "name")[$ph_target_name is here, and $ph_he keeps glancing your way.](else:)[There's (cond:(is_fem:),"a guy","a girl") here who keeps catching your eye.](display:"party house mold line")(nl:2)
+(display:"party house rival line")
+<div class='options'>
+(link:"Make your move")[(cs:"party house engage")]
+(link:"Check another room")[(set:$ph_wander to it + 1)(cs:"party house hub")]
+</div>
+}
+
+:: party house rival line
+{
+(set:_rv to $ph_cur's "rivals")
+(if:_rv's length is 0)[Nobody else is working on $ph_him yet.]
+(else-if:_rv's length is 1)[(set:_rn to 1st of _rv)(set:_rnd to $ph_rivals's (_rn))(show_tooltip:[<b>_rn</b>],[(pic:_rnd's "img")]) from (print:_rnd's "house") is already working on $ph_him.]
+(else:)[(print:_rv's length) (cond:(is_fem:),"girls","guys") are already circling $ph_him.(for: each _rn, ..._rv)[(set:_rnd to $ph_rivals's (_rn))(nl:1)• (show_tooltip:[<b>_rn</b>],[(pic:_rnd's "img")]) from (print:_rnd's "house")]]
+}
+
+:: party house engage
+{
+(display:"party house load target")
+(set:$ph_engaged to "true")
+(npc_add_unique:"events","name")
+(if:(is_fem:))[(set:$ph_targets's ($ph_cur's "target") to $npc)](else:)[(display:"save npc")]
+(set:$ph_target_name to (npc:"name"))
+(display:"npc screen update")
+(set:$ph_round to 1)
+(set:$ph_underdog to "false")
+(set:$ph_disaster_used to "false")
+(set:$ph_scores to (dm:"you",0))
+(set:$ph_last to (dm:))
+(set:_rv to $ph_cur's "rivals")
+(for: each _rn, ..._rv)[(dm-add:$ph_scores,_rn,0)(dm-add:$ph_last,_rn,(a:0,0,0))]
+(insert_meters:"your","impression")
+(set_impression:0)
+(set:$ph_penalty to (min:10,$ph_wander * 2))
+(display:"party house target pic")
+<div class='options'><h3>$ph_target_name</h3></div>
+(twirl:"You make your move. $ph_target_name looks up, and the look says go on.","You cut through the crowd and introduce yourself. “$ph_target_name,” $ph_he says back, and shakes your hand like $ph_he means it.","You step in before you can talk yourself out of it. $ph_target_name smiles, and you're in.")(nl:2)
+(if:_rv's length > 0)[The others in the room notice. This is a competition now. Three rounds. Everyone's trying to impress $ph_target_name, and the best showing walks out with $ph_him.](else:)[Nobody else is in the running, but $ph_target_name isn't easy. You'll have to earn this over three rounds.](display:"party house mold line")
+(if:$ph_penalty > 0)[(nl:1)($notification_still:"You've been drifting around the party. Your opening round is a little harder.")]
+<div class='options'>
+(link:"Round 1")[(cs:"party house round")]
+</div>
+}
+
+:: party house round
+{
+|ph_pic>[(display:"party house target pic")]
+<div class='options'><h3>Round $ph_round of 3</h3></div>
+(set:_diff_add to 0)
+(if:$ph_round is 1)[(set:_diff_add to $ph_penalty)]
+(set:$ph_diff to 50 + _diff_add)
+(set:$ph_type to "charm")
+(if:$ph_arch is "loser")[
+(if:$ph_round is 3)[(set:_lead to 0)(set:_rv to $ph_cur's "rivals")(for: each _rn, ..._rv)[(if:($ph_scores's (_rn)) > _lead)[(set:_lead to $ph_scores's (_rn))]](if:($ph_scores's "you") < _lead)[(set:$ph_underdog to "true")$ph_target_name has noticed you're losing, and $ph_he is starting to root for the underdog.(nl:2)]]
+(set:_setups to $ph_loser_setups's ($ph_room))(print:_setups's ($ph_round))(nl:2)
+<div class='options'>|loser_move>[
+(link:"Be honest")[(set:$ph_move to "honest")(replace:?loser_move)[(display:"party house round result")]]
+(link:"Roast yourself")[(set:$ph_move to "roast")(replace:?loser_move)[(display:"party house round result")]]
+(if:$ph_disaster_used is "false")[(link:"Total disaster")[(set:$ph_move to "disaster")(set:$ph_disaster_used to "true")(replace:?loser_move)[(display:"party house round result")]]]
+]</div>
+](else:)[
+(set:$ph_type to (cond:$ph_arch is "nerd","intellect",$ph_arch is "jock","fitness",$ph_arch is "playboy","charm",(twirl:"intellect","fitness","charm")))
+(set:_bank to $ph_challenges's ($ph_type))
+(set:_lines to _bank's ($ph_room))
+(print:_lines's ($ph_round))(nl:2)
+(display:"party house lines " + $ph_type + " " + $ph_room + " " + (text:$ph_round))
+(set:_diff to (cond:$ph_arch is "average",45,50) + _diff_add)
+(set:$ph_diff to _diff)
+(if:$ph_type is "intellect")[($intellect_check:"party house round result",_diff)]
+(else-if:$ph_type is "fitness")[($fitness_check:"party house round result",_diff)]
+(else:)[($charm_check:"party house round result",_diff)]
+]
+}
+
+:: party house round result
+{
+(set:_player to 0)
+(set:_blank to "false")
+(set:_you_line to "")
+(nl:1)
+(if:$ph_arch is "loser")[
+(if:$ph_move is "honest")[(set:_player to 3)(twirl:"You tell $ph_target_name the truth. You're terrible at parties, and you came over because $ph_he looked nice. $ph_target_name smiles, surprised.","You admit you've been working up the nerve to talk to $ph_him all night. $ph_target_name seems to like that a lot more than a line.")]
+(else-if:$ph_move is "roast")[
+(set:_chance to (min:75,35 + ($character's "alcohol status") * 10))
+(if:$ph_round is 1)[(set:_chance to it - $ph_penalty)]
+(if:(twist:1,100) <= _chance)[(set:_player to 6)(twirl:"You do five straight minutes on your own life, and $ph_target_name is crying laughing by the end.","You roast yourself so hard the whole room applauds. $ph_target_name is holding onto your arm to stay upright.")]
+(else:)[(twirl:"The bit dies. It dies so badly that even you can't laugh.","You roast yourself a little too honestly, and $ph_target_name looks worried about you.")]
+]
+(else:)[(set:_player to 1)(set:_blank to "true")(print:$ph_disasters's ($ph_room))]
+(set:_you_line to "Your move is worth +" + (text:_player) + ".")
+](else:)[
+(if:$result is "pass")[(set:_player to $roll - $needed + 1)]
+(set:_key to (cond:$result is "pass" and $roll is 20,"crit",$result is "pass","pass",$roll is 1,"critfail","fail"))
+(twirl: ...($ph_res's (_key)))
+(set:_you_line to "You rolled " + (text:$roll) + ", needed " + (text:$needed) + ": +" + (text:_player) + ".")
+]
+(set:$ph_scores's "you" to it + _player)
+(set_impression:$ph_scores's "you")
+(set:_rv to $ph_cur's "rivals")
+(set:_lead to 0)
+(set:_used to (a:))
+(for: each _rn, ..._rv)[
+(set:_rd to $ph_rivals's (_rn))
+(set:_stat to (safeget:_rd,$ph_type,"num",5))
+(set:_rchance to (round:_stat * 10 + (101 - $ph_diff)) / 2)
+(set:_need to (clamp:(round:-0.182 * _rchance + 20.18),2,20))
+(set:_r to (twist:1,20))
+(set:_pts to (cond:_blank is "true",0,_r >= _need,_r - _need + 1,0))
+(set:$ph_scores's (_rn) to it + _pts)
+(set:$ph_last's (_rn) to (a:(cond:_blank is "true",0,_r),_need,_pts))
+(if:($ph_scores's (_rn)) > _lead)[(set:_lead to $ph_scores's (_rn))]
+(set:$ph_rname to _rn)
+(nl:1)(if:_blank is "true")[$ph_rname doesn't get a word in.]
+(else-if:$ph_arch is not "loser")[
+(set:_rkey to (cond:_r is 20,"rcrit",_pts > 0,"rpass",_r is 1,"rcritfail","rfail"))
+(set:_rpool to (find: _l where _used does not contain _l, ...($ph_res's (_rkey))))
+(if:_rpool's length is 0)[(set:_rpool to $ph_res's (_rkey))]
+(set:_rline to (twirl: ..._rpool))
+(set:_used to it + (a:_rline))
+(print:_rline)
+]
+(else-if:_pts is 0)[(twirl:"$ph_rname tries to cut in and gets ignored.","$ph_rname says something nobody hears over the music.")]
+(else-if:_pts <= 3)[(twirl:"$ph_rname gets a polite laugh out of $ph_target_name.","$ph_rname hovers nearby, waiting for an opening.")]
+(else-if:_pts <= 7)[(twirl:"$ph_rname makes $ph_target_name laugh for real.","$ph_rname slides in close and keeps $ph_target_name talking.")]
+(else:)[(twirl:"$ph_rname steals the moment completely, and $ph_target_name can't look away.","$ph_rname pulls off something impressive, and $ph_target_name notices.")]
+]
+(unless:(is_fem:))[
+(if:($ph_scores's "you") >= _lead)[(npcportrait:"happy")(set:$ph_mood to "happy")](else:)[(npcportrait:"normal")(set:$ph_mood to "unhappy")]
+(replace:?ph_pic)[(display:"party house target pic")]
+]
+(nl:2)<div class='options'><mark>_you_line Your total: (print:$ph_scores's "you").</mark></div>
+(if:_rv's length > 0)[(display:"party house rival cards")]
+<div class='options'>
+(if:$ph_round < 3)[(link:"Next round")[(set:$ph_round to it + 1)(cs:"party house round")]](else:)[(link:"See who " + $ph_he + " picks")[(cs:"party house tally")]]
+</div>
+}
+
+:: party house rival cards
+{
+<span class='third'>
+(for: each _rn, ...($ph_cur's "rivals"))[
+(set:_rd to $ph_rivals's (_rn))
+(set:_lr to $ph_last's (_rn))
+(set:_sc to $ph_scores's (_rn))
+(set:_pct to (min:100,(round:_sc / 40 * 100)))
+<div>(pic:_rd's "img")<b>_rn</b>(nl:1)(print:_rd's "house")(nl:1)(if:1st of _lr is 0)[No roll this round](else:)[Rolled (print:1st of _lr), needed (print:2nd of _lr), +(print:3rd of _lr)](nl:1)(print:"<div style='background:rgba(255,255,255,0.15);height:8px;border-radius:4px;overflow:hidden;margin:4px 0;'><div style='width:" + (text:_pct) + "%;height:100%;background:#ff69b4;'></div></div>")Score: (print:_sc)</div>
+]
+</span>
+}
+
+:: party house tally
+{
+(set:_you to $ph_scores's "you")
+(if:$ph_underdog is "true")[(set:_you to it + 3)]
+(set:_best to -1)
+(set:$ph_winner to "")
+(set:_rv to $ph_cur's "rivals")
+(for: each _rn, ..._rv)[(if:($ph_scores's (_rn)) > _best)[(set:_best to $ph_scores's (_rn))(set:$ph_winner to _rn)]]
+(remove_meters:"your","impression")(set_impression:0)
+(if:$ph_winner is "")[(if:_you >= 6)[(cs:"party house win")](else:)[(cs:"party house lose")]]
+(else-if:_you > _best)[(cs:"party house win")]
+(else-if:_you < _best)[(cs:"party house lose")]
+(else-if:(is_fem:))[(cs:"party house win")]
+(else:)[(cs:"party house lose")]
+}
+
+:: party house win
+{
+(set:$partyhouse_state to "done")
+(display:"party house load target")
+(unless:(is_fem:))[(npcportrait:"happy")]
+(set:$ph_mood to "happy")
+(if:(is_fem:))[(set:_ph_tall to (safeget:$npc,"ph meet img","string",$npc's "img"))(npc_add_unique:"events","party house hookup")(display:"save npc male")<div style='display:flex;gap:16px;align-items:flex-start;'><div style='flex:0 0 32%;'>(pic:_ph_tall,(dm:"width","100%"))</div><div style='flex:1 1 auto;min-width:0;'>(display:"party house win text")</div></div>]
+(else:)[(npc_add_unique:"events","party house hookup")(set:$gain_attraction to 2)(set:$max_attraction to 8)(display:"change relationship")(display:"save npc")(display:"party house target pic")(display:"party house win text")]
+}
+
+:: party house win text
+{
+<div class='options'><h3>$ph_target_name picks you</h3></div>
+(if:$ph_underdog is "true")[($notification_still:"Underdog bonus")]
+(twirl:"$ph_target_name takes your hand and doesn't let go. “Get me out of here,” $ph_he says.","$ph_target_name sets down $ph_his cup and turns to you. “Want to get out of here?”","$ph_target_name leans in close enough to talk under the music. “I'm leaving. You're coming with me.”")
+(set:_rv to $ph_cur's "rivals")
+(if:_rv's length > 0)[(nl:2)(twirl:"Behind you, the others trade looks and drift off to try their luck in another room.","Somebody behind you groans. Somebody else starts a slow clap.")]
+<div class='options'>
+(link:"Leave together")[(cs:"party house afterparty")]
+</div>
+}
+
+:: party house lose
+{
+(set:_rv to $ph_cur's "rivals")
+(set:_info to $ph_room_info's ($ph_room))
+(pic:_info's "img")
+<div class='options'><h3>(print:_info's "label")</h3></div>
+(if:$ph_winner is "")[(twirl:"$ph_target_name gives you a polite wave and drifts off toward the door alone.","$ph_target_name decides $ph_he is done for the night and slips out the back.")]
+(else:)[(set:$ph_rname to $ph_winner)(twirl:"$ph_rname leans in and says something you can't hear, and $ph_target_name laughs. A minute later they're leaving together.","$ph_target_name takes the hand of $ph_rname and heads for the door. $ph_rname looks back at you and winks.","$ph_rname wins the room. $ph_target_name follows $ph_rname out, and the room is suddenly a lot emptier.")]
+(set:$ph_rooms's ($ph_room)'s "status" to "taken")
+(set:$ph_rooms's ($ph_room)'s "winner" to $ph_winner)
+(set:$ph_rooms's ($ph_room)'s "rivals" to (a:))
+(set:_open to (a:))
+(for: each _id, ...(a:"keg","living room","kitchen","bedroom"))[(set:_od to $ph_rooms's (_id))(if:_od's "status" is "open")[(set:_open to it + (a:_id))]]
+(for: each _rn, ..._rv)[(unless:_rn is $ph_winner)[(if:_open's length > 0)[(set:_dest to (twirl: ..._open))(set:$ph_rooms's (_dest)'s "rivals" to it + (a:_rn))(set:_dest_info to $ph_room_info's (_dest))(nl:2)<b>_rn</b> shrugs it off and heads for the (print:_dest_info's "label").](else:)[(nl:2)<b>_rn</b> gives up and goes home.]]]
+(set:$ph_wander to 0)
+<div class='options'>
+(if:_open's length > 0)[(link:"Back to the party")[(cs:"party house hub")]](else:)[(link:"Look around")[(cs:"party house alone")]]
+</div>
+}
+
+:: party house alone
+{
+(display:"party house cleanup")
+(set:$partyhouse_state to "done")
+(pic:"dragonmods/scu/partyhouse/PartyOver.jpg")
+<div class='options'><h3>Last Call</h3></div>
+(twirl:"Every room you check is empty or paired off. Somebody's DJ playlist runs out and nobody restarts it. You're the last single person standing in a house full of red cups.","The party thins out around you until it's just you, the keg and a guy asleep in the bathtub. Tonight wasn't your night.")
+<div class='options'>
+(link:"Head out")[(cs:"night wharf leave")]
+</div>
+}
+
+:: party house afterparty
+{
+(set:_after to $ph_afterparty's ($ph_arch))
+(pic:_after's "img")
+<div class='options'><h3>(print:_after's "label")</h3></div>
+(print:_after's "text")
+<div class='options'>
+($passage_tags:"party_house_leave")
+(if:(is_fem:))[(link:"Go back to his place")[(set:$reward to "nothing")(set:$stage to 0)(set:$location_params's "home" to "party house after sex")(set:$location_params's "sex location name" to "his place")(cs:$location_params's "sex location passage")]]
+(else:)[(link:"Take her home")[(npcportrait:"normal")(display:"save npc")(set:$stage to 0)(display:"scu pre girl fuck")(cs:"girl fuck")]]
+(link:"Call it a night")[(cs:"party house goodnight")]
+</div>
+}
+
+:: party house goodnight
+{
+(set:_after to $ph_afterparty's ($ph_arch))
+(pic:_after's "img")
+<div class='options'><h3>Goodnight</h3></div>
+(twirl:"$ph_target_name walks you to the edge of the Wharf and kisses you goodnight, slow, like $ph_he wants you to remember it.","$ph_target_name puts $ph_his number in your phone and kisses you once before heading home. “Next party,” $ph_he says. “Find me first.”")
+(set:$new_mood to (dm:
+	"mood","confident",
+	"emoji","😏",
+	"strength",10,
+	"length",1,
+	"cause","since you left the Greek party with someone.",
+	"charm buff",3,
+	"intellect buff",0
+	))
+(display:"new mood")(display:"refresh stats")
+<div class='options'>
+(link:"Head home")[(display:"party house cleanup")(cs:"night wharf leave")]
+</div>
+}
+
+:: party house after sex
+{
+(pic:"dragonmods/scu/partyhouse/AfterSex.jpg")
+<div class='options'><h3>Morning After</h3></div>
+(twirl:"You wake up with $ph_target_name still asleep next to you and the sun coming up over the Wharf. You find your shoes, mostly.","$ph_target_name makes you coffee before you go and walks you to the door. “Best party of the term,” $ph_he says.")
+<div class='options'>
+(link:"Head home")[(display:"party house cleanup")(cs:"night wharf leave")]
+</div>
+}
+
+:: party house data
+{
+(set:$ph_rival_stat_base to (dm:"nerd",(a:4,7,3),"jock",(a:5,3,7),"playboy",(a:7,4,5),"loser",(a:3,3,3),"average",(a:5,5,5)))
+(set:$ph_arch_house_f to (dm:"nerd","Omega Mu","jock","Epsilon Alpha Tau","playboy","Sigma Delta Tau","loser","Nu Delta","average","Phi Mu Sigma"))
+(set:$ph_arch_house_m to (dm:"nerd","Lambda Lambda Lambda","jock","Sigma Epsilon Chi","playboy","Chi Chi Chi","loser","Sigma Tau Delta","average","Phi Mu Lambda"))
+(set:$ph_room_info to (dm:
+	"keg",(dm:"label","Bar & Keg","img","dragonmods/scu/partyhouse/Keg.jpg","desc",(dm:
+		"nerd","The keg sits in a homemade cooling rig with a temperature readout and a sign that says OPTIMAL POUR ANGLE 45 DEGREES. Someone's running beer pong statistics on a whiteboard.",
+		"jock","The keg is up on a weight bench, and a line of people is waiting to do keg stands while the room counts out loud.",
+		"playboy","The keg is hidden behind a real bar with a bartender in a bow tie. Nobody back here is drinking out of a red cup.",
+		"loser","The keg is mostly foam. Someone's trying to fix the tap with a butter knife, and the line for it is three people long and very patient.",
+		"average","Red cups, a sticky floor and a keg in a trash can full of ice. A beer pong table runs the length of the room."
+		)),
+	"living room",(dm:"label","Living Room","img","dragonmods/scu/partyhouse/LivingRoom.jpg","desc",(dm:
+		"nerd","The living room is a LAN party, six monitors and a projector running a game everybody is yelling at.",
+		"jock","The couches are shoved against the walls for a flip cup tournament, and the TV is showing a game nobody's watching.",
+		"playboy","The living room has low lights, velvet couches and a DJ in the corner who only takes requests from people he likes.",
+		"loser","The living room has one couch, two beanbags and a karaoke machine that only plays one song.",
+		"average","The living room is packed wall to wall, the music is loud, and somebody's dancing on the coffee table."
+		)),
+	"kitchen",(dm:"label","Kitchen","img","dragonmods/scu/partyhouse/Kitchen.jpg","desc",(dm:
+		"nerd","The kitchen is a mixology lab, beakers and graduated cylinders and a handwritten recipe card for something that glows.",
+		"jock","The kitchen is all protein, a mountain of wings, a blender running shakes and a pull-up bar over the doorframe.",
+		"playboy","The kitchen is catered. There are tiny food things on trays and a guy whose whole job is the champagne tower.",
+		"loser","The kitchen has a sad bowl of chips, a pot of something boiling over and a smoke detector somebody's put a sock on.",
+		"average","The kitchen is where the real party is, everybody crowded around the island trading stories over a pile of pizza boxes."
+		)),
+	"bedroom",(dm:"label","Bedroom","img","dragonmods/scu/partyhouse/Bedroom.jpg","desc",(dm:
+		"nerd","The bedroom upstairs is a quiet zone with a telescope at the window and a board game half finished on the bed.",
+		"jock","The bedroom upstairs opens onto a balcony with a hot tub, and a lot of people up here have already taken their shirts off.",
+		"playboy","The bedroom upstairs is all candles and silk sheets, with a sign on the door that says INVITATION ONLY. Somebody's left the door open.",
+		"loser","The bedroom upstairs is where the coats go. There's a pile of them on the bed, and people are sitting on the pile.",
+		"average","The bedroom upstairs is the quiet hangout, people sprawled across the bed talking under a lamp with a red bulb."
+		))
+	))
+(set:$ph_arrival to (dm:
+	"nerd","Tonight the Beach House is a nerd party, and it's somehow the best party on the row. There's a projector on the wall, dice on every table and a homemade robot pouring drinks.",
+	"jock","The Beach House is a tailgate tonight. There's a beer pong bracket on the wall, a keg on a weight bench and a sound system loud enough to feel in your teeth.",
+	"playboy","The Beach House is a VIP party tonight, velvet ropes and dim lights and a guy with a clipboard who already knows your name.",
+	"loser","The Beach House is hosting a party tonight, technically. The banner is spelled wrong, half the lights are out and the playlist is one song on repeat. Somehow it's packed.",
+	"average","The Beach House is a classic kegger tonight, the music too loud, the floor too sticky and every room packed."
+	))
+(set:$ph_hub_lines to (dm:
+	"nerd",(a:"A cheer goes up from the living room when somebody wins a round of something with a lot of rules.","The robot by the door offers you a drink and gets your name wrong."),
+	"jock",(a:"Someone in the backyard just broke the keg stand record, and the whole house is chanting about it.","A football sails through the hall and somebody catches it one-handed."),
+	"playboy",(a:"The music drops low, and every conversation in the hall gets a little closer.","Someone pops a bottle of champagne on the stairs and doesn't spill a drop."),
+	"loser",(a:"The one song starts over. Somebody cheers anyway.","A guy in the hall is trying to hang up a fallen streamer and keeps losing to it."),
+	"average",(a:"The hall is packed, and somebody's started a chant you don't know the words to.","Music pours out of every room at once, and somehow it works.")
+	))
+(set:$ph_challenges to (dm:
+	"intellect",(dm:
+		"keg",(a:"$ph_target_name bets you can't work out the perfect beer pong arc out loud before your shot.","A game of quarters turns into a math argument, and $ph_target_name wants you to settle it.","$ph_target_name challenges the whole keg line to name the brewery from the taste alone."),
+		"living room",(a:"Someone starts a trivia game on the TV, and $ph_target_name drags you onto $ph_his team.","$ph_target_name asks you to explain the plot of the movie on the projector, which makes no sense.","The room starts a word game, and $ph_target_name keeps score."),
+		"kitchen",(a:"$ph_target_name dares you to figure out what's in the mystery punch.","A cooking argument breaks out over the stove, and $ph_target_name wants you to win it.","$ph_target_name hands you a riddle written on a napkin."),
+		"bedroom",(a:"$ph_target_name points out a constellation through the window and asks you to name it.","There's a puzzle box on the nightstand, and $ph_target_name bets you can't open it.","$ph_target_name wants to know the most interesting thing you know. You get one try.")
+		),
+	"fitness",(dm:
+		"keg",(a:"$ph_target_name wants to see your keg stand. The room starts counting.","Flip cup, you against everyone. $ph_target_name is watching.","$ph_target_name challenges you to a chug race."),
+		"living room",(a:"Somebody starts a dance-off, and $ph_target_name pushes you into the middle.","$ph_target_name bets you can't do a handstand against the wall.","A game of couch limbo starts, and $ph_target_name is holding the broom."),
+		"kitchen",(a:"$ph_target_name dares you to do pull-ups on the doorframe bar.","An arm wrestling match breaks out on the counter, and you're up next.","$ph_target_name bets you can't carry the whole stack of pizza boxes in one trip."),
+		"bedroom",(a:"$ph_target_name wants a piggyback ride across the room.","Someone starts a pillow fight, and $ph_target_name is on your team.","$ph_target_name dares you to hold a plank on the bed while everyone piles on.")
+		),
+	"charm",(dm:
+		"keg",(a:"$ph_target_name is waiting on a refill. Talk your way to the front of the keg line for $ph_him.","$ph_target_name asks for your best pickup line. It has to be original.","You have the length of one pour to make $ph_target_name laugh."),
+		"living room",(a:"A slow song comes on, and $ph_target_name looks at you expectantly.","$ph_target_name wants you to guess three things about $ph_him just from looking.","The room goes quiet for a toast, and somebody hands you the cup."),
+		"kitchen",(a:"$ph_target_name wants to hear your best story. It has to be true.","You're making $ph_target_name a drink, and you have to sell it.","$ph_target_name asks you to say something nice about every person in the kitchen."),
+		"bedroom",(a:"$ph_target_name sits on the edge of the bed and asks what you're doing later.","Truth or dare starts up, and $ph_target_name picks you.","$ph_target_name asks you to tell $ph_him a secret.")
+		)
+	))
+(set:$ph_loser_setups to (dm:
+	"keg",(a:"$ph_target_name is in line for the keg. You're right behind $ph_him, and you have no plan.","The keg sputters, and $ph_target_name turns around to see if you broke it.","$ph_target_name hands you a cup and waits to see what you'll do with it."),
+	"living room",(a:"The karaoke machine starts its one song again, and $ph_target_name glances your way.","$ph_target_name is sitting on the only couch. There's room for exactly half of you.","Somebody pauses the music, the whole room goes quiet, and $ph_target_name is looking right at you."),
+	"kitchen",(a:"$ph_target_name is trying to rescue the pot that's boiling over. You could help, technically.","$ph_target_name offers you the last chip in the bowl.","The smoke detector starts chirping through its sock, and $ph_target_name looks at you like you're in charge."),
+	"bedroom",(a:"$ph_target_name is sitting on the coat pile. It's your coat.","$ph_target_name asks why you came up here. You don't have a good answer.","The lights flicker, and for a second it's just you and $ph_target_name and a lot of coats.")
+	))
+(set:$ph_disasters to (dm:
+	"keg","You lean on the keg for a casual pose. The keg goes over. Beer fountains across the floor, across everyone's shoes and across every other line anybody was about to use. $ph_target_name is laughing too hard to care.",
+	"living room","You try to dance and take out the karaoke machine, the lamp and a beanbag in one move. In the silence that follows, $ph_target_name starts clapping.",
+	"kitchen","You reach for the pot and somehow set off the smoke detector, the sprinklers and a car alarm outside. In the chaos, $ph_target_name grabs your hand and pulls you out of the spray.",
+	"bedroom","You sit down on the coat pile and the bed frame breaks. You, $ph_target_name and forty coats hit the floor together, and $ph_target_name can't stop laughing."
+	))
+(set:$ph_afterparty to (dm:
+	"nerd",(dm:"label","The Roof","img","dragonmods/scu/partyhouse/AfterRoof.jpg","text","You and $ph_target_name climb out a window onto the Beach House roof. Somebody left a telescope up here. The party thumps under your feet while $ph_target_name finds Saturn and makes you look, and then makes you look again because you did it wrong."),
+	"jock",(dm:"label","Midnight Swim","img","dragonmods/wharf/locations/NorthBeachNight.jpg","text","You and $ph_target_name race each other down to North Beach and straight into the water. It's cold, and $ph_he doesn't let go of your hand when the first wave hits."),
+	"playboy",(dm:"label","The Private Dock","img","dragonmods/wharf/locations/PrivatePierNight.jpg","text","$ph_target_name knows somebody with a boat. Of course $ph_he does. You end up on the deck of a yacht at the Private Dock, splitting a bottle of something expensive while the Wharf lights shimmer on the water."),
+	"loser",(dm:"label","The Bubba Zipple Machine","img","dragonmods/wharf/locations/AlleySouthDeadEndNight.jpg","text","You end up in the South Alley Dead End, sitting on milk crates next to the Bubba Zipple machine and splitting a bag of gas station chips with $ph_target_name. It's the worst date spot on the Wharf. $ph_target_name says it's the best night $ph_he has had in a month."),
+	"average",(dm:"label","The Ferris Wheel","img","dragonmods/wharf/locations/TheWharfNight.jpg","text","You and $ph_target_name walk the boardwalk to the Main Pier and ride the Ferris wheel. At the top the car rocks, and the whole Wharf is lit up under you.")
+	))
+(set:$ph_frat_brother to (dm:
+	"nerd","Tri-Lambda brother",
+	"jock","Sigma Epsilon Chi brother",
+	"playboy","Chi Chi Chi brother",
+	"loser","Sigma Tau Delta brother",
+	"average","Phi Mu Lambda brother"
+	))
+(set:$ph_name_pools to (dm:
+	"asian",(dm:"first",(a:"Kenji","Daniel","Ryan","Kevin","Jason","Brian","Eric","Tommy"),"last",(a:"Nguyen","Kim","Tanaka","Chen","Park","Wong","Lee","Sato")),
+	"black",(dm:"first",(a:"Marcus","Jamal","Darius","Andre","Terrell","Malik","Isaiah","Jalen"),"last",(a:"Washington","Jackson","Robinson","Williams","Carter","Brooks","Jefferson","Harris")),
+	"latin",(dm:"first",(a:"Mateo","Diego","Carlos","Javier","Luis","Adrian","Rafael","Marco"),"last",(a:"Garcia","Rodriguez","Martinez","Hernandez","Lopez","Ramirez","Torres","Flores")),
+	"white",(dm:"first",(a:"Connor","Brett","Trevor","Wyatt","Spencer","Colin","Bryce","Owen"),"last",(a:"Anderson","Miller","Sullivan","Thompson","Becker","Walsh","Peterson","Hughes"))
+	))
+(set:$ph_guy_templates to (dm:
+	"nerd",(a:(dm:"type","lad","variant","1"),(dm:"type","lad","variant","3")),
+	"jock",(a:(dm:"type","chad","variant","1"),(dm:"type","chad","variant","2"),(dm:"type","chad","variant","6")),
+	"playboy",(a:(dm:"type","beach","variant","7"),(dm:"type","chad","variant","8")),
+	"loser",(a:(dm:"type","bad","variant","1"),(dm:"type","bad","variant","5"),(dm:"type","bad","variant","10")),
+	"average",(a:(dm:"type","lad","variant","2"),(dm:"type","lad","variant","4"),(dm:"type","lad","variant","5"))
+	))
+(set:$ph_guy_tags to (dm:
+	"nerd",(a:"nerd","nice"),
+	"jock",(a:"jock","chad"),
+	"playboy",(a:"fuckboy","charming","playboy"),
+	"loser",(a:"annoying","loser"),
+	"average",(a:"cool")
+	))
+(set:$ph_guy_stats to (dm:
+	"nerd",(dm:"looks",(a:4,6),"intellect",(a:8,10),"fitness",(a:2,4),"dominance",(a:1,3),"personality",(a:7,9),"stamina",(a:8,10)),
+	"jock",(dm:"looks",(a:7,9),"intellect",(a:2,4),"fitness",(a:9,10),"dominance",(a:8,10),"personality",(a:5,7),"stamina",(a:16,20)),
+	"playboy",(dm:"looks",(a:9,10),"intellect",(a:4,6),"fitness",(a:6,8),"dominance",(a:8,10),"personality",(a:4,6),"stamina",(a:14,18)),
+	"loser",(dm:"looks",(a:2,4),"intellect",(a:2,4),"fitness",(a:2,4),"dominance",(a:1,3),"personality",(a:6,8),"hygiene",(a:3,3)),
+	"average",(dm:"looks",(a:5,7),"intellect",(a:5,5),"fitness",(a:5,5),"dominance",(a:4,6),"personality",(a:5,7))
+	))
+(set:$ph_mold_lines to (dm:
+	"loser","He's wearing a Sigma Tau Delta shirt with the letters peeling off, but he's the smoothest guy in the house, and every girl in the room knows it.",
+	"average","He's in a Phi Mu Lambda shirt, but he's holding his cup with both hands like it might run away, and he apologizes to the wall when he bumps it.",
+	"playboy","He's dressed like a Chi Chi Chi brother, linen shirt and all, but he's correcting somebody's math on a napkin and wearing taped-up glasses.",
+	"jock","He's in a Sigma Epsilon Chi jersey, but he's the most easygoing, normal guy in the house. He's not even trying to win the keg stand contest.",
+	"nerd","He's wearing a Tri-Lambda hoodie and he's built like a linebacker. Somebody just lost an arm wrestling match to him over a game of chess."
+	))
+}

@@ -1,0 +1,658 @@
+:: wg data
+{
+(set:$wg_info to (dm:
+"asian",(dm:"code","N","name","The Nightshades","race","asian","bar","Purple Oyster Bar","base","jonnychan","boss id","yoshitakezawa","own face","npc/guys/yoshitakezawa/","boss first","Yoshi","boss last","Takezawa","lt nights",(a:"Monday","Wednesday","Friday","Saturday"),"boss nights",(a:"Thursday","Friday","Saturday")),
+"black",(dm:"code","K","name","The Cove Kings","race","black","bar","Bare Bliss Cove Cabana","base","marcusjones","boss id","marcusjones2","boss first","Marcus","boss last","Black","lt nights",(a:"Tuesday","Thursday","Friday","Saturday"),"boss nights",(a:"Wednesday","Friday","Sunday")),
+"latin",(dm:"code","O","name","Los Osos","race","latin","bar","Wharf Rat","base","donjuan","boss id","donjuan2","boss first","Tony","boss last","Sargo","lt nights",(a:"Monday","Thursday","Saturday","Sunday"),"boss nights",(a:"Friday","Saturday","Sunday")),
+"white",(dm:"code","H","name","The Road Hounds","race","white","bar","End of the Road","base","none","boss id","none","boss first","Vince","boss last","Clortho","lt nights",(a:"Wednesday","Friday","Saturday","Sunday"),"boss nights",(a:"Thursday","Saturday","Sunday"))
+))
+(set:$wg_num to (dm:"home share",180,"other share",40,"ganger street",10,"ganger bar",35,"crew street",100,"crew bar",15,"crew heat",25,"takeover",6,"notice",3,"rival days",7))
+(set:$wg_bars to (dm:"Purple Oyster Bar","asian","Bare Bliss Cove Cabana","black","Wharf Rat","latin","End of the Road","white"))
+}
+
+:: wg state ensure
+{
+(if:(datatype:$wg_state) is not datamap)[(set:$wg_state to (dm:"dating","none","rank","none","man","none","stage",0,"interest",0,"noticed","false","chat day",-1,"date day",-1,"rival",(dm:)))]
+(if:(datatype:$wg_gangs) is not datamap)[(set:$wg_gangs to (dm:"asian",(dm:"boss","none","lt","none"),"black",(dm:"boss","none","lt","none"),"latin",(dm:"boss","none","lt","none"),"white",(dm:"boss","none","lt","none")))]
+(if:(datatype:$wg_known) is not datamap)[(set:$wg_known to (dm:"asian",(a:),"black",(a:),"latin",(a:),"white",(a:)))]
+(if:(datatype:$wg_bar_loaded) is not array)[(set:$wg_bar_loaded to (a:))]
+(if:(datatype:$wg_info) is not datamap)[(display:"wg data")]
+(if:$wg_setup_day is not $day)[(set:$wg_setup_day to $day)(set:$wg_bar_loaded to (a:))(display:"wg setup")]
+}
+
+:: wg reserved
+{
+(set:$wg_reserved to (a:))
+(if:(datatype:$wg_gangs) is datamap)[(for: each _wr_g, ...(dm-names:$wg_gangs))[(if:$wg_gangs's _wr_g's "boss" is not "none")[(set:$wg_reserved to it + (a:$wg_gangs's _wr_g's "boss"))]]]
+}
+
+:: wg setup
+{
+(if:(datatype:$npcs_men) is datamap and $mf_installed is "true")[
+	(set:_ws_keep to $npc)
+	(set:_ws_keepid to $mf_man_id)
+	(if:(datatype:$mf_settings) is not datamap or (datatype:$mf_people) is not datamap or (datatype:$mf_where) is not datamap)[(display:"mf ensure")]
+	(if:(datatype:$mf_male_pools) is not datamap or $mf_pools_day is not $day)[(display:"mf pools build")]
+	(display:"wg members data")
+	(for: each _ws_g, "asian", "black", "latin")[
+		(set:_ws_i to $wg_info's _ws_g)
+		(set:_ws_id to _ws_i's "boss id")
+		(if:$npcs_men contains (_ws_i's "base") and not ($npcs_men contains _ws_id))[
+			(set:_ws_r to (deep-clone:$npcs_men's (_ws_i's "base")) + (dm:"id",_ws_id,"first name",_ws_i's "boss first","last name",_ws_i's "boss last","name",_ws_i's "boss first","alternate names",(a:"he",_ws_i's "boss first"),"alternate possessive names",(a:"his",_ws_i's "boss first" + "'s"),"events",(a:),"wharf gang",_ws_g,"gang rank","boss","role",(_ws_i's "name") + " leader"))
+			(if:_ws_g is not "black")[(set:_ws_r's "sex name" to _ws_i's "boss first")]
+			(if:(safeget:$wg_info's _ws_g,"own face","str","") is not "")[(set:_ws_r's "img" to "img/" + $wg_info's _ws_g's "own face" + "portrait_normal.jpg")(set:_ws_r's "mf cat dir" to "img/" + $wg_info's _ws_g's "own face")]
+			(dm-add:$npcs_men,_ws_id,_ws_r)
+			(if:(datatype:$clone_wars_dna) is datamap and (safeget:$wg_info's _ws_g,"own face","str","") is "")[(dm-add:$clone_wars_dna,_ws_id,(dm:"dna",_ws_i's "base","base id",_ws_i's "base","real","false","form","male","pill","clone","role",(_ws_i's "name") + " leader"))]
+			(if:(datatype:$clone_wars_next) is datamap and (safeget:$wg_info's _ws_g,"own face","str","") is "")[(if:(safeget:$clone_wars_next,_ws_i's "base","num",2) < 3)[(dm-add:$clone_wars_next,_ws_i's "base",3)]]
+		]
+		(if:$npcs_men contains _ws_id)[(set:$wg_gangs's _ws_g's "boss" to _ws_id)]
+	]
+	(if:$wg_gangs's "white"'s "boss" is "none" or not ($npcs_men contains $wg_gangs's "white"'s "boss"))[
+		(set:$wg_g to "white")(set:$wg_ex to (a:))(set:$wg_want_group to "old")(set:$wg_new_only to true)
+		(display:"wg pick ganger")
+		(if:$wg_pick is not "none")[
+			(set:_ws_id to $wg_pick)
+			(set:$npcs_men's _ws_id's "first name" to "Vince")
+			(set:$npcs_men's _ws_id's "last name" to "Clortho")
+			(set:$npcs_men's _ws_id's "name" to "Vince")
+			(set:$npcs_men's _ws_id's "sex name" to "Vince")
+			(set:$npcs_men's _ws_id's "alternate names" to (a:"he","Vince"))
+			(set:$npcs_men's _ws_id's "alternate possessive names" to (a:"his","Vince's"))
+			(set:$npcs_men's _ws_id's "gang rank" to "boss")
+			(if:(datatype:$mf_pool_identity) is datamap)[(dm-add:$mf_pool_identity,_ws_id,(dm:"name","Vince","first name","Vince","last name","Clortho"))]
+			(set:$wg_gangs's "white"'s "boss" to _ws_id)
+		]
+	]
+	(display:"wg reserved")
+	(for: each _ws_g, "asian", "black", "latin", "white")[
+		(if:$wg_gangs's _ws_g's "lt" is "none" or not ($npcs_men contains $wg_gangs's _ws_g's "lt"))[
+			(set:$wg_g to _ws_g)(set:$wg_ex to $wg_reserved)(set:$wg_want_group to "middle")(set:$wg_new_only to true)
+			(display:"wg pick ganger")
+			(if:$wg_pick is not "none")[
+				(set:$wg_gangs's _ws_g's "lt" to $wg_pick)
+				(set:$npcs_men's ($wg_pick)'s "gang rank" to "lt")
+				(set:$npcs_men's ($wg_pick)'s "unfamiliar name" to (cond:_ws_g is "asian","Pale guy holding court in the corner booth",_ws_g is "black","Guy in the VIP section with his crew",_ws_g is "latin","Big biker at the end of the bar, laughing","Greaser in the leather jacket by the jukebox"))
+			]
+		]
+	]
+	(set:$wg_want_group to "none")(set:$wg_new_only to false)
+	(set:$wg_slot_gang to 0)(set:$wg_members to 0)(set:$wg_slot_group to 0)
+	(set:$mf_man_id to _ws_keepid)
+	(set:$npc to _ws_keep)
+]
+}
+
+:: wg profile
+{
+(set:_wp_p to (cond:
+$wg_make_gang is "asian",(dm:"per",(a:3,6),"int",(a:5,8),"fit",(a:3,6),"hyg",(a:8,10),"dom",(a:2,5),"wealth",(a:2,5),"oral",(a:6,9),"sta",(a:9,12),"cock","average","tags",(a:"goth","cool","groomed","femboi"),"never",(a:"chad","jock")),
+$wg_make_gang is "black",(dm:"per",(a:1,4),"int",(a:2,6),"fit",(a:6,9),"hyg",(a:5,8),"dom",(a:8,10),"wealth",(a:2,6),"oral",(a:1,4),"sta",(a:11,14),"cock","big","tags",(a:"bully","dominant","cocky"),"never",(a:"nice","nerd")),
+$wg_make_gang is "latin",(dm:"per",(a:7,10),"int",(a:3,6),"fit",(a:5,8),"hyg",(a:3,6),"dom",(a:5,7),"wealth",(a:2,5),"oral",(a:5,8),"sta",(a:12,15),"cock","big","tags",(a:"nice","masculine","badass"),"never",(a:"bully")),
+(dm:"per",(a:4,7),"int",(a:3,6),"fit",(a:5,8),"hyg",(a:5,8),"dom",(a:6,8),"wealth",(a:1,4),"oral",(a:3,6),"sta",(a:10,13),"cock","average","tags",(a:"cocky","charming","cool"),"never",(a:"nerd","well-dressed"))))
+(for: each _wp_f, ...(dm-names:_wp_p))[(dm-add:$wharf_profile,_wp_f,_wp_p's _wp_f)]
+}
+
+:: wg spot turf
+{
+(display:"mf enc charts data")
+(set:$wg_turf_gang to (safeget:(safeget:$mf_enc_charts,$wg_turf_key,"datamap",(dm:)),"turf","str","none"))
+(set:$mf_enc_charts to 0)
+}
+
+:: wg race roll
+{
+(if:(datatype:$wg_num) is not datamap)[(display:"wg data")]
+(set:$mf_enc_wl to (a:"asian","black","latin","white"))
+(if:$wg_turf_gang is "contested")[(set:$mf_enc_ww to (a:1,1,1,1))](else:)[
+	(set:$mf_enc_ww to (a:))
+	(for: each _rr_r, "asian", "black", "latin", "white")[(set:$mf_enc_ww to it + (a:(cond:_rr_r is $wg_turf_gang,$wg_num's "home share",$wg_num's "other share")))]
+]
+(display:"mf enc weighted")
+(set:$wg_race_pick to $mf_enc_wpick)
+}
+
+:: wg man gang
+{
+(set:$wg_mg to "none")
+(if:(datatype:$npcs_men) is datamap)[(if:$npcs_men contains $wg_mid)[(set:$wg_mg to (safeget:$npcs_men's $wg_mid,"wharf gang","str","none"))(if:$wg_mg is "none" and $wg_slot is "none")[(set:$wg_slot to (text:(safeget:$npcs_men's $wg_mid,"mf cat","str","none")))]]]
+(if:$wg_mg is "none" and (datatype:$wg_slot_gang) is datamap)[(if:$wg_slot_gang contains $wg_slot)[(set:$wg_mg to $wg_slot_gang's $wg_slot)]]
+}
+
+:: wg man allowed
+{
+(set:$wg_allowed to true)
+(display:"wg man gang")
+(display:"wg reserved")
+(if:$wg_reserved contains $wg_mid)[(set:$wg_allowed to false)]
+(set:_wa_t to (safeget:$mf_enc_chart,"turf","str","none"))
+(if:$wg_mg is not "none" and _wa_t is not "none" and _wa_t is not "contested" and _wa_t is not $wg_mg)[(set:$wg_allowed to false)]
+(set:$wg_slot to "none")
+}
+
+:: wg stamp
+{
+(set:$wg_slot to "none")
+(display:"wg man gang")
+(if:$wg_mg is not "none" and (datatype:$npcs_men) is datamap)[(if:$npcs_men contains $wg_mid)[
+	(set:$npcs_men's $wg_mid's "wharf gang" to $wg_mg)
+	(if:(datatype:$npc) is datamap)[(if:(safeget:$npc,"id","str","") is $wg_mid)[(set:$npc's "wharf gang" to $wg_mg)]]
+	(unless:$wg_known's $wg_mg contains $wg_mid)[(set:$wg_known's $wg_mg to it + (a:$wg_mid))]
+]]
+(set:$wg_slot to "none")
+(set:$wg_slot_gang to 0)(set:$wg_members to 0)(set:$wg_slot_group to 0)
+}
+
+:: wg pick ganger
+{
+(set:$wg_pick to "none")
+(if:(datatype:$wg_slot_gang) is not datamap)[(display:"wg members data")]
+(if:(datatype:$wg_ex) is not array)[(set:$wg_ex to (a:))]
+(display:"wg reserved")
+(set:_pg_known to (a:))
+(for: each _pg_id, ...$wg_known's $wg_g)[
+	(if:$npcs_men contains _pg_id and not ($wg_ex contains _pg_id or $mf_where contains _pg_id or $wg_reserved contains _pg_id))[(set:_pg_known to it + (a:_pg_id))]
+]
+(set:_pg_open to (a:))
+(set:_pg_pref to (a:))
+(for: each _pg_s, ...(safeget:$wg_members,$wg_g,"array",(a:)))[
+	(set:_pg_id to "mfc " + _pg_s)
+	(unless:$wg_ex contains _pg_id or $mf_where contains _pg_id or $wg_reserved contains _pg_id or _pg_known contains _pg_id)[
+		(unless:$wg_new_only is true and $npcs_men contains _pg_id)[
+			(set:_pg_open to it + (a:_pg_s))
+			(if:(safeget:$wg_slot_group,_pg_s,"str","") is $wg_want_group)[(set:_pg_pref to it + (a:_pg_s))]
+		]
+	]
+]
+(if:_pg_pref's length > 0)[(set:_pg_open to _pg_pref)]
+(if:$wg_new_only is not true and _pg_known's length > 0 and ((twist:1,2) is 1 or _pg_open's length is 0))[(set:$wg_pick to (either:..._pg_known))]
+(else-if:_pg_open's length > 0)[
+	(set:_pg_s to (either:..._pg_open))
+	(display:"mf enc index data")
+	(set:_pg_b to (safeget:$mf_enc_index,_pg_s,"str",""))
+	(set:$mf_enc_index to 0)
+	(if:_pg_b is not "")[
+		(display:"mf enc bucket " + _pg_b)
+		(set:$mf_enc_row to (safeget:$mf_enc_rows,_pg_s,"array",(a:)))
+		(set:$mf_enc_rows to 0)
+		(if:$mf_enc_row's length > 0)[
+			(set:$mf_enc_slot to _pg_s)
+			(set:$wg_make_gang to $wg_g)
+			(display:"mf enc make")
+			(set:$wg_make_gang to 0)
+			(set:$mf_enc_row to 0)
+			(if:$mf_man_id is not "none")[(set:$wg_pick to $mf_man_id)]
+		]
+	]
+]
+(if:$wg_pick is not "none")[
+	(set:$npcs_men's $wg_pick's "wharf gang" to $wg_g)
+	(unless:$wg_known's $wg_g contains $wg_pick)[(set:$wg_known's $wg_g to it + (a:$wg_pick))]
+]
+}
+
+:: wg crew roll
+{
+(set:$wg_crew_hit to false)
+(set:$wg_crew_mode to "normal")
+(display:"wg state ensure")
+(set:$wg_turf_key to $mf_enc_chart_key)
+(display:"mf enc charts data")
+(set:_cr_c to (safeget:$mf_enc_charts,$wg_turf_key,"datamap",(dm:)))
+(set:$mf_enc_charts to 0)
+(set:_cr_t to (safeget:_cr_c,"turf","str","none"))
+(set:_cr_bar to (safeget:_cr_c,"home bar","str","no") is "yes")
+(set:$wg_crew_gang to _cr_t)
+(if:_cr_t is not "none" and _cr_t is not "contested")[
+	(set:_cr_d to $wg_state's "dating")
+	(set:_cr_riv to (safeget:$wg_state's "rival",_cr_t,"num",-1) >= $day)
+	(set:_cr_odds to (cond:_cr_bar,$wg_num's "crew bar",$wg_num's "crew street"))
+	(if:not (is_fem:))[(set:$wg_crew_mode to "pill")]
+	(else-if:_cr_d is _cr_t)[(set:$wg_crew_mode to "respect")]
+	(else-if:(_cr_d is not "none") or _cr_riv)[(set:$wg_crew_mode to "heat")(set:_cr_odds to $wg_num's "crew heat")]
+	(if:(twist:1,_cr_odds) is 1)[(set:$wg_crew_hit to true)]
+]
+(if:$wg_force_crew is "true" and _cr_t is not "none" and _cr_t is not "contested")[(set:$wg_crew_hit to true)]
+}
+
+:: wg male visible
+{
+(if:(datatype:$mf_settings) is not datamap)[(display:"mf settings data")]
+(if:(safeget:$mf_settings,"encounters","str","normal") is not "off")[
+	(display:"mf enc day check")
+	(display:"mf enc place key")
+	(if:$mf_enc_chart_key is not "none" and $mf_enc_count < $mf_enc_max)[
+		(display:"mf slot")
+		(unless:$mf_enc_done contains ($mf_enc_chart_key + " " + $mf_slot_key))[
+			(display:"mf enc chance")
+			(if:$mf_enc_hit)[(display:"wg crew roll")(if:$wg_crew_hit)[(set:$wg_male_crew to "true")(set:$registry_visible to true)]]
+		]
+	]
+]
+}
+
+:: wg crew start
+{
+(set:_cs_go to false)
+(if:not (is_fem:))[(set:_cs_go to $wg_male_crew is "true")(if:_cs_go)[(set:$wg_crew_mode to "pill")(display:"wg crew roll")(set:$wg_crew_mode to "pill")]]
+(else:)[(display:"wg crew roll")(set:_cs_go to $wg_crew_hit)]
+(if:_cs_go and $wg_crew_gang is not "none" and $wg_crew_gang is not "contested")[
+	(set:_cs_list to (a:))
+	(set:$wg_g to $wg_crew_gang)
+	(set:$wg_want_group to "none")(set:$wg_new_only to false)
+	(for: each _cs_i, ...(range:1,(twist:3,4)))[
+		(set:$wg_ex to _cs_list)
+		(display:"wg pick ganger")
+		(if:$wg_pick is not "none")[(set:_cs_list to it + (a:$wg_pick))]
+	]
+	(set:$wg_ex to (a:))
+	(if:_cs_list's length >= 2)[(set:$wg_crew to _cs_list)(set:$mf_man_id to 1st of _cs_list)](else:)[(set:$mf_man_id to "none")]
+]
+(set:$wg_male_crew to "false")
+(set:$wg_force_crew to "false")
+}
+
+:: wg femboi visits data
+{
+(set:$wg_femboi_visits to (dm:"Bitches Paradise",8,"Wharf Rat",10))
+}
+
+:: wg ganger start
+{
+(set:_gs_t to (safeget:$mf_enc_chart,"turf","str","none"))
+(set:_gs_done to false)
+(if:_gs_t is not "none")[
+	(set:_gs_bar to (safeget:$mf_enc_chart,"home bar","str","no") is "yes")
+	(if:(twist:1,100) <= (cond:_gs_bar,$wg_num's "ganger bar",$wg_num's "ganger street"))[
+		(set:_gs_done to true)
+		(set:$wg_g to (cond:_gs_t is "contested",(either:"asian","black","latin","white"),_gs_t))
+		(set:$wg_ex to (a:))(set:$wg_want_group to "none")(set:$wg_new_only to false)
+		(for: each _gs_id, ...(dm-names:$npcs_men))[(if:$mf_enc_rejected contains _gs_id)[(set:$wg_ex to it + (a:_gs_id))]]
+		(display:"wg pick ganger")
+		(set:$wg_ex to (a:))
+		(if:$wg_pick is not "none")[(set:$mf_man_id to $wg_pick)]
+	]
+]
+(unless:_gs_done)[
+	(display:"wg femboi visits data")
+	(if:(twist:1,100) <= (safeget:$wg_femboi_visits,(text:$current_location),"num",0))[
+		(set:$wg_g to "asian")
+		(set:$wg_ex to (a:))(set:$wg_want_group to "none")(set:$wg_new_only to false)
+		(for: each _gs_id, ...(dm-names:$npcs_men))[(if:$mf_enc_rejected contains _gs_id)[(set:$wg_ex to it + (a:_gs_id))]]
+		(display:"wg pick ganger")
+		(set:$wg_ex to (a:))
+		(if:$wg_pick is not "none")[(set:$mf_man_id to $wg_pick)]
+	]
+]
+}
+
+:: mf enc scene 21
+{
+(set:_s21_g to $wg_crew_gang)
+(set:_s21_c to $wg_info's _s21_g's "code")
+(set:$wg_return to $location_params's "home")
+(replace:?image)[(pic:"dragonmods/wharf/gangs/" + _s21_g + "/crew.jpg")]
+(if:$wg_crew_mode is "pill")[(display:"wg crew pill pitch")]
+(else-if:$wg_crew_mode is "respect")[(display:"wg crew respect")]
+(else-if:$wg_crew_mode is "heat")[(display:"wg crew heat")]
+(else:)[(display:"wg crew normal")]
+}
+
+:: wg crew normal
+{
+(set:_cn_c to $wg_info's $wg_crew_gang's "code")
+(if:_cn_c is "N")[(twirl:"Three of them peel away from the railing at once, all black jeans and silver rings, and drift into your path like they've been waiting for you. The prettiest one tilts his head. “You're new on our pier.”","A little knot of boys in band shirts and eyeliner stops talking when you pass. One of them hops down off a crate and falls into step beside you. “Don't walk so fast. We don't bite. Well.” He smiles. “Not unless you ask.”")(nl:2)“We've got a place under the pier. Candles, records, nobody bothering us.” He runs a black-painted fingernail down your arm. “Come down with us. Pick whichever one of us you like. Or don't pick.”]
+(else-if:_cn_c is "K")[(twirl:"They're leaning on the rail like they own it, and on this stretch of sand they do. One pushes off and plants himself in front of you while the others spread out on either side. “Hold up, shorty. Where you going in such a hurry?”","A low whistle starts it, and then they're all around you, close enough that you can smell the weed and the cologne. The one with the chain grins. “Damn. Somebody tell me who let you walk around out here alone.”")(nl:2)“Here's the deal.” He looks you up and down without hiding it. “You come hang with us for a bit. One of us, all of us, that's on you. We'll make it worth your while.”]
+(else-if:_cn_c is "O")[(twirl:"The rumble of a couple of bikes dies down beside you, and three big men in leather vests swing off them, all beards and grins. The biggest one holds up his hands. “Easy, easy. We just wanted to say hi, sweetheart. And maybe more than hi.”","A burst of laughter, and a bearded giant in a patched vest steps out of a group of bikers with his arms spread wide. “Look at this! Boys, the beach brought us a present.”")(nl:2)“No pressure, okay? None.” He means it, too, which is the strange part. “But if you wanted to come for a ride with one of us, or with all of us, nobody here would complain.”]
+(else:)[(twirl:"They're lounging against the wall, combing their hair in turns, and the comb stops the moment you walk by. One of them flips his collar up and steps off the wall. “Well, well. Hey there, doll. You lost?”","Somebody's radio is playing something old and doo-wop, and a crew in leather jackets is singing along badly. They all stop at the same time to watch you pass. “Hey, cutie,” the closest one calls. “Come here a sec. We don't bite.”")(nl:2)“Tell you what, doll. You're the best thing that's walked down this road all week.” He slicks his hair back with one hand. “Pick a fella. Or, hey, pick the whole gang. We share.”]
+(nl:2)(display:"wg crew choices")
+}
+
+:: wg crew choices
+{
+(set:_cc_c to $wg_info's $wg_crew_gang's "code")
+<div class='options'>(link:"Go with one of them")[(set:$wg_crew_go to "one")(replace:?text)[(cond:_cc_c is "N","The pretty one takes your hand, and his friends make a show of groaning as he leads you off.",_cc_c is "K","The others jeer as he pulls you away by the waist. “Don't take all night, man!”",_cc_c is "O","He offers you his arm like a gentleman, and the others whistle and stomp their boots.","He snaps his fingers, and the others make room. “Sorry, boys. The lady's got taste.”")<div class='options'>(link:"Next")[(display:"wg crew sex go")]</div>]](link:"Go with all of them")[(set:$wg_crew_go to "all")(replace:?text)[(cond:_cc_c is "N","They share a look and a slow, wicked smile goes around the group. “Under the pier, then,” the pretty one says. “All of us.”",_cc_c is "K","Somebody laughs, low and pleased. “That's what I'm talking about.” Hands are already on your hips as they walk you off.",_cc_c is "O","A cheer goes up, loud enough that people across the beach turn to look. “Gentle!” the big one tells the others. “We're gentle.”","“Atta girl,” he grins, and they close around you on the way back to the cars.")<div class='options'>(link:"Next")[(display:"wg crew sex go")]</div>]](unless:$wg_crew_mode is "heat")[(link:"Flirt, then leave")[(replace:?text)[(cond:_cc_c is "N","You let him play with your fingers for a minute, tell him he's pretty, and slip away while his friends tease him about it.",_cc_c is "K","You give it right back to them until they're laughing, then walk off without looking back. “Damn,” one of them says. “I like her.”",_cc_c is "O","You flirt with the big one until he goes red over his beard, then wave goodbye. They all wave back.","You straighten his collar, tell him he's cute, and leave him standing there with his comb halfway to his hair.")(set:$gain to 1)(display:"gain arousal")(display:"wg crew leave")]]](link:"Brush them off")[(replace:?text)[(if:$wg_crew_mode is "heat")[(cond:_cc_c is "N","They let you go, but you hear them laughing behind you, and someone takes a picture.",_cc_c is "K","“Run, then.” Somebody grabs your ass on your way past. “We'll see you again.”",_cc_c is "O","“Go on, then. But tell " + $wg_rival_lt + " this beach is ours.”","“Run home to your fella,” he calls. “Tell him the Road Hounds say hi.”")](else:)[(cond:_cc_c is "N","“Your loss.” He shrugs, but he looks a little hurt about it, and the others are already looking past you.",_cc_c is "K","“Aight, aight.” He steps aside slowly, still smiling, and lets you pass. “You'll be back.”",_cc_c is "O","“No harm done!” the big one says, and actually means it. “Ride safe, sweetheart.”","“Suit yourself, doll.” He leans back against the wall and goes back to his hair.")](display:"wg crew leave")]]</div>
+}
+
+:: wg crew leave
+{
+(set:$wg_crew to (a:))
+<div class='options'>(link:"Next")[(set:$response to "none")(cs:$wg_return)]</div>
+}
+
+:: wg crew heat
+{
+(set:_ch_c to $wg_info's $wg_crew_gang's "code")
+(set:$wg_rival_lt to "your boyfriend")
+(if:$wg_state's "man" is not "none" and (datatype:$npcs_men) is datamap)[(if:$npcs_men contains $wg_state's "man")[(set:$wg_rival_lt to (safeget:$npcs_men's ($wg_state's "man"),"first name","str","your boyfriend"))]]
+(cond:_ch_c is "N","“Look who wandered onto our pier.” The pretty one isn't smiling now. “Doesn't your boyfriend keep you on a leash?”",_ch_c is "K","“Oh, hell no. That's that other crew's girl.” They close in fast, and they're not friendly about it. “You lost, or you just stupid?”",_ch_c is "O","For once, the big one isn't laughing. “Sweetheart, you're wearing the wrong colors on the wrong beach.” The others crowd in behind him.","“Well, if it ain't the competition's sweetheart.” He snaps his comb shut. “Your fella know you're slumming it down here?”")
+(nl:2)(cond:_ch_c is "N","“Here's what happens. You come under the pier with us, all of us, and maybe we don't tell your boyfriend what you did.”",_ch_c is "K","“Way I see it, you owe us for walking through here. And we know exactly how you're gonna pay.”",_ch_c is "O","“Look, we don't want trouble. But the boys need to see we got a little something from the other side. You understand.”","“Nobody walks down our road for free, doll. Least of all you.”")
+(nl:2)(display:"wg crew choices")
+}
+
+:: wg crew respect
+{
+(set:_cp_c to $wg_info's $wg_crew_gang's "code")
+(set:_cp_lt to "your boyfriend")
+(if:$wg_state's "man" is not "none" and (datatype:$npcs_men) is datamap)[(if:$npcs_men contains $wg_state's "man")[(set:_cp_lt to (safeget:$npcs_men's ($wg_state's "man"),"first name","str","your boyfriend"))]]
+(if:_cp_c is "N")[(twirl:"The boys on the railing straighten up when they see you. “Evening,” one says, almost shy, and another flicks you a little two-finger salute. Nobody touches you. Nobody would dare.","One of them falls into step a few paces behind you and stays there until you've left the pier, like a pale, quiet bodyguard.")]
+(else-if:_cp_c is "K")[(twirl:"A couple of them nod at you as you pass. “That's " + _cp_lt + "'s girl,” you hear one mutter to another. The guys hanging on the corner suddenly find something else to look at.","“You good?” one asks, real serious. “Anybody out here bother you, you tell us.”")]
+(else-if:_cp_c is "O")[(twirl:"The bikers wave you over and press a cold drink into your hand. “On us! Any friend of " + _cp_lt + "'s.” The big one won't let you pay for anything.","“Hey, it's " + _cp_lt + "'s lady!” A cheer goes up. One of them insists on walking you down the beach so nobody gives you trouble.")]
+(else:)[(twirl:"The greasers on the wall stand up straight and one even tips an imaginary hat. “Evening, ma'am.” Someone shushes the guy who whistles.","“Lookin' sharp,” one calls, and then quickly, “Uh, no offense to " + _cp_lt + ".” The others laugh, but they move out of your way.")]
+(nl:2)(display:"wg crew leave")
+}
+
+:: wg crew pill pitch
+{
+(set:_pp_c to $wg_info's $wg_crew_gang's "code")
+(if:_pp_c is "N")[(twirl:"The pretty one circles you once, slow, studying your face. “You know, with those eyes, you'd make a gorgeous girl.” He holds up a pink pill between two black-painted nails. “Want to find out?”","“You're walking around our pier like you belong here.” He grins and drops a pink pill into your palm. “You could, though. As a girl.”")]
+(else-if:_pp_c is "K")[(twirl:"“Nah, see, you're wasting it.” He looks you up and down. “You'd be a bad little thing with tits. I got a Pink right here. On the house.”","They box you in, not rough, just close. “Ain't no dudes on this beach but us,” one says, and holds up a pink pill. “So you got two choices. Walk, or take this.”")]
+(else-if:_pp_c is "O")[(twirl:"The big one claps you on the shoulder, friendly as anything. “Hey, buddy. Real talk? You'd be a cute girl.” He fishes a pink pill out of his vest pocket. “First one's free. We'd treat you right.”","“Don't take this wrong, my friend,” the bearded one says, “but the beach is a lot more fun as a girl.” He holds out a Pink. “No pressure. Just saying.”")]
+(else:)[(twirl:"He looks you over, comb in his teeth. “You know what you'd be, pal? A real dish. A doll.” He flicks a pink pill your way. “Go on. I dare you.”","“Daddy-o, you'd look swell in a poodle skirt.” The others crack up. He pulls a pink pill out of his jacket. “Want to find out?”")]
+(nl:2)<div class='options'>(link:"Swallow it")[(set:$wg_pill_crew to $wg_crew)(set:$wg_pill_gang to $wg_crew_gang)(set:$wg_pill_return to $wg_return)(set:$select to "Basic")(set:$take_card_disabled to "wg crew pill taken")(cs:"take pill")](link:"Walk away")[(replace:?text)[(cond:_pp_c is "N","“Pity.” He tucks the pill away. “Come back if you change your mind. We'll be here.”",_pp_c is "K","“Your loss, bro.” He laughs and lets you go. “Offer stands.”",_pp_c is "O","“No hard feelings!” the big one calls after you. “Offer's always open!”","“Chicken,” one of them says, and the rest laugh, but nobody follows you.")(display:"wg crew leave")]]</div>
+}
+
+:: wg crew pill taken
+{
+<div class='options'>(link:"Next")[(cs:"wg crew pill after")]</div>
+}
+
+:: wg crew pill after
+{
+(set:$wg_crew to $wg_pill_crew)
+(set:$wg_crew_gang to $wg_pill_gang)
+(set:$wg_return to $wg_pill_return)
+(set:$wg_crew_mode to "normal")
+(set:$mf_man_id to 1st of $wg_crew)
+(display:"mf load man")
+(display:"npc screen update")
+(set:_pa_c to $wg_info's $wg_crew_gang's "code")
+|image>[(pic:"dragonmods/wharf/gangs/" + $wg_crew_gang + "/crew.jpg")]
+|text>[(cond:_pa_c is "N","When your head clears, they're all still there, watching you with bright, delighted eyes. “Told you,” the pretty one says softly. “Gorgeous.”",_pa_c is "K","When the spinning stops, they're standing over you with big grins. “Yo,” one breathes. “Told you.”",_pa_c is "O","The big one is holding you steady by the elbows as the change finishes. “There you go,” he says gently. “See? Cute.”","You blink up at a circle of pompadours. “Well, look at that,” the closest one says. “What'd I tell you, boys? A real doll.”")
+(nl:2)(cond:_pa_c is "N","“We've got a place under the pier. Candles, records, nobody bothering us.” He runs a black-painted fingernail down your arm. “Come down with us. Pick whichever one of us you like. Or don't pick.”",_pa_c is "K","“Here's the deal.” He looks you up and down without hiding it. “You come hang with us for a bit. One of us, all of us, that's on you. We'll make it worth your while.”",_pa_c is "O","“No pressure, okay? None.” He means it, too, which is the strange part. “But if you wanted to come for a ride with one of us, or with all of us, nobody here would complain.”","“Tell you what, doll. You're the best thing that's walked down this road all week.” He slicks his hair back with one hand. “Pick a fella. Or, hey, pick the whole gang. We share.”")
+(nl:2)(display:"wg crew choices")]
+}
+
+:: wg crew sex go
+{
+(set:$wg_sex_kind to "crew")
+(set:$wg_sex_gang to $wg_crew_gang)
+(set:$wg_crew_left to $wg_crew)
+(display:"wg sex prep")
+(cs:"wg sex area")
+}
+
+:: wg sex prep
+{
+(if:(datatype:$location_params) is not datamap)[(set:$location_params to (dm:))]
+(unless:$wg_sex_kind is "next")[(set:$wg_sex_home to $wg_return)]
+(set:$location_params's "home" to "wg after sex")
+(unless:$location_params contains "home option")[(set:$location_params's "home option" to "Next")]
+(if:($wg_sex_kind is "crew" or $wg_sex_kind is "next") and (exists:"wharf sex place apply") and (datatype:$mf_enc_spot) is array)[(if:$mf_enc_spot's length > 4)[(set:$wharf_sex_place to "public")(set:$wharf_flash_here to 5th of $mf_enc_spot)(display:"wharf sex place apply")]]
+(set:$location_params's "sex location passage" to "wg sex area")
+(set:$location_params's "sex location name" to (cond:$wg_sex_kind is "crew","somewhere out of sight","his place"))
+(if:($wg_sex_kind is "crew" or $wg_sex_kind is "next") and (safeget:(safeget:$location_params,"wharf sex spot","datamap",(dm:)),"kind","str","") is "public")[(set:$location_params's "sex location name" to $location_params's "wharf sex spot"'s "label")]
+(set:$stage to 0)
+(set:$reward to "nothing")
+}
+
+:: wg sex area
+{
+(masteraudio:"stopall")
+(set:_wga to 0)
+(if:$wg_sex_kind is "date")[
+	(set:$room to "bedroom")(set:$couch to (twirl:"couch","old couch"))(set:$wall to (twirl:"bedroom wall","wall"))(set:$floor to (twirl:"bedroom floor","floor"))(set:$desk to (twirl:"dresser","nightstand"))
+	(set:$location_img to "dragonmods/wharf/gangs/" + $wg_sex_gang + "/date3.jpg")
+](else-if:(safeget:(safeget:$location_params,"wharf sex spot","datamap",(dm:)),"kind","str","") is "public")[
+	(set:_wga to $location_params's "wharf sex spot")
+	(set:$room to _wga's "room")(set:$couch to _wga's "couch")(set:$wall to _wga's "wall")(set:$floor to _wga's "floor")(set:$desk to _wga's "desk")
+	(set:$location_img to _wga's "img")
+](else:)[
+	(set:$room to "hideout")(set:$couch to (twirl:"old couch","pile of cushions"))(set:$wall to (twirl:"wall","rough wall"))(set:$floor to (twirl:"floor","ground"))(set:$desk to (twirl:"crate","table"))
+	(set:$location_img to "dragonmods/wharf/gangs/" + $wg_sex_gang + "/crew.jpg")
+]
+[(pic:$location_img)]<image|
+[(set:$scene to (dm:"events",(a:"begin"),"status","foreplay","interrupt chance",0))(if:(datatype:_wga) is datamap)[(set:_wga_lines to _wga's "line")(twirl: ..._wga_lines)]]<text|(display:"sex transactional initialize")
+(set:$interrupt_warn to "")
+(set:$interrupt to "")
+}
+
+:: wg after sex
+{
+(if:$wg_sex_kind is "crew" or $wg_sex_kind is "next")[(set:$wg_crew_left to $wg_crew_left - (a:$mf_man_id))]
+(if:($wg_sex_kind is "crew" or $wg_sex_kind is "next") and $wg_crew_go is "all" and $wg_crew_left's length > 0)[
+	(set:$mf_man_id to 1st of $wg_crew_left)
+	(display:"mf load man")
+	(display:"npc screen update")
+	(set:$wg_sex_kind to "next")
+	(display:"wg sex prep")
+	(cs:"wg sex area")
+](else:)[
+	(set:$location_params's "home" to $wg_sex_home)
+	(set:$wg_crew to (a:))
+	(set:$wg_crew_left to (a:))
+	(set:$wg_crew_go to "none")
+	(set:$wg_sex_kind to "none")
+	(set:$response to "none")
+	(cs:$wg_sex_home)
+]
+}
+
+:: wg bar patrons [any_bar_chat_patrons]
+{
+(if:(datatype:$wg_bars) is not datamap)[(display:"wg data")]
+(set:_bp_loc to (text:$current_location))
+(if:$wg_bars contains _bp_loc and $mf_installed is "true")[
+	(display:"wg state ensure")
+	(set:_bp_g to $wg_bars's _bp_loc)
+	(set:_bp_i to $wg_info's _bp_g)
+	(set:_bp_add to (a:))
+	(if:(_bp_i's "lt nights") contains $day_of_week and $wg_gangs's _bp_g's "lt" is not "none")[(set:_bp_add to it + (a:$wg_gangs's _bp_g's "lt"))]
+	(if:(_bp_i's "boss nights") contains $day_of_week and $wg_gangs's _bp_g's "boss" is not "none")[(set:_bp_add to it + (a:$wg_gangs's _bp_g's "boss"))]
+	(for: each _bp_id, ..._bp_add)[
+		(if:$npcs_men contains _bp_id and not ($wg_bar_loaded contains _bp_id))[
+			(if:(datatype:$npcs_present) is array)[(unless:$npcs_present contains _bp_id)[(set:$npcs_present to it + (a:_bp_id))]]
+			(if:_bp_g is "asian" and (datatype:$purpleoyster_npcs_present) is array)[(unless:$purpleoyster_npcs_present contains _bp_id)[(set:$purpleoyster_npcs_present to it + (a:_bp_id))]]
+			(if:_bp_g is "black" and (datatype:$wharf_bbccabana_npcs_present) is array)[(unless:$wharf_bbccabana_npcs_present contains _bp_id)[(set:$wharf_bbccabana_npcs_present to it + (a:_bp_id))]]
+			(if:_bp_g is "latin" and (datatype:$wharfrat_npcs_present) is array)[(unless:$wharfrat_npcs_present contains _bp_id)[(set:$wharfrat_npcs_present to it + (a:_bp_id))]]
+			(if:_bp_g is "white" and (datatype:$endroad_npcs_present) is array)[(unless:$endroad_npcs_present contains _bp_id)[(set:$endroad_npcs_present to it + (a:_bp_id))]]
+		]
+	]
+]
+}
+
+:: wg bar loaded [bar_chat_guy_intercept]
+{
+(if:(datatype:$wg_gangs) is datamap and (datatype:$wg_bar_loaded) is array)[
+	(for: each _bl_g, ...(dm-names:$wg_gangs))[
+		(if:$npc_to_load is $wg_gangs's _bl_g's "lt" or $npc_to_load is $wg_gangs's _bl_g's "boss")[(unless:$wg_bar_loaded contains $npc_to_load)[(set:$wg_bar_loaded to it + (a:$npc_to_load))]]
+	]
+]
+}
+
+:: wg who
+{
+(set:$wg_who_gang to "none")
+(set:$wg_who_rank to "none")
+(if:(datatype:$wg_gangs) is datamap and (datatype:$npc) is datamap)[
+	(set:_ww_id to (text:(safeget:$npc,"id","str","")))
+	(for: each _ww_g, ...(dm-names:$wg_gangs))[
+		(if:_ww_id is $wg_gangs's _ww_g's "lt")[(set:$wg_who_gang to _ww_g)(set:$wg_who_rank to "lt")]
+		(if:_ww_id is $wg_gangs's _ww_g's "boss")[(set:$wg_who_gang to _ww_g)(set:$wg_who_rank to "boss")]
+	]
+]
+}
+
+:: wg bar greeting [bar_guy_greeting]
+{
+(display:"wg who")
+(if:$wg_who_gang is not "none")[
+	(set:_bg_g to $wg_who_gang)
+	(set:_bg_c to $wg_info's _bg_g's "code")
+	(set:_bg_boss to $wg_info's _bg_g's "boss first")
+	(set:_bg_lt to (text:(npc:"name")))
+	(if:$wg_who_rank is "lt")[
+		(if:$wg_state's "dating" is _bg_g and $wg_state's "rank" is "boss")[(cond:_bg_c is "N",_bg_lt + " gives you a small, sad nod from across the room, and keeps his distance.",_bg_c is "K",_bg_lt + " won't look at you. He's very busy with his phone.",_bg_c is "O",_bg_lt + " raises his glass to you with a big, brave smile that doesn't reach his eyes.",_bg_lt + " combs his hair, sees you looking, and turns his back.")]
+		(else-if:$wg_state's "dating" is _bg_g and $wg_state's "rank" is "lt")[(display:"wg lt night")]
+		(else-if:not ((safeget:$npc,"events","array",(a:)) contains "wg met"))[
+			(npc_add_unique:"events","wg met")
+			(cond:_bg_c is "N","He looks up from his drink and his dark-lined eyes go slowly over you. “I'm " + _bg_lt + ". I keep an eye on things here for " + _bg_boss + ".” A small, lazy smile. “And now I'm keeping an eye on you.”",_bg_c is "K","He doesn't get up, but he moves over to make room. “" + _bg_lt + ". I run things for " + _bg_boss + ".” He looks you over. “Sit down. Let's see what you about.”",_bg_c is "O","He hops off his stool to meet you, beaming. “Hey there! I'm " + _bg_lt + ". Kind of the second-in-command around here, if you believe that.” He laughs at himself. “Can I get you a drink?”","He looks up, sets down his drink and runs a comb back through his hair. “Name's " + _bg_lt + ". " + _bg_boss + " runs this outfit and I keep it running.” He winks. “Pull up a stool, doll.”")
+		]
+	](else-if:_bg_g is "black" and (twist:1,4) is 1)[Marcus Black takes a call in the corner and keeps his voice low, but you catch one word: “Manor.” He sees you watching and hangs up.]
+]
+}
+
+:: wg lt night
+{
+(set:_ln_g to $wg_who_gang)
+(set:_ln_c to $wg_info's _ln_g's "code")
+(if:$wg_state's "chat day" is not $day)[
+	(set:$wg_state's "chat day" to $day)
+	(set:$wg_state's "interest" to it + 1)
+]
+(set:_ln_boss to $wg_gangs's _ln_g's "boss")
+(set:_ln_here to _ln_boss is not "none" and ($wg_info's _ln_g's "boss nights") contains $day_of_week)
+(set:_ln_lt to (text:(npc:"name")))
+(if:$wg_state's "interest" >= $wg_num's "takeover" and _ln_here)[
+	(set:$wg_state's "rank" to "boss")
+	(set:$wg_state's "man" to _ln_boss)
+	(cond:_ln_c is "N","Yoshi sits down on " + _ln_lt + "'s other side and doesn't say anything at first. Then: “Go home, " + _ln_lt + ".” " + _ln_lt + " looks at you, at Yoshi, and goes. Yoshi takes your hand and turns it over like he's reading it. “He was never going to deserve you.”",_ln_c is "K","Marcus Black walks up to your table and " + _ln_lt + " is already standing before he's said a word. “Take a walk, " + _ln_lt + ".” He doesn't watch " + _ln_lt + " leave. He's looking at you. “You with me now.”",_ln_c is "O","Tony Sargo drapes an arm around " + _ln_lt + "'s shoulders. “My friend. My brother. I'm going to take this one off your hands.” " + _ln_lt + " laughs, then sees he isn't joking, and gives up his stool. Tony slides onto it. “Hello, bella.”","Vince steps up behind " + _ln_lt + " and puts a hand on his shoulder. “Beat it, kid.” " + _ln_lt + " opens his mouth and shuts it again. Vince turns your stool around to face him. “You've been slumming it, doll. Let's fix that.”")
+](else-if:$wg_state's "interest" >= $wg_num's "notice" and $wg_state's "noticed" is not "true" and _ln_here)[
+	(set:$wg_state's "noticed" to "true")
+	(cond:_ln_c is "N","Across the bar, Yoshi lifts his glass to you, and his lazy smile has nothing to do with " + _ln_lt + ".",_ln_c is "K","Marcus Black is watching you from the back of the VIP section. He doesn't look away when you catch him.",_ln_c is "O","Tony Sargo blows you a kiss from across the bar, then laughs and claps " + _ln_lt + " on the back like it was a joke.","Vince Clortho leans in the doorway, rolling a toothpick in his mouth, and gives you a long, slow look.")
+]
+}
+
+:: wg bar options [bar_guy_options]
+{
+(display:"wg who")
+(if:$wg_who_gang is not "none" and (is_fem:))[
+	(set:_bo_g to $wg_who_gang)
+	(set:_bo_c to $wg_info's _bo_g's "code")
+	(set:_bo_id to (text:(npc:"id")))
+	(set:_bo_mine to $wg_state's "dating" is _bo_g and $wg_state's "man" is _bo_id)
+	(if:$wg_who_rank is "lt" and not ($wg_state's "dating" is _bo_g and $wg_state's "rank" is "boss"))[
+		(if:not ((safeget:$npc,"events","array",(a:)) contains "wg number"))[
+			(link:"Flirt with him")[(replace:?chat_text)[(npc_add_unique:"events","wg number")(display:"save npc male")(cond:_bo_c is "N","“I'd like to see you somewhere that isn't here,” he says. “Give me your number.”",_bo_c is "K","He holds out his phone without asking. “Put your number in.”",_bo_c is "O","“Can I call you? I mean, I really want to call you.” He actually looks nervous.","“How 'bout I give you a ring sometime?” He hands you a napkin and a pen.")(nl:2)(display:"mf enc number")]]
+		](else-if:$wg_state's "date day" is not $day)[
+			(if:not _bo_mine or $wg_state's "stage" is 0)[(link:"Ask him out")[(set:$wg_date_gang to _bo_g)(display:"wg start dating")(replace:?chat_text)[(display:"wg date one")]]]
+			(else-if:$wg_state's "stage" is 1)[(link:"Go on a date with him")[(set:$wg_date_gang to _bo_g)(cs:"wg date two")]]
+			(else:)[(link:"Go back to his place")[(set:$wg_date_gang to _bo_g)(display:"wg date three go")]]
+		]
+		(if:_bo_mine)[(link:"Break it off")[(replace:?chat_text)[(display:"wg break up")]]]
+	](else-if:$wg_who_rank is "boss" and _bo_mine)[
+		(if:$wg_state's "date day" is not $day)[(link:"Go home with " + (text:(npc:"name")))[(set:$wg_date_gang to _bo_g)(display:"wg date three go")]]
+		(link:"Break it off")[(replace:?chat_text)[(display:"wg break up")]]
+	]
+	(if:_bo_g is "black" and $wg_who_rank is "boss")[(link:"Ask about the real Marcus")[(replace:?chat_text)[“Real Marcus?” Marcus Black laughs when you ask, a little too easily. “Never met the man.”]]]
+]
+}
+
+:: wg start dating
+{
+(set:_sd_id to (text:(npc:"id")))
+(if:$wg_state's "dating" is not "none" and $wg_state's "dating" is not $wg_date_gang)[(set:$wg_state's "rival" to $wg_state's "rival" + (dm:$wg_state's "dating",$day + $wg_num's "rival days"))]
+(unless:$wg_state's "dating" is $wg_date_gang and $wg_state's "man" is _sd_id)[
+	(set:$wg_state's "dating" to $wg_date_gang)
+	(set:$wg_state's "rank" to "lt")
+	(set:$wg_state's "man" to _sd_id)
+	(set:$wg_state's "stage" to 0)
+	(set:$wg_state's "interest" to 0)
+	(set:$wg_state's "noticed" to "false")
+]
+}
+
+:: wg date one
+{
+(set:_d1_c to $wg_info's $wg_date_gang's "code")
+(set:$wg_state's "stage" to 1)
+(set:$wg_state's "date day" to $day)
+(set:$wg_state's "interest" to it + 2)
+(cond:_d1_c is "N","He walks you into the Purple Oyster like he owns it. The DJ changes the track the second he sits down, and nobody else gets near your table all night.",_d1_c is "K","He takes you past the rope into the VIP section of the Cabana. The bottle comes out before you even sit down.",_d1_c is "O","He's saved you the best stool at the Wharf Rat, and the whole bar sings when you walk in. Half of them want to buy you a drink, and " + (text:(npc:"name")) + " won't let them.","He picks you up at the door of End of the Road and spins you around once on the way in, and the jukebox plays exactly the right song.")
+}
+
+:: wg date two
+{
+(set:_d2_c to $wg_info's $wg_date_gang's "code")
+(set:$wg_state's "stage" to 2)
+(set:$wg_state's "date day" to $day)
+(display:"npc screen update")
+|image>[(pic:"dragonmods/wharf/gangs/" + $wg_date_gang + "/date2.jpg")]
+|text>[(cond:_d2_c is "N","He takes you to a metal show in the back of a club at the end of the pier. The music is deafening, and he holds you in the crush at the front like nothing in the world could touch you.",_d2_c is "K","He drives you slow down Beach Walk North with the windows down and the bass shaking the car. Every corner you pass, someone nods at him.",_d2_c is "O","You ride on the back of his bike down Beach Walk South with your arms around his belly, the wind in your hair, and he keeps glancing back to check you're laughing.","He takes you cruising down Prison Road in his hot rod, with the top down and the radio up, then parks somewhere quiet and reaches over to kiss you.")
+<div class='options'>(link:"Next")[(cs:$location_params's "home")]</div>]
+}
+
+:: wg date three go
+{
+(set:$wg_state's "stage" to 3)
+(set:$wg_state's "date day" to $day)
+(set:$wg_sex_kind to "date")
+(set:$wg_sex_gang to $wg_date_gang)
+(set:$wg_return to $location_params's "home")
+(display:"wg sex prep")
+(cs:"wg date three")
+}
+
+:: wg date three
+{
+(set:_d3_c to $wg_info's $wg_date_gang's "code")
+(display:"npc screen update")
+|image>[(pic:"dragonmods/wharf/gangs/" + $wg_date_gang + "/date3.jpg")]
+|text>[(cond:_d3_c is "N","His room is all candles and records and black velvet. He puts something slow and heavy on, then pulls you down onto the bed.",_d3_c is "K","He takes you back to his place, and the second the door's shut he's kissing you hard up against it.",_d3_c is "O","His place is a mess of bike parts and a big soft bed. He shoves a pile of laundry off it, embarrassed, then picks you up and lays you down like you weigh nothing.","He lights a cigarette, puts on a slow song and pulls you into a dance across his little apartment, all the way to the bed.")
+<div class='options'>(link:"Next")[(cs:"wg sex area")]</div>]
+}
+
+:: wg break up
+{
+(set:_bu_c to $wg_info's ($wg_state's "dating")'s "code")
+(cond:_bu_c is "N","“Okay.” A minute later: “You know where to find me.”",_bu_c is "K","“Aight. Don't come round here no more.”",_bu_c is "O","“Aw, I'm sad. But no hard feelings, okay? You're always welcome at the Rat.”","“Your loss, doll.”")
+(set:$wg_state's "dating" to "none")
+(set:$wg_state's "rank" to "none")
+(set:$wg_state's "man" to "none")
+(set:$wg_state's "stage" to 0)
+(set:$wg_state's "interest" to 0)
+(set:$wg_state's "noticed" to "false")
+}
+:: wharf news gangs announcement [morning_wharf_announcements day_wharf_announcements night_wharf_announcements]
+{(show_tooltip:[(link:"New: Wharf Gangs")[(cs:"wharf news gangs")]],[(pic:"dragonmods/wharf/gangs/latin/crew.jpg")(nl:1)Four gangs now run turf around the Wharf.])
+}
+:: wharf news gangs
+{(pic:"dragonmods/wharf/gangs/latin/crew.jpg")
+<div class='options'><h3>The Wharf Gangs</h3>
+Watch your step!(nl:2)</div>
+Four gangs now run turf around the Wharf: the Nightshades at the Purple Oyster, the Cove Kings at the Bare Bliss Cove Cabana, Los Osos at the Wharf Rat and the Road Hounds at End of the Road. Whose turf you're on decides who you meet.(nl:1)
+(display:"wharf news back")
+}
+:: wg lesbian gangs data
+{
+(set:$wg_lesbian_gangs to (dm:
+	"home chance",35,
+	"visit chance",3,
+	"homes",(dm:"V.A.Gina Club","frills","Bitches Paradise","bolts"),
+	"types",(dm:"frills","flirty","bolts","tomboy"),
+	"races",(dm:
+		"frills",(a:"black","black","white","white","asian","asian","latin","latin","white","asian"),
+		"bolts",(a:"black","black","white","white","asian","asian","latin","latin","black","white"))))
+}
+:: generate random girl [around]
+{
+(display:_around)
+(display:"wg lesbian gangs data")
+(set:$wg_lesbian_gang_now to "none")
+(set:_wl_home to (safeget:$wg_lesbian_gangs's "homes",(text:$current_location),"str","none"))
+(if:_wl_home is not "none" and $npc is a datamap)[
+	(set:_wl_other to (cond:_wl_home is "frills","bolts","frills"))
+	(set:_wl_roll to (random:1,100))
+	(if:_wl_roll <= $wg_lesbian_gangs's "home chance")[(set:$wg_lesbian_gang_now to _wl_home)]
+	(else-if:_wl_roll <= $wg_lesbian_gangs's "home chance" + $wg_lesbian_gangs's "visit chance")[(set:$wg_lesbian_gang_now to _wl_other)]
+]
+(if:$wg_lesbian_gang_now is not "none")[
+	(set:_wl_g to $wg_lesbian_gang_now)
+	(set:_wl_n to (random:1,10))
+	(set:_wl_gen to (safeget:$npc,"generation","str","millenial"))
+	(set:$npc's "img" to "img/dragonmods/wharf/gangs/" + _wl_g + "/" + _wl_gen + "/" + (text:_wl_n) + "/portrait_normal.jpg")
+	(set:$npc's "race" to ($wg_lesbian_gangs's "races"'s _wl_g)'s (_wl_n))
+	(set:$npc's "type" to $wg_lesbian_gangs's "types"'s _wl_g)
+	(set:$npc's "tags" to it + (a:"wg " + _wl_g))
+	(display:"lesbian gang leader pick")
+]
+}

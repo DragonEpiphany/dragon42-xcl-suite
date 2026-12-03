@@ -1,0 +1,241 @@
+:: wharf street artist initialize [initialize init_new]
+{
+(set:$wharf_street_artist_installed to "true")
+(if:(datatype:$wharf_artist) is not datamap)[(set:$wharf_artist to (dm:"slot","none","id","none","spot","none","form","female","done","false","sketched","false","chatted","false","flirted","false"))]
+(if:(datatype:$wharf_artist_stats) is not datamap)[(set:$wharf_artist_stats to (dm:"sketches",0,"paints",0,"loft",0))]
+(if:(datatype:$wharf_artist_sketches) is not array)[(set:$wharf_artist_sketches to (a:))]
+(if:(datatype:$wharf_artist_paint_day) is not number)[(set:$wharf_artist_paint_day to -1)]
+(if:$wharf_artist_force is not "true")[(set:$wharf_artist_force to "false")]
+(if:(datatype:$wharf_artist_from) is not string)[(set:$wharf_artist_from to "pier entrance")]
+(display:"wharf street artist data")
+(set:$wharf_street_artists to (dm:))
+($passage_tags:"wharf_street_artist_register")
+}
+
+:: wharf street artist data
+{
+(set:$wharf_artist_odds to (dm:"morning",25,"day",50,"night",75))
+(set:$wharf_artist_prices to (dm:"sketch",100,"paint",20))
+(set:$wharf_artist_romance to 5)
+(set:$wharf_artist_spots to (dm:
+	"beach walk north",(dm:"base","first street two","full","true","name","Beach Walk North"),
+	"beach walk main",(dm:"base","beach walk beach front","full","false","name","Beach Walk"),
+	"beach walk south",(dm:"base","first street four","full","true","name","Beach Walk South"),
+	"north beach",(dm:"base","north beach","full","true","name","North Beach"),
+	"south beach",(dm:"base","south beach","full","true","name","South Beach"),
+	"north cove",(dm:"base","beach five","full","false","name","North Cove"),
+	"south cove",(dm:"base","beach one","full","false","name","Sandy Cove"),
+	"pier entrance",(dm:"base","pier one","full","true","name","the Pier Entrance"),
+	"main pier",(dm:"base","pier two","full","false","name","the Main Pier"),
+	"commercial pier",(dm:"base","little pier one","full","false","name","the Commercial Pier"),
+	"private pier",(dm:"base","small pier one","full","false","name","the Private Pier"),
+	"lookout",(dm:"base","pier four","full","false","name","the Lookout")))
+}
+
+:: wharf artist ensure
+{
+(set:$wharf_artist_key to (str:$day) + " " + (str:$time))
+(if:(datatype:$wharf_artist) is not datamap)[(set:$wharf_artist to (dm:"slot","none"))]
+(if:(datatype:$wharf_artist_spots) is not datamap)[(display:"wharf street artist data")]
+(if:(datatype:$wharf_street_artists) is not datamap)[(set:$wharf_street_artists to (dm:))($passage_tags:"wharf_street_artist_register")]
+(if:$wharf_artist's "slot" is not $wharf_artist_key)[(display:"wharf artist pick")]
+}
+
+:: wharf artist pick
+{
+(set:_wp_id to "none")
+(set:_wp_spot to "none")
+(set:_wp_form to "female")
+(set:_wp_odds to (cond:$time is 1,$wharf_artist_odds's "morning",$time is 2,$wharf_artist_odds's "day",$wharf_artist_odds's "night"))
+(set:_wp_hit to (twist:1,_wp_odds) is 1)
+(if:$wharf_artist_force is "true")[(set:_wp_hit to true)]
+(if:_wp_hit and (datatype:$npcs) is datamap)[
+	(set:_wp_out to (a:))
+	(if:(datatype:$excluded_npcs_from_bar) is array)[(set:_wp_out to $excluded_npcs_from_bar)]
+	(set:_wp_pool to (a:))
+	(for: each _wp_a, ...(dm-names:$wharf_street_artists))[(if:(dm-names:$npcs) contains _wp_a and not (_wp_out contains _wp_a))[(set:_wp_pool to it + (a:_wp_a))]]
+	(if:_wp_pool's length > 0)[
+		(set:_wp_id to (either:..._wp_pool))
+		(set:_wp_spot to (either:...(dm-names:$wharf_artist_spots)))
+		(set:_wp_rec to $wharf_street_artists's _wp_id)
+		(set:_wp_fp to (text:(safeget:_wp_rec,"form passage","str","none")))
+		(if:_wp_fp is not "none" and (exists:_wp_fp))[
+			(display:_wp_fp)
+			(set:_wp_form to $wharf_artist_form)
+			(unless:(exists:"named man " + (text:(safeget:_wp_rec,"male id","str","none"))))[(set:_wp_form to "female")]
+		]
+	]
+]
+(set:$wharf_artist to (dm:"slot",$wharf_artist_key,"id",_wp_id,"spot",_wp_spot,"form",_wp_form,"done","false","sketched","false","chatted","false","flirted","false"))
+}
+
+:: wharf artist link
+{(unless:$wharf_date is "true")[(display:"wharf artist ensure")(if:$wharf_artist's "id" is not "none" and $wharf_artist's "spot" is $wharf_artist_here and $wharf_artist's "done" is not "true")[(set:_wl_rec to (safeget:$wharf_street_artists,$wharf_artist's "id","datamap",(dm:)))(set:_wl_pic to (cond:$wharf_artist's "form" is "male",(text:(safeget:_wl_rec,"male street","str","")),(text:(safeget:_wl_rec,"street","str","npc/girls/" + $wharf_artist's "id" + "/street.jpg"))))(show_tooltip:[(link:"Street artist")[(set:$wharf_artist_from to $wharf_artist_here)(cs:"wharf artist meet")]],[(print:"<img class='greyborder' src='img/" + _wl_pic + "' width=80% height=auto>")(nl:1)Somebody has set up an easel here and is sketching passersby.])]]}
+
+:: wharf artist spot beach walk north [day_beach_walk_north morning_beach_walk_north night_beach_walk_north]
+{(set:$wharf_artist_here to "beach walk north")(display:"wharf artist link")}
+
+:: wharf artist spot beach walk main [day_wharf_beach_walk_main morning_wharf_beach_walk_main night_wharf_beach_walk_main]
+{(set:$wharf_artist_here to "beach walk main")(display:"wharf artist link")}
+
+:: wharf artist spot beach walk south [day_beach_walk_south morning_beach_walk_south night_beach_walk_south]
+{(set:$wharf_artist_here to "beach walk south")(display:"wharf artist link")}
+
+:: wharf artist spot north beach [day_north_beach morning_north_beach night_north_beach]
+{(set:$wharf_artist_here to "north beach")(display:"wharf artist link")}
+
+:: wharf artist spot south beach [day_south_beach morning_south_beach night_south_beach]
+{(set:$wharf_artist_here to "south beach")(display:"wharf artist link")}
+
+:: wharf artist spot north cove [day_north_cove morning_north_cove night_north_cove]
+{(set:$wharf_artist_here to "north cove")(display:"wharf artist link")}
+
+:: wharf artist spot south cove [day_south_cove morning_south_cove night_south_cove]
+{(set:$wharf_artist_here to "south cove")(display:"wharf artist link")}
+
+:: wharf artist spot pier entrance [day_wharf_options morning_wharf_options night_wharf_options]
+{(set:$wharf_artist_here to "pier entrance")(display:"wharf artist link")}
+
+:: wharf artist spot main pier [day_wharf_main_pier morning_wharf_main_pier night_wharf_main_pier]
+{(set:$wharf_artist_here to "main pier")(display:"wharf artist link")}
+
+:: wharf artist spot commercial pier [day_wharf_commercial_pier morning_wharf_commercial_pier night_wharf_commercial_pier]
+{(set:$wharf_artist_here to "commercial pier")(display:"wharf artist link")}
+
+:: wharf artist spot private pier [day_wharf_private_pier morning_wharf_private_pier night_wharf_private_pier]
+{(set:$wharf_artist_here to "private pier")(display:"wharf artist link")}
+
+:: wharf artist spot lookout [day_wharf_lookout morning_wharf_lookout night_wharf_lookout]
+{(set:$wharf_artist_here to "lookout")(display:"wharf artist link")}
+
+:: wharf artist load
+{
+(set:_ld_id to $wharf_artist's "id")
+(set:$wharf_artist_rec to (safeget:$wharf_street_artists,_ld_id,"datamap",(dm:)))
+(set:$wharf_artist_text to (text:(safeget:$wharf_artist_rec,"text","str","wharf artist generic")))
+(if:$wharf_artist's "form" is "male")[
+	(set:_ld_m to (text:(safeget:$wharf_artist_rec,"male id","str","none")))
+	(display:"named man " + _ld_m)
+	(set:$npc_select to _ld_m)
+](else:)[
+	(load_npc:_ld_id)
+	(set:$her_name to (npc:"name"))
+	(set:$npc_select to _ld_id)
+	(if:(is_fem:))[(unless:(npc:"events") contains "knows xchange")[(set:$npc_select to it + " while female")]]
+]
+(display:"load relationship")
+(display:"npc screen update")
+}
+
+:: wharf artist save
+{(if:$wharf_artist's "form" is "male")[(if:(exists:"save npc male"))[(display:"save npc male")]](else:)[(display:"save npc")]}
+
+:: wharf artist say
+(set:_sy_p to $wharf_artist_text + " " + $wharf_artist_say)(if:(exists:_sy_p))[(display:_sy_p)](else:)[(display:"wharf artist generic " + $wharf_artist_say)]
+
+:: wharf artist pic
+{(set:_pp_pic to (cond:$wharf_artist's "form" is "male",(text:(safeget:$wharf_artist_rec,"male street","str","")),(text:(safeget:$wharf_artist_rec,"street","str","npc/girls/" + $wharf_artist's "id" + "/street.jpg"))))}(pic:_pp_pic)
+
+:: wharf artist can flirt
+{
+(set:$wharf_artist_flirty to "false")
+(if:$wharf_artist's "form" is "male" and (is_fem:))[(set:$wharf_artist_flirty to "true")]
+(else-if:$wharf_artist's "form" is "female" and (is_male:))[(set:$wharf_artist_flirty to "true")]
+(else-if:$wharf_artist's "form" is "female" and (is_fem:) and $lesbianed is a datamap)[(set:$wharf_artist_flirty to "true")]
+}
+
+:: wharf artist options
+{(display:"wharf artist can flirt")(set:_op_att to (safeget:$relationship,"attraction","num",0))(set:_op_sk to $wharf_artist_prices's "sketch")(set:_op_fp to $wharf_artist_prices's "paint")(set:_op_loft to (text:(safeget:$wharf_artist_rec,"loft passage","str","none")))}<div class='options'>(if:$wharf_artist's "sketched" is not "true")[(if:(money:) >= _op_sk)[(link:"Commission a sketch ($" + (str:_op_sk) + ")")[(cs:"wharf artist sketch")]](else:)[<mark>(print:"A sketch is $" + (str:_op_sk) + ". You don't have enough on you.")</mark>]](if:(safeget:$wharf_artist_rec,"face paint","str","false") is "true" and $wharf_artist_paint_day is not $day and (money:) >= _op_fp)[(link:"Get your face painted ($" + (str:_op_fp) + ")")[(cs:"wharf artist paint")]](if:$wharf_artist's "chatted" is not "true")[(link:"Chat")[(cs:"wharf artist chat")]](if:$wharf_artist_flirty is "true" and $wharf_artist's "flirted" is not "true")[(link:"Flirt")[(cs:"wharf artist flirt")]](if:$wharf_artist_flirty is "true" and _op_att >= $wharf_artist_romance and _op_loft is not "none" and (exists:_op_loft))[(link:"“Show me your studio.”")[(cs:"wharf artist invite")]](link:"Leave")[(display:"wharf artist exit")]</div>
+
+:: wharf artist meet
+{(set:$current_location to "Street Artist")(display:"wharf artist load")(set:$wharf_artist_say to "arrive")}(display:"wharf artist pic")
+(display:"wharf artist say"){(display:"wharf artist save")}
+(display:"wharf artist options")
+
+:: wharf artist back
+{(set:$wharf_artist_say to "back")}(display:"wharf artist pic")
+(display:"wharf artist say")
+(display:"wharf artist options")
+
+:: wharf artist sketch
+{
+(pay_money:$wharf_artist_prices's "sketch")(display:"refresh stats")
+(set:$wharf_artist's "sketched" to "true")
+(set:_sk_dir to (text:(safeget:$wharf_artist_rec,"sketch dir","str","npc/girls/" + $wharf_artist's "id" + "/streetart/")))
+(set:_sk_list to (safeget:$wharf_artist_rec,"sketches","array",(a:)))
+(set:_sk_pc to (text:$character's "id"))
+(if:(is_male:) and (safeget:$wharf_artist_rec,"male sketches","array",(a:)) contains _sk_pc)[(set:$wharf_sketch_kind to "male")(set:_sk_pic to _sk_dir + "male/" + _sk_pc + ".jpg")]
+(else-if:(is_male:))[(set:$wharf_sketch_kind to "male")(set:_sk_pic to _sk_dir + "male.jpg")]
+(else-if:_sk_list contains _sk_pc)[(set:$wharf_sketch_kind to "known")(set:_sk_pic to _sk_dir + _sk_pc + ".jpg")]
+(else:)[(set:$wharf_sketch_kind to "generic")(set:_sk_pic to _sk_dir + "generic.jpg")]
+(set:_sk_own to $wharf_artist's "id" + " " + (cond:(is_male:),"male",_sk_pc))
+(unless:$wharf_artist_sketches contains _sk_own)[(set:$wharf_artist_sketches to it + (a:_sk_own))]
+(set:$wharf_artist_stats's "sketches" to it + 1)
+(set:$gain_friendship to 1)(set:$max_friendship to 10)(set:$gain_attraction to 1)(set:$max_attraction to 10)(display:"change relationship")
+(set:$wharf_artist_say to "sketch")
+}<div style='display:flex;gap:1em;align-items:flex-start'><div style='flex:0 0 34%'>(print:"<img class='greyborder' src='img/" + _sk_pic + "' width=100% height=auto>")</div><div style='flex:1 1 auto'>(display:"wharf artist say")
+(display:"wharf artist options")</div></div>
+
+:: wharf artist paint
+{
+(pay_money:$wharf_artist_prices's "paint")(display:"refresh stats")
+(set:$wharf_artist_paint_day to $day)
+(set:$wharf_artist_stats's "paints" to it + 1)
+(set:$gain_friendship to 1)(set:$max_friendship to 8)(display:"change relationship")
+(set:$wharf_artist_say to "paint")
+}(display:"wharf artist pic")
+(display:"wharf artist say")
+(display:"wharf artist options")
+
+:: wharf artist chat
+{
+(set:$wharf_artist's "chatted" to "true")
+(set:$gain_friendship to 1)(set:$max_friendship to 6)(display:"change relationship")
+(set:$wharf_artist_say to "chat")
+}(display:"wharf artist pic")
+(display:"wharf artist say")
+(display:"wharf artist options")
+
+:: wharf artist flirt
+{
+(set:$wharf_artist's "flirted" to "true")
+(set:$gain_attraction to 1)(set:$max_attraction to 10)(display:"change relationship")
+(set:$wharf_artist_say to "flirt")
+}(display:"wharf artist pic")
+(display:"wharf artist say")
+(display:"wharf artist options")
+
+:: wharf artist invite
+{(set:$wharf_artist_say to "invite")(set:_iv_loft to (text:(safeget:$wharf_artist_rec,"loft passage","str","none")))}(display:"wharf artist pic")
+(display:"wharf artist say")
+<div class='options'>(link:"Go with " + (cond:$wharf_artist's "form" is "male","him","her"))[(cs:_iv_loft)](link:"“Not today.”")[(cs:"wharf artist back")]</div>
+
+:: wharf artist exit
+{
+(set:_ex_s to (safeget:$wharf_artist_spots,$wharf_artist_from,"datamap",(dm:"base","pier one","full","true")))
+(unless:$wharf_date is "true")[(set:$npc to 0)]
+(set:_ex_p to (cond:$time is 1,"morning wharf ",$time is 2,"wharf ","night wharf ") + _ex_s's "base")
+(if:_ex_s's "full" is "true" and $wharf_date is "true")[(set:_ex_p to it + " alt")]
+(cs:_ex_p)
+}
+
+:: wharf artist generic arrive
+(set:_ga_name to (text:(npc:"name")))(if:(npc:"events") contains "name")[(twirl:_ga_name + " waves you over to the easel with a charcoal-black hand. “Hey, you. Sit, sit. I need a face that isn't sunburned.”","“There you are,” " + _ga_name + " says, flipping to a fresh page. “I was hoping you'd come by.”")](else:)[A young woman has set up a folding easel here, with a sketchbook full of faces and a hand-lettered sign offering portraits. She looks up and smiles. “Hi. I'm " + _ga_name + ". Want a sketch? A hundred bucks and I'll make you look amazing.”(npc_add_unique:"events","name")]
+
+:: wharf artist generic back
+(twirl:"The artist taps her pencil against the easel. “Changed your mind about something?”","She looks up from her sketchbook and smiles. “Still here? Good.”")
+
+:: wharf artist generic sketch
+(twirl:"She sits you on the stool and draws in quick, sure strokes, glancing up at you every few seconds.","She studies you for a long moment before she starts, then works in silence, her pencil barely leaving the paper.")(nl:2)(if:$wharf_sketch_kind is "known")[It's unmistakably you, and better than any photograph you've ever taken.](else:)[It's a good, lively sketch, close enough to you that the parts she got wrong only flatter you.](nl:2)“There,” she says. “Keep it out of the sun.”
+
+:: wharf artist generic paint
+(twirl:"She paints a little flower on your cheek with a fine brush and blows on it to dry it.","She paints a tiny star at the corner of your eye and tells you not to touch it for ten minutes.")
+
+:: wharf artist generic chat
+(twirl:"She tells you about the tourists, the cops and the seagulls, and which of the three are worst for business.","She shows you her sketchbook, page after page of strangers caught in a few quick lines.")
+
+:: wharf artist generic flirt
+(twirl:"She tucks her pencil behind her ear and gives you a long, slow look. “You know you're very easy to draw, right?”","“Careful,” she says, smiling. “Keep looking at me like that and I'll forget to charge you.”")
+
+:: wharf artist generic invite
+(twirl:"She folds her easel and holds out her hand. “Come on. I know somewhere quieter.”","“I'm done for the day,” she says. “Walk with me.”")

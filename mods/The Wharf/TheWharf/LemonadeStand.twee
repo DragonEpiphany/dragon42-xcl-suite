@@ -1,0 +1,537 @@
+:: lemonade stand initialize [initialize init_new]
+{
+(set:$lemonade_installed to "true")
+(if:(datatype:$lemon_gratitude) is not datamap)[(set:$lemon_gratitude to (dm:))]
+(if:(datatype:$lemon_numbers) is not array)[(set:$lemon_numbers to (a:))]
+(if:(datatype:$lemon_shift) is not datamap)[(set:$lemon_shift to (dm:"slot","none"))]
+(if:(datatype:$lemon_visits) is not number)[(set:$lemon_visits to 0)]
+(display:"lemonade stand data")
+}
+
+:: lemonade stand data
+{
+(set:$lemon_number_at to 10)
+(set:$lemon_price to 1)
+(set:$lemon_tip to 5)
+(set:$lemon_customer_pool to (a:"👨","👨","👨","👨","👨","👨","👩","👩","👩","🤗","🤗","🤗","😏","😏","😏","🤪","🤪","🤪","😈","😈"))
+(set:$lemon_customer_tips to (dm:
+	"👨","Just wants lemonade.",
+	"👩","Here for lemonade. Not here for whatever this is.",
+	"🤗","Handsy. Can't keep his hands on his side of the counter.",
+	"😏","Smug. Thinks he's the cleverest guy in line.",
+	"🤪","Goofy. Loud, and looking for a laugh at somebody's expense.",
+	"😈","Horny. He's been staring at the curtain since he got in line."
+))
+(set:$lemon_clips to (dm:
+	"buy","scenes/office/sales demo/hot and ready/serve/02 serve.mp4",
+	"woman nice","scenes/office/sales demo/hot and ready/serve/02 serve.mp4",
+	"woman mean","scenes/office/sales demo/hot and ready/serve/02 serve.mp4",
+	"backed off","scenes/office/sales demo/hot and ready/serve/02 serve.mp4",
+	"touch dodge","scenes/office/sales demo/hot and ready/serve/02 serve.mp4",
+	"touch allow","scenes/office/sales demo/hot and ready/serve/05 allow fondle.mp4",
+	"flash dodge","scenes/office/sales demo/hot and ready/serve/02 serve.mp4",
+	"flash allow","scenes/office/sales demo/hot and ready/serve/03 flash.mp4",
+	"mock dodge","scenes/office/sales demo/hot and ready/serve/04 entertain.mp4",
+	"mock allow","scenes/office/sales demo/hot and ready/serve/04 entertain.mp4",
+	"back refuse","scenes/office/sales demo/hot and ready/serve/02 serve.mp4",
+	"back allow","scenes/office/sales demo/hot and ready/endure/01 grope.mp4",
+	"first","scenes/office/sales demo/hot and ready/serve/01 first serve.mp4"
+))
+(set:$lemon_hit_rank to (dm:"quiet",0,"dodge",1,"mocked",2,"groped",3,"flashed",3,"behind",4))
+}
+
+:: lemonade stand register job [jobs_register]
+{
+(if:(exists:"wharf bar girl jobs"))[
+	(set:$jobs_new to (dm:"id","lemonade stand","location","Lemonade Stand","role","counter","any","true","open",(a:"morning","day","night"),"real",3))
+	(display:"jobs add job")
+]
+}
+
+:: lemonade stand register men [jobs_register_men]
+{
+(set:$jobs_men_new to (dm:"id","Lemonade Stand server","location","Lemonade Stand","title","lemonade girl","open",(a:"morning","day","night"),"check","lemonade stand street link","links","false"))
+(display:"jobs men add job")
+}
+
+:: lemonade stand street link [day_north_beach morning_north_beach night_north_beach]
+{(display:"lemon slot")(set:_sl_pic to "LemonStand")(unless:$time is 1 or $time is 2)[(set:_sl_pic to "LemonStandNight")](show_tooltip:[(link:"Hot N Ready Lemonade")[(if:$wharf_date is "true")[(set:$wharf_date_loc to "Lemonade Stand")(display:"wharf date processing")](cs:"lemon stand")]],[(print:"<img class='greyborder' src='img/dragonmods/wharf/places/" + _sl_pic + ".jpg' width=80% height=auto>")(nl:1)(if:(datatype:$lemon_shift) is datamap and $lemon_shift's "slot" is $lemon_slot_key and $lemon_shift's "done" is "true")[You already had your turn. The line is around the block now.](else:)[The Hot N Ready lemonade stand. There's always a line, and there's always something to watch while you wait.]])}
+
+:: lemon slot
+{(set:$lemon_slot_key to (str:$day) + " " + (str:$time))}
+
+:: lemon exit
+{(unless:$wharf_date is "true")[(set:$npc to 0)](if:$time is 1)[(if:$wharf_date is "true")[(cs:"morning wharf north beach alt")](else:)[(cs:"morning wharf north beach")]](else-if:$time is 2)[(cs:"wharf which north beach")](else:)[(cs:"night wharf which north beach")]}
+
+:: lemon key
+{(set:$lemon_key to (cond:$lemon_shift's "id" is "none","temp",$lemon_shift's "id"))}
+
+:: lemon gratitude add
+{
+(display:"lemon key")
+(unless:$lemon_gratitude contains $lemon_key)[(dm-add:$lemon_gratitude,$lemon_key,0)]
+(set:$lemon_gratitude's $lemon_key to (max:-6,(min:20,it + $lemon_points_add)))
+(set:$lemon_points_add to 0)
+}
+
+:: lemon shift ensure
+{
+(display:"lemon slot")
+(if:(datatype:$lemon_shift) is not datamap)[(set:$lemon_shift to (dm:"slot","none"))]
+(if:$lemon_shift's "slot" is not $lemon_slot_key)[(display:"lemon shift pick")]
+}
+
+:: lemon shift pick
+{
+(if:(datatype:$lemon_customer_pool) is not array)[(display:"lemonade stand data")]
+(set:_sp_kind to "temp")
+(set:_sp_id to "none")
+(if:(exists:"jobs ensure") and (datatype:$npcs) is datamap)[
+	(display:"jobs ensure")
+	(if:(datatype:$jobs_first_now) is datamap)[
+		(set:_sp_g to (text:(safeget:$jobs_first_now,"lemonade stand","str","none")))
+		(if:_sp_g is not "none" and $npcs contains _sp_g)[
+			(unless:$wharf_date is "true" and $wharf_date_id is _sp_g)[(set:_sp_kind to "girl")(set:_sp_id to _sp_g)]
+		]
+	]
+]
+(if:_sp_kind is "temp" and $mf_installed is "true" and (exists:"jobs men fill here") and (exists:"mf need man"))[
+	(set:$mf_men_place to "Lemonade Stand")
+	(display:"jobs men fill here")
+	(set:_sp_reg to "none")
+	(if:(datatype:$jobs_men_on_now) is datamap)[
+		(set:_sp_on to (safeget:$jobs_men_on_now,"Lemonade Stand server","array",(a:)))
+		(if:_sp_on's length > 0)[(set:_sp_reg to (text:1st of _sp_on))]
+	]
+	(if:_sp_reg is not "none" and (twist:1,4) < 4)[
+		(set:_sp_kind to "regular")
+		(set:_sp_id to _sp_reg)
+	](else:)[
+		(set:_sp_avoid to (a:))
+		(if:_sp_reg is not "none")[(set:_sp_avoid to (a:_sp_reg))]
+		(if:(datatype:$jobs_roster_men) is datamap)[(set:_sp_avoid to it + (dm-names:$jobs_roster_men))]
+		(set:$mf_need to (dm:"place","Lemonade Stand","avoid",_sp_avoid,"slot","yes","art",(safeget:(safeget:$jobs_men_list,"Lemonade Stand server","datamap",(dm:)),"art","array",(a:"1x1","16x9","9x16"))))
+		(display:"mf need man")
+		(if:$mf_man_id is not "none")[(set:_sp_kind to "demo")(set:_sp_id to $mf_man_id)]
+		(else-if:_sp_reg is not "none")[(set:_sp_kind to "regular")(set:_sp_id to _sp_reg)]
+	]
+]
+(set:_sp_r to 5)
+(if:_sp_kind is "girl" and (exists:"mf comfort of"))[(set:$mf_reluct_ask to _sp_id)(display:"mf comfort of")(set:_sp_r to $mf_reluct_value)]
+(if:_sp_kind is "regular" and (exists:"mf reluctance set"))[(set:$mf_reluct_ask to (dm:"id",_sp_id,"why","always","job","Lemonade Stand server"))(display:"mf reluctance set")(set:_sp_r to $mf_reluct_value)]
+(if:_sp_kind is "demo" and (exists:"mf reluctance set"))[(set:$mf_reluct_ask to (dm:"id",_sp_id,"why","demo"))(display:"mf reluctance set")(set:_sp_r to $mf_reluct_value)]
+(if:_sp_r < 0)[(set:_sp_r to 5)]
+(set:_sp_give to (cond:_sp_r >= 7,7,_sp_r <= 3,3,5))
+(if:$time is 1)[(set:_sp_e to 3)(set:_sp_w to 3)(set:_sp_l to 3)(set:_sp_h to 1)]
+(else-if:$time is 2)[(set:_sp_e to (twist:2,3))(set:_sp_w to (twist:2,3))(set:_sp_l to (twist:2,3))(set:_sp_h to 3)]
+(else:)[(set:_sp_e to (twist:1,2))(set:_sp_w to (twist:1,2))(set:_sp_l to (twist:1,2))(set:_sp_h to 5)]
+(if:_sp_r <= 3)[(set:_sp_h to it + 1)]
+(set:$lemon_shift to (dm:
+	"slot",$lemon_slot_key,
+	"kind",_sp_kind,
+	"id",_sp_id,
+	"reluct",_sp_r,
+	"give",_sp_give,
+	"energy",_sp_e,
+	"wit",_sp_w,
+	"will",_sp_l,
+	"heat",_sp_h,
+	"shorts","on",
+	"behind","none",
+	"behind turns",0,
+	"rough",0,
+	"hit","quiet",
+	"line",(subarray:(shuffled:...$lemon_customer_pool),1,3),
+	"turn",1,
+	"done","false",
+	"invite","false"
+))
+}
+
+:: lemon sidebar
+{
+(set:$current_location to "Lemonade Stand")
+(display:"lemon key")
+(set:_sb_name to "Hot N Ready Girl")
+(if:$lemon_numbers contains $lemon_key)[
+	(if:$lemon_shift's "kind" is "girl" and (datatype:$npcs) is datamap)[(if:$npcs contains $lemon_key)[(set:_sb_name to (text:(safeget:$npcs's $lemon_key,"name","str","Hot N Ready Girl")))]]
+	(if:$lemon_shift's "kind" is "regular" and (datatype:$mf_reluctance) is datamap)[(if:$mf_reluctance contains $lemon_key)[(set:_sb_name to (text:$mf_reluctance's $lemon_key's "girl name"))]]
+]
+(unless:$wharf_date is "true")[
+	(set:$npc to (dm:"name",_sb_name,"img","img/characters/temp/hot and ready/normal.jpg"))
+	(display:"npc screen update")
+]
+}
+
+:: lemon stand
+{(set:$current_location to "Lemonade Stand")(display:"lemon shift ensure")(display:"lemon sidebar")(set:_ls_pic to "LemonStand")(unless:$time is 1 or $time is 2)[(set:_ls_pic to "LemonStandNight")]}(print:"<img class='greyborder' src='img/dragonmods/wharf/places/" + _ls_pic + ".jpg' width=100% height=auto>")
+(if:$wharf_date is "true")[(display:"wharf date scoring")]
+(if:$lemon_shift's "done" is "true")[(display:"lemon stand done")](else-if:$lemon_shift's "turn" > 1)[(display:"lemon stand back")](else:)[(display:"lemon stand arrive")]
+
+:: lemon stand arrive
+{(if:$time is 1)[(twirl:"The Hot N Ready stand has only just opened, and there's already a line. The girl behind the counter is pouring with a bright, practiced smile, and the yellow curtain under the counter sways in the breeze off the water.","Even this early, a handful of people are lined up in front of the yellow stand. The girl at the counter waves the pitcher at the beach and calls out that the lemonade is fresh, and it's hard to tell whether she means it or whether the pill means it for her.")](else-if:$time is 2)[(twirl:"The line at the Hot N Ready stand snakes across the sand, and half the people in it aren't even looking at the menu. The girl behind the counter is sweating through her bikini top, and the curtain below the counter hides everything from the waist down.","Midday sun bakes the boardwalk, and the Hot N Ready stand is doing a roaring business. The girl at the counter has the same tan, the same braids and the same flushed cheeks as every Hot N Ready girl you've ever seen.")](else:)[(twirl:"String lights glow over the Hot N Ready stand, and the night line is rowdier than the day one. The girl behind the counter looks like she's been here a while, and every guy in line knows exactly what that curtain is for.","The beach parties are getting started, and the Hot N Ready stand is where everybody stops on the way. The girl at the counter has the glassy, overheated look of somebody who took the pill hours ago.")]
+(nl:1)(display:"lemon tell")
+(nl:1)(display:"lemon line show")}
+<div class='options'>(link:"Get in line")[(cs:"lemon line")](if:$police_job_mod_present is "true")[(display:"police business check in")](link:"Leave")[(display:"lemon exit")]</div>
+
+:: lemon stand back
+{You slip back into your place in line. (display:"lemon tell")
+(nl:1)(display:"lemon line show")}
+<div class='options'>(if:$lemon_shift's "turn" > 3)[(link:"Step up to the counter")[(cs:"lemon your turn")]](else:)[(link:"Wait your turn")[(cs:"lemon line")]](if:$police_job_mod_present is "true")[(display:"police business check in")](link:"Leave")[(display:"lemon exit")]</div>
+
+:: lemon stand done
+{(display:"lemon key")(if:$lemon_numbers contains $lemon_key)[The girl behind the counter spots you, and her smile goes real for a second before the pill paints it back on. The line is around the block now, though, and you already had your turn.](else:)[The line is around the block now, and you already had your turn. Maybe later.]}
+<div class='options'>(if:$police_job_mod_present is "true")[(display:"police business check in")](link:"Leave")[(display:"lemon exit")]</div>
+
+:: lemon line show
+{(set:_lsh to $lemon_shift's "line")(set:_lsh_from to $lemon_shift's "turn")<div class='options'>(if:_lsh_from <= 3)[In line ahead of you: (for: each _lsh_i, ...(range:_lsh_from,3))[(show_tooltip:[(print:_lsh's (_lsh_i))],[(print:$lemon_customer_tips's (_lsh's (_lsh_i)))]) ]](else:)[Nobody's left in front of you.] 🙋</div>}
+
+:: lemon who
+{(set:$lemon_who_text to (cond:
+	$lemon_who_ask is "👨",(twirl:"a sunburned dad with a fanny pack","a guy in a faded fishing shirt","a jogger catching his breath","a lifeguard on his break"),
+	$lemon_who_ask is "👩",(twirl:"a woman in a wide sun hat","a mom with a stroller","a woman in a cover-up and sunglasses","a college girl holding her phone up"),
+	$lemon_who_ask is "🤗",(twirl:"a grabby guy in board shorts","a guy with a sunburn and wandering hands","a big guy in a tank top who leans in way too close"),
+	$lemon_who_ask is "😏",(twirl:"a smug guy in mirrored aviators","a guy in a polo who thinks he's clever","a smirking guy with his collar popped"),
+	$lemon_who_ask is "🤪",(twirl:"a goofball with a backward cap","a loud guy who's already had a few","a guy filming everything for his friends"),
+	$lemon_who_ask is "😈",(twirl:"a guy who's been staring at the curtain since he got in line","a guy who keeps licking his lips","a regular who knows exactly what this stand is"),
+	"somebody")
+)(set:$lemon_who_ask to 0)}
+
+:: lemon line
+{(display:"lemon sidebar")(set:_ll_c to ($lemon_shift's "line")'s ($lemon_shift's "turn"))(set:$lemon_who_ask to _ll_c)(display:"lemon who")(set:$lemon_who_now to $lemon_who_text)(set:_ll_pest to (a:"🤗","😏","🤪","😈") contains _ll_c)}(vid:"scenes/office/sales demo/hot and ready/serve/02 serve.mp4")
+{(display:"lemon line show")
+(print:_ll_c) Next up is $lemon_who_now. (display:"lemon approach")}
+<div class='options'>(if:_ll_pest)[(link:"Watch")[(set:$lemon_act to "watch")(display:"lemon resolve")(cs:"lemon line result")](link:"Tell him to back off")[(set:$lemon_act to "step in")(display:"lemon resolve")(cs:"lemon line result")]](else:)[(link:"Wait")[(set:$lemon_act to "watch")(display:"lemon resolve")(cs:"lemon line result")]](link:"Leave the line")[(display:"lemon exit")]</div>
+
+:: lemon approach
+{(set:_ap_c to ($lemon_shift's "line")'s ($lemon_shift's "turn"))(if:_ap_c is "👨")[He squints at the menu board like there's more than one thing on it, and digs for his wallet.](else-if:_ap_c is "👩")[She looks the girl up and down before she orders, and her mouth goes tight.](else-if:_ap_c is "🤗")[He leans his elbows on the counter, and his hand starts sliding toward her before she's even poured his cup.](else-if:_ap_c is "😏")[He takes his sunglasses off slowly, like he's about to say something brilliant. “Tell you what, sweetheart. Show me what's under that top and I'll buy two.”](else-if:_ap_c is "🤪")[He turns around to his buddies before he even orders. “Watch this, watch this.” Then he starts doing an impression of her voice that's mostly moaning.](else-if:_ap_c is "😈")[He doesn't look at the menu at all. He looks at the curtain. “So how does a guy get back there?”]}
+
+:: lemon resolve
+{
+(set:_rv_c to ($lemon_shift's "line")'s ($lemon_shift's "turn"))
+(set:_rv_e to "buy")
+(set:_rv_step to "none")
+(set:_rv_hit to "quiet")
+(set:_rv_left to "false")
+(if:$lemon_shift's "behind" is "customer")[
+	(set:$lemon_shift's "heat" to (min:10,it + 1))
+	(set:$lemon_shift's "behind turns" to it - 1)
+	(if:$lemon_shift's "behind turns" < 1)[(set:$lemon_shift's "behind" to "none")(set:_rv_left to "true")]
+]
+(if:$lemon_act is "step in" and (a:"🤗","😏","🤪","😈") contains _rv_c)[
+	(set:_rv_best to (max:(get_charm:),(get_fitness:)))
+	(if:(twist:1,10) <= _rv_best + 1)[(set:_rv_step to "won")](else:)[(set:_rv_step to "lost")]
+]
+(if:_rv_step is "won")[
+	(set:_rv_e to "backed off")
+	(set:$lemon_points_add to 2)
+	(display:"lemon gratitude add")
+](else-if:_rv_c is "👩")[
+	(if:$lemon_shift's "heat" >= $lemon_shift's "give")[(set:_rv_e to "woman mean")(set:$lemon_shift's "heat" to (max:0,it - 1))](else:)[(set:_rv_e to "woman nice")]
+](else-if:_rv_c is "🤗")[
+	(if:$lemon_shift's "energy" > 0 and $lemon_shift's "heat" < $lemon_shift's "give")[(set:_rv_e to "touch dodge")(set:$lemon_shift's "energy" to it - 1)(set:_rv_hit to "dodge")]
+	(else:)[(set:_rv_e to "touch allow")(set:$lemon_shift's "heat" to (min:10,it + 1))(set:$lemon_shift's "rough" to it + 1)(set:_rv_hit to "groped")]
+](else-if:_rv_c is "😏")[
+	(if:$lemon_shift's "will" > 0 and $lemon_shift's "heat" < $lemon_shift's "give")[(set:_rv_e to "flash dodge")(set:$lemon_shift's "will" to it - 1)(set:_rv_hit to "dodge")]
+	(else:)[(set:_rv_e to "flash allow")(set:$lemon_shift's "heat" to (min:10,it + 1))(set:$lemon_shift's "rough" to it + 1)(set:_rv_hit to "flashed")]
+](else-if:_rv_c is "🤪")[
+	(if:$lemon_shift's "wit" > 0)[(set:_rv_e to "mock dodge")(set:$lemon_shift's "wit" to it - 1)(set:_rv_hit to "mocked")]
+	(else:)[(set:_rv_e to "mock allow")(set:$lemon_shift's "heat" to (min:10,it + 1))(set:$lemon_shift's "rough" to it + 1)(set:_rv_hit to "mocked")]
+](else-if:_rv_c is "😈")[
+	(if:$lemon_shift's "heat" >= $lemon_shift's "give" + 2 and $lemon_shift's "behind" is "none")[(set:_rv_e to "back allow")(set:$lemon_shift's "behind" to "customer")(set:$lemon_shift's "behind turns" to 2)(set:$lemon_shift's "shorts" to "off")(set:$lemon_shift's "heat" to (min:10,it + 1))(set:$lemon_shift's "rough" to it + 1)(set:_rv_hit to "behind")]
+	(else:)[(set:_rv_e to "back refuse")]
+]
+(if:$lemon_hit_rank's _rv_hit > $lemon_hit_rank's ($lemon_shift's "hit"))[(set:$lemon_shift's "hit" to _rv_hit)]
+(set:$lemon_result to (dm:"cust",_rv_c,"event",_rv_e,"step",_rv_step,"left",_rv_left))
+(set:$lemon_shift's "turn" to it + 1)
+(set:$lemon_act to 0)
+}
+
+:: lemon line result
+{(display:"lemon sidebar")(set:_lr to $lemon_result)}(vid:$lemon_clips's (_lr's "event"))
+{(if:_lr's "left" is "true")[(twirl:"Somewhere behind the curtain, a zipper goes up, and a red-faced guy slips out the side of the booth and walks off down the beach without his lemonade.","The curtain twitches, and the guy who went back there earlier ducks out the side, grinning at nobody.") ](if:_lr's "step" is "won")[(display:"lemon say backed off")](else:)[(if:_lr's "step" is "lost")[(display:"lemon say step lost") ](display:"lemon say " + _lr's "event")]
+(nl:1)(display:"lemon tell")(display:"lemon mutter")
+(nl:1)(display:"lemon line show")}
+<div class='options'>(if:$lemon_shift's "turn" > 3)[(link:"Step up to the counter")[(cs:"lemon your turn")]](else:)[(link:"Wait your turn")[(cs:"lemon line")]](link:"Leave the line")[(display:"lemon exit")]</div>
+
+:: lemon say step lost
+{(twirl:"You tell him to knock it off. He looks you over, laughs, and turns right back around. A couple of people behind you snicker.","“Hey, come on, man.” He doesn't even look at you. “Wait your turn, buddy.” Somebody in line whistles.","You try to get between him and the counter, but he just shoulders past you, and the people behind you start jeering.")}
+
+:: lemon say backed off
+{(twirl:"You tap him on the shoulder and tell him to knock it off. He sizes you up, decides it isn't worth it, and just orders his lemonade like a normal person.","“Hey. Leave her alone and order.” He turns around, sees you, and suddenly gets very interested in the menu.","You lean in and tell him quietly that he's holding up the line. He grumbles, pays, and goes.") She catches your eye over his shoulder, and for half a second the pill's smile slips and a real one shows through. (twirl:"“Thanks,” she mouths.","She mouths a quick “thank you.”","She gives you a tiny grateful nod.")}
+
+:: lemon say buy
+{(twirl:"He orders a large, pays in quarters, and wanders off happy. That's it. Nothing happens. It's almost strange.","She pours his cup, he says thanks, and he goes. For a second the stand is just a lemonade stand.","He buys two cups, one for his kid. She gives the kid a little wave, and the kid waves back.")}
+
+:: lemon say woman nice
+{(twirl:"The woman pays and hesitates. “Are you okay, honey?” The girl nods too fast and pours her cup.","“You know you don't have to work here, right?” the woman says quietly. The girl smiles and doesn't answer, and the woman leaves shaking her head.","She orders, pays and gives the girl a long, worried look before she walks off.")}
+
+:: lemon say woman mean
+{(twirl:"“Slut,” the woman says, just loud enough, and puts her money on the counter instead of in the girl's hand. The girl flushes darker and looks down.","The woman takes her cup and says, “Disgusting,” to nobody in particular. The girl's shoulders drop.","“I don't know why I come here,” the woman mutters, and the girl's bright smile cracks for a second before the pill puts it back.")}
+
+:: lemon say touch dodge
+{(twirl:"She sees his hand coming and turns to grab a cup at just the right moment, so he ends up patting the counter. She's quick, but she's breathing harder afterward.","She sidesteps his hand with a little laugh, like it's a game, and slides his lemonade into it instead. It costs her something, though. She sags against the cooler when he's gone.","She twists away from his reach, still smiling, and hands him his change. Then she wipes her forehead and takes a long breath.")}
+
+:: lemon say touch allow
+{(twirl:"She doesn't move fast enough, or doesn't try. His hand goes right where he wanted it, and he squeezes while she pours. She moans before she can stop herself.","His hand lands on her and stays there. She keeps pouring with her eyes half closed, and the lemonade runs over the top of the cup.","She lets him. His hand roams over the top of her bikini while she counts his change, and the people behind him start cheering him on.")}
+
+:: lemon say flash dodge
+{(twirl:"“Nice try,” she says, and taps the menu. “Two cups is eight bucks. Nothing on there says anything about tops.” A few people laugh, and he pays.","She leans on the counter, smiles, and talks circles around him until he's buying two cups and doesn't quite know why. She looks drained once he's gone.","“Tell you what,” she says sweetly, “buy four and I'll think about it.” He buys four. She doesn't think about it. It takes a lot out of her, though.")}
+
+:: lemon say flash allow
+{(twirl:"She hesitates, but the pill wins. She tugs the yellow top down, and the whole line cheers. He puts a twenty on the counter and doesn't wait for change.","She glances at the line, bites her lip and pulls the top down. He takes a picture. Everybody does.","She flashes him, quick, and then she can't seem to make herself pull the top back up right away. The line loves it.")}
+
+:: lemon say mock dodge
+{(twirl:"She laughs right along with him and tosses back a joke that gets the whole line laughing at him instead. He pays and slinks off. She's running out of jokes, though.","She leans in and gives him all her attention, chatting with him until he forgets he was making fun of her. It works, but she looks tired once he's gone.","“Wow, you sound just like me,” she says. “Do the part where I'm actually funny.” The line howls, and he pays without another word.")}
+
+:: lemon say mock allow
+{(twirl:"She tries to come back at him, but nothing comes out. The line laughs at her, not with her, and her cheeks go red under the tan.","“She's a dumb ho!” he tells everybody, and she just keeps pouring, because the pill won't let her do anything else.","He keeps it up until people behind him start joining in. She stares at the pitcher and doesn't look up.")}
+
+:: lemon say back refuse
+{(twirl:"“Not a chance,” she says, with a smile that doesn't move. “Lemonade's out here.” He grumbles and buys a cup anyway.","“Employees only back there,” she says. He laughs like she's kidding. She isn't, not yet.","She shakes her head and slides him a cup. “Just lemonade today.”")}
+
+:: lemon say back allow
+{(twirl:"She looks at the curtain, and then at him, and swallows. “Around the side,” she whispers. A minute later the curtain bulges, and she grabs the edge of the counter with both hands.","She doesn't say yes, exactly. She just doesn't say no, and he's around the side and under the curtain before she can change her mind. She keeps serving, gasping between customers.","“Quick,” she breathes. He disappears around the side of the stand. Her shorts land on the sand behind the booth a second later.")}
+
+:: lemon mutter
+{(set:_mu_t to $lemon_shift's "turn")(if:_mu_t <= 3)[(set:_mu_c to ($lemon_shift's "line")'s (_mu_t))(set:_mu_rough to (a:"touch allow","flash allow","mock allow","back allow") contains $lemon_result's "event")
+(print:_mu_c) (if:_mu_rough)[(cond:
+	_mu_c is "👨",(twirl:"*She seems... happy?*","“Guess she likes her job.”","*What's going on back there?*"),
+	_mu_c is "👩",(twirl:"*That's disgusting.*","“Are you ok?”","*She's really letting them...*"),
+	_mu_c is "🤗",(twirl:"“My turn next!”","“Me me me!”","*I'd love to be behind her.*"),
+	_mu_c is "😏",(twirl:"*She's easy.*","*Typical.*","-smiles knowingly-"),
+	_mu_c is "🤪",(twirl:"-guffaws-","-cackles-","*Hehe.*"),
+	_mu_c is "😈",(twirl:"“Can I go back there?”","-grins widely-","“My turn!”"),
+	"")](else:)[(cond:
+	_mu_c is "👨",(twirl:"*Can we move this along?*","-checks his watch-","*Finally.*"),
+	_mu_c is "👩",(twirl:"*I just want my lemonade.*","-taps her foot-","*Don't know why I come here.*"),
+	_mu_c is "🤗",(twirl:"*Boring.*","-grumbles-","*Come on...*"),
+	_mu_c is "😏",(twirl:"*Amateur.*","-smirks-","*Watch how it's done.*"),
+	_mu_c is "🤪",(twirl:"-grumbles-","*Lame.*","-cackles anyway-"),
+	_mu_c is "😈",(twirl:"*Hurry up.*","-stares at the curtain-","-grins-"),
+	"")]]}
+
+:: lemon tell
+{(set:_tl to $lemon_shift)}(if:_tl's "reluct" >= 7 and _tl's "heat" >= _tl's "give")[(twirl:"She's flushed and trembling, and she keeps whispering “no, no, no” under her breath even while her body leans into every touch.","She looks horrified at herself. Her hips keep moving, and her face keeps saying she wishes they wouldn't.")](else-if:_tl's "reluct" >= 7)[(twirl:"She keeps tugging the bikini top back into place and won't meet anybody's eyes.","Every time somebody laughs, she flinches, like she's sure it's about her.","She looks like she'd rather be anywhere else, and she keeps glancing at the curtain behind her like it might bite.")](else-if:_tl's "heat" >= 8)[(twirl:"Her eyes have gone glassy, and she's breathing through her mouth. Sweat runs down between her breasts, and she doesn't seem to notice.","She's barely holding it together. Every time someone hands her money, her fingers linger on theirs.")](else-if:_tl's "energy" is 0)[(twirl:"She's slumped against the cooler between customers, sweating, and she moves like her legs are made of sand.","She's run out of steam. She doesn't even try to step out of anybody's reach anymore.")](else-if:_tl's "wit" is 0)[(twirl:"The one-liners have dried up. She just pours, smiling with her mouth and not her eyes.","She opens her mouth for a comeback, and nothing comes. She's out of jokes.")](else-if:_tl's "will" is 0)[(twirl:"She keeps her eyes down now. Whatever anybody tells her to do, she's not going to argue.","She's stopped saying no to anything. She just nods and does what she's told.")](else-if:_tl's "heat" >= _tl's "give")[(twirl:"Her cheeks are flushed, and she keeps shifting her hips behind the counter like she can't get comfortable.","She's hot in every sense of the word, and she's having trouble focusing on making change.")](else:)[(twirl:"She's bright and chirpy, calling out “Hot N Ready lemonade, get it while it's cold!” like she's been doing it all summer.","She's still fresh, quick on her feet and quick with a smile.")]
+
+:: lemon your turn
+{(display:"lemon sidebar")(display:"lemon key")}(pic:"scenes/office/sales demo/hot and ready/pic/booth.jpg","right")
+{You finally reach the front of the line. Up close, she smells like sunscreen and sugar, and the pill's heat comes off her in waves. (if:$lemon_numbers contains $lemon_key)[Something in her face changes when she sees it's you. She knows you.](else-if:(safeget:$lemon_gratitude,$lemon_key,"num",0) >= 6)[She recognizes you, and her shoulders come down a little.](else-if:(safeget:$lemon_gratitude,$lemon_key,"num",0) < 0)[She recognizes you, and she braces herself.] (display:"lemon tell")
+“What can I get you?”}
+<div class='options'>(link:"Just buy a lemonade ($" + (str:$lemon_price) + ")")[(set:$lemon_act to "buy")(display:"lemon turn")(cs:"lemon turn result")](link:"Reach across the counter and touch her")[(set:$lemon_act to "touch")(display:"lemon turn")(cs:"lemon turn result")](link:"Tell her to show you her tits")[(set:$lemon_act to "flash")(display:"lemon turn")(cs:"lemon turn result")](link:"Make fun of her")[(set:$lemon_act to "mock")(display:"lemon turn")(cs:"lemon turn result")](link:"Flirt with her, for real")[(set:$lemon_act to "flirt")(display:"lemon turn")(cs:"lemon turn result")](link:"Ask if you can come around back")[(set:$lemon_act to "curtain")(display:"lemon turn")(if:$lemon_result's "event" is "curtain yes")[(set:$lemon_curtain to 1)(cs:"lemon curtain")](else:)[(cs:"lemon turn result")]](link:"Take it easy on her")[(cs:"lemon kind")]</div>
+
+:: lemon turn
+{
+(display:"lemon key")
+(set:_tn_s to $lemon_shift)
+(set:_tn_hi to _tn_s's "reluct" >= 7)
+(set:_tn_e to "buy")
+(if:$lemon_act is "buy")[(set:_tn_e to "buy")]
+(else-if:$lemon_act is "touch")[
+	(if:_tn_s's "energy" is 0 or _tn_s's "heat" >= _tn_s's "give")[(set:_tn_e to "touch yes")(set:$lemon_shift's "heat" to (min:10,it + 1))(set:$lemon_points_add to (cond:_tn_hi,-4,-2))]
+	(else:)[(set:_tn_e to "touch no")(set:$lemon_shift's "energy" to it - 1)(set:$lemon_points_add to (cond:_tn_hi,-2,-1))]
+](else-if:$lemon_act is "flash")[
+	(if:_tn_s's "will" is 0 or _tn_s's "heat" >= _tn_s's "give")[(set:_tn_e to "flash yes")(set:$lemon_shift's "heat" to (min:10,it + 1))(set:$lemon_points_add to (cond:_tn_hi,-4,-2))]
+	(else:)[(set:_tn_e to "flash no")(set:$lemon_shift's "will" to it - 1)(set:$lemon_points_add to (cond:_tn_hi,-2,-1))]
+](else-if:$lemon_act is "mock")[
+	(if:_tn_s's "wit" > 0)[(set:_tn_e to "mock wit")(set:$lemon_shift's "wit" to it - 1)(set:$lemon_points_add to (cond:_tn_hi,-3,-2))]
+	(else:)[(set:_tn_e to "mock nowit")(set:$lemon_shift's "heat" to (min:10,it + 1))(set:$lemon_points_add to (cond:_tn_hi,-6,-4))]
+](else-if:$lemon_act is "flirt")[
+	(set:_tn_target to (get_charm:) + (floor:_tn_s's "heat" / 3) + (cond:_tn_s's "reluct" <= 3,2,_tn_hi,-2,0))
+	(if:(twist:1,12) <= _tn_target)[
+		(set:$lemon_points_add to 1)
+		(if:_tn_s's "heat" >= 7 and not _tn_hi and _tn_s's "behind" is "none")[(set:_tn_e to "flirt invite")(set:$lemon_shift's "invite" to "true")](else:)[(set:_tn_e to "flirt yes")]
+	](else:)[(set:_tn_e to "flirt no")]
+](else-if:$lemon_act is "curtain")[
+	(if:_tn_s's "behind" is not "none")[(set:_tn_e to "curtain busy")]
+	(else-if:_tn_s's "invite" is "true" or _tn_s's "heat" >= (max:7,_tn_s's "give" + 2))[(set:_tn_e to "curtain yes")(if:_tn_s's "invite" is not "true")[(set:$lemon_points_add to (cond:_tn_hi,-6,-4))]]
+	(else:)[(set:_tn_e to "curtain no")(set:$lemon_points_add to -2)]
+]
+(if:(datatype:$lemon_points_add) is number)[(unless:$lemon_points_add is 0)[(display:"lemon gratitude add")]]
+(unless:_tn_e is "curtain yes")[(pay_money:$lemon_price)]
+(set:$lemon_shift's "done" to "true")
+(set:$lemon_visits to it + 1)
+(set:$lemon_result to (dm:"event",_tn_e,"match","false","joke","none"))
+(set:$lemon_act to 0)
+}
+
+:: lemon turn result
+{(display:"lemon sidebar")(set:_trr to $lemon_result's "event")(set:_trr_clip to (cond:_trr is "touch yes","serve/05 allow fondle.mp4",_trr is "flash yes","serve/03 flash.mp4",_trr is "mock wit" or _trr is "mock nowit","serve/04 entertain.mp4",_trr is "flirt invite","serve/06 serve fuck.mp4","serve/02 serve.mp4"))}(vid:"scenes/office/sales demo/hot and ready/" + _trr_clip)
+{(display:"lemon say turn " + _trr)}
+<div class='options'>(if:(a:"touch yes","flash yes") contains _trr)[(gain_arousal:1)](if:_trr is "flirt invite")[(link:"Slip around the side of the stand")[(set:$lemon_curtain to 1)(cs:"lemon curtain")](link:"Maybe next time")[(display:"lemon exit")]](else:)[(link:"Walk away with your lemonade")[(display:"lemon exit")]]</div>
+
+:: lemon say turn buy
+{(twirl:"You order a lemonade and pay. She pours it, slides it over and says, “Enjoy!” in that bright pill voice, and her eyes are already on the next customer.","You just buy a lemonade. It's cold, and it's sweeter than it needs to be. That was refreshing!","You hand over a dollar and take your cup. She gives you a smile that's mostly professional.")}
+
+:: lemon say turn touch yes
+{(twirl:"You reach across the counter, and she doesn't have anything left to stop you with. She shudders under your hand and keeps pouring, and the people behind you whoop.","Your hand finds her, and she leans into it before she can help herself. Her eyes slide shut. When she opens them again, she won't look at you.","She sees your hand coming and doesn't move. Her skin is fever hot. She lets out a soft, helpless noise, and the line cheers.") (if:$lemon_shift's "reluct" >= 7)[Her face is bright red, and she whispers something that sounds a lot like “please don't.”]}
+
+:: lemon say turn touch no
+{(twirl:"She twists out of reach with a laugh, like you're playing a game, and pushes your lemonade into your hand instead. “Next!”","She steps back from the counter right as your hand gets there, and you end up holding a cup of lemonade you don't remember paying for. You did, though.","She sidesteps you so smoothly that it looks rehearsed. “Hands where I can see them, sir.” The line laughs.")}
+
+:: lemon say turn flash yes
+{(twirl:"She looks at you, then at the line, and pulls the yellow top down. It stays down a beat too long. The whole line loses its mind.","“Okay,” she breathes, and does it. The pill makes her proud of it for about two seconds, and then her real face catches up and she yanks the top back into place.","She flashes you. Somebody behind you takes a picture, and she flinches at the click.")}
+
+:: lemon say turn flash no
+{(twirl:"“Wow, never heard that one before,” she says, and slides your cup over. “That'll be a dollar. Tits are not on the menu.”","She just smiles and talks right over you, chattering about fresh lemons until you're holding your lemonade and somehow walking away.","“Tempting,” she says, in a voice that says it isn't. “Next!”")}
+
+:: lemon say turn mock wit
+{(twirl:"You crack a joke about her. She leans over the counter and gives you all her attention, a private little conversation that leaves you feeling clever and her looking tired.","She laughs at your joke like it's the funniest thing she's heard all day. It isn't, and you both know it. She's buying the line's goodwill with you, and it's costing her.","She turns your joke around so fast that the line laughs at you instead, but she has to dig deep to find it.")}
+
+:: lemon say turn mock nowit
+{(twirl:"You make fun of her, and she's got nothing left to throw back. The line picks it up and runs with it. She just stands there and takes it, pouring with shaking hands.","She opens her mouth to answer you, and nothing comes out. Somebody behind you yells, “Dumb ho!” and the whole line laughs. She doesn't look up again.","It's a cheap shot, and it lands. The people behind you love it. She doesn't.")}
+
+:: lemon say turn flirt yes
+{(twirl:"You don't paw at her. You just talk to her like a person, and something about it makes her laugh for real. “Okay,” she says, “that was smooth.” She writes a little heart on your cup.","You tell her she's doing a hard job well, and you mean it. She blinks, and for a second she isn't the Hot N Ready girl at all. “Thanks,” she says. “Seriously.”","You flirt, but you keep your hands to yourself, and that seems to be the trick. She leans on the counter a little longer than she has to.")}
+
+:: lemon say turn flirt invite
+{(twirl:"You flirt with her, and she flirts right back, hot and breathless. Then she glances at the side of the booth. “Hey,” she whispers. “It's quieter around back. If you want.”","She laughs at what you say, and then she bites her lip and tilts her head toward the curtain. “Come around the side,” she murmurs. “I could use somebody nice back there.”")}
+
+:: lemon say turn flirt no
+{(twirl:"You give it your best shot. She smiles politely, the way she smiles at everybody, and hands you your lemonade. “Have a nice day!”","You try to flirt, and it comes out awkward. She's kind about it, at least. “Enjoy the lemonade.”","She doesn't seem to hear the flirting under the noise of the line. “Next!”")}
+
+:: lemon say turn curtain no
+{(twirl:"“Not a chance,” she says. Her smile doesn't move at all. “Lemonade's out here.”","“Employees only,” she says, and looks past you to the next customer.","She looks at you like you just asked to borrow her toothbrush. “Lemonade. Out here. One dollar.”") (if:$lemon_shift's "reluct" >= 7)[Her hands are shaking when she pours your cup.]}
+
+:: lemon say turn curtain busy
+{(twirl:"“Somebody's already back there,” she says, through her teeth. The curtain behind her bulges as if to prove it.","She grips the counter and shakes her head. “Occupied,” she gasps.")}
+
+:: lemon curtain
+{(display:"lemon sidebar")(set:_cu to $lemon_curtain)(set:_cu_male to not (is_fem:))}(if:_cu is 1)[(vid:"scenes/office/sales demo/hot and ready/endure/01 grope.mp4")(display:"lemon say curtain in")](else-if:_cu is 2)[(vid:"scenes/office/sales demo/hot and ready/endure/01 strip.mp4")(display:"lemon say curtain strip")](else-if:_cu is 3)[(vid:"scenes/office/sales demo/hot and ready/endure/03 finger.mp4")(display:"lemon say curtain finger")](else-if:_cu is 4)[(vid:"scenes/office/sales demo/hot and ready/endure/04 water.mp4")(display:"lemon say curtain water")](else-if:_cu is 5)[(vid:"scenes/office/sales demo/hot and ready/endure/0" + (twirl:"7","8","9") + " fuck.mp4")(display:"lemon say curtain fuck")](else-if:_cu is 6)[(vid:"scenes/office/sales demo/hot and ready/19 cum.mp4")(display:"lemon say curtain cum")]
+<div class='options'>(if:_cu is 6)[(set_arousal:0)<mark>You feel much better.</mark>](else:)[(gain_arousal:(cond:_cu is 5,2,1))](if:_cu < 6)[(if:$lemon_shift's "shorts" is "on")[(link:"Pull her shorts down")[(set:$lemon_shift's "shorts" to "off")(set:$lemon_curtain to 2)(cs:"lemon curtain")]](else:)[(link:"Slide a hand between her legs")[(set:$lemon_curtain to 3)(cs:"lemon curtain")](if:_cu_male)[(link:(cond:_cu is 5,"Keep going","Fuck her while she serves"))[(set:$lemon_curtain to 5)(cs:"lemon curtain")](if:_cu is 5)[(link:"Finish")[(set:$lemon_curtain to 6)(cs:"lemon curtain")]]]](link:"Pour your drink over her ass")[(set:$lemon_curtain to 4)(cs:"lemon curtain")]](link:"Slip back out")[(display:"lemon exit")]</div>
+
+:: lemon say curtain in
+{It's hot and close behind the curtain, and it smells like lemons and sweat. From back here, you can see everything the line can't. You put your hands on her hips, and she shivers and keeps pouring. (if:$lemon_shift's "invite" is "true")[“Mm, hi,” she whispers over her shoulder, between customers.](else-if:$lemon_shift's "reluct" >= 7)[She goes stiff under your hands, and you hear her breath catch.](else:)[She doesn't look back. She just pushes her ass into your hands and says “Hot N Ready lemonade!” to the next guy in line, a little too loud.]}
+
+:: lemon say curtain strip
+{(twirl:"You hook your thumbs in her shorts and pull them down. She has to step out of them without letting the line see, and she nearly drops a pitcher.","Her shorts come down easily. She lets out a little squeak and turns it into a cough for the customer at the counter.")}
+
+:: lemon say curtain finger
+{(twirl:"You slide a hand between her legs, and she's soaked. She grips the counter and tries to make change with her knees shaking.","She's so wet that your fingers slip right in. Out front, she's asking someone if they want a large, and her voice cracks on the word.") (display:"lemon curtain mutter")}
+
+:: lemon say curtain water
+{(twirl:"You tip your ice-cold lemonade over her bare ass. She yelps, loud, and the whole line wants to know what's going on back there.","The lemonade hits her fever-hot skin and she jumps, nearly knocking the cups over. “Sorry!” she tells the line. “Bee!”") (display:"lemon curtain mutter")}
+
+:: lemon say curtain fuck
+{(twirl:"You line up behind her and push in. She grabs the counter with both hands and somehow keeps smiling at the customers while you fuck her.","She bends forward over the cooler like she's reaching for ice, and you slide into her. Out front, she's pouring with one hand and holding on with the other.","You take her from behind while she serves. Every thrust rocks the whole stand, and the cups rattle on the counter.") (display:"lemon curtain mutter")}
+
+:: lemon say curtain cum
+{(twirl:"You finish inside her, and she has to bite down on her lip to keep from screaming in front of the whole line. Her legs shake for a full minute afterward.","You come hard, and she moans out loud, right in the middle of handing a kid his change. Then she straightens up and says, “Have a nice day!”")}
+
+:: lemon curtain mutter
+{(twirl:"Out front, somebody asks, “What's going on back there?”","Somebody in line whistles.","“Can I help?” a guy at the counter asks.","Somebody laughs. “Guess she likes her job.”","“Is there someone back there?” a woman asks.")}
+
+:: lemon kind
+{(display:"lemon sidebar")(display:"lemon key")}(pic:"scenes/office/sales demo/hot and ready/pic/booth.jpg","right")
+{You decide to go easy on her. She's had a rough enough day already. (display:"lemon tell")}
+<div class='options'>(link:"“Take your time. I'm in no hurry.”")[(set:$lemon_act to "time")(display:"lemon kind turn")(cs:"lemon kind result")](if:$character's "money" >= $lemon_price + $lemon_tip)[(link:"Leave her a $" + (str:$lemon_tip) + " tip")[(set:$lemon_act to "tip")(display:"lemon kind turn")(cs:"lemon kind result")]](link:"Ask her for one of her jokes, and laugh")[(set:$lemon_act to "joke")(display:"lemon kind turn")(cs:"lemon kind result")](link:"“Hey. Are you okay?”")[(set:$lemon_act to "okay")(display:"lemon kind turn")(cs:"lemon kind result")](link:"Back")[(cs:"lemon your turn")]</div>
+
+:: lemon kind turn
+{
+(display:"lemon key")
+(set:_kt_hit to $lemon_shift's "hit")
+(set:_kt_match to "false")
+(if:$lemon_act is "time" and _kt_hit is "dodge")[(set:_kt_match to "true")]
+(if:$lemon_act is "tip" and _kt_hit is "quiet")[(set:_kt_match to "true")]
+(if:$lemon_act is "joke" and _kt_hit is "mocked")[(set:_kt_match to "true")]
+(if:$lemon_act is "okay" and (a:"groped","flashed","behind") contains _kt_hit)[(set:_kt_match to "true")]
+(set:$lemon_points_add to 2)
+(if:_kt_match is "true")[(set:$lemon_points_add to it + 2)]
+(if:$lemon_shift's "rough" >= 2)[(set:$lemon_points_add to it + 2)]
+(if:$lemon_shift's "reluct" >= 7)[(set:$lemon_points_add to it + 2)]
+(display:"lemon gratitude add")
+(pay_money:$lemon_price)
+(if:$lemon_act is "tip")[(pay_money:$lemon_tip)]
+(if:$lemon_act is "okay" or $lemon_act is "time")[(set:$lemon_shift's "energy" to (min:3,it + 1))]
+(if:$lemon_act is "joke")[(set:$lemon_shift's "wit" to (min:3,it + 1))]
+(set:$lemon_shift's "done" to "true")
+(set:$lemon_visits to it + 1)
+(set:_kt_new to "false")
+(if:$lemon_gratitude's $lemon_key >= $lemon_number_at and not ($lemon_numbers contains $lemon_key))[(set:_kt_new to "true")]
+(set:$lemon_result to (dm:"event","kind " + $lemon_act,"match",_kt_match,"number",_kt_new))
+(set:$lemon_act to 0)
+}
+
+:: lemon kind result
+{(display:"lemon sidebar")(set:_kr to $lemon_result)}(vid:"scenes/office/sales demo/hot and ready/serve/02 serve.mp4")
+{(display:"lemon say " + _kr's "event")(if:_kr's "match" is "true")[ (display:"lemon say kind match")]}
+<div class='options'>(if:_kr's "number" is "true")[(link:"She's writing something on your cup")[(cs:"lemon number")]](else:)[(link:"Walk away with your lemonade")[(display:"lemon exit")]]</div>
+
+:: lemon say kind time
+{(twirl:"You tell her to take her time. She blinks at you like nobody has said that to her all day, and then she lets out a long breath and pours your cup slowly, like a person instead of a machine.","“No rush,” you tell her. “Seriously.” Her shoulders drop half an inch, and she leans on the counter for a second to catch her breath.")}
+
+:: lemon say kind tip
+{(twirl:"You pay for your lemonade and drop a five in the tip jar. She stares at it, then at you. “Oh. Thank you.” It comes out in her real voice.","You leave her a five and don't ask for anything. She looks at the bill like she's trying to figure out the catch.")}
+
+:: lemon say kind joke
+{You ask if she's got any good ones. She perks up. “(twirl:"How do you like lemons? I think they're sublime.","Lemons and limes don't get along. They're bitter rivals.","Lemons are such positive fruits. They always squeeze the day.","I lost my last job at a lemonade stand, because I couldn't concentrate.","What did the lemon say to the guy in line? Quit grabbing, I'm already squeezed.","Why did the lemonade stand get a ticket? It was caught pouring too fast.","How do you know a lemon is sad? It's looking a little bitter.","What's yellow and always in a hurry? Lemonade on a ninety degree day.")” You laugh, and you mean it, and she laughs too. It's the first laugh you've heard out of her that sounds like hers.}
+
+:: lemon say kind okay
+{You lower your voice. “Hey. Are you okay?” For a second she doesn't answer. (twirl:"Then she nods, and her eyes are wet. “Yeah. I'm okay. Thanks for asking. Nobody asks.”","Then she laughs, shaky. “I'm on the pill. I'm great. Everything's great.” She wipes her eyes with the back of her wrist. “But thanks.”","“I will be,” she says quietly. “Shift's almost over.”")}
+
+:: lemon say kind match
+{(twirl:"It's exactly what she needed after the last few customers, and you can see it land.","After what the line just put her through, it means a lot more than it should.","She looks at you a little longer than she needs to, like she's trying to remember your face.")}
+
+:: lemon number
+{(display:"lemon key")(set:_nm_kind to $lemon_shift's "kind")(set:_nm_id to $lemon_shift's "id")(unless:$lemon_numbers contains $lemon_key)[(set:$lemon_numbers to it + (a:$lemon_key))](display:"lemon number record")(display:"lemon sidebar")}(pic:"dragonmods/wharf/lemonade/NumberCup.jpg")
+{(display:"lemon number " + _nm_kind)}
+<div class='options'>(if:_nm_kind is "girl")[<mark>$lemon_reveal_name gave you her number.</mark>](else-if:_nm_kind is "demo" and (is_fem:))[<mark>$lemon_reveal_name gave you his number.</mark>](else-if:_nm_kind is "regular")[<mark>You met $lemon_reveal_name.</mark>](link:"Walk away with your lemonade")[(display:"lemon exit")]</div>
+
+:: lemon number record
+{
+(set:_nr_kind to $lemon_shift's "kind")
+(set:_nr_id to $lemon_shift's "id")
+(set:$lemon_reveal_name to "her")
+(set:$lemon_reveal_girl to "none")
+(if:_nr_kind is "girl" and (datatype:$npcs) is datamap)[
+	(if:$npcs contains _nr_id)[
+		(set:$lemon_reveal_name to (text:(safeget:$npcs's _nr_id,"name","str","her")))
+		(unless:(safeget:$npcs's _nr_id,"events","array",(a:)) contains "got number")[(set:$npcs's _nr_id's "events" to (safeget:$npcs's _nr_id,"events","array",(a:)) + (a:"got number"))]
+		(unless:$npcs's _nr_id's "events" contains "name")[(set:$npcs's _nr_id's "events" to it + (a:"name"))]
+	]
+]
+(if:(_nr_kind is "demo" or _nr_kind is "regular") and (datatype:$npcs_men) is datamap)[
+	(if:$npcs_men contains _nr_id)[
+		(set:$lemon_reveal_name to (text:(safeget:$npcs_men's _nr_id,"name","str","him")))
+		(unless:(safeget:$npcs_men's _nr_id,"events","array",(a:)) contains "name")[(set:$npcs_men's _nr_id's "events" to (safeget:$npcs_men's _nr_id,"events","array",(a:)) + (a:"name"))]
+	]
+]
+(if:_nr_kind is "regular" and (datatype:$mf_reluctance) is datamap)[
+	(if:$mf_reluctance contains _nr_id)[
+		(set:$lemon_reveal_girl to (text:$mf_reluctance's _nr_id's "girl name"))
+		(set:$mf_reluctance's _nr_id's "number" to "true")
+	]
+]
+(if:_nr_kind is "demo" and (is_fem:))[(set:$lemon_buddy_id to _nr_id)(display:"lemon number buddy")]
+(if:_nr_kind is not "temp" and (exists:"mf met"))[(set:$mf_met_id to _nr_id)(display:"mf met")]
+}
+
+:: lemon number buddy
+{
+(set:_bd_id to "npc " + $lemon_buddy_id)
+(if:(datatype:$relationships) is datamap and (datatype:$npcs_men) is datamap)[
+	(if:$npcs_men contains $lemon_buddy_id)[
+		(unless:(datatype:$blocked_fuckbuddies) is array)[(set:$blocked_fuckbuddies to (a:))]
+		(set:$blocked_fuckbuddies to it - (a:_bd_id,$lemon_buddy_id))
+		(unless:$relationships contains _bd_id)[(dm-add:$relationships,_bd_id,(dm:"id",_bd_id,"name",$lemon_reveal_name,"gender","male","respect",0,"dom",0,"friendship",2,"attraction",3,"tags",(a:"fuckbuddy")))]
+		(unless:$relationships's _bd_id's "tags" contains "fuckbuddy")[(set:$relationships's _bd_id's "tags" to it + (a:"fuckbuddy"))]
+		(set:$fuckbuddies to (findfuckbuddies:))
+	]
+]
+(set:$lemon_buddy_id to 0)
+}
+
+:: lemon number girl
+{She glances at the line, then grabs a marker and writes on the side of your cup while she pours. When she hands it over, she leans in close enough that nobody else can hear. “This isn't really me. It's the pill. I'm $lemon_reveal_name.” She taps the cup. “Call me when I look like myself again.” Then she straightens up and the Hot N Ready smile slides back into place. “Next!”}
+
+:: lemon number demo
+{She grabs your wrist when you reach for the cup, and her voice drops to a desperate whisper. “Listen. I'm a guy. I'm $lemon_reveal_name. I needed the commission, so I'm doing their stupid sales demo, and I can't stand another hour of this.” She scribbles on your cup with a shaking hand. (if:(is_fem:))[“That's my number. Call me when I'm me again. I owe you a drink, at least.”](else:)[“That's just so you know who to say hi to, when I'm back to normal. Please don't tell anyone.”] Then the pill takes over again, and she's chirping at the next customer like nothing happened.}
+
+:: lemon number regular
+{She laughs when she sees how carefully you're being with her, and writes on your cup in loopy handwriting with a little heart. “You're sweet. I'll tell you a secret, since you're sweet.” She leans over the counter. “I used to be $lemon_reveal_name. I took the job for the money and kept taking the pill because, honestly? I like her better.” She winks. “Everybody calls me $lemon_reveal_girl now. Come say hi sometime.”}
+
+:: lemon number temp
+{She smiles at you, a real smile, tired around the edges. “You're nice. I'd give you my number, but I'm only here for the summer, and I'm going back to being somebody you'd never recognize.” She hands you your cup. “Thanks, though. Really.”}
+
+:: mf work talk lemonade
+{(twirl:"“I work the Hot N Ready stand on the beach,” she says. “Lemonade, a pill and a curtain. You can guess the rest.”","“I pour lemonade at the Hot N Ready stand,” she says, and turns a little pink. “On the pill. It's a whole thing.”","“Lemonade stand on North Beach,” she says. “The money's good. The customers are not.”")}

@@ -1,0 +1,386 @@
+:: als initialize [initialize]
+{
+(set:$als_installed to "true")(set:$als_home to (dm: "home",(dm:"home name","Your House",
+"sleep location","Your Bedroom",
+"planner","activities menu",
+"duration",1000,
+"payments","household contributions",
+"cost",0,
+"night","Night",
+"night options","night options",
+"shower","Shower",
+"morning image","als home morning image",
+"bedroom image","bedroom image",
+"tags",(a:))))(set:$als_home to it + (dm: "hotel",(dm:"home name","Hotel Room",
+"sleep location","Hotel Room",
+"planner","activities menu",
+"duration",0,
+"payments","als hotel room cost",
+"cost",0,
+"night","als night",
+"night options","als night options",
+"shower","als shower",
+"morning image","als hotel image morning",
+"bedroom image","als hotel image night",
+"tags",(a:))))(set:$als_home to it + (dm: "live hotel",(dm:"home name","Hotel Room",
+"sleep location","Hotel Room",
+"planner","activities menu",
+"duration",0,
+"payments","als hotel room cost stay",
+"cost",0,
+"night","als night",
+"night options","als night options",
+"shower","als shower",
+"morning image","als hotel image morning",
+"bedroom image","als hotel image night",
+"tags",(a:))))(set:$als_home to it + (dm: "generic",(dm:"home name","Your Home",
+"sleep location","Your Bedroom",
+"planner","activities menu",
+"duration",0,
+"payments","als hotel room cost stay",
+"cost",1000,
+"night","als night",
+"night options","als night options",
+"shower","als shower",
+"morning image","als generic day image",
+"bedroom image","als generic night image",
+"tags",(a:))))(set:$als_current to "home")(set:$als_temp to "home")($passage_tags:"als_define_space")
+}
+:: als init new [init_new]
+{
+(if:$als_installed is not "true")[(display:"als initialize")](else:)[(display:"als backfill")(set:_als_saved to $als_home)($passage_tags:"als_define_space")(for:each _space,...(datanames:_als_saved))[(set:$als_home's _space to _als_saved's _space)]]
+}
+:: als backfill
+{
+(unless:(datanames:$als_home's "home") contains "morning image")[(set:$als_home's "home"'s "morning image" to "als home morning image")]
+(unless:(datanames:$als_home) contains "live hotel")[(set:$als_home to it + (dm: "live hotel",(dm:"home name","Hotel Room",
+"sleep location","Hotel Room",
+"planner","activities menu",
+"duration",0,
+"payments","als hotel room cost stay",
+"cost",0,
+"night","als night",
+"night options","als night options",
+"shower","als shower",
+"morning image","als hotel image morning",
+"bedroom image","als hotel image night",
+"tags",(a:))))]
+(unless:(datanames:$als_home) contains "generic")[(set:$als_home to it + (dm: "generic",(dm:"home name","Your Home",
+"sleep location","Your Bedroom",
+"planner","activities menu",
+"duration",0,
+"payments","als hotel room cost stay",
+"cost",1000,
+"night","als night",
+"night options","als night options",
+"shower","als shower",
+"morning image","als generic day image",
+"bedroom image","als generic night image",
+"tags",(a:))))]
+}
+:: als overnight [advance_day_post]
+{
+(if:$als_installed is not "true")[(display:"als initialize")]
+}
+:: als pre slot check [pre_slot_check]
+{
+(if:$als_temp is not "home")[
+(set:_als_shower to (safeget:$als_home's $als_temp,"shower","string","als shower"))
+(if:$activity_selected is "Shower" and _als_shower is not "als shower")[(set:$next to _als_shower)(set:$activity_selected to $next)]
+]
+}
+:: activities [around]
+{
+(set:_als_phase to "clock")(display:"als sync residence")
+(set:_als_away to $als_temp is not "home" or $als_current is not "home")
+(if:_als_away)[($passage_tags:"als_activities_pre")(display:(safeget:$als_home's $als_temp,"morning image","string","als generic day image"))]
+(display:_around)
+(unless:$als_current is "home")[(display:$als_home's $als_current's "payments")]
+}
+:: Night [around]
+{
+(set:_als_phase to "night")(display:"als sync residence")
+(set:_als_night_screen to (safeget:$als_home's $als_temp,"night","string","als night"))
+(if:$als_temp is not "home" and _als_night_screen is not "als night" and (passage_exists:_als_night_screen))[(display:_als_night_screen)](else:)[(display:_around)]
+}
+:: sleep begin [around]
+{
+(set:_als_phase to "night")(display:"als sync residence")
+(if:$als_temp is not "home")[
+	(display:"als sleep begin")
+](else:)[(display:_around)]
+}
+:: als home morning image
+{
+(vid:"places/home/bedroom/bedroom 2.mp4")
+}
+:: als hotel image morning
+{
+(if:$als_hotel_image_morning is a string)[(display:$als_hotel_image_morning)](else:)[(display:"als generic day image")]
+}
+:: als hotel image night
+{
+(if:$als_hotel_image_night is a string)[(display:$als_hotel_image_night)](else:)[(display:"als generic night image")]
+}
+:: als generic day image
+{
+(pic:"dragonmods/als/GenericWharfBedroomDay.jpg")
+}
+:: als generic night image
+{
+(pic:"dragonmods/als/GenericWharfBedroomNight.jpg")
+}
+:: als rent amounts
+{
+(set:$als_week_pay to (safeget:$als_home's $als_current,"week cost","number",0))
+(if:$als_week_pay < 1)[(set:$als_week_pay to $als_home's $als_current's "cost" * 7)]
+(set:$als_day_pay to (ceil:$als_week_pay / 7))
+(set:$als_four_week_pay to $als_week_pay * 4)
+}
+:: als hotel room cost stay
+{
+(display:"als rent amounts")
+    ($centered:[{
+        (show_tooltip:[(color:$palette_colors's 4th)[Days on Lease: [(print:$als_home's $als_current's "duration")]<rent|]],[You can pay ahead on your lease. Click the 💸 icon to pay ahead.])<span class='borderless'>(color:"#6edb6e")[(print:" ")(link:"💸")[<div class='options'>[(link-repeat:"1 day " + (currency:$als_day_pay))[(set:$amount to $als_day_pay)(set:$als_pay_days to 1)(display:"als lease pay ahead")](link-repeat:"7 days " + (currency:$als_week_pay))[(set:$amount to $als_week_pay)(set:$als_pay_days to 7)(display:"als lease pay ahead")](link-repeat:"28 days " + (currency:$als_four_week_pay))[(set:$amount to $als_four_week_pay)(set:$als_pay_days to 28)(display:"als lease pay ahead")]]<options|(nl:1)[]<lease_message|</div>]</span>]
+    }])
+}
+:: als lease pay ahead
+{
+(if:$character's "money" >= $amount)[($pay_money:$amount)(set:$als_home's $als_current's "duration" to it + $als_pay_days)(replace:?rent)[(print:$als_home's $als_current's "duration")](replace:?lease_message)[]](else:)[(replace:?lease_message)[($notification:"You can't afford that.")]]
+}
+:: als hotel room cost
+{
+(if:$als_current is "home")[(display:"household contributions")](else:)[(display:$als_home's $als_current's "payments")]
+}
+:: als sleep begin
+{
+($passage_tags:"als_overnight")(cs:"check overnight messages")
+}
+:: day setup [around]
+{
+(set:_als_was_away to $als_temp is not "home" or $als_current is not "home")
+(display:_around)
+(display:"als rent timer")
+(unless:$als_rent_due is "true")[($passage_tags:"als_start_day")]
+(unless:$als_current is "home")[(set:$current_location to $als_home's $als_current's "home name")]
+(if:_als_was_away)[($passage_tags:"als_day_setup")]
+}
+:: day start link [around]
+{
+(if:$als_rent_due is "true")[<div class='day-start'>(link:"Pay Rent")[(cs:"als rent pay")]</div>](else:)[(display:_around)]
+}
+:: sleep link checks [around]
+{
+(set:$als_sleep_interrupted to "false")($passage_tags:"als_sleep_interrupt")(unless:$als_sleep_interrupted is "true")[(display:_around)]
+}
+:: als rent timer
+{
+(set:$als_rent_due to "false")
+(unless:$als_current is "home")[
+	(set:$als_home's $als_current's "duration" to it - 1)
+	(if:$als_home's $als_current's "duration" < 1)[
+		(set:$als_home's $als_current's "duration" to 0)
+		(set:$als_rent_due to "true")
+	]
+]
+	  (set:$als_temp to $als_current)
+}
+:: als rent pay
+{
+(screen:"location and time",[(display:(safeget:$als_home's $als_current,"morning image","string","als generic day image"))(display:"als rent pay options")])
+}
+:: als rent pay options
+{
+(display:"als rent amounts")
+(set:$als_rent_due to "false")
+<div class='options'>|pay_rent>[(if:$character's "money" >= $als_week_pay)[Rent is Due!(nl:2)(if:$character's "money" >= $als_four_week_pay)[(link:"Pay Rent 28-days")[($pay_money:$als_four_week_pay)(set:$als_home's $als_current's "duration" to it + 28)(set:$als_temp to $als_current)(replace:?pay_rent)[(display:"als start day button")]]](link:"Pay Rent 7-days")[($pay_money:$als_week_pay)(set:$als_home's $als_current's "duration" to it + 7)(set:$als_temp to $als_current)(replace:?pay_rent)[(display:"als start day button")]](link:"Move back to Stepdad's")[(set:$als_current to "home")(set:$als_temp to $als_current)(replace:?pay_rent)[(display:"als start day button")]]](else-if:$character's "money" >= $als_day_pay)[Rent is Due! Uh-oh! You don't have enough for this week's rent!(nl:2)You can partial pay... for now.(nl:2)(link:"Pay Rent (1-day)")[($pay_money:$als_day_pay)(set:$als_home's $als_current's "duration" to it + 1)(set:$als_temp to $als_current)(replace:?pay_rent)[(display:"als start day button")]](link:"Move back to Stepdad's")[(set:$als_current to "home")(set:$als_temp to $als_current)(replace:?pay_rent)[(display:"als start day button")]]](else:)[Rent is due and you can't afford to pay! You'll have to move back to step-dad's house.(nl:2)(link:"Move back to Stepdad's")[(set:$als_current to "home")(set:$als_temp to $als_current)(replace:?pay_rent)[(display:"als start day button")]]]]</div>
+}
+:: als start day button
+{
+      (color:"bisque")[{
+        (link:"Start Day")[{
+          ($passage_tags:"als_start_day")
+          (set:$time_events to (a:))
+          ($notification:(twirl:"Carpe diem!","Rise and shine!","Have a good day!","Another day in paradise...","Make today count.") + " " + (twirl:"☀️🌴","🌅🌺","🏖️☕","🌊🏝️","🦩🍍","🌅","🍳","🌇"))
+          (live:0.1s)[{
+            (set:_handbag_sync_start_day to (handbagpack:"sync"))
+            (set:$time to 1)
+            (display:"events")
+            (stop:)
+          }]
+        }]
+      }]
+}
+:: als away stepdad thanks [advance_time_pre]
+{
+(if:$als_current is not "home" and $stepdad is a datamap)[(if:(datanames:$stepdad) contains "days since thanks")[(set:$stepdad's "days since thanks" to 0)]]
+}
+:: als sync residence
+{
+(set:_als_where to (cond:_als_phase is "day",$als_current,_als_phase is "night",$als_temp,$time >= 1 and $time <= 3,$als_current,$als_temp))
+(if:_als_where is not "home" and (datanames:$als_home) does not contain _als_where)[(set:_als_where to "home")]
+(set:_als_target to (cond:_als_where is "home","family","als " + _als_where))
+(unless:_als_where is "home")[(set:_als_space to _als_where)(display:"als residence row")]
+(unless:(residence:_als_target))[
+(if:(residence:"family") and $als_current is "home")[(display:"als home memory save")]
+(move-residence:_als_target)
+(if:_als_target is "family" and $als_home_memory is a datamap)[(if:$als_current is "home")[(display:"als home memory restore")](set:$als_home_memory to 0)]
+]
+}
+:: als residence row
+{
+(set:_als_row_id to "als " + _als_space)
+(set:_als_room to (cond:$wharf_date_room_hold is a number and $wharf_date_room_hold > 0,$wharf_date_room_hold,$wharf_date_room is a number and $wharf_date_room > 0,$wharf_date_room,0))
+(set:_als_night to $time is 4 or _als_phase is "night")
+(set:_als_media to (cond:
+(safeget:$als_home's _als_space,(cond:_als_night,"night media","day media"),"string","") is not "",(safeget:$als_home's _als_space,(cond:_als_night,"night media","day media"),"string",""),
+_als_space is "wharf apartment","dragonmods/als/apartment/YourRoom" + (cond:_als_night,"Night","Day") + ".jpg",
+(a:"hotel","live hotel") contains _als_space and _als_room > 7,"dragonmods/wharf/generichotel/" + (cond:_als_night,"night/","") + "PortalBedroom" + (text:_als_room) + ".jpg",
+(a:"hotel","live hotel") contains _als_space and _als_room > 0,"dragonmods/wharf/generichotel/" + (cond:_als_night,"night/","") + "HotelRoom" + (text:_als_room) + ".jpg",
+"dragonmods/als/GenericWharfBedroom" + (cond:_als_night,"Night","Day") + ".jpg"))
+(set:_als_drive_start to (safeget:$als_home's _als_space,"drive start","string",(cond:(a:"hotel","live hotel","wharf apartment") contains _als_space,"Wharf Parking Lot","")))
+(set:_als_drive_check to (safeget:$als_home's _als_space,"drive start passage","string",(cond:_als_drive_start is "Wharf Parking Lot","wharf drive place","")))
+(set:_als_row to (dm:"id",_als_row_id,"name",(safeget:$als_home's _als_space,"home name","string","Your Home"),"bedroom image",_als_media,"bedroom storm image",_als_media,"bedroom passage","als residence bedroom","drive location",(safeget:$als_home's _als_space,"drive location","string",(safeget:$als_home's _als_space,"home name","string","Your Home")),"drive start",_als_drive_start,"drive start passage",_als_drive_check))
+(unless:$registered_residences is an array)[(set:$registered_residences to (a:))]
+(set:_als_rows to (a:))
+(for:each _als_r,...$registered_residences)[(unless:(safeget:_als_r,"id","string","") is _als_row_id)[(set:_als_rows to it + (a:_als_r))]]
+(set:$registered_residences to _als_rows + (a:_als_row))
+}
+:: als register residences [register_residences]
+{
+(set:_als_phase to "clock")(if:$als_home is a datamap)[(for:each _als_space,...(datanames:$als_home))[(unless:_als_space is "home")[(display:"als residence row")]]]
+}
+:: als drive start [register_drive_places]
+{
+(if:$current_activity is defined and $current_activity is "Go for a drive" and not (js:"Boolean(window.GE && GE.jobMissions && GE.jobMissions.active())"))[
+(set:_als_ds_label to (residence-data:"drive start",""))
+(set:_als_ds_check to (residence-data:"drive start passage",""))
+(if:_als_ds_label is not "" and (_als_ds_check is "" or (passage_exists:_als_ds_check)) and not ($sc_drive_resume_pending is defined and $sc_drive_resume_pending is true))[(set:$sc_drive_resume_pending to true,$sc_drive_resume_location to _als_ds_label)]
+]
+}
+:: als home memory save
+{
+(set:$als_home_memory to (dm:
+"request",$request,
+"job errand",$job_errand,
+"morning activity",$morning_activity,
+"morning activity force",$morning_activity_force,
+"stepsis morning",(cond:$stepsis is a datamap,(safeget:$stepsis,"morning location","string","none"),"none"),
+"stepdad morning",(cond:$stepdad is a datamap,(safeget:$stepdad,"morning location","string","none"),"none")))
+}
+:: als home memory restore
+{
+(set:_als_m to $als_home_memory)
+(if:$request is "none" and (a:"chores","breakfast","maid cleaned") contains _als_m's "request")[(set:$request to _als_m's "request")]
+(if:$job_errand is a datamap and _als_m's "job errand" is a datamap)[(if:(datanames:$job_errand)'s length is 0)[(set:$job_errand to _als_m's "job errand")]]
+(if:$morning_activity is "Free morning" and (a:"Do chores","Make breakfast") contains _als_m's "morning activity")[(set:$morning_activity to _als_m's "morning activity")]
+(if:$morning_activity_force is "none" and (a:"Do chores","Make breakfast") contains _als_m's "morning activity force")[(set:$morning_activity_force to _als_m's "morning activity force")]
+(if:$stepsis is a datamap and _als_m's "stepsis morning" is not "none")[(if:(safeget:$stepsis,"morning location","string","none") is "none")[(set:$stepsis's "morning location" to _als_m's "stepsis morning")]]
+(if:$stepdad is a datamap and _als_m's "stepdad morning" is not "none")[(if:(safeget:$stepdad,"morning location","string","none") is "none")[(set:$stepdad's "morning location" to _als_m's "stepdad morning")]]
+}
+:: als start day residence [als_start_day]
+{
+(set:_als_phase to "day")(display:"als sync residence")
+}
+:: als hairstyle shower
+{
+(if:$makeup's "Shower Caps" > 0)[(set:$makeup's "Shower Caps" to it - 1)($notification_still:"You use a shower cap to protect your hair! (" + (text:$makeup's "Shower Caps") + " left)")(display:"refresh portrait")](else:)[<div class="options"><mark>Your (display:"hairstyle ruined message") after bathing. Buy shower caps in the makeup section of Bonwit Teller to prevent that!</mark></div>(set:$hairstyle to 0)(set:$hairstyle_timer to 0)(display:"refresh portrait")]
+}
+:: als pets check
+{
+(set:_als_pets_list to (safeget:$xclp_state,"pets","array",(a:)))
+(set:_als_pets_on to (passage_exists:"xclp care block") and $xclp_enabled is "X-Change Life Pets: Enabled" and _als_pets_list is an array and _als_pets_list's length > 0)
+(set:_als_pets_away to $als_installed is "true" and $als_temp is not $als_current)
+(set:_als_pets_home to (cond:$als_installed is not "true" or $als_current is "home","Stepdad's house",$als_current is "live hotel","your hotel room",(lowercase:(safeget:$als_home's $als_current,"home name","string","your place"))))
+}
+:: als residence bedroom
+{
+(display:"residence bedroom")
+(display:"als pets morning")
+}
+:: als pets morning
+{
+(display:"als pets check")
+(if:_als_pets_on and not _als_pets_away and $morning_home_active is true and $morning_clock < $morning_clock_end)[
+(set:_als_pm_loc to $current_location)
+(set:_als_pm_rooms to (cond:_als_pm_loc is "Living Room",(a:"Living Room"),_als_pm_loc is "Your Room",(a:"Your Bedroom"),$als_temp is "wharf apartment",(a:),(a:"Living Room","Your Bedroom")))
+(if:_als_pm_rooms's length > 0)[
+(for:each _als_pm_room,..._als_pm_rooms)[
+(set:$current_location to _als_pm_room)
+(display:"xclp gift check")
+(if:_xclp_gift_found)[(display:"xclp gift render")]
+(set:$xclp_care_when to "morning")
+(display:"xclp care block")
+]
+(set:$current_location to _als_pm_loc)
+]
+]
+}
+:: house chores location post change [around]
+{
+(if:$als_installed is "true" and $als_current is "wharf apartment" and $als_temp is "wharf apartment" and $morning_home_active is true)[(screen:[],"wapt hub")](else:)[(display:_around)]
+}
+:: als pet sitters assign
+{
+(unless:$als_pet_sitters is a datamap)[(set:$als_pet_sitters to (dm:"man first","","man last","","girl",""))]
+(if:$als_pet_sitters's "man first" is "")[
+(set:_als_ps_breeder to $breeder)
+(set:_als_ps_guy to (npc_generate:"male"))
+(set:$breeder to _als_ps_breeder)
+(set:$als_pet_sitters's "man first" to (text:(safeget:_als_ps_guy,"first name","string",(safeget:_als_ps_guy,"name","string","Mike")))))
+(set:$als_pet_sitters's "man last" to (text:(safeget:_als_ps_guy,"last name","string","")))
+]
+(set:_als_ps_pool to (datanames:$npcs) - (a:"dredd","bruce") - (cond:$excluded_npcs_from_bar is an array,$excluded_npcs_from_bar,(a:)))
+(unless:_als_ps_pool contains $als_pet_sitters's "girl")[(set:$als_pet_sitters's "girl" to (cond:_als_ps_pool's length > 0,(either:..._als_ps_pool),""))]
+(set:_als_ps_man to $als_pet_sitters's "man first" + (cond:$als_pet_sitters's "man last" is "",""," " + $als_pet_sitters's "man last"))
+(set:_als_ps_girl_id to $als_pet_sitters's "girl")
+(set:_als_ps_girl to (cond:_als_ps_girl_id is "","",(text:(safeget:$npcs's _als_ps_girl_id,"name","string",_als_ps_girl_id))))
+}
+:: als pet sitter night [night_options]
+{
+(display:"als pets check")
+(if:_als_pets_on and _als_pets_away and $als_pet_sitter_day is not $day)[
+(display:"als pet sitters assign")
+<div class='options'>
+(link:"Call " + _als_ps_man + " to watch your pets (" + (currency:40) + ")")[(set:_als_ps_pick to "man")(display:"als pet sitter hire")]
+(if:_als_ps_girl is not "")[(link:"Call " + _als_ps_girl + " to watch your pets (" + (currency:40) + ")")[(set:_als_ps_pick to "girl")(display:"als pet sitter hire")]]
+</div>
+]
+}
+:: als pet sitter hire
+{
+(if:$character's "money" >= 40)[
+($pay_money:40)
+(set:$als_pet_sitter_day to $day)
+(set:$als_pet_sitter_who to _als_ps_pick)
+(display:"xclp active")
+(set:$xclp_care_when to "night")
+(set:_xclp_auto_only to false)
+(display:"xclp feed all due")
+(set:_als_ps_short to _xclp_auto_short)
+(for:each _als_ps_i,...(range:1,$xclp_state's "pets"'s length))[
+(set:_als_ps_rec to $xclp_state's "pets"'s (_als_ps_i))
+(set:_als_ps_rec's "petted today" to (safeget:_als_ps_rec,"petted today","num",0) + 1)
+(set:$xclp_state's "pets"'s (_als_ps_i) to _als_ps_rec)
+]
+(set:_als_ps_name to (cond:_als_ps_pick is "man",_als_ps_man,_als_ps_girl))
+($notification_still:(cond:_als_ps_short > 0,_als_ps_name + " heads over to look after your pets, but the cupboard is bare, so some of them go hungry tonight.",_als_ps_name + " heads over to feed your pets and keep them company for the night."))
+(cs:"Night")
+](else:)[($notification:"You can't afford a pet sitter tonight.")]
+}
+:: als pet sitter morning [als_day_setup]
+{
+(if:$als_pet_sitter_day is a number and $als_pet_sitter_day is ($day - 1) and (a:"man","girl") contains $als_pet_sitter_who)[
+(display:"als pets check")
+(if:_als_pets_on)[
+(display:"als pet sitters assign")
+(display:"xclp active")
+(set:$xclp_care_when to "morning")
+(set:_xclp_auto_only to false)
+(display:"xclp feed all due")
+(set:_als_ps_name to (cond:$als_pet_sitter_who is "man",_als_ps_man,_als_ps_girl))
+($notification_still:(cond:_xclp_auto_short > 0,_als_ps_name + " texts that the food ran out before breakfast.",_als_ps_name + " texts that your pets had breakfast and are doing fine."))
+]
+(set:$als_pet_sitter_who to "")
+]
+}

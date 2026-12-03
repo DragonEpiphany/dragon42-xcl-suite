@@ -1,0 +1,168 @@
+:: county building initialize [initialize init_new]
+{
+(set:$county_installed to "true")
+(if:(datatype:$wharf_escort_license) is not datamap)[(set:$wharf_escort_license to (dm:))]
+(for: each _ck, ...(a:"status","venue","pending venue","pending day","registered day","number","shifts","earnings"))[
+	(unless:(datanames:$wharf_escort_license) contains _ck)[
+		(set:$wharf_escort_license's _ck to (cond:
+			(a:"status","venue","pending venue") contains _ck,"none",
+			(a:"pending day","registered day") contains _ck,-1,
+			0))
+	]
+]
+(if:(datatype:$wharf_escort_venues) is not datamap)[(set:$wharf_escort_venues to (dm:))]
+(if:(datatype:$county_first_visit) is not string)[(set:$county_first_visit to "true")]
+}
+
+:: county building nightly [advance_day_post]
+{
+(if:$county_installed is not "true")[(display:"county building initialize")]
+(if:$wharf_escort_license's "pending venue" is not "none" and $day >= $wharf_escort_license's "pending day")[
+	(set:$wharf_escort_license's "venue" to $wharf_escort_license's "pending venue")
+	(set:$wharf_escort_license's "pending venue" to "none")
+	(set:$wharf_escort_license's "pending day" to -1)
+]
+}
+
+:: county venues build
+{
+(set:$wharf_escort_venues to (dm:))
+($passage_tags:"escort_venue_register")
+}
+
+:: county building entry day [day_wharf_beach_walk_main]
+{
+(show_tooltip:[(link:"County Building")[(set:$wharf_date_loc to "County Building")(set:$wharf_exit_flag to "day")(cs:"county building")]],[(pic:"dragonmods/wharf/places/CountyBuildingDay.jpg")(nl:1)County Building, Wharf Annex. Permits, licenses and very long lines.])
+}
+
+:: county building entry morning [morning_wharf_beach_walk_main]
+{
+(show_tooltip:[(link:"County Building")[(set:$wharf_date_loc to "County Building")(set:$wharf_exit_flag to "day")(cs:"county building")]],[(pic:"dragonmods/wharf/places/CountyBuildingDay.jpg")(nl:1)County Building, Wharf Annex. Permits, licenses and very long lines.])
+}
+
+:: county building entry night [night_wharf_beach_walk_main]
+{
+(show_tooltip:[(link:"County Building")[(set:$wharf_date_loc to "County Building")(set:$wharf_exit_flag to "night")(cs:"county building")]],[(pic:"dragonmods/wharf/places/CountyBuildingNight.jpg")(nl:1)County Building. Closed. Office hours are on the door.])
+}
+
+:: county exit
+{
+(if:$time is 1)[(cs:"morning wharf beach walk beach front")](else-if:$time is 2)[(cs:"wharf beach walk beach front")](else:)[(cs:"night wharf beach walk beach front")]
+}
+
+:: county building
+{
+(if:$wharf_date is "true")[(display:"wharf date scoring")]
+(if:$time is not 1 and $time is not 2)[
+(pic:"dragonmods/wharf/places/CountyBuildingNight.jpg")
+The County Building is dark except for a security light over the doors. A laminated sign says the office opens at eight and asks you to have your forms filled out in advance.
+<div class='options'>(link:"Beach Walk")[(cs:"county exit")]</div>
+](else:)[
+(pic:"dragonmods/wharf/places/CountyBuildingDay.jpg")
+(twirl:"The County Building is a squat white block with Aphrodite's dove seal over the door. Inside it's all fluorescent light, hard plastic chairs and a ticket machine. Three people are waiting, and one of them is asleep.","You take a ticket and sit. The clock on the wall ticks loudly. Eventually a bell dings and your number comes up on the screen.")
+<div class='options'>(link:"Go to the counter")[(cs:"county counter")](link:"Beach Walk")[(cs:"county exit")]</div>
+]
+}
+
+:: county counter
+{
+(pic:"dragonmods/wharf/county/Counter.jpg")
+The woman at the counter is somewhere past sixty, with reading glasses on a beaded chain and a cardigan the color of oatmeal. Her nameplate says Harriet Pell. “Next. What can the county do for you today, dear?”
+(display:"county counter options")
+}
+
+:: county counter options
+{
+(display:"county venues build")
+(set:_cc_active to $wharf_escort_license's "status" is "active")
+<div class='options'>
+(link:"Register as an escort ($" + (str:(safeget:$vagina_numbers,"license","number",250)) + ")")[(cs:"county register")]
+(if:_cc_active)[(link:"Change my venue ($" + (str:(safeget:$vagina_numbers,"change","number",100)) + ")")[(cs:"county change")]]
+(link:"Ask about escort licenses")[(cs:"county ask")]
+(if:_cc_active)[(link:"Show my permit")[(cs:"county permit show")]]
+(link:"Leave")[(cs:"county exit")]
+</div>
+}
+
+:: county ask
+{
+(pic:"dragonmods/wharf/county/Counter.jpg")
+Mrs. Pell doesn't blink. “Sex work is licensed in Summer City, dear, like hairdressing. Consenting adults, regulated venues, regular health screenings, and the county gets its share.” She pushes a pamphlet across the counter. “You register to work at one approved venue. If you want to change venues, you come back and see me. If you work without a license, the police will be happy to explain the alternative.”
+(display:"county counter options")
+}
+
+:: county register
+{
+(pic:"dragonmods/wharf/county/Counter.jpg")
+(set:_cr_fee to (safeget:$vagina_numbers,"license","number",250))
+(if:$wharf_escort_license's "status" is "active")[“You've already got a permit, dear.” She taps the card in your hand. “If you want to work somewhere else, I can change your venue.”
+(display:"county counter options")]
+(else-if:(money:) < _cr_fee)[Mrs. Pell looks over her glasses at the money you've laid out. “That's not two hundred and fifty, dear.”
+(display:"county counter options")]
+(else:)[
+(display:"county venues build")
+Mrs. Pell slides a form and a pen across the counter. Name, date of birth, emergency contact. Then a box with a list of approved venues and a line that says: CHOOSE ONE.
+<div class='options'>(for: each _cr_v, ...(datanames:$wharf_escort_venues))[(link:$wharf_escort_venues's _cr_v's "name")[(set:$county_choice to _cr_v)(pay_money:_cr_fee)(cs:"county screening")]](link:"Never mind")[(cs:"county counter")]</div>
+]
+}
+
+:: county screening
+{
+(pic:"dragonmods/wharf/county/Screening.jpg")
+(twirl:"A nurse in pink scrubs takes you to a side room, swabs you, pricks your finger, asks you a list of very direct questions and writes down every answer without changing her expression. “All clear. Back out to Harriet, hon.”","The screening takes ten minutes, three swabs and one tiny drop of blood. The nurse stamps a form and hands it back. “Clean. Have fun out there.”")
+<div class='options'>(link:"Back to the counter")[(cs:"county photo")]</div>
+}
+
+:: county photo
+{
+(pic:"dragonmods/wharf/county/Counter.jpg")
+“Stand on the line, dear. Chin up.” Mrs. Pell points a camera at you that's older than you are. It flashes. “Lovely. You blinked, but they all blink.”
+<div class='options'>(link:"Wait")[(cs:"county permit")]</div>
+}
+
+:: county permit
+{
+(pic:"dragonmods/wharf/county/Permit.jpg")
+A minute later, a laminated card comes out of a machine behind her: your face, a county seal, a number and the venue you chose. Mrs. Pell hands it over. “There you go. Keep it on you while you're working. Be safe, dear.”
+(set:$wharf_escort_license's "status" to "active")
+(set:$wharf_escort_license's "venue" to $county_choice)
+(set:$wharf_escort_license's "pending venue" to "none")
+(set:$wharf_escort_license's "registered day" to $day)
+(if:$wharf_escort_license's "number" is 0)[(set:$wharf_escort_license's "number" to (random:10000,99999))]
+(display:"county permit text")
+<div class='options'>(link:"Leave")[(cs:"county exit")]</div>
+}
+
+:: county permit text
+{
+(display:"county venues build")
+(set:_pt_v to $wharf_escort_license's "venue")
+<div class='options'><mark>Escort permit no. (print:$wharf_escort_license's "number"). Venue: (print:(cond:(datanames:$wharf_escort_venues) contains _pt_v,$wharf_escort_venues's _pt_v's "name","none"))(if:$wharf_escort_license's "pending venue" is not "none" and (datanames:$wharf_escort_venues) contains $wharf_escort_license's "pending venue")[ (changing to (print:$wharf_escort_venues's ($wharf_escort_license's "pending venue")'s "name") tomorrow)].</mark></div>
+}
+
+:: county permit show
+{
+(pic:"dragonmods/wharf/county/Permit.jpg")
+(display:"county permit text")
+(display:"county counter options")
+}
+
+:: county change
+{
+(pic:"dragonmods/wharf/county/Counter.jpg")
+(display:"county venues build")
+(set:_ch_fee to (safeget:$vagina_numbers,"change","number",100))
+(set:_ch_list to (datanames:$wharf_escort_venues) - (a:$wharf_escort_license's "venue",$wharf_escort_license's "pending venue"))
+(if:_ch_list's length < 1)[“That's the only approved venue on the Wharf at the moment, dear. They keep telling me more are coming.” She sighs. “They always say that.”
+(display:"county counter options")]
+(else-if:(money:) < _ch_fee)[Mrs. Pell looks over her glasses at the money you've laid out. “That's not enough, dear.”
+(display:"county counter options")]
+(else:)[<div class='options'>(for: each _ch_v, ..._ch_list)[(link:$wharf_escort_venues's _ch_v's "name")[(pay_money:_ch_fee)(set:$wharf_escort_license's "pending venue" to _ch_v)(set:$wharf_escort_license's "pending day" to $day + 1)(cs:"county change done")]](link:"Never mind")[(cs:"county counter")]</div>]
+}
+
+:: county change done
+{
+(pic:"dragonmods/wharf/county/Counter.jpg")
+Mrs. Pell types for a long time. “There. Your new venue starts tomorrow, dear. Until then, you're still on the old one, so don't go getting ideas.”
+(display:"county counter options")
+}

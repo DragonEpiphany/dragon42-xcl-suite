@@ -1,0 +1,985 @@
+:: mf enc register [register_location_encounters]
+{
+(for: each _er_p, "bar", "beach", "mall", "gym", "club", "work_break", "bitch bar", "endroad bar", "siren bar", "")[
+	(set:$registered_location_encounters to it + (a:(dm:
+		"id","mf_male_encounter_" + (cond:_er_p is "","any",_er_p),
+		"parent",_er_p,
+		"trigger","refresh",
+		"passage","mf enc start",
+		"visible passage","mf enc visible",
+		"weight",4
+	)))
+]
+}
+
+:: mf enc register pool [mf_register_pools]
+{
+(if:(exists:"generate random male generic") and (exists:"wharf generation variable clear"))[
+	(display:"mf enc slots data")
+	(display:"mf enc sets data")
+	(set:_rp_slots to $mf_enc_cat_slots)
+	(for: each _rp_s, ...$mf_enc_new_slots)[(if:$mf_enc_ready contains _rp_s)[(set:_rp_slots to it + (a:_rp_s))]]
+	(dm-add:$mf_male_pools,"catalog",(dm:"label","Summer City men","maker","mf make catalog","prefix","mfc ","slots",_rp_slots,"weight",3))
+	(set:$mf_enc_cat_slots to 0)
+	(set:$mf_enc_new_slots to 0)
+]
+}
+
+:: mf enc day check
+{
+(if:$mf_enc_day is not $day or (datatype:$mf_enc_done) is not array)[
+	(set:$mf_enc_day to $day)
+	(set:$mf_enc_count to 0)
+	(set:$mf_enc_done to (a:))
+	(set:$mf_enc_rejected to (a:))
+	(set:$mf_enc_scenes_today to (a:))
+]
+(if:(datatype:$mf_enc_known) is not array)[(set:$mf_enc_known to (a:))]
+(set:$mf_enc_max to 3)
+}
+
+:: mf enc place key
+{
+(set:$mf_enc_chart_key to "none")
+(display:"mf enc places data")
+(set:_pk_loc to (text:$current_location))
+(if:$mf_enc_places contains _pk_loc)[(set:$mf_enc_chart_key to $mf_enc_places's _pk_loc)](else-if:(datatype:$location_params) is datamap)[
+	(set:_pk_home to (text:(safeget:$location_params,"home","str","")))
+	(set:_pk_home to (replaced:" alt","",(replaced:"night ","",(replaced:"morning ","",_pk_home))))
+	(if:$mf_enc_places contains ("street " + _pk_home))[(set:$mf_enc_chart_key to $mf_enc_places's ("street " + _pk_home))]
+]
+(set:$mf_enc_places to 0)
+}
+
+:: mf enc visible
+{
+(set:$registry_visible to false)
+(set:$wg_male_crew to "false")
+(if:$mf_installed is "true" and not (is_fem:) and (datatype:$location_params) is datamap and (exists:"wg male visible"))[(display:"wg male visible")]
+(if:$mf_installed is "true" and (is_fem:) and (datatype:$location_params) is datamap)[
+	(if:(datatype:$mf_settings) is not datamap)[(display:"mf settings data")]
+	(unless:$mf_settings contains "encounters")[(dm-add:$mf_settings,"encounters","normal")]
+	(set:_ev_mult to (cond:$mf_settings's "encounters" is "off",0,$mf_settings's "encounters" is "rare",50,$mf_settings's "encounters" is "often",150,100))
+	(display:"mf enc day check")
+	(display:"mf enc place key")
+	(if:_ev_mult > 0 and $mf_enc_chart_key is not "none" and $mf_enc_count < $mf_enc_max)[
+		(display:"mf slot")
+		(unless:$mf_enc_done contains ($mf_enc_chart_key + " " + $mf_slot_key))[
+			(display:"mf enc chance")
+			(if:$mf_enc_hit)[(set:$registry_visible to true)]
+		]
+	]
+]
+}
+
+:: mf enc chance
+{
+(set:$mf_enc_hit to false)
+(set:_ec_mult to (cond:$mf_settings's "encounters" is "off",0,$mf_settings's "encounters" is "rare",50,$mf_settings's "encounters" is "often",150,100))
+(display:"mf enc charts data")
+(set:_ec_c to (safeget:$mf_enc_charts,$mf_enc_chart_key,"datamap",(dm:)))
+(set:$mf_enc_charts to 0)
+(set:_ec_part to (cond:$time is 1,"morning",$time is 2,"day","night"))
+(set:_ec_ch to (safeget:(safeget:_ec_c,"chance","datamap",(dm:)),_ec_part,"num",0))
+(if:(twist:1,100) <= (floor:_ec_ch * _ec_mult / 100))[(set:$mf_enc_hit to true)]
+}
+
+:: mf enc street link
+{
+(set:_sl_ok to (is_fem:))
+(if:not _sl_ok and (datatype:$mf_enc_spot) is array and (exists:"wg spot turf"))[(set:$wg_turf_key to 1st of $mf_enc_spot)(display:"wg spot turf")(set:_sl_ok to $wg_turf_gang is not "none" and $wg_turf_gang is not "contested")]
+(if:$mf_installed is "true" and _sl_ok and (datatype:$mf_enc_spot) is array)[
+	(if:(datatype:$mf_settings) is not datamap)[(display:"mf settings data")]
+	(if:(safeget:$mf_settings,"encounters","str","normal") is not "off")[
+		(set:_sl_spot to $mf_enc_spot)
+		(link-repeat:"Hang around")[(set:$mf_enc_spot to _sl_spot)(display:"mf enc street try")]|mf_enc_note>[]
+	]
+]
+}
+
+:: mf enc street try
+{
+(set:_tr_s to $mf_enc_spot)
+(display:"mf enc day check")
+(display:"mf slot")
+(set:$mf_enc_chart_key to 1st of _tr_s)
+(set:_tr_ok to $mf_enc_count < $mf_enc_max and not ($mf_enc_done contains ($mf_enc_chart_key + " " + $mf_slot_key)))
+(if:_tr_ok)[(display:"mf enc chance")(set:_tr_ok to $mf_enc_hit)]
+(set:$wg_male_crew to "false")
+(if:_tr_ok and not (is_fem:))[(display:"wg crew roll")(set:_tr_ok to $wg_crew_hit)(if:_tr_ok)[(set:$wg_male_crew to "true")]]
+(if:_tr_ok)[
+	(set:$location_params to (dm:
+		"name",4th of _tr_s,
+		"crowded","no",
+		"sleaze",3,
+		"intro passage","mf enc street intro",
+		"options passage","mf enc street intro",
+		"bj location passage","bar bj room",
+		"sex location passage","bar sex room",
+		"bj location name","somewhere out of sight nearby",
+		"sex location name","somewhere out of sight nearby",
+		"bj location pic",3rd of _tr_s,
+		"sex location pic",3rd of _tr_s,
+		"main location image",3rd of _tr_s,
+		"location refresh","location and time",
+		"tags",(a:"outdoors"),
+		"home",2nd of _tr_s,
+		"home option","Go back"
+	))
+	(if:(exists:"wharf sex place apply"))[
+		(if:_tr_s's length > 4 and (twist:1,4) is 1)[(set:$wharf_sex_place to "public")(set:$wharf_flash_here to 5th of _tr_s)]
+		(display:"wharf sex place apply")
+	]
+	(cs:"mf enc start")
+](else:)[
+	(replace:?mf_enc_note)[(nl:1)*(twirl:"You hang around for a while. Nobody pays you much attention.","You linger, people-watching. Nobody comes over.","A couple of guys glance your way, but none of them works up the nerve.","You wait a bit. It's quiet, for now.")*]
+]
+}
+
+:: mf enc street intro
+{}
+
+:: mf enc spot north alley day [day_north_alley]
+{(set:$mf_enc_spot to (a:"north alley","wharf alley north","dragonmods/wharf/locations/AlleyNorthNoon.jpg","the North Alley","north alley"))(display:"mf enc street link")}
+
+:: mf enc spot north alley morning [morning_north_alley]
+{(set:$mf_enc_spot to (a:"north alley","morning wharf alley north","dragonmods/wharf/locations/AlleyNorth.jpg","the North Alley","north alley"))(display:"mf enc street link")}
+
+:: mf enc spot north alley night [night_north_alley]
+{(set:$mf_enc_spot to (a:"north alley","night wharf alley north","dragonmods/wharf/locations/AlleyNorthNight.jpg","the North Alley","north alley"))(display:"mf enc street link")}
+
+:: mf enc spot north dead end day [day_north_deadend_alley]
+{(set:$mf_enc_spot to (a:"north alley","wharf alley bare bliss cove","dragonmods/wharf/locations/AlleyNorthDeadEnd.jpg","the North Dead End","north alley dead end"))(display:"mf enc street link")}
+
+:: mf enc spot north dead end morning [morning_north_deadend_alley]
+{(set:$mf_enc_spot to (a:"north alley","morning wharf alley bare bliss cove","dragonmods/wharf/locations/AlleyNorthDeadEndMorning.jpg","the North Dead End","north alley dead end"))(display:"mf enc street link")}
+
+:: mf enc spot north dead end night [night_north_deadend_alley]
+{(set:$mf_enc_spot to (a:"north alley","night wharf alley bare bliss cove","dragonmods/wharf/locations/AlleyNorthDeadEndNight.jpg","the North Dead End","north alley dead end"))(display:"mf enc street link")}
+
+:: mf enc spot south alley day [day_south_alley]
+{(set:$mf_enc_spot to (a:"south alley","wharf first street alley","dragonmods/wharf/locations/AlleySouth.jpg","the South Alley","south alley"))(display:"mf enc street link")}
+
+:: mf enc spot south alley morning [morning_south_alley]
+{(set:$mf_enc_spot to (a:"south alley","morning wharf first street alley","dragonmods/wharf/locations/AlleySouthMorning.jpg","the South Alley","south alley"))(display:"mf enc street link")}
+
+:: mf enc spot south alley night [night_south_alley]
+{(set:$mf_enc_spot to (a:"south alley","night wharf first street alley","dragonmods/wharf/locations/AlleySouthNight.jpg","the South Alley","south alley"))(display:"mf enc street link")}
+
+:: mf enc spot south dead end day [day_south_deadend_alley]
+{(set:$mf_enc_spot to (a:"south alley","wharf first street alley dead end","dragonmods/wharf/locations/AlleySouthDeadEnd.jpg","the South Dead End","south alley dead end"))(display:"mf enc street link")}
+
+:: mf enc spot south dead end morning [morning_south_deadend_alley]
+{(set:$mf_enc_spot to (a:"south alley","morning wharf first street alley dead end","dragonmods/wharf/locations/AlleySouthDeadEndMorning.jpg","the South Dead End","south alley dead end"))(display:"mf enc street link")}
+
+:: mf enc spot south dead end night [night_south_deadend_alley]
+{(set:$mf_enc_spot to (a:"south alley","night wharf first street alley dead end","dragonmods/wharf/locations/AlleySouthDeadEndNight.jpg","the South Dead End","south alley dead end"))(display:"mf enc street link")}
+
+:: mf enc spot commercial pier day [day_wharf_commercial_pier]
+{(set:$mf_enc_spot to (a:"commercial pier","wharf little pier one","dragonmods/wharf/locations/CommercialPier.jpg","the Commercial Pier","commercial dock"))(display:"mf enc street link")}
+
+:: mf enc spot commercial pier morning [morning_wharf_commercial_pier]
+{(set:$mf_enc_spot to (a:"commercial pier","morning wharf little pier one","dragonmods/wharf/locations/CommercialPierMorning.jpg","the Commercial Pier","commercial dock"))(display:"mf enc street link")}
+
+:: mf enc spot commercial pier night [night_wharf_commercial_pier]
+{(set:$mf_enc_spot to (a:"commercial pier","night wharf little pier one","dragonmods/wharf/locations/CommercialPierNight.jpg","the Commercial Pier","commercial dock"))(display:"mf enc street link")}
+
+:: mf enc spot lookout day [day_wharf_lookout]
+{(set:$mf_enc_spot to (a:"lookout","wharf pier four","dragonmods/wharf/locations/LookoutPointNoon.jpg","the Lookout","lookout point"))(display:"mf enc street link")}
+
+:: mf enc spot lookout morning [morning_wharf_lookout]
+{(set:$mf_enc_spot to (a:"lookout","morning wharf pier four","dragonmods/wharf/locations/LookoutPoint.jpg","the Lookout","lookout point"))(display:"mf enc street link")}
+
+:: mf enc spot lookout night [night_wharf_lookout]
+{(set:$mf_enc_spot to (a:"lookout","night wharf pier four","dragonmods/wharf/locations/LookoutPointNight.jpg","the Lookout","lookout point"))(display:"mf enc street link")}
+
+:: mf enc spot cemetery day [day_wharf_cemetery]
+{(set:$mf_enc_spot to (a:"cemetery","wharf cemetery","dragonmods/wharf/places/CemeteryGate.jpg","the Cemetery"))(display:"mf enc street link")}
+
+:: mf enc spot cemetery morning [morning_wharf_cemetery]
+{(set:$mf_enc_spot to (a:"cemetery","morning wharf cemetery","dragonmods/wharf/places/CemeteryGateNight.jpg","the Cemetery"))(display:"mf enc street link")}
+
+:: mf enc spot cemetery night [night_wharf_cemetery]
+{(set:$mf_enc_spot to (a:"cemetery","night wharf cemetery","dragonmods/wharf/places/CemeteryGateNight.jpg","the Cemetery"))(display:"mf enc street link")}
+
+:: mf enc spot greek row [greek_row_options]
+{(set:$mf_enc_spot to (a:"greek row",(cond:$time is 1,"greek row no entrance","greek row entrance"),"dragonmods/scu/places/GreekRow.jpg","Greek Row"))(display:"mf enc street link")}
+
+:: mf enc spot wharf pier two day [day_wharf_main_pier]
+{(set:$mf_enc_spot to (a:"main pier","wharf pier two","dragonmods/wharf/locations/TheWharf.jpg","the Main Pier","main pier"))(display:"mf enc street link")}
+
+:: mf enc spot wharf pier two morning [morning_wharf_main_pier]
+{(set:$mf_enc_spot to (a:"main pier","morning wharf pier two","dragonmods/wharf/locations/TheWharfMorning.jpg","the Main Pier","main pier"))(display:"mf enc street link")}
+
+:: mf enc spot wharf pier two night [night_wharf_main_pier]
+{(set:$mf_enc_spot to (a:"main pier","night wharf pier two","dragonmods/wharf/locations/TheWharfNight.jpg","the Main Pier","main pier"))(display:"mf enc street link")}
+
+:: mf enc spot wharf small pier one day [day_wharf_private_pier]
+{(set:$mf_enc_spot to (a:"private pier","wharf small pier one","dragonmods/wharf/locations/PrivatePier.jpg","the Private Pier","private dock"))(display:"mf enc street link")}
+
+:: mf enc spot wharf small pier one morning [morning_wharf_private_pier]
+{(set:$mf_enc_spot to (a:"private pier","morning wharf small pier one","dragonmods/wharf/locations/PrivatePierMorning.jpg","the Private Pier","private dock"))(display:"mf enc street link")}
+
+:: mf enc spot wharf small pier one night [night_wharf_private_pier]
+{(set:$mf_enc_spot to (a:"private pier","night wharf small pier one","dragonmods/wharf/locations/PrivatePierNight.jpg","the Private Pier","private dock"))(display:"mf enc street link")}
+
+:: mf enc spot wharf beach walk beach front day [day_wharf_beach_walk_main]
+{(set:$mf_enc_spot to (a:"beach walk main","wharf beach walk beach front","dragonmods/wharf/locations/BeachWalkMain.jpg","the Beach Walk","main beach walk"))(display:"mf enc street link")}
+
+:: mf enc spot wharf beach walk beach front morning [morning_wharf_beach_walk_main]
+{(set:$mf_enc_spot to (a:"beach walk main","morning wharf beach walk beach front","dragonmods/wharf/locations/BeachWalkMainMorning.jpg","the Beach Walk","main beach walk"))(display:"mf enc street link")}
+
+:: mf enc spot wharf beach walk beach front night [night_wharf_beach_walk_main]
+{(set:$mf_enc_spot to (a:"beach walk main","night wharf beach walk beach front","dragonmods/wharf/locations/BeachWalkMainNight.jpg","the Beach Walk","main beach walk"))(display:"mf enc street link")}
+
+:: mf enc spot wharf beach five day [day_north_cove]
+{(set:$mf_enc_spot to (a:"north cove","wharf beach five","dragonmods/wharf/locations/NorthCove.jpg","North Cove","north cove"))(display:"mf enc street link")}
+
+:: mf enc spot wharf beach five morning [morning_north_cove]
+{(set:$mf_enc_spot to (a:"north cove","morning wharf beach five","dragonmods/wharf/locations/NorthCoveMorning.jpg","North Cove","north cove"))(display:"mf enc street link")}
+
+:: mf enc spot wharf beach five night [night_north_cove]
+{(set:$mf_enc_spot to (a:"north cove","night wharf beach five","dragonmods/wharf/locations/NorthCoveNight.jpg","North Cove","north cove"))(display:"mf enc street link")}
+
+:: mf enc spot wharf beach one day [day_south_cove]
+{(set:$mf_enc_spot to (a:"south cove","wharf beach one","dragonmods/wharf/locations/SouthCove.jpg","South Cove","south cove"))(display:"mf enc street link")}
+
+:: mf enc spot wharf beach one morning [morning_south_cove]
+{(set:$mf_enc_spot to (a:"south cove","morning wharf beach one","dragonmods/wharf/locations/SouthCoveMorning.jpg","South Cove","south cove"))(display:"mf enc street link")}
+
+:: mf enc spot wharf beach one night [night_south_cove]
+{(set:$mf_enc_spot to (a:"south cove","night wharf beach one","dragonmods/wharf/locations/SouthCoveNight.jpg","South Cove","south cove"))(display:"mf enc street link")}
+
+:: mf enc spot wharf scu campus alley day [day_scu_alley]
+{(set:$mf_enc_spot to (a:"scu alley","wharf scu campus alley","dragonmods/wharf/locations/SCUServiceAlleyDay.jpg","the Service Alley","scu service alley"))(display:"mf enc street link")}
+
+:: mf enc spot wharf scu campus alley morning [morning_scu_alley]
+{(set:$mf_enc_spot to (a:"scu alley","morning wharf scu campus alley","dragonmods/wharf/locations/SCUServiceAlleyMorning.jpg","the Service Alley","scu service alley"))(display:"mf enc street link")}
+
+:: mf enc spot wharf scu campus alley night [night_scu_alley]
+{(set:$mf_enc_spot to (a:"scu alley","night wharf scu campus alley","dragonmods/wharf/locations/SCUServiceAlleyNight.jpg","the Service Alley","scu service alley"))(display:"mf enc street link")}
+
+:: mf enc spot wharf prison road alley day [day_prison_road_alley]
+{(set:$mf_enc_spot to (a:"prison alley","wharf prison road alley","dragonmods/wharf/locations/PrisonRoadAllyNoon.jpg","the Creepy Alley","prison road alley"))(display:"mf enc street link")}
+
+:: mf enc spot wharf prison road alley morning [morning_prison_road_alley]
+{(set:$mf_enc_spot to (a:"prison alley","morning wharf prison road alley","dragonmods/wharf/locations/PrisonRoadAlly.jpg","the Creepy Alley","prison road alley"))(display:"mf enc street link")}
+
+:: mf enc spot wharf prison road alley night [night_prison_road_alley]
+{(set:$mf_enc_spot to (a:"prison alley","night wharf prison road alley","dragonmods/wharf/locations/PrisonRoadAllyNight.jpg","the Creepy Alley","prison road alley"))(display:"mf enc street link")}
+
+:: mf enc spot wharf prison road alley end day [day_prison_road_alley_end]
+{(set:$mf_enc_spot to (a:"prison alley","wharf prison road alley end","dragonmods/wharf/locations/PrisonRoadAllyEndNoon.jpg","the end of the Creepy Alley","prison road alley end"))(display:"mf enc street link")}
+
+:: mf enc spot wharf prison road alley end morning [morning_prison_road_alley_end]
+{(set:$mf_enc_spot to (a:"prison alley","morning wharf prison road alley end","dragonmods/wharf/locations/PrisonRoadAllyEnd.jpg","the end of the Creepy Alley","prison road alley end"))(display:"mf enc street link")}
+
+:: mf enc spot wharf prison road alley end night [night_prison_road_alley_end]
+{(set:$mf_enc_spot to (a:"prison alley","night wharf prison road alley end","dragonmods/wharf/locations/PrisonRoadAllyEndNight.jpg","the end of the Creepy Alley","prison road alley end"))(display:"mf enc street link")}
+
+:: mf enc start
+{
+(display:"mf enc day check")
+(display:"mf slot")
+(set:$mf_enc_count to it + 1)
+(set:$mf_enc_done to it + (a:$mf_enc_chart_key + " " + $mf_slot_key))
+(display:"mf enc pick")
+(if:$mf_man_id is "none")[
+	|image>[(media:$location_params's "main location image")]
+	|text>[(twirl:"For a second it looks like somebody's working up the nerve to come over, but he loses it and wanders off.","A guy starts your way, then spots someone he knows and changes course.","Someone catches your eye across the room, but whoever it was is gone when you look back.")<div class='options'>(link:"Next")[(cs:$location_params's "home")]</div>]
+](else:)[
+	(display:"mf load man")
+	(set:$drink_flirt to "false")
+	(set:$catcall_register to "none")
+	(set:$options to "false")
+	(set:$gain to 0)
+	(set:$response to "none")
+	(npc_add_unique:"events","mf enc met")
+	(unless:$mf_enc_known contains $mf_man_id)[(set:$mf_enc_known to it + (a:$mf_man_id))]
+	(display:"mf enc pics")
+	(set:$mf_enc_mood to "normal")
+	(if:$mf_enc_por_base is not "")[(set:$npc's "img" to "img/" + $mf_enc_por_base + "normal.jpg")]
+	(display:"save npc male")
+	($passage_tags:"mf_enc_met")
+	(display:"npc screen update")
+	|image>[(if:$mf_enc_wide_base is not "")[(pic:$mf_enc_wide_base + "normal.jpg")](else:)[(media:$location_params's "main location image")]]
+	|text>[(display:"mf enc scene " + (str:$mf_enc_scene))]
+]
+}
+
+:: mf enc weighted
+{
+(set:$mf_enc_wpick to "none")
+(set:_wp_tot to 0)
+(if:(datatype:$mf_enc_ww) is array)[(if:$mf_enc_ww's length > 0)[(for: each _wp_w, ...$mf_enc_ww)[(set:_wp_tot to it + _wp_w)]]]
+(if:_wp_tot > 0)[
+	(set:_wp_roll to (twist:1,_wp_tot))
+	(set:_wp_acc to 0)
+	(for: each _wp_i, ...(range:1,$mf_enc_wl's length))[
+		(set:_wp_acc to it + $mf_enc_ww's (_wp_i))
+		(if:$mf_enc_wpick is "none" and _wp_roll <= _wp_acc)[(set:$mf_enc_wpick to $mf_enc_wl's (_wp_i))]
+	]
+]
+(set:$mf_enc_wl to 0)
+(set:$mf_enc_ww to 0)
+}
+
+:: mf enc bucket count
+{
+(set:_bc_b to (safeget:$mf_enc_buckets,$mf_enc_bk,"array",(a:0,(a:))))
+(set:$mf_enc_bn to 1st of _bc_b)
+(if:(2nd of _bc_b)'s length > 0)[(for: each _bc_s, ...(2nd of _bc_b))[(if:$mf_enc_ready contains _bc_s)[(set:$mf_enc_bn to it + 1)]]]
+}
+
+:: mf enc pick
+{
+(set:$mf_man_id to "none")
+(set:$mf_enc_scene to 1)
+(if:(datatype:$mf_settings) is not datamap or (datatype:$mf_people) is not datamap or (datatype:$mf_where) is not datamap)[(display:"mf ensure")]
+(display:"mf slot")
+(if:(datatype:$mf_male_pools) is not datamap or $mf_pools_day is not $day)[(display:"mf pools build")]
+(if:(datatype:$mf_locations) is not array)[(display:"mf locations data")]
+(display:"mf enc charts data")
+(set:$mf_enc_chart to (safeget:$mf_enc_charts,$mf_enc_chart_key,"datamap",(dm:)))
+(set:$mf_enc_charts to 0)
+(display:"mf enc rules data")
+(display:"mf enc sets data")
+(set:$wg_crew to (a:))
+(if:(exists:"wg members data"))[(display:"wg state ensure")(display:"wg members data")]
+(if:$mf_settings's "men" is "on" and (datatype:$npcs_men) is datamap and (exists:"wg crew start"))[(display:"wg crew start")]
+(if:$mf_settings's "men" is "on" and (datatype:$npcs_men) is datamap and $mf_man_id is "none" and (is_fem:) and (exists:"wg ganger start"))[(display:"wg ganger start")]
+(if:$mf_settings's "men" is "on" and (datatype:$npcs_men) is datamap and $mf_man_id is "none" and (is_fem:))[
+	(set:_pk_homes to (safeget:$mf_enc_chart,"homes","datamap",(dm:)))
+	(if:(twist:1,100) <= (safeget:$mf_enc_chart,"reuse","num",35))[
+		(set:_pk_kn to (a:))
+		(for: each _pk_id, ...$mf_enc_known)[
+			(if:$npcs_men contains _pk_id)[
+(set:$wg_mid to _pk_id)(set:$wg_slot to "none")(set:$wg_allowed to true)(if:(exists:"wg man allowed"))[(display:"wg man allowed")]
+				(unless:$mf_enc_rejected contains _pk_id or $mf_where contains _pk_id or not $wg_allowed)[
+					(if:(safeget:_pk_homes,(text:(safeget:$npcs_men's _pk_id,"home location","str","bar")),"num",0) > 0)[(set:_pk_kn to it + (a:_pk_id))]
+				]
+			]
+		]
+		(if:_pk_kn's length > 0)[(set:$mf_man_id to (either:..._pk_kn))]
+	]
+	(if:$mf_man_id is "none")[(display:"mf enc pick new")]
+]
+(if:$mf_man_id is not "none" and (exists:"wg stamp"))[(set:$wg_mid to $mf_man_id)(display:"wg stamp")]
+(if:$mf_man_id is not "none")[
+	(set:_pk_ev to (safeget:$npcs_men's $mf_man_id,"events","array",(a:)))
+	(if:$wg_crew's length > 0)[(set:$mf_enc_scene to 21)](else-if:_pk_ev contains "mf enc met" and (twist:1,2) is 1)[(set:$mf_enc_scene to 18)](else:)[
+		(set:_pk_sl to (a:))
+		(for: each _pk_s, ...(safeget:$mf_enc_chart,"scenes","array",(a:1,3)))[
+			(set:_pk_skip to _pk_s is 18 or $mf_enc_scenes_today contains _pk_s)
+			(if:_pk_s is 2 and (knows_preg:))[(set:_pk_skip to true)]
+			(unless:_pk_skip)[
+				(for: each _pk_i, ...(range:1,(safeget:$mf_enc_scene_weights,(str:_pk_s),"num",1)))[(set:_pk_sl to it + (a:_pk_s))]
+			]
+		]
+		(if:_pk_sl's length is 0)[(set:_pk_sl to (a:1,3))]
+		(set:$mf_enc_scene to (either:..._pk_sl))
+	]
+(unless:$mf_enc_scene is 21)[(set:$mf_enc_scenes_today to it + (a:$mf_enc_scene))]
+	(if:$mf_seen_slot is not $mf_slot_key or (datatype:$mf_seen_now) is not datamap)[
+		(set:$mf_seen_slot to $mf_slot_key)
+		(set:$mf_seen_now to (dm:))
+	]
+	(unless:$mf_seen_now contains $mf_man_id)[(dm-add:$mf_seen_now,$mf_man_id,(text:$current_location))]
+	(if:$mf_people contains $mf_man_id)[
+		(set:_pk_mp to (text:$current_location))
+		(unless:(safeget:$mf_people's $mf_man_id,"met","array",(a:)) contains _pk_mp)[(set:$mf_people's $mf_man_id's "met" to (safeget:$mf_people's $mf_man_id,"met","array",(a:)) + (a:_pk_mp))]
+		(set:$mf_people's $mf_man_id's "seen day" to $day)
+		(set:$mf_people's $mf_man_id's "seen slot" to $mf_slot)
+		(set:$mf_people's $mf_man_id's "seen place" to _pk_mp)
+		(display:"mf player form")
+		(unless:(safeget:$mf_people's $mf_man_id,"knows","array",(a:)) contains $mf_player_form)[(set:$mf_people's $mf_man_id's "knows" to (safeget:$mf_people's $mf_man_id,"knows","array",(a:)) + (a:$mf_player_form))]
+	]
+	(set:$mf_put to (a:$mf_man_id,(text:$current_location),"seen"))
+	(display:"mf put")
+]
+}
+
+:: mf enc pick new
+{
+(set:$mf_enc_named to (dm:))
+($passage_tags:"mf_enc_named")
+(display:"mf enc buckets data")
+(set:_pn_homes to (safeget:$mf_enc_chart,"homes","datamap",(dm:)))
+(set:_pn_ages to (safeget:$mf_enc_chart,"ages","array",(a:1,1,1)))
+(set:_pn_boost to (safeget:$mf_enc_chart,"boost","datamap",(dm:)))
+(set:_pn_races to (safeget:$mf_enc_chart,"races","datamap",(dm:)))
+(set:_pn_others to (safeget:$mf_enc_chart,"others","num",1))
+(set:_pn_groups to (a:"young","middle","old"))
+(set:$mf_enc_slot to "none")
+(set:_pn_race to "none")
+(set:_pn_turf to (safeget:$mf_enc_chart,"turf","str","none"))
+(if:_pn_turf is not "none" and (exists:"wg race roll"))[(set:$wg_turf_gang to _pn_turf)(display:"wg race roll")(set:_pn_race to $wg_race_pick)]
+(set:_pn_bad to (a:))
+(for: each _pn_try, 1, 2, 3, 4, 5)[
+	(if:$mf_enc_slot is "none")[
+		(set:$mf_enc_wl to _pn_groups)
+		(set:$mf_enc_ww to _pn_ages)
+(if:_pn_try >= 4)[(set:$mf_enc_ww to (a:1,1,1))]
+		(display:"mf enc weighted")
+		(set:_pn_g to $mf_enc_wpick)
+		(if:_pn_g is "none")[(set:_pn_g to "middle")]
+		(set:_pn_hl to (a:))
+		(set:_pn_hw to (a:))
+		(set:_pn_ol to (a:))
+		(for: each _pn_h, ...$mf_locations)[
+			(set:_pn_w to (safeget:_pn_homes,_pn_h,"num",0))
+			(set:$mf_enc_bk to _pn_h + " " + _pn_g)
+			(display:"mf enc bucket count")
+			(if:_pn_w > 0)[
+				(set:_pn_use to "none")
+				(if:$mf_enc_bn > 0)[(set:_pn_use to _pn_h)](else:)[
+					(for: each _pn_b, ...(safeget:$mf_enc_borrow,_pn_h,"array",(a:)))[
+						(if:_pn_use is "none")[
+							(set:$mf_enc_bk to _pn_b + " " + _pn_g)
+							(display:"mf enc bucket count")
+							(if:$mf_enc_bn > 0)[(set:_pn_use to _pn_b)]
+						]
+					]
+				]
+(if:_pn_use is not "none" and not (_pn_bad contains _pn_use))[(set:_pn_hl to it + (a:_pn_use))(set:_pn_hw to it + (a:_pn_w))]
+			](else-if:$mf_enc_bn > 0)[(set:_pn_ol to it + (a:_pn_h))]
+		]
+		(if:_pn_others > 0 and _pn_ol's length > 0)[(set:_pn_hl to it + (a:(either:..._pn_ol)))(set:_pn_hw to it + (a:_pn_others))]
+		(set:$mf_enc_wl to _pn_hl)
+		(set:$mf_enc_ww to _pn_hw)
+		(display:"mf enc weighted")
+		(set:_pn_home to $mf_enc_wpick)
+		(if:_pn_home is not "none")[
+			(display:"mf enc bucket " + _pn_home + " " + _pn_g)
+(set:_pn_sl to (a:))
+			(set:_pn_sw to (a:))
+			(set:_pn_rl to (a:))
+			(set:_pn_rw to (a:))
+			(for: each _pn_s, ...(dm-names:$mf_enc_rows))[
+				(set:_pn_r to $mf_enc_rows's _pn_s)
+				(set:_pn_rt to 7th of _pn_r)
+				(set:_pn_k to 1st of _pn_rt)
+				(set:_pn_id to "none")
+				(set:_pn_ok to false)
+				(if:_pn_k is "catalog")[(set:_pn_ok to $mf_male_pools contains "catalog")(set:_pn_id to "mfc " + _pn_s)(if:$mf_enc_named contains _pn_s)[(set:_pn_id to $mf_enc_named's _pn_s)]]
+				(else-if:_pn_k is "catalog new")[(set:_pn_ok to $mf_male_pools contains "catalog" and $mf_enc_ready contains _pn_s)(set:_pn_id to "mfc " + _pn_s)]
+				(else-if:_pn_k is "scu frat")[(set:_pn_ok to $mf_male_pools contains "scu frat")(set:_pn_id to "ph frat " + (2nd of _pn_rt))]
+				(else-if:_pn_k is "graveyard")[(set:_pn_ok to $mf_male_pools contains "graveyard")(set:_pn_id to "mf grave " + (2nd of _pn_rt))]
+				(else-if:_pn_k is "battles face")[(set:_pn_ok to $mf_male_pools contains "battles players")]
+(if:_pn_ok and _pn_id is not "none")[
+						(if:$mf_where contains _pn_id or $mf_enc_rejected contains _pn_id)[(set:_pn_ok to false)]
+					]
+					(if:_pn_ok and (datatype:$wg_slot_gang) is datamap)[(if:$wg_slot_gang contains _pn_s)[
+						(set:$wg_mid to _pn_id)(set:$wg_slot to _pn_s)(display:"wg man allowed")(set:_pn_ok to $wg_allowed)
+					]]
+				(if:_pn_ok)[
+					(set:_pn_wt to 1)
+					(for: each _pn_a, ...(6th of _pn_r))[(set:_pn_wt to (max:_pn_wt,(safeget:_pn_boost,_pn_a,"num",1)))]
+					(set:_pn_wt to _pn_wt * (safeget:_pn_races,(4th of _pn_r),"num",1))
+(set:_pn_sl to it + (a:_pn_s))
+						(set:_pn_sw to it + (a:_pn_wt))
+						(if:(4th of _pn_r) is _pn_race)[(set:_pn_rl to it + (a:_pn_s))(set:_pn_rw to it + (a:_pn_wt))]
+					]
+				]
+(if:_pn_rl's length > 0)[(set:_pn_sl to _pn_rl)(set:_pn_sw to _pn_rw)](else-if:_pn_race is not "none" and _pn_try < 5)[(set:_pn_sl to (a:))(set:_pn_bad to it + (a:_pn_home))]
+				(if:_pn_sl's length > 0)[
+				(set:$mf_enc_wl to _pn_sl)
+				(set:$mf_enc_ww to _pn_sw)
+				(display:"mf enc weighted")
+				(set:$mf_enc_slot to $mf_enc_wpick)
+				(set:$mf_enc_row to $mf_enc_rows's $mf_enc_slot)
+			]
+			(set:$mf_enc_rows to 0)
+		]
+		(if:$mf_enc_slot is not "none")[
+			(display:"mf enc make")
+			(if:$mf_man_id is "none")[(set:$mf_enc_slot to "none")]
+		]
+	]
+]
+(set:$mf_enc_buckets to 0)
+(set:$mf_enc_row to 0)
+}
+
+:: mf enc make
+{
+(set:$mf_man_id to "none")
+(set:_mk_r to $mf_enc_row)
+(set:_mk_rt to 7th of _mk_r)
+(set:_mk_k to 1st of _mk_rt)
+(set:$mf_pool_ask to 0)
+(if:_mk_k is "catalog" and (datatype:$mf_enc_named) is datamap)[(if:$mf_enc_named contains $mf_enc_slot)[
+	(set:$mf_enc_named_id to $mf_enc_named's $mf_enc_slot)
+	($passage_tags:"mf_enc_named_make")
+	(if:(datatype:$npcs_men) is datamap)[(if:(dm-names:$npcs_men) contains $mf_enc_named_id)[(set:$mf_man_id to $mf_enc_named_id)]]
+]]
+(if:$mf_man_id is not "none")[]
+(else-if:_mk_k is "catalog" or _mk_k is "catalog new")[(set:$mf_pool_ask to (a:"catalog",$mf_enc_slot))]
+(else-if:_mk_k is "battles face")[
+	(set:_mk_name to "none")
+	(if:(datatype:$battles_player_faces) is datamap)[
+		(set:_mk_slots to $mf_male_pools's "battles players"'s "slots")
+		(for: each _mk_n, ...(dm-names:$battles_player_faces))[
+			(if:_mk_name is "none" and (text:$battles_player_faces's _mk_n) is (2nd of _mk_rt) and _mk_slots contains _mk_n)[(set:_mk_name to _mk_n)]
+		]
+	]
+	(if:_mk_name is not "none")[(set:$mf_pool_ask to (a:"battles players",_mk_name))]
+](else:)[(set:$mf_pool_ask to (a:_mk_k,2nd of _mk_rt))]
+(if:$mf_pool_ask is not 0)[
+	(display:"mf pool man")
+	(if:$mf_man_id is not "none" and $npcs_men contains $mf_man_id)[
+		(set:$npcs_men's ($mf_man_id)'s "mf cat" to $mf_enc_slot)
+		(set:$npcs_men's ($mf_man_id)'s "mf cat dir" to 8th of _mk_r)
+		(set:$npcs_men's ($mf_man_id)'s "mf archetypes" to 6th of _mk_r)
+		(set:$npcs_men's ($mf_man_id)'s "mf type" to 5th of _mk_r)
+		(set:$npcs_men's ($mf_man_id)'s "age group" to 2nd of _mk_r)
+	](else:)[(set:$mf_man_id to "none")]
+]
+(set:$mf_pool_ask to 0)
+}
+
+:: mf make catalog
+{
+(set:_mc_r to (a:))
+(if:(datatype:$mf_enc_row) is array and $mf_enc_slot is $mf_pool_slot)[(set:_mc_r to $mf_enc_row)](else:)[
+	(display:"mf enc index data")
+	(set:_mc_b to (safeget:$mf_enc_index,$mf_pool_slot,"str",""))
+	(set:$mf_enc_index to 0)
+	(if:_mc_b is not "")[
+		(display:"mf enc bucket " + _mc_b)
+		(set:_mc_r to (safeget:$mf_enc_rows,$mf_pool_slot,"array",(a:)))
+		(set:$mf_enc_rows to 0)
+	]
+]
+(if:_mc_r's length > 0)[
+	(set:$npc to 0)
+	(display:"wharf generation variable clear")
+	(set:_mc_age to 3rd of _mc_r)
+	(set:$wharf_age to _mc_age)
+	(set:$wharf_generation to (cond:_mc_age < 24,"genz",_mc_age < 38,"millenial","genx"))
+	(set:$wharf_type to (cond:(5th of _mc_r) is "coworker","lad",(5th of _mc_r)))
+	(set:$wharf_race to 4th of _mc_r)
+	(set:_mc_pic to 9th of _mc_r)
+	(if:_mc_pic is "")[(set:_mc_pic to (8th of _mc_r) + "portrait_normal.jpg")]
+	(set:$wharf_img to _mc_pic)
+	(set:$wharf_home_location to 1st of _mc_r)
+	(set:$wharf_id to "mfc " + $mf_pool_slot)
+	(display:"mf archetype info")
+(set:$wharf_profile to (dm:))
+	(if:(datatype:$wg_make_gang) is string and (exists:"wg profile"))[(display:"wg profile")]
+	(if:(datatype:(6th of _mc_r)) is array and (6th of _mc_r)'s length > 0)[(for: each _mc_a, ...(6th of _mc_r))[(if:$mf_archetype_info contains _mc_a)[(set:_mc_i to $mf_archetype_info's _mc_a)(for: each _mc_f, ...(dm-names:_mc_i))[(unless:$wharf_profile contains _mc_f)[(dm-add:$wharf_profile,_mc_f,_mc_i's _mc_f)]]]]]
+	(if:(4th of _mc_r) is "black" and (exists:"generate random male black generic"))[(display:"generate random male black generic")](else:)[(display:"generate random male generic")]
+	(display:"wharf generation variable clear")
+	(if:(datatype:$npc) is datamap)[
+		(set:$npc's "home location" to 1st of _mc_r)
+		(set:$npc's "mf cat" to $mf_pool_slot)
+		(set:$npc's "mf cat dir" to 8th of _mc_r)
+		(set:$npc's "mf archetypes" to 6th of _mc_r)
+		(set:$npc's "mf type" to 5th of _mc_r)
+		(set:$npc's "age group" to 2nd of _mc_r)
+	]
+]
+}
+
+:: mf archetype info
+{
+(set:$mf_archetype_info to (dm:
+"cop",(dm:"tags",(a:"dominant"),"dom",(a:6,9),"fit",(a:6,9)),
+"nerd",(dm:"tags",(a:"nerd"),"int",(a:6,10),"fit",(a:1,5),"dom",(a:1,4)),
+"gamer",(dm:"tags",(a:"nerd"),"int",(a:5,9),"fit",(a:1,5)),
+"playboy",(dm:"tags",(a:"playboy","charming"),"hyg",(a:7,10),"per",(a:2,6)),
+"businessman",(dm:"tags",(a:"ambitious","well-dressed"),"wealth",(a:6,10)),
+"preppy",(dm:"tags",(a:"well-dressed"),"wealth",(a:6,10)),
+"rich",(dm:"tags",(a:"rich"),"wealth",(a:8,10)),
+"thug",(dm:"tags",(a:"bully"),"per",(a:1,4),"dom",(a:8,10),"int",(a:2,6)),
+"convict",(dm:"tags",(a:"bully"),"dom",(a:7,10),"hyg",(a:2,6)),
+"biker",(dm:"tags",(a:"badass"),"dom",(a:7,10)),
+"dad",(dm:"tags",(a:"nice"),"per",(a:6,9)),
+"gym rat",(dm:"tags",(a:"jock","fit"),"fit",(a:8,10)),
+"jock",(dm:"tags",(a:"jock"),"fit",(a:7,10)),
+"frat",(dm:"tags",(a:"fuckboy","jock"),"int",(a:2,6)),
+"surfer",(dm:"tags",(a:"chill"),"fit",(a:6,9)),
+"blue collar",(dm:"tags",(a:"masculine"),"fit",(a:5,8)),
+"redneck",(dm:"tags",(a:"masculine")),
+"cowboy",(dm:"tags",(a:"masculine","gentleman")),
+"hipster",(dm:"tags",(a:"cool")),
+"rocker",(dm:"tags",(a:"cool")),
+"punk",(dm:"tags",(a:"cocky")),
+"old-timer",(dm:"tags",(a:"unremarkable")),
+"loser",(dm:"tags",(a:"annoying"),"looks",(a:1,4),"cock","small","never",(a:"chad","playboy","suave")),
+"celebrity-lookalike",(dm:"looks",(a:8,10)),
+"monster",(dm:"looks",(a:1,2),"never",(a:"chad","charming"))
+))
+}
+
+:: mf enc pics
+{
+(set:$mf_enc_wide_base to "")
+(set:$mf_enc_por_base to "")
+(if:(datatype:$mf_enc_ready) is not datamap)[(display:"mf enc sets data")]
+(set:_ps_slot to (text:(safeget:$npc,"mf cat","str","")))
+(set:_ps_dir to (text:(safeget:$npc,"mf cat dir","str","")))
+(if:_ps_slot is not "" and _ps_dir is not "")[
+	(set:_ps_have to (safeget:$mf_enc_ready,_ps_slot,"array",(a:)))
+	(set:_ps_home to (safeget:$mf_enc_chart,"pics","str","bar"))
+	(if:(datatype:$mf_location_prefix) is not datamap)[(display:"mf locations data")]
+	(set:_ps_dir to (replaced:"img/","",_ps_dir))
+	(if:_ps_home is not "bar" and _ps_have contains _ps_home)[
+		(set:_ps_pre to (safeget:$mf_location_prefix,_ps_home,"str","bar"))
+		(set:$mf_enc_wide_base to _ps_dir + _ps_pre + "_")
+		(set:$mf_enc_por_base to _ps_dir + _ps_pre + "_portrait_")
+	](else-if:_ps_have contains "bar")[
+		(set:$mf_enc_wide_base to _ps_dir + "bar_")
+		(set:$mf_enc_por_base to _ps_dir + "portrait_")
+	]
+]
+(display:"mf place pics")
+}
+
+:: mf enc mood
+{
+(if:$mf_enc_wide_base is not "")[(replace:?image)[(pic:$mf_enc_wide_base + $mf_enc_mood + ".jpg")]]
+(if:$mf_enc_por_base is not "")[(set:$npc's "img" to "img/" + $mf_enc_por_base + $mf_enc_mood + ".jpg")(display:"npc screen update")]
+}
+
+:: mf enc prop
+{(replace:?image)[(pic:"npc/guys/encounters/" + $mf_enc_prop + ".jpg")]}
+
+:: mf enc drug check
+{
+(set:$mf_enc_drug to "none")
+(if:(datatype:$coke) is datamap)[
+	(if:(datatype:$mf_enc_bad_boys) is not array)[(display:"mf enc rules data")]
+	(set:_dc_bad to (safeget:$npc,"mf type","str","") is "bad" or (safeget:$npc,"mf archetypes","array",(a:)) contains any of $mf_enc_bad_boys)
+	(if:_dc_bad and (twist:1,8) is 1)[
+		(set:_dc_ok to (a:))
+		(for: each _dc_d, ...(safeget:$mf_enc_chart,"drugs","array",(a:)))[
+			(if:_dc_d is "weed" and (datatype:$weed) is datamap)[(if:(dm-names:$weed)'s length > 0)[(set:_dc_ok to it + (a:"weed"))]]
+			(if:_dc_d is "coke" and (datatype:$coke) is datamap)[(if:(dm-names:$coke)'s length > 0)[(set:_dc_ok to it + (a:"coke"))]]
+			(if:_dc_d is "ecstasy" and (datatype:$ecstasy) is datamap)[(if:(dm-names:$ecstasy)'s length > 0)[(set:_dc_ok to it + (a:"ecstasy"))]]
+			(if:_dc_d is "shrooms" and (datatype:$shrooms) is datamap)[(if:(dm-names:$shrooms)'s length > 0)[(set:_dc_ok to it + (a:"shrooms"))]]
+		]
+		(if:_dc_ok's length > 0)[(set:$mf_enc_drug to (either:..._dc_ok))]
+	]
+]
+}
+
+:: mf enc drug give
+{
+(set:_dg_txt to "nothing")
+(if:$mf_enc_drug is "weed")[
+	(set:_dg_k to 1st of (dm-names:$weed))
+	(set:$weed's _dg_k's "rolled joints" to (safeget:$weed's _dg_k,"rolled joints","num",0) + 1)
+	(set:_dg_txt to "a joint")
+](else-if:$mf_enc_drug is "coke")[
+	(set:_dg_k to (cond:(dm-names:$coke) contains "street","street",1st of (dm-names:$coke)))
+	(set:$coke's _dg_k's "lines" to (safeget:$coke's _dg_k,"lines","num",0) + 2)
+	(set:_dg_txt to "two lines of coke")
+](else-if:$mf_enc_drug is "ecstasy")[
+	(set:_dg_k to (cond:(dm-names:$ecstasy) contains "dolphins","dolphins",1st of (dm-names:$ecstasy)))
+	(set:$ecstasy's _dg_k's "pills" to (safeget:$ecstasy's _dg_k,"pills","num",0) + 1)
+	(set:_dg_txt to "a pill")
+](else-if:$mf_enc_drug is "shrooms")[
+	(set:_dg_k to 1st of (dm-names:$shrooms))
+	(set:$shrooms's _dg_k's "doses" to (safeget:$shrooms's _dg_k,"doses","num",0) + 1)
+	(set:_dg_txt to "a dose of shrooms")
+]
+(npc_add_unique:"events","mf enc gift")
+(set:$mf_enc_drug to "none")
+<div class='options'><mark>You now have _dg_txt in your inventory.</mark></div>
+}
+
+:: mf enc chat
+{
+(set:$mf_enc_mood to "normal")(display:"mf enc mood")
+(npc_add_unique:"events","mf enc chatted")
+(set:$response to "friendly")
+(display:"proposition")
+}
+
+:: mf enc flirt
+{
+(set:$mf_enc_mood to "happy")(display:"mf enc mood")
+(npc_add_unique:"events","mf enc flirted")
+(set:$response to "slutty")
+(display:"proposition")
+}
+
+:: mf enc brush
+{
+(if:($character's "side effects" contains "impulsive flirtation" or $character's "side effects" contains "temp impulsive flirtation") and (twist:1,2) is 1)[
+	(twirl:"You mean to tell him you're not interested. What comes out is a lot friendlier than that.","You open your mouth to send him on his way, and a flirty little line slips out instead.","You're halfway into a polite no when your mouth decides to flirt with him instead.") (Impulsive Flirtation Side Effect)(nl:2)(display:"mf enc flirt")
+](else-if:(is_pp:))[
+	(twirl:"You should tell him no. He looks so hopeful, though, and the word won't come.","Something stops you. You don't want to disappoint him.","You try to brush him off, but you can't stand the idea of letting him down.") (People Pleaser Side Effect)🍀<div class='options'>(link:"Use Action Point")[(set:$action_params to (dm:"cost",1,"result","mf enc brush screen","type","change screen"))(display:"use action point")](link:"Hear him out")[(replace:?text)[(display:"mf enc chat")]]</div>
+](else:)[(display:"mf enc brush off")]
+}
+
+:: mf enc brush screen
+{
+|image>[(media:$location_params's "main location image")]
+|text>[(display:"mf enc brush off")]
+}
+
+:: mf enc brush off
+{
+(set:$mf_enc_mood to "unhappy")(display:"mf enc mood")
+(npc_add_unique:"events","mf enc brushed")
+(unless:$mf_enc_rejected contains (text:(npc:"id")))[(set:$mf_enc_rejected to it + (a:(text:(npc:"id"))))]
+(display:"save npc male")
+(if:(is_bim:))[($bimbo_dialogue:[(twirl:"Um, like, no thank you? You're cute and stuff, but nope!","Hehe, sorry, I'm, like, super busy right now. Doing... stuff!","Nooo thanks! Bye-bye!")])](else:)[“(twirl:"Thanks, but I'm not interested","I'm good, thanks","Sorry, not tonight","I'd rather be left alone, if that's okay"),” you tell him.]
+(nl:2)(if:(npc:"personality") > 6)[(twirl:"He holds up his hands. “No problem. Have a good one.”","He nods like he expected it. “Fair enough. Take care.”","“Hey, worth a shot,” he says, and he leaves you to it.")](else-if:(npc:"personality") < 4)[(twirl:"“Whatever,” he mutters, and he's gone before you can answer.","He snorts. “Your loss,” he says, loud enough for the people nearby to hear.","His face goes sour. “Didn't want to anyway,” he says, and he walks off.")](else:)[(twirl:"He shrugs and drifts back the way he came.","“Okay,” he says, a little stung, and he heads off.","He gives you an awkward nod and leaves you alone.")]
+(display:"npc leaves handling")
+<div class='options'>(link:"Next")[(set:$response to "none")(cs:$location_params's "home")]</div>
+}
+
+:: mf enc gone
+{
+(set:$mf_enc_mood to "unhappy")(display:"mf enc mood")
+(npc_add_unique:"events","mf enc brushed")
+(unless:$mf_enc_rejected contains (text:(npc:"id")))[(set:$mf_enc_rejected to it + (a:(text:(npc:"id"))))]
+(display:"save npc male")
+(display:"npc leaves handling")
+<div class='options'>(link:"Next")[(set:$response to "none")(cs:$location_params's "home")]</div>
+}
+
+:: mf enc number
+{
+(display:"save npc male")
+(set:_nb_base to (text:(npc:"id")))
+(set:_nb_id to "npc " + _nb_base)
+(unless:(datatype:$blocked_fuckbuddies) is array)[(set:$blocked_fuckbuddies to (a:))]
+(set:$blocked_fuckbuddies to it - (a:_nb_id,_nb_base))
+(if:$relationships does not contain _nb_id)[
+	(set:$relationships to it + (dm:_nb_id,(dm:"id",_nb_id,"name",(npc:"name"),"gender","male","respect",0,"dom",0,"friendship",1,"attraction",3,"tags",(a:"fuckbuddy"))))
+](else:)[
+	(set:$relationships's _nb_id's "tags" to (safeget:$relationships's _nb_id,"tags","array",(a:)) - (a:"fuckbuddy") + (a:"fuckbuddy"))
+]
+($passage_tags:"number_gain_male")
+(npc_add_unique:"events","mf enc number")
+(set:$npc_select to _nb_id)
+(display:"npc outfit ensure state")
+(set:$fuckbuddies to (findfuckbuddies:))
+<div class='options'><mark>He now has your number.</mark></div>
+}
+
+:: mf enc number then
+{
+(display:"mf enc number")
+<div class='options'>(link:"Keep talking")[(replace:?text)[(display:"mf enc chat")]](link:"Say goodbye")[(replace:?text)[(display:"mf enc leave")]]</div>
+}
+
+:: mf enc leave
+{
+(twirl:"He grins, says he'll be in touch, and heads off.","He pockets his phone like it's a winning ticket and gives you a little wave on his way out.","“Talk soon,” he says, and he means it.")
+(display:"npc leaves handling")
+<div class='options'>(link:"Next")[(set:$response to "none")(cs:$location_params's "home")]</div>
+}
+
+:: mf enc drink
+{
+(set:$gain to 2)
+(display:"drink alcohol")
+(set:$time_events to $time_events + (a:"drink"))
+}
+
+:: mf enc extra choices
+{
+(if:(is_exhib:))[(link:"Make sure he gets a good look")[(replace:?text)[(twirl:"You shift so the light catches you just right, and you take your time about it. His eyes go exactly where you want them.","You stretch, slow and deliberate, and watch him forget what he was saying.","You turn so he gets the full view, and you can't help smiling at how hard he tries to act cool about it.")(nl:2)(display:"mf enc flirt")]]]
+}
+
+:: mf enc scene 1
+{
+(twirl:"A guy breaks away from the crowd and heads straight for you, hands in his pockets, trying hard to look casual about it.","Someone's been glancing your way for a while. Now he finally comes over.","He walks up with a nervous little smile, like he's been rehearsing this for the last ten minutes.","A guy slides up next to you and nods hello.")
+(nl:2)“(twirl:"Hey. I saw you from over there and figured I'd regret it if I didn't come say hi.","Hi. I'm not great at this, so I'm just going to say it: you look like the most interesting person here.","Hey there. Mind if I stand here and pretend I'm cooler than I am?","Sorry to bother you. I just had to come say hello.")”
+(nl:2)<div class='options'>(link:"Say hi back")[(replace:?text)[(twirl:"You say hi, and he looks relieved that it worked.","You smile and say hello. He grins like he just won something.")(nl:2)(display:"mf enc chat")]](link:"Flirt with him")[(replace:?text)[(display:"mf enc flirt")]](link:"Not interested")[(replace:?text)[(display:"mf enc brush")]](if:$character's "alcohol status" > 1)[(link:"Pull him closer")[(replace:?text)[(twirl:"You've had just enough to drink to hook a finger in his shirt and tug him in. He doesn't fight it.","The drinks make you bold. You grab his hand and pull him right up next to you.")(nl:2)(display:"mf enc flirt")]]](display:"mf enc extra choices")</div>
+}
+
+:: mf enc scene 2
+{
+(display:"mf enc drug check")
+(set:$mf_enc_prop to "SentDrink")(display:"mf enc prop")
+(if:$mf_enc_drug is not "none")[
+(twirl:"He sidles up next to you and keeps his voice low.","He leans in close, glancing around first.")
+(nl:2)“(twirl:"Forget the drinks here. I've got something better, if you're into that.","Bartender waters everything down. I brought my own fun. Want some?","You look like you could use a better night. I can help with that.")”
+(nl:2)<div class='options'>(link:"Take it")[(replace:?text)[(twirl:"He presses it into your hand with a wink.","He slips it to you like it's nothing.")(display:"mf enc drug give")(nl:1)(display:"mf enc chat")]](link:"No thanks")[(set:$mf_enc_drug to "none")(replace:?text)[(twirl:"You shake your head. He shrugs like it's no big deal.","You pass. He just laughs and puts it away.")(nl:2)(display:"mf enc chat")]](link:"Not interested in him either")[(set:$mf_enc_drug to "none")(replace:?text)[(display:"mf enc brush")]]</div>
+](else:)[
+(twirl:"A drink lands in front of you that you didn't order. The bartender tips his head toward a guy down the bar, who raises his glass.","The bartender sets down a drink and says, “From him,” nodding at a guy a few seats over.","A fresh drink appears at your elbow. A guy across the room gives you a little salute.")
+(nl:2)A minute later he wanders over. “(twirl:"Figured you looked like you could use one. Was I right?","I had a bet with myself about what you'd like. How'd I do?","No strings. I just thought you should have a good drink.")”
+(nl:2)<div class='options'>(link:"Drink it and thank him")[(replace:?text)[(twirl:"You take a sip and thank him. It's actually good.","You raise the glass to him and drink. He looks pleased with himself.")(display:"mf enc drink")(nl:1)(display:"mf enc chat")]](link:"Drink it and ignore him")[(replace:?text)[(twirl:"You drink it and go back to what you were doing. He hovers for a second, unsure.","You enjoy the drink and act like he isn't there.")(display:"mf enc drink")(nl:1)(display:"mf enc brush")]](link:"Send it back")[(replace:?text)[(display:"mf enc brush")]](link:"Ask what he's after")[(replace:?text)[“(twirl:"So what's this actually for?","What do you want for it?")” you ask.(nl:2)He laughs. “(twirl:"Just a conversation. Promise.","Five minutes of your time. That's the whole price.")”(nl:2)(display:"mf enc chat")]](display:"mf enc extra choices")</div>
+]
+}
+
+:: mf enc scene 3
+{
+(set:$mf_enc_prop to "PhoneNumber")
+(twirl:"A guy on his way out stops beside you, keys already in his hand.","He's halfway to the door when he turns around and comes back.","A guy pauses next to you, checks the time, and takes a breath.")
+(nl:2)“(twirl:"I've got to run, but I'd kick myself if I didn't ask. Can I get your number?","I can't stay, but I'd really like to see you again. Number?","This is going to sound fast, but can I text you sometime?")”
+(nl:2)<div class='options'>(link:"Give it to him")[(replace:?text)[(display:"mf enc prop")(twirl:"You type your number into his phone. He saves it with a grin.","You read him your number and watch him save it twice to be sure.")(nl:2)(display:"mf enc number then")]](link:"Take his instead")[(replace:?text)[(display:"mf enc prop")(twirl:"You make him write his down instead. He scribbles it on a napkin and hands it over like a love letter.","“You give me yours,” you tell him. He does, looking hopeful.")(nl:2)(npc_add_unique:"events","mf enc gave number")(display:"mf enc leave")]](link:"Give him a fake one")[(replace:?text)[(twirl:"You rattle off a number that's almost yours. He thanks you and leaves happy, for now.","You give him a number with one digit wrong. He'll figure it out later.")(npc_add_unique:"events","mf enc fake number")(nl:2)(display:"mf enc leave")]](link:"No")[(replace:?text)[(display:"mf enc brush")]]</div>
+}
+
+:: mf enc scene 4
+{
+(set:_d4 to (safeget:$mf_enc_chart,"dance","str","club"))
+(if:_d4 is "line")[(twirl:"The band kicks into a line-dance number, and a guy in boots holds out his hand to you.","A guy tips his hat and nods at the floor, where half the bar is already lining up.")](else-if:_d4 is "sand")[(twirl:"Somebody turns up the music by the fire, and a guy kicks off his sandals and holds out a hand to you.","The bonfire crowd starts dancing in the sand, and a guy comes over to pull you in.")](else:)[(twirl:"The beat drops, and a guy holds out his hand toward the floor.","A guy leans in over the music and points at the dance floor.")]
+(nl:2)“(twirl:"Come on, one song. I promise I'm better at this than I look.","Dance with me. Just one. You can leave after if I'm terrible.","You can't just stand there with this song on. Come on.")”
+(nl:2)<div class='options'>(link:"Dance with him")[(set:$mf_enc_dance_close to false)(if:_d4 is "club")[(display:"proposition dance club")](else:)[(set:$mf_enc_dance to _d4)(display:"mf enc dance minigame")]](link:"Dance close")[(set:$mf_enc_dance_close to true)(if:_d4 is "club")[(display:"proposition dance club")](else:)[(set:$mf_enc_dance to _d4)(display:"mf enc dance minigame")]](link:"One song only")[(replace:?text)[(twirl:"One song, you tell him. He takes it and makes it count, then thanks you and lets you go.","You dance one song with him. He's sweet about it and doesn't push for more.")(nl:2)(display:"mf enc leave")]](link:"No thanks")[(replace:?text)[(display:"mf enc brush")]](display:"mf enc extra choices")</div>
+}
+
+:: mf enc dance minigame
+{
+(set:$mode to "dancing")
+(if:(count:$time_events,"dance") > (min:2,(ceil:(get_fitness:) / 3)))[(replace:?text)[*You're too winded to dance again. (icon:"fit","mark-icon") Maybe get a drink first?*(nl:2)(display:"mf enc chat")]](else:)[
+	(set:$time_events to $time_events + (a:"dance"))
+	(set:$dance_type to "mf guy")
+	(set:$dance_image to (cond:$mf_enc_dance is "line","places/country/LineDancing.jpg","dragonmods/wharf/bonfire/Bonfire.jpg"))
+	(set:$quicktime_params to (dm:
+		"difficulty","medium",
+		"skill check","dance",
+		"skill check difficulty",80 - ($character's "alcohol status" * 10),
+		"type","dance",
+		"points to win",40,
+		"points",10,
+		"media","picture",
+		"sequence",(twisted:"left","right","left","right","up","down","up","down","up","up","down","up","down","left","right"),
+		"quicktime timer",1,
+		"result passage","mf enc dance result",
+		"backdrop",$dance_image
+	))
+	(cs:"quicktime initialize")
+]
+}
+
+:: mf enc dance result
+{
+(set:$options to "enabled")(set:$mode to "dancing")
+(display:"npc screen update")
+|image>[(pic:$dance_image)
+][]<text|
+(replace:?text)[{
+(if:(win:))[
+	(set:$gain to 2)(display:"club gain enjoyment")
+	(if:$mf_enc_dance is "line")[(twirl:"You nail every turn, and by the last chorus he's the one trying to keep up with you.","He walks you through the steps for about ten seconds before you're leading him. The whole line whoops when the song ends.")](else:)[(twirl:"You dance barefoot in the warm sand with the fire crackling behind you, and he can't take his eyes off you.","The music's loud, the sand's warm and you move like you've done this every night of your life. He's grinning when the song ends.")]
+](else:)[
+	(if:$mf_enc_dance is "line")[(twirl:"You turn left when everyone else turns right and nearly take out the woman next to you. He laughs so hard he misses a step too.","You lose the pattern halfway through and just make it up from there. He doesn't seem to mind.")](else:)[(twirl:"You trip over a beach towel and land in the sand. He helps you up, still laughing.","The sand eats your footing and you spend most of the song stumbling into him. He's fine with that.")]
+]
+(if:$mf_enc_dance_close)[(nl:2)(twirl:"You dance a lot closer than the song calls for, and he forgets the steps entirely.","You press back against him and move with the beat until he has to stop and catch his breath.")(set:$gain to (cond:(win:),3,1))(display:"gain arousal")]
+($passage_tags:"dance_time")
+<div class='options'>(link:"Next")[(replace:?text)[(if:$mf_enc_dance_close)[(display:"mf enc flirt")](else:)[(display:"mf enc chat")]]]</div>
+}]
+}
+
+:: mf enc scene 5
+{
+(twirl:"A table full of red cups and a loud group of guys. One of them points straight at you.","Somebody's partner bailed mid-game, and a guy waves you over like you're the answer to his prayers.")
+(nl:2)“(twirl:"You. You've got the look of someone with a good arm. We need a partner.","Hey! We're one short and these guys are destroying us. Help me out?")”
+(nl:2)<div class='options'>(link:"Play")[(replace:?text)[(if:(twist:1,2) is 1)[(twirl:"You sink the last cup and he lifts you off your feet, yelling like you just won a championship.","You turn out to be deadly. He can't stop high-fiving you.")](else:)[(twirl:"You lose, badly, and you both drink for it. He doesn't care at all.","The other team crushes you. He laughs and hands you a cup.")(set:$gain to 1)(display:"drink alcohol")](nl:2)(display:"mf enc chat")]](link:"Play for stakes")[(replace:?text)[“Loser does whatever the winner says,” you tell him. His eyebrows go up.(nl:2)(display:"mf enc flirt")]](link:"Just watch")[(replace:?text)[(twirl:"You watch from the side. He shows off every throw for you, and misses most of them.","You cheer from the sidelines. He plays like you're scoring him.")(nl:2)(display:"mf enc chat")]](link:"No")[(replace:?text)[(display:"mf enc brush")]]</div>
+}
+
+:: mf enc scene 6
+{
+(twirl:"A guy with a campus map and a lost expression stops in front of you.","A guy holding his phone sideways turns in a slow circle, then spots you.")
+(nl:2)“(twirl:"Sorry, do you know where Dragon Dormitory is? I've walked past this fountain three times.","Hey, quick question, is the library this way or that way? Asking for, uh, me.")”
+(nl:2)(if:(twist:1,2) is 1)[(twirl:"He's honestly lost. You can tell from the panic.","He really has no idea where he is.")](else:)[(twirl:"His map is upside down, and he's smiling a little too much for someone who's lost.","He doesn't look lost at all. He looks like he wanted a reason to talk to you.")]
+(nl:2)<div class='options'>(link:"Walk him there")[(replace:?text)[(twirl:"You walk him across the quad. He talks the whole way and doesn't seem to mind that it's a long walk.","You show him the way. By the time you get there, he's forgotten he was lost.")(nl:2)(display:"mf enc chat")]](link:"Point and leave")[(replace:?text)[(twirl:"You point him the right way. He thanks you and heads off.","You give him directions. He waves as he goes.")(nl:2)(display:"mf enc leave")]](link:"Call him out")[(replace:?text)[“(twirl:"You're not lost, are you?","Your map's upside down,")” you say.(nl:2)He laughs, caught. “(twirl:"Okay, you got me. Can I buy you a coffee for being a good sport?","Fine. I just wanted to talk to you.")”(nl:2)(display:"mf enc chat")]](link:"Flirt")[(replace:?text)[(display:"mf enc flirt")]]</div>
+}
+
+:: mf enc scene 7
+{
+(twirl:"A guy racks the bar between sets and catches your eye.","A guy wipes down a bench and nods at you.")
+(nl:2)“(twirl:"Mind spotting me? I'm going for one more and I don't trust it.","Want a spot? You look like you're about to go heavy.")”
+(nl:2)<div class='options'>(link:"Spot him")[(replace:?text)[(twirl:"You spot him. He grinds out the rep and sits up grinning.","You stand over the bar while he pushes. He makes it, barely.")(nl:2)(display:"mf enc chat")]](link:"Ask for tips")[(replace:?text)[(twirl:"You ask about your form, and he lights up and walks you through it.","He's happy to help, and he's actually good at explaining.")(nl:2)(display:"mf enc chat")]](link:"Let him spot you")[(replace:?text)[(twirl:"He stands close while you lift, hands hovering, a lot more focused than he needs to be.","He spots you, and you can feel him watching your every move.")(nl:2)(display:"mf enc flirt")]](link:"Put your headphones on")[(replace:?text)[(display:"mf enc brush")]](display:"mf enc extra choices")</div>
+}
+
+:: mf enc scene 8
+{
+(twirl:"A guy jogs over from the volleyball net, ball under his arm.","A guy with a bottle of sunscreen walks up and holds it out.")
+(nl:2)“(twirl:"We're one short for the next game, and you look like you'd spike it.","You're going to burn out here. Want some help with your back?")”
+(nl:2)<div class='options'>(link:"Join the game")[(replace:?text)[(twirl:"You play a game in the sand. He keeps setting you up for kills.","You join in and your team wins. He's thrilled.")(nl:2)(display:"mf enc chat")]](link:"Let him do your back")[(replace:?text)[(twirl:"You lie face down and let him rub the lotion in. He takes his time.","His hands are warm and slow, and he's very thorough.")(nl:2)(display:"mf enc flirt")]](link:"Lie back and ignore him")[(replace:?text)[(display:"mf enc brush")]](link:"Tease him")[(replace:?text)[“(twirl:"Bet you say that to everyone in a bikini.","Do you have a line for every girl on this beach?")” you tease.(nl:2)He laughs. “Only the ones worth it.”(nl:2)(display:"mf enc flirt")]](display:"mf enc extra choices")</div>
+}
+
+:: mf enc scene 9
+{
+(twirl:"Your hands are full of bags, and a guy appears at your side.","You're juggling bags when a guy steps in to grab one before it falls.")
+(nl:2)“(twirl:"That looks heavy. Where are you headed? I'll walk with you.","Let me get those. My mom would kill me if I didn't.")”
+(nl:2)<div class='options'>(link:"Let him carry them")[(replace:?text)[(twirl:"He takes the bags and walks with you, chatting the whole way.","He carries everything, and he's surprisingly good company.")(nl:2)(display:"mf enc chat")]](link:"Let him buy you a coffee")[(replace:?text)[(twirl:"You let him carry your bags to the coffee counter, where he insists on paying.","He buys you a coffee. You sit for a few minutes.")(nl:2)(display:"mf enc chat")]](link:"No thanks")[(replace:?text)[(display:"mf enc brush")]](link:"Make him wait while you shop")[(replace:?text)[(twirl:"You make him hold the bags while you shop for another half hour. He doesn't complain once.","He follows you into two more stores, loaded down like a pack mule, and seems happy about it.")(nl:2)(display:"mf enc flirt")]]</div>
+}
+
+:: mf enc scene 10
+{
+(set:$mf_enc_prop to "PoolTable")(display:"mf enc prop")
+(twirl:"A guy racks the balls on the pool table and nods at you.","A guy chalks his cue and holds out the spare one.")
+(nl:2)“(twirl:"Loser buys the next round. Unless you're scared.","Play me. One game. Loser pays.")”
+(nl:2)<div class='options'>(link:"Play for drinks")[(replace:?text)[(if:(twist:1,2) is 1)[(twirl:"You sink the eight ball clean. He buys the round with a groan.","You beat him, and he pays up like a good sport.")](else:)[(twirl:"He runs the table on you. You buy the round.","He wins, barely. You pay for drinks.")](set:$gain to 1)(display:"drink alcohol")(nl:2)(display:"mf enc chat")]](link:"Play for something more")[(replace:?text)[“(twirl:"How about loser does whatever the winner says?","Let's make it interesting,")” you say. He nearly drops his cue.(nl:2)(display:"mf enc flirt")]](link:"Let him teach you")[(replace:?text)[(twirl:"He shows you how to hold the cue, standing very close behind you.","He leans over you to line up the shot, his hands on yours.")(nl:2)(display:"mf enc flirt")]](link:"Walk away")[(replace:?text)[(display:"mf enc brush")]]</div>
+}
+
+:: mf enc scene 11
+{
+(twirl:"A guy falls into step beside you on the path.","A runner pulls up alongside you, matching your pace.")
+(nl:2)“(twirl:"You keep that pace every day? I might need you to drag me.","Mind if I tag along? I run faster with company.")”
+(nl:2)<div class='options'>(link:"Race him")[(replace:?text)[(twirl:"You race to the next bench. You both arrive gasping and laughing.","You take off. He keeps up, barely.")(nl:2)(display:"mf enc chat")]](link:"Slow down and chat")[(replace:?text)[(twirl:"You slow to a walk and talk while you catch your breath.","You both ease off and walk together for a bit.")(nl:2)(display:"mf enc chat")]](link:"Speed off")[(replace:?text)[(display:"mf enc brush")]](link:"Stop for water")[(replace:?text)[(twirl:"You stop at the fountain together. He lets you go first.","He shares his water bottle and stays close.")(nl:2)(display:"mf enc flirt")]]</div>
+}
+
+:: mf enc scene 12
+{
+(set:$mf_enc_prop to "BoatRide")(display:"mf enc prop")
+(twirl:"A guy is tying up a little boat at the end of the pier. He looks up and waves.","A guy coiling rope on a small motorboat calls up to you.")
+(nl:2)“(twirl:"Got room for one more. Water's flat, sun's out. Half an hour?","Want to see the Wharf from the water? Best view in town.")”
+(nl:2)<div class='options'>(link:"Go with him")[(replace:?text)[(twirl:"You climb in and he takes you out past the pier. The Wharf looks small and pretty from out here.","The boat skims over the water, and he points out every landmark he knows.")(nl:2)(display:"mf enc chat")]](link:"Ask about the boat")[(replace:?text)[(twirl:"He tells you all about the boat. He clearly loves it.","He says he fixed it up himself, and he's proud of it.")(nl:2)(display:"mf enc chat")]](link:"Not today")[(replace:?text)[(display:"mf enc brush")]]</div>
+}
+
+:: mf enc scene 13
+{
+(twirl:"An older man sits on a bench by a headstone. He looks up as you pass.","An old man is pulling weeds from around a grave. He nods at you.")
+(nl:2)“(twirl:"She'd have liked you. She always talked to strangers too.","Nice evening for a walk. Even here.")”
+(nl:2)<div class='options'>(link:"Sit with him")[(replace:?text)[(twirl:"You sit beside him. He talks quietly about the woman under the stone.","You sit together in the quiet for a while.")(nl:2)(display:"mf enc chat")]](link:"Ask about her")[(replace:?text)[(twirl:"He tells you how they met. It takes a while, and you don't mind.","He smiles while he talks about her. It's sad and sweet at once.")(nl:2)(display:"mf enc chat")]](link:"Leave him be")[(replace:?text)[(twirl:"You nod and walk on. He goes back to his grave.","You leave him in peace.")(nl:2)(display:"mf enc leave")]](if:$time > 2)[(link:"Let him walk you out")[(replace:?text)[(twirl:"He walks you to the gate in the dark, a little too close, telling you stories about the graves.","He offers his arm and walks you out. He doesn't let go right away.")(nl:2)(display:"mf enc chat")]]]</div>
+}
+
+:: mf enc scene 14
+{
+(twirl:"A cop with a coffee in one hand and nothing to do decides you need questioning.","An officer leans on the counter and looks you over.")
+(nl:2)“(twirl:"Ma'am, I'm going to need your name. For the report. Which I'm writing right now.","You look suspicious. Suspiciously nice, anyway.")”(if:$police_job_mod_present is "true")[(nl:2)(twirl:"He mentions the station's hiring, in case you're interested.","He nods at the job posting by the door.")]
+(nl:2)<div class='options'>(link:"Play along")[(replace:?text)[(twirl:"You give him your name with a straight face. He pretends to write it down.","You let him question you. He's terrible at it, and charming anyway.")(nl:2)(display:"mf enc chat")]](link:"Flirt your way out")[(replace:?text)[(display:"mf enc flirt")]](link:"Ask if you're in trouble")[(replace:?text)[(twirl:"He laughs. “Only if you want to be.”","“Not yet,” he says.")(nl:2)(display:"mf enc chat")]](link:"Walk off")[(replace:?text)[(display:"mf enc brush")]]</div>
+}
+
+:: mf enc scene 15
+{
+(display:"mf enc drug check")
+(twirl:"A guy in the shadows clicks his tongue to get your attention.","A guy leaning on the wall pushes off and comes your way.")
+(nl:2)“(twirl:"Psst. You look like you know how to have a good time. I've got something for that.","Hey. You want a party? I know where one is, and I can bring the extras.")”
+(nl:2)<div class='options'>(link:"Hear him out")[(replace:?text)[(if:$mf_enc_drug is not "none")[(twirl:"He holds out a little something. “First one's free,” he says.","He slips it into your hand. “Sample. On me.”")(display:"mf enc drug give")](else:)[(twirl:"He tells you about a party later. It sounds sketchy, and fun.","He talks up a party he knows about.")](nl:1)(display:"mf enc chat")]](link:"Tell him to get lost")[(replace:?text)[(display:"mf enc brush")]](link:"Threaten to call the cops")[(replace:?text)[(twirl:"You pull out your phone. He backs off fast.","You say the word police and he's gone.")(display:"mf enc gone")]]</div>
+}
+
+:: mf enc scene 16
+{
+(twirl:"A guy at the next machine stares at your score in disbelief.","A guy cracks his knuckles and nods at the game you just beat.")
+(nl:2)“(twirl:"No way. No WAY. Rematch. Right now.","Okay, who taught you to play like that?")”
+(nl:2)<div class='options'>(link:"Rematch")[(replace:?text)[(if:(twist:1,2) is 1)[(twirl:"You beat him again. He groans and asks for best of five.","You win. He's in shock.")](else:)[(twirl:"He wins this one and celebrates way too loud.","He edges you out by a hair.")](nl:2)(display:"mf enc chat")]](link:"Let him win")[(replace:?text)[(twirl:"You throw the game. He's so happy he doesn't notice.","He wins. He thinks he earned it.")(nl:2)(display:"mf enc chat")]](link:"Bet on it")[(replace:?text)[“(twirl:"Loser buys dinner,","Winner gets a kiss,")” you say. He gets very serious.(nl:2)(display:"mf enc flirt")]](link:"Ask him on a gaming date")[(replace:?text)[(twirl:"You ask if he wants to play together sometime. He fumbles his phone getting it out.","He says yes before you finish asking.")(nl:2)(display:"mf enc number then")]]</div>
+}
+
+:: mf enc scene 17
+{
+(twirl:"A guy from another floor finds a reason to stand next to you at the coffee machine.","A guy in a pressed shirt waits his turn at the coffee machine, watching you.")
+(nl:2)“(twirl:"Okay, honest question: is that the good coffee or did they swap it again?","Rough morning? You look like you need a refill.")”
+(nl:2)<div class='options'>(link:"Chat")[(replace:?text)[(display:"mf enc chat")]](link:"Flirt")[(replace:?text)[(display:"mf enc flirt")]](link:"Talk shop")[(replace:?text)[(twirl:"You talk about work for a few minutes. He actually knows his stuff.","You trade office gossip.")(nl:2)(display:"mf enc chat")]](link:"Go back to your desk")[(replace:?text)[(display:"mf enc brush")]]</div>
+}
+
+:: mf enc scene 18
+{
+(set:_r18 to (safeget:$npc,"events","array",(a:)))
+(if:_r18 contains "mf enc brushed")[(twirl:"A guy you turned down before spots you, and you can see him decide whether to try again.","Oh. It's him. The one you sent packing last time.")(nl:2)“(twirl:"Hey. I know how it went last time. Can I try again?","Look, I'll be quick this time.")”](else-if:_r18 contains "mf enc flirted" or _r18 contains "mf enc number")[(twirl:"His face lights up the second he sees you.","He spots you and heads straight over, grinning.")(nl:2)“(twirl:"Hey, you! I was hoping I'd run into you again.","There you are. I've been thinking about last time.")”](else:)[(twirl:"A guy squints at you, then smiles.","Someone waves at you like an old friend.")(nl:2)“(twirl:"Hey! I know you. We met a while back, right?","I thought that was you!")”](if:$mf_enc_chart_key is "travellers inn" and (twist:1,2) is 1)[(nl:2)(twirl:"Something about the way he says it feels off, like he's remembering a meeting that hasn't happened yet.","He describes where you met, and it's somewhere you've never been. Yet.")]
+(nl:2)<div class='options'>(link:"Pick up where you left off")[(replace:?text)[(if:_r18 contains "mf enc flirted")[(display:"mf enc flirt")](else:)[(display:"mf enc chat")]]](link:"Pretend you don't remember")[(replace:?text)[(twirl:"You give him a blank look. He laughs it off, but it stung.","“Sorry, have we met?” you ask. He looks crushed for a second.")(nl:2)(display:"mf enc chat")]](link:"Brush him off")[(replace:?text)[(display:"mf enc brush")]]</div>
+}
+
+:: mf enc scene 19
+{
+(twirl:"A guy plants himself in front of you and won't move.","A guy who's clearly had a few leans in too close.")
+(nl:2)“(twirl:"Come on, one drink. What's one drink going to hurt?","You're not leaving until I get a smile.")”
+(nl:2)<div class='options'>(link:"Firm no")[(replace:?text)[(display:"mf enc brush")]](link:"Get the bouncer")[(replace:?text)[(twirl:"You wave the bouncer over. He walks the guy to the door without a word.","Security takes one look and hauls him off.")(display:"mf enc gone")]](unless:(knows_preg:))[(link:"One drink, then")[(replace:?text)[(twirl:"Fine, one drink, you tell him. He looks triumphant.","You give in to one drink, just to get him to settle down.")(display:"mf enc drink")(nl:1)(display:"mf enc chat")]]](link:"Make a scene")[(replace:?text)[(twirl:"You tell him off loud enough that the whole room turns to look. He slinks away.","You let him have it in front of everyone. He doesn't stick around.")(display:"mf enc gone")]]</div>
+}
+
+:: mf enc scene 20
+{
+(twirl:"A guy walks over while his friends watch from a table, snickering.","Behind him, a group of guys elbows each other as he approaches.")
+(nl:2)“(twirl:"My buddies bet me twenty bucks I wouldn't come say hi. So... hi. Want half?","Okay, so my friends dared me. But I'd have come anyway, I swear.")”
+(nl:2)<div class='options'>(link:"Take the ten bucks")[(replace:?text)[(twirl:"You hold out your hand. He laughs and pays up.","He hands you a ten without complaint.")(gain_money:10)(nl:2)(display:"mf enc chat")]](link:"Go meet his friends")[(replace:?text)[(twirl:"You walk over to his table. His friends go dead silent.","You pull up a chair with his friends. He looks like a hero.")(nl:2)(display:"mf enc chat")]](link:"Embarrass him")[(replace:?text)[(twirl:"You make a big show of turning him down. His friends howl.","You loudly tell his friends he's a terrible flirt. He turns red.")(display:"mf enc gone")]](link:"Flirt with him")[(replace:?text)[(display:"mf enc flirt")]]</div>
+}

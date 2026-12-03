@@ -1,0 +1,51 @@
+achievements(
+  "Summer City Extras",
+  {
+    name: "Seven Mornings",
+    hint: "Go jogging seven days in a row.",
+    flavor: "Your knees have filed a formal complaint.",
+    condition_name: "joggers_seven_mornings",
+    visible: "1",
+    emoji: "🏃",
+  },
+  {
+    name: "Eat My Dust",
+    hint: "Lose five races to Alexia.",
+    flavor: "She has started keeping score out loud.",
+    condition_name: "joggers_eat_my_dust",
+    visible: "1",
+    emoji: "💨",
+  },
+  {
+    name: "Running Buddies",
+    hint: "Run with the same jogger seven times.",
+    flavor: "At this point, you know her whole playlist.",
+    condition_name: "joggers_running_buddies",
+    visible: "1",
+    emoji: "👟",
+  },
+  {
+    name: "Boardwalk Golden Card",
+    hint: "Earn Mariselle\'s Gold card.",
+    flavor: "Nobody on the boardwalk will tell you what it actually does.",
+    condition_name: "joggers_boardwalk_golden_card",
+    visible: "1",
+    emoji: "💳",
+  },
+  {
+    name: "Made It Out",
+    hint: "Get out of the night cemetery in one piece.",
+    flavor: "Run in the daytime next time.",
+    condition_name: "joggers_made_it_out",
+    visible: "1",
+    emoji: "🪦",
+  },
+  {
+    name: "Dead End",
+    hint: "Get caught in the night cemetery.",
+    flavor: "Nobody comes in here at night. He told you that.",
+    condition_name: "joggers_dead_end",
+    visible: "0",
+    emoji: "⚰️",
+  }
+);

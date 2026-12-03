@@ -1,0 +1,302 @@
+:: deep dive cinema initialize [initialize]
+{(set:$DeepDive_installed to "true")(set:$ddc_ticket_prices to (a:28,25,22,18,18))(set:$ddc_matinee_discount to 5)(set:$ddc_run_weeks to (a:3,2,2,1,1))(set:$ddc_start_weeks to (a:3,2,1,1,1))(set:$ddc_menu_order to (a:"popcorn","nachos","hot dog","pretzel","candy","churros","soda","coffee","latte","iced tea","hot chocolate","milkshake","italian soda","beer","wine","cocktail"))(set:$ddc_menu to (dm:
+"popcorn",(dm:"kind","snack","price",12,"emoji","🍿","label","Popcorn"),
+"nachos",(dm:"kind","snack","price",11,"emoji","🧀","label","Nachos"),
+"hot dog",(dm:"kind","snack","price",10,"emoji","🌭","label","Hot Dog"),
+"pretzel",(dm:"kind","snack","price",9,"emoji","🥨","label","Soft Pretzel"),
+"candy",(dm:"kind","snack","price",7,"emoji","🍬","label","Candy"),
+"churros",(dm:"kind","snack","price",8,"emoji","🥖","label","Churros"),
+"soda",(dm:"kind","drink","price",7,"emoji","🥤","label","Soda"),
+"coffee",(dm:"kind","drink","price",6,"emoji","☕","label","Coffee"),
+"latte",(dm:"kind","drink","price",8,"emoji","☕","label","Latte"),
+"iced tea",(dm:"kind","drink","price",6,"emoji","🧊","label","Iced Tea"),
+"hot chocolate",(dm:"kind","drink","price",7,"emoji","🍫","label","Hot Chocolate"),
+"milkshake",(dm:"kind","drink","price",9,"emoji","🥛","label","Milkshake"),
+"italian soda",(dm:"kind","drink","price",8,"emoji","🍹","label","Italian Soda"),
+"beer",(dm:"kind","alcohol","price",12,"emoji","🍺","label","Beer"),
+"wine",(dm:"kind","alcohol","price",15,"emoji","🍷","label","Wine"),
+"cocktail",(dm:"kind","alcohol","price",18,"emoji","🍸","label","Cocktail")))(set:$ddc_popcorn_odds to 35)(set:$ddc_date_never to (a:"stepsis","stepdad","alexia","mom","test","siri","maid","kimmy"))(set:$ddc_date_min_score to 10)(set:$ddc_alexia_shifts to (a:"Monday night","Tuesday night","Thursday night","Friday night","Saturday day","Saturday night","Sunday day"))(set:$ddc_alexia_job to "none")(set:$ddc_alexia_cut to "false")(set:$ddc_alexia_seen to "false")(set:$ddc_alexia_ignored_weeks to 0)(set:$ddc_alexia_begged_day to 0)(set:$ddc_alexia_times_worked to 0)(set:$ddc_last_friday to 0)(set:$ddc_ticket to 0)(set:$ddc_bought to (a:))(display:"ddc date clear")(display:"wharf movies set")
+}
+:: deep dive cinema init new [init_new]
+{(if:$DeepDive_installed is not "true")[(display:"deep dive cinema initialize")](if:$ddc_screens is 0)[(display:"wharf movies set")]
+}
+:: deep dive cinema nightly [nightly als_nightly]
+{(if:$DeepDive_installed is not "true")[(display:"deep dive cinema initialize")](if:$ddc_screens is 0)[(display:"wharf movies set")](set:$ddc_ticket to 0)(set:$ddc_bought to (a:))(set:$ddc_bladder_base to 0)(display:"ddc date clear")
+}
+:: deep dive cinema bathroom initialize [initialize]
+{(set:$ddc_bladder_limit to 2)(set:$ddc_bathroom_event_chance to 5)(if:$ddc_bladder_base is 0)[(set:$ddc_bladder_base to 0)](if:$ddc_bathroom_from is 0)[(set:$ddc_bathroom_from to "none")](if:$ddc_held is 0)[(set:$ddc_held to "false")]
+}
+:: deep dive cinema friday [advance_day_post]
+{(if:$DeepDive_installed is "true")[(display:"ddc rotation check")]
+}
+:: deep dive cinema alexia week [advance_day_pre]
+{(if:$DeepDive_installed is "true")[(display:"ddc alexia quit check")(if:$day_of_week is "Sunday")[(if:$stepsis's "events" contains "allowance" and (alexia:"ignored"))[(set:$ddc_alexia_ignored_weeks to it + 1)](else:)[(set:$ddc_alexia_ignored_weeks to 0)](if:$ddc_alexia_job is not "working" and $ddc_alexia_ignored_weeks >= 2)[(display:"ddc alexia starts job")]]]
+}
+:: wharf movies set
+{(display:"deep dive cinema playlists")(display:"load movie database")(set:$ddc_queues to (a:))(for:each _pl,...$ddc_playlists)[(set:$ddc_queues to it + (a:(shuffled:..._pl)))](set:$ddc_screens to (a:(dm:"theater",1),(dm:"theater",2),(dm:"theater",3),(dm:"theater",4),(dm:"theater",5)))(for:each _n,...(range:1,5))[(set:$ddc_n to _n)(display:"ddc premiere")(set:$ddc_screens's (_n)'s "weeks left" to $ddc_start_weeks's (_n))](display:"ddc sync wharf titles")
+}
+:: ddc premiere
+{(set:$ddc_q to $ddc_queues's ($ddc_n))(set:$ddc_pick to "none")(for:each _id,...$ddc_q)[(if:$ddc_pick is "none")[(set:_found to (find:_m where _m's id is _id,...$movie_database))(if:_found's length > 0)[(set:$ddc_pick to _id)(set:$ddc_pick_movie to _found's 1st)]]](if:$ddc_pick is not "none")[(set:$ddc_queues's ($ddc_n) to ($ddc_q - (a:$ddc_pick)) + (a:$ddc_pick))(set:$ddc_screens's ($ddc_n) to (dm:"theater",$ddc_n,"id",$ddc_pick,"title",$ddc_pick_movie's title,"year",$ddc_pick_movie's year,"tagline",$ddc_pick_movie's tagline,"weeks left",$ddc_run_weeks's ($ddc_n)))](else:)[(set:$ddc_screens's ($ddc_n)'s "weeks left" to $ddc_run_weeks's ($ddc_n))]
+}
+:: ddc rotation check
+{(if:$ddc_screens is 0)[(display:"wharf movies set")](if:$day_of_week is "Friday" and $ddc_last_friday is not $day)[(set:$ddc_last_friday to $day)(display:"load movie database")(for:each _n,...(range:1,5))[(set:$ddc_screens's (_n)'s "weeks left" to it - 1)(if:$ddc_screens's (_n)'s "weeks left" < 1)[(set:$ddc_n to _n)(display:"ddc premiere")]](display:"ddc sync wharf titles")]
+}
+:: ddc sync wharf titles
+{(set:$wharf_theater_one to $ddc_screens's 1st's title)(set:$wharf_theater_two to $ddc_screens's 2nd's title)(set:$wharf_theater_three to $ddc_screens's 3rd's title)
+}
+:: ddc now showing lines
+{(for:each _s,...$ddc_screens)[(print:"Theater " + (str:_s's theater) + ": " + _s's title)(nl:1)]
+}
+:: ddc now showing board
+{<div class='options'><h3>🎬 Now Showing</h3>(for:each _s,...$ddc_screens)[(show_tooltip:[(print:"<b>Theater " + (str:_s's theater) + ":</b> " + _s's title)],[(print:_s's tagline)])(nl:1)]</div>
+}
+:: deep dive cinema street link
+{(display:"ddc rotation check")(display:"ddc staff check")(show_tooltip:[(link:"Deep Dive Cinema")[(set:$wharf_date_loc to "Deep Dive Cinema")(if:$wharf_date is "true")[(display:"wharf date processing")](if:$time is 1)[(cs:"morning wharf deep dive cinema")](else-if:$time is 2)[(set:$wharf_exit_flag to "day")(cs:"wharf deep dive cinema")](else:)[(set:$wharf_exit_flag to "night")(cs:"night wharf deep dive cinema")]]],[(print:"<img class='greyborder' src='img/dragonmods/wharf/places/DeepDiveCinema.jpg' width=70% height=auto>")(if:$ddc_alexia_on is "true")[(print:"<img class='greyborder' src='img/dragonmods/wharf/cinema/alexia/bar_icon.jpg' width=25% height=auto>")](nl:1)Deep Dive Cinema(if:$time is 1)[ (CLOSED until the matinee)]
+(display:"ddc now showing lines")])
+}
+:: ddc exit
+{(if:$time is 1)[(cs:"morning wharf beach walk road")](else-if:$time is 2)[(cs:"wharf which beach walk road")](else:)[(cs:"night wharf which beach walk road")]
+}
+:: morning wharf deep dive cinema
+(set:$current_location to "Deep Dive Cinema")(print:"<img class='greyborder' src='img/dragonmods/wharf/cinema/ExteriorMorning.jpg' width=100% height=auto>")
+The marquee over the Deep Dive Cinema is dark, and a chain runs through the handles of the glass doors. A hand-lettered sign taped to the box office window says the doors open for the matinee. Behind the glass, the posters for the current lineup are already up.
+(display:"ddc now showing board")
+<div class='options'>(if:$police_job_mod_present is "true")[(display:"police business check in")](link:"Beach Walk Rd")[(cs:"morning wharf beach walk road")]</div>
+
+:: wharf deep dive cinema
+(display:"ddc lobby")
+
+:: night wharf deep dive cinema
+(display:"ddc lobby")
+
+:: ddc lobby
+{(set:$current_location to "Deep Dive Cinema")(display:"ddc staff check")(display:"ddc rotation check")}(if:$ddc_alexia_on is "true")[(print:"<img class='greyborder' src='img/dragonmods/wharf/cinema/alexia/Far.jpg' width=100% height=auto>")](else:)[(print:"<img class='greyborder' src='img/dragonmods/wharf/cinema/Lobby" + (cond:$time is 2,"Day","Night") + ".jpg' width=100% height=auto>")]
+(if:$time is 2)[(twirl:"Matinee light pours through the front windows and turns the carpet the color of old popcorn butter.","The afternoon crowd is thin: a few retirees, a couple skipping work, and a kid who definitely isn't sixteen.","The lobby smells like butter and floor cleaner, and the arcade cabinet in the corner plays its attract loop to nobody.")](else:)[(twirl:"Neon from the marquee spills through the doors, and the lobby hums with date-night chatter.","The night crowd packs the lobby, half of them in line for the concession stand and the other half arguing about which movie to see.","Every booth by the arcade cabinet is taken by couples killing time before their show starts.")] (if:$ddc_alexia_on is "true")[Behind the concession counter, a very familiar face is scowling at the line. (if:$ddc_alexia_seen is not "true")[You'd know that scowl anywhere. It's Alexia, in a paper hat.]](else-if:$ddc_clerk_name is not "none")[$ddc_clerk_name is working the concession stand.](else:)[A bored teenager in a red vest is working the concession stand.]
+(if:$ddc_alexia_on is "true")[(nl:1)Across the lobby, Alexia stands behind the concession stand in her paper hat, pretending she can't see you.](if:$ddc_date is "true")[(nl:1)(display:"ddc date status")]
+(display:"ddc now showing board")
+<div class='options'>(if:(exists:"mf men links"))[(set:$mf_men_place to "Deep Dive Cinema")(set:$mf_men_return to "ddc lobby")(display:"mf men links")](if:$ddc_ticket > 0)[(link:"Find your seat in Theater " + (str:$ddc_ticket))[(cs:"ddc screening")]](else:)[(link:"Box office")[(cs:"ddc box office")]](link:"Concession stand")[(cs:"ddc concessions")](if:$ddc_date is not "true" and $ddc_date_day is not $day)[(link:"Invite someone to a movie")[(cs:"ddc invite")]](link:"Bathroom")[(set:$ddc_bathroom_from to "lobby")(cs:"ddc bathroom")](if:$police_job_mod_present is "true")[(display:"police business check in")](link:"Beach Walk Rd")[(if:$ddc_date is "true")[(cs:"ddc date goodbye")](else:)[(display:"ddc exit")]]</div>
+
+:: ddc staff check
+{(set:$ddc_alexia_on to "false")(if:$ddc_alexia_job is "working" and $time > 1)[(if:$ddc_alexia_shifts contains ($day_of_week + " " + (cond:$time is 2,"day","night")))[(set:$ddc_alexia_on to "true")]](if:(exists:"jobs ensure"))[(display:"jobs ensure")](set:$ddc_clerk to (safeget:$jobs_first_now,"deep dive cinema","string","none"))(set:$ddc_clerk_name to "none")(if:$ddc_clerk is not "none")[(if:(dm-names:$npcs) contains $ddc_clerk)[(set:$ddc_clerk_name to $npcs's ($ddc_clerk)'s name)](else:)[(set:$ddc_clerk to "none")]]
+}
+:: ddc ticket price
+{(set:$ddc_price to $ddc_ticket_prices's ($ddc_n))(if:$time is 2)[(set:$ddc_price to it - $ddc_matinee_discount)](if:$ddc_date is "true")[(set:$ddc_price to it * 2)]
+}
+:: ddc box office
+(print:"<img class='greyborder' src='img/dragonmods/wharf/cinema/BoxOffice.jpg' width=100% height=auto>")
+(if:$ddc_alexia_on is "true" and $ddc_clerk_name is not "none")[$ddc_clerk_name has been moved to the ticket window while Alexia holds the concession stand hostage. ](else:)[The ticket clerk slides a laminated price card under the glass. ](if:$time is 2)[Matinee prices are in effect, which at the Deep Dive still means robbery, just slightly less of it.](else:)[Evening prices. The card has a little drawing of a shark wearing 3D glasses.](if:$ddc_date is "true")[ You're buying two tickets, one for you and one for $ddc_date_name.]
+<div class='options'>(for:each _n,...(range:1,5))[(set:$ddc_n to _n)(display:"ddc ticket price")(set:_label to "Theater " + (str:_n) + ": " + $ddc_screens's (_n)'s title + " (" + (currency:$ddc_price) + ")")(if:(money:) >= $ddc_price)[(link:_label)[(set:$ddc_n to _n)(display:"ddc ticket price")(pay_money:$ddc_price)(set:$ddc_ticket to _n)(cs:"ddc ticket bought")]](else:)[(print:"<font style='opacity: 0.5'>" + _label + "</font>")](nl:1)](link:"Back to the lobby")[(display:"ddc lobby return")]</div>
+
+:: ddc ticket bought
+(print:"<img class='greyborder' src='img/dragonmods/wharf/cinema/BoxOffice.jpg' width=100% height=auto>")
+The clerk tears your (if:$ddc_date is "true")[tickets](else:)[ticket] off a roll and pushes (if:$ddc_date is "true")[them](else:)[it] through the slot. (twirl:"“Theater " + (str:$ddc_ticket) + ", down the hall on your left. Enjoy the show.”","“Theater " + (str:$ddc_ticket) + ". No talking, no phones, no funny business in the back row.” The clerk doesn't sound like they mean that last part.","“Theater " + (str:$ddc_ticket) + ". Previews start in ten.”")
+<div class='options'>(link:"Find your seat")[(cs:"ddc screening")](link:"Concession stand first")[(cs:"ddc concessions")]</div>
+
+:: ddc lobby return
+{(if:$time is 2)[(cs:"wharf deep dive cinema")](else:)[(cs:"night wharf deep dive cinema")]
+}
+:: ddc concessions
+{(display:"ddc staff check")}(if:$ddc_alexia_on is "true")[(print:"<img class='greyborder' src='img/dragonmods/wharf/cinema/alexia/Counter.jpg' width=100% height=auto>")<div class='top_left_pic'>(pic:"dragonmods/wharf/cinema/alexia/portrait_normal.jpg")</div>](else:)[(print:"<img class='greyborder' src='img/dragonmods/wharf/cinema/Concessions.jpg' width=100% height=auto>")]
+(if:$ddc_alexia_on is "true")[(display:"ddc alexia counter")](else-if:$ddc_clerk_name is not "none")[$ddc_clerk_name leans on the counter under a menu board with prices that would embarrass an airport. (twirl:"“What can I get you?”","“Popcorn's fresh. Mostly.”","“Hi! Welcome to the Deep Dive. Want to make that a large?”")](else:)[A teenager in a red vest stares through you. “Welcome to the Deep Dive. What do you want.” It isn't really a question.]
+(if:$ddc_date is "true")[(nl:1)You're buying for $ddc_date_name. (display:"ddc date expect reminder")]
+<div class='options'>(for:each _item,...$ddc_menu_order)[(set:_mi to $ddc_menu's (_item))(unless:_mi's kind is "alcohol" and $time < 3)[(set:_price to _mi's price)(if:$ddc_date is "true")[(set:_price to _price * 2)](set:_label to _mi's emoji + " " + _mi's label + " (" + (currency:_price) + ")")(if:(money:) >= _price)[(show_tooltip:[(link:_label)[(set:$ddc_item to _item)(cs:"ddc buy")]],[(print:"<img class='greyborder' src='img/dragonmods/wharf/cinema/menu/" + _item + "S.jpg' width=160px height=auto>")])](else:)[(print:"<font style='opacity: 0.5'>" + _label + "</font>")](print:" ")]](nl:1)(if:$ddc_ticket > 0)[(link:"Find your seat")[(cs:"ddc screening")]](link:"Back to the lobby")[(display:"ddc lobby return")]</div>
+
+:: ddc buy
+{(set:_mi to $ddc_menu's ($ddc_item))(set:$ddc_price to _mi's price)(if:$ddc_date is "true")[(set:$ddc_price to it * 2)](pay_money:$ddc_price)(set:$ddc_bought to it + (a:$ddc_item))(if:$ddc_item is "popcorn")[(set:$time_events to it + (a:"popcorn"))](if:$ddc_item is "beer")[(set:$time_events to it + (a:"beer"))](if:_mi's kind is "alcohol")[($passage_tags:"bar_drinks_alcohol")](display:"ddc staff check")}(if:$ddc_alexia_on is "true")[(print:"<img class='greyborder' src='img/dragonmods/wharf/cinema/alexia/Counter.jpg' width=100% height=auto>")
+<div class='options'>(print:"<img class='greyborder' src='img/dragonmods/wharf/cinema/menu/" + $ddc_item + "S.jpg' width=40% height=auto>")</div><div class='top_left_pic'>(pic:"dragonmods/wharf/cinema/alexia/portrait_normal.jpg")</div>](else:)[(print:"<img class='greyborder' src='img/dragonmods/wharf/cinema/menu/" + $ddc_item + ".jpg' width=100% height=auto>")]
+(if:$ddc_alexia_on is "true")[(display:"ddc alexia gag")](else:)[(print:"You pay " + (currency:$ddc_price) + " and get " + (cond:$ddc_date is "true","two orders of " + (lowercase:_mi's label),"a " + (lowercase:_mi's label)) + ". ")(twirl:"It costs more than the ticket did, probably.","The cashier hands it over like it's a priceless artifact, which at these prices it might be.","You try not to think about what that cost per ounce.")]
+(if:$ddc_date is "true")[(nl:1)(display:"ddc date react item")]
+<div class='options'>(link:"Buy something else")[(cs:"ddc concessions")](if:$ddc_ticket > 0)[(link:"Find your seat")[(cs:"ddc screening")]](link:"Back to the lobby")[(display:"ddc lobby return")]</div>
+
+:: ddc screening
+{(display:"load movie database")(set:$ddc_screen to $ddc_screens's ($ddc_ticket))(set:_found to (find:_m where _m's id is $ddc_screen's id,...$movie_database))(set:$current_movie to _found's 1st)(set:$ddc_watched_theater to $ddc_ticket)(set:$ddc_ticket to 0)}(print:"<img class='greyborder' src='img/dragonmods/wharf/cinema/Theater" + (str:$ddc_watched_theater) + ".jpg' width=100% height=auto>")
+(twirl:"The lights go down, the curtain sweeps back, and","After twenty minutes of trailers and a cartoon shark reminding everyone to silence their phones,","The sticky floor grabs your shoes as you settle in, and right on cue") <b>(print:$current_movie's title)</b> fills the screen in Theater (print:(str:$ddc_watched_theater)).
+(if:$ddc_date is "true")[(display:"ddc date concession score")](set:$ddc_held to "false")(set:$ddc_bathroom_from to "none")(display:"ddc drink count")(if:$ddc_drinks - $ddc_bladder_base >= $ddc_bladder_limit)[(display:"ddc bathroom urge")](else:)[(display:"ddc screening go on")]
+
+:: ddc screening go on
+(if:$ddc_date is "true")[(display:"ddc date screening")](else:)[(display:"ddc screening solo")]
+
+:: ddc screening solo
+(print:"<img class='greyborder' src='img/dragonmods/wharf/cinema/Solo" + (cond:(is_fem:),"Female","Male") + ".jpg' width=100% height=auto>")
+(set:$npc to 0)(display:"movie night enjoyment tracker initialize or reset")(display:"set your movie prefs")(display:"movie calculate your results")
+<div class='options'>(link:"Head back to the lobby")[(display:"ddc lobby return")]</div>
+
+:: ddc date clear
+{(set:$ddc_date to "false")(set:$ddc_date_id to "none")(set:$ddc_date_name to "none")(set:$ddc_date_gender to "female")(set:$ddc_date_img to "")(set:$ddc_date_expects to "none")(set:$ddc_date_like to "none")(set:$ddc_date_dislike to "none")(set:$ddc_date_happy to 0)(set:$ddc_date_scored to (a:))(set:$ddc_they to "she")(set:$ddc_them to "her")(set:$ddc_their to "her")
+}
+:: ddc invite
+(print:"<img class='greyborder' src='img/dragonmods/wharf/cinema/Lobby" + (cond:$time is 2,"Day","Night") + ".jpg' width=100% height=auto>")
+{(set:$ddc_invite_list to (a:))(set:_ddc_pseudo to (cond:(datatype:$pseudo_girls_hidden) is array,$pseudo_girls_hidden,(a:)))(for:each _k,...(dm-names:$relationships))[(unless:_k contains " while female" or $ddc_date_never contains _k or _ddc_pseudo contains _k)[(if:(dm-names:$npcs) contains _k)[(set:_r to $relationships's (_k))(set:_score to (safeget:_r,"friendship","number",0) + (safeget:_r,"attraction","number",0))(if:_score >= $ddc_date_min_score)[(set:$ddc_invite_list to it + (a:_k))]]]]}(if:$ddc_invite_list's length is 0)[You scroll through your phone, but there's nobody you're close enough to that you could ask them to a movie on short notice.](else:)[You pull out your phone and think about who might want to catch a movie with you.]
+<div class='options'>(for:each _k,...$ddc_invite_list)[(link:$npcs's (_k)'s name)[(set:$ddc_date_id to _k)(cs:"ddc invite call")](print:" ")](nl:1)(link:"Never mind")[(display:"ddc lobby return")]</div>
+
+:: ddc invite call
+{(set:$ddc_date_day to $day)(set:_r to $relationships's ($ddc_date_id))(set:_score to (safeget:_r,"friendship","number",0) + (safeget:_r,"attraction","number",0))(set:_chance to (min:95,30 + _score * 2))(set:$ddc_invite_name to $npcs's ($ddc_date_id)'s name)}(print:"<img class='greyborder' src='img/dragonmods/wharf/cinema/Lobby" + (cond:$time is 2,"Day","Night") + ".jpg' width=100% height=auto>")
+(if:(random:1,100) <= _chance)[You text $ddc_invite_name an invite to the Deep Dive. The reply comes back fast: “omg yes. give me 20 min.”
+(display:"ddc date start")
+<div class='options'>(link:"Wait in the lobby")[(cs:"ddc date hello")]</div>](else:)[You text $ddc_invite_name an invite to the Deep Dive. A few minutes later your phone buzzes: (twirl:"“cant tonight, sorry!! rain check?”","“ugh i wish. stuck with something. next time?”","“not tonight, sorry”")
+<div class='options'>(link:"Back to the lobby")[(display:"ddc lobby return")]</div>]
+
+:: ddc date start
+{(set:_id to $ddc_date_id)(display:"ddc date clear")(set:$ddc_date_id to _id)(set:$ddc_date to "true")(set:$ddc_date_name to $ddc_invite_name)(set:$ddc_date_gender to (safeget:$relationships's ($ddc_date_id),"gender","string","female"))(set:$ddc_date_img to (safeget:$npcs's ($ddc_date_id),"img","string",""))(if:$ddc_date_gender is "male")[(set:$ddc_they to "he")(set:$ddc_them to "him")(set:$ddc_their to "his")](set:$ddc_date_expects to (either:"none","food","drink","both"))(set:_pool to (a:))(for:each _item,...$ddc_menu_order)[(unless:_item is "popcorn" or ($ddc_menu's (_item)'s kind is "alcohol" and $time < 3))[(set:_pool to it + (a:_item))]](if:(random:1,100) <= $ddc_popcorn_odds)[(set:$ddc_date_like to "popcorn")](else:)[(set:$ddc_date_like to (either:..._pool))](if:$ddc_date_like is not "popcorn" and (random:1,100) <= $ddc_popcorn_odds)[(set:$ddc_date_dislike to "popcorn")](else:)[(set:$ddc_date_dislike to (either:...(_pool - (a:$ddc_date_like))))](set:$wharf_date_npc to $ddc_date_id)(set:$wharf_date_id to $ddc_date_id)(set:$wharf_date_gender to $ddc_date_gender)(set:$wharf_date_loc to "Deep Dive Cinema")
+}
+:: ddc date hello
+(if:$ddc_date_img is not "")[(print:"<img class='greyborder' src='" + $ddc_date_img + "' width=50% height=auto>")](else:)[(print:"<img class='greyborder' src='img/dragonmods/wharf/cinema/Lobby" + (cond:$time is 2,"Day","Night") + ".jpg' width=100% height=auto>")]
+$ddc_date_name pushes through the glass doors, spots you, and (twirl:"waves you over","breaks into a grin","heads straight for you"). (if:$ddc_date_expects is "none")[(twirl:"“I already ate, so don't feel like you have to feed me. I'm just here for the movie. And you.”","“I grabbed dinner on the way, so I'm good. Let's just find good seats.”")](else-if:$ddc_date_expects is "food")[(twirl:"“I skipped dinner to get here, so fair warning, I'm starving.”","“Is that popcorn I smell? Or anything, really. I haven't eaten since lunch.”")](else-if:$ddc_date_expects is "drink")[(twirl:"“I'm so thirsty. I walked here and it's like a swamp outside.”","“My mouth is like a desert. Remind me to grab something to drink before we go in.”")](else:)[(twirl:"“I hope you brought your wallet, because I'm hungry AND thirsty.”","“Okay, so I'm starving and I'm parched. You're not going to make me watch a whole movie like this, are you?”")]
+<div class='options'>(link:"Back to the lobby")[(display:"ddc lobby return")]</div>
+
+:: ddc date status
+{(set:_mood to (cond:$ddc_date_happy >= 4,"is having a great time",$ddc_date_happy >= 1,"seems happy to be here",$ddc_date_happy > -2,"is waiting to see how the night goes","looks ready to call it a night"))}$ddc_date_name (print:_mood).
+
+:: ddc date expect reminder
+{(if:$ddc_date_expects is "food")[$ddc_date_name eyes the hot food case.](else-if:$ddc_date_expects is "drink")[$ddc_date_name glances at the drink fountain.](else-if:$ddc_date_expects is "both")[$ddc_date_name is looking at basically everything on the menu.](else:)[$ddc_date_name doesn't seem all that interested in the menu.]}
+
+:: ddc date react item
+{(set:_mi to $ddc_menu's ($ddc_item))(unless:$ddc_date_scored contains $ddc_item)[(set:$ddc_date_scored to it + (a:$ddc_item))(if:$ddc_item is $ddc_date_like)[(set:$ddc_date_happy to it + 2)(set:$npc_select to $ddc_date_id)(display:"load relationship")(set:$gain_friendship to 1)(set:$max_friendship to 30)(set:$gain_attraction to 1)(set:$max_attraction to 30)(display:"change relationship")(set:_line to (twirl:"“Oh, you read my mind. I LOVE " + (lowercase:_mi's label) + ".”","“How did you know? " + _mi's label + " is my favorite.”",$ddc_date_name + " lights up. “Okay, you're getting points for this.”"))](else-if:$ddc_item is $ddc_date_dislike)[(set:$ddc_date_happy to it - 2)(set:$npc_select to $ddc_date_id)(display:"load relationship")(set:$gain_friendship to -1)(display:"change relationship")(set:_line to (twirl:$ddc_date_name + " wrinkles " + $ddc_their + " nose. “Oh. " + _mi's label + ". Um. Thanks.”","“I don't really do " + (lowercase:_mi's label) + ", but it's fine. It's fine.”",$ddc_date_name + " accepts it the way you'd accept a parking ticket."))](else:)[(set:_line to (twirl:$ddc_date_name + " takes it with a smile. “Thanks.”","“Ooh, thanks.”",$ddc_date_name + " nods. “Nice.”"))]](else:)[(set:_line to $ddc_date_name + " gives you a look. “Another one? Okay.”")](print:_line)}
+
+:: ddc date concession score
+{(set:_food to "false")(set:_drink to "false")(for:each _b,...$ddc_bought)[(if:$ddc_menu's (_b)'s kind is "snack")[(set:_food to "true")](else:)[(set:_drink to "true")]](set:_want_food to ($ddc_date_expects is "food" or $ddc_date_expects is "both"))(set:_want_drink to ($ddc_date_expects is "drink" or $ddc_date_expects is "both"))(set:_delta to 0)(if:_want_food)[(if:_food is "true")[(set:_delta to it + 1)](else:)[(set:_delta to it - 1)]](if:_want_drink)[(if:_drink is "true")[(set:_delta to it + 1)](else:)[(set:_delta to it - 1)]](set:$ddc_date_happy to it + _delta)(unless:_delta is 0)[(set:$npc_select to $ddc_date_id)(display:"load relationship")(set:$gain_friendship to (cond:_delta > 0,1,-1))(set:$max_friendship to 30)(display:"change relationship")](if:_delta < 0)[(nl:1)$ddc_date_name looks wistfully back toward the concession stand as you find your seats.](else-if:_delta > 0)[(nl:1)$ddc_date_name settles in happily with everything you bought.]}
+
+:: ddc date screening
+{(display:"movie night enjoyment tracker initialize or reset")(set:$npc to 0)(display:"set your movie prefs")(load_npc:$ddc_date_id)(display:"set girl npc movie prefs")(set:$ddc_date_enjoy to (enjoymovie:$npc's mprefs,0,$current_movie))(if:$ddc_date_enjoy's enjoyment > 9)[(set:$ddc_date_happy to it + 2)](else-if:$ddc_date_enjoy's enjoyment > 0)[(set:$ddc_date_happy to it + 1)](else:)[(set:$ddc_date_happy to it - 1)](set:$npc_select to $ddc_date_id)(display:"load relationship")(set:$ddc_date_attraction to (safeget:$relationship,"attraction","number",0))}
+(print:"<img class='greyborder' src='img/dragonmods/wharf/cinema/DateWatch.jpg' width=100% height=auto>")
+(if:$ddc_date_enjoy's enjoyment > 0)[$ddc_date_name is into it, leaning forward at all the right moments.](else:)[$ddc_date_name checks (print:$ddc_their) phone twice before the first act is over.]
+<div class='options'>(if:$ddc_bought's length > 0)[(link:"Share your snacks")[(set:$ddc_beat to "share")(cs:"ddc date beat")]](link:"Put your arm around " + $ddc_them)[(set:$ddc_beat to "arm")(cs:"ddc date beat")](link:"Whisper jokes about the movie")[(set:$ddc_beat to "whisper")(cs:"ddc date beat")](if:$ddc_date_happy >= 3 and $ddc_date_attraction >= 10)[(link:"Suggest moving to the back row")[(set:$ddc_beat to "backrow")(cs:"ddc date beat")]](link:"Just watch the movie")[(set:$ddc_beat to "watch")(cs:"ddc date beat")]</div>
+
+:: ddc date beat
+{(set:_gf to 0)(set:_ga to 0)(if:$ddc_beat is "share")[(set:_gf to 1)(set:$ddc_date_happy to it + 1)](else-if:$ddc_beat is "arm")[(if:$ddc_date_happy >= 1)[(set:_ga to 1)(set:$ddc_date_happy to it + 1)](else:)[(set:_ga to -1)(set:$ddc_date_happy to it - 1)]](else-if:$ddc_beat is "whisper")[(if:$ddc_date_enjoy's enjoyment > 9)[(set:_gf to -1)(set:$ddc_date_happy to it - 1)](else:)[(set:_gf to 1)(set:$ddc_date_happy to it + 1)]](else-if:$ddc_beat is "backrow")[(set:_ga to 2)(set:$ddc_date_happy to it + 1)(gain_arousal:2)]}(print:"<img class='greyborder' src='img/dragonmods/wharf/cinema/BackRow.jpg' width=100% height=auto>")
+(print:"<img class='greyborder' src='img/dragonmods/wharf/cinema/Date" + (cond:$ddc_date_happy >= 3,"Kiss","Look") + ".jpg' width=100% height=auto>")
+(if:$ddc_beat is "share")[You tilt your snacks toward $ddc_date_name, and (print:$ddc_their) hand keeps finding yours in the dark. Neither of you mentions it.](else-if:$ddc_beat is "arm")[(if:$ddc_date_happy >= 2)[You stretch, yawn, and land your arm around (print:$ddc_their) shoulders. It's the oldest move in the book. $ddc_date_name laughs under (print:$ddc_their) breath and leans into you anyway.](else:)[You try the old stretch-and-yawn. $ddc_date_name shifts just far enough that your arm ends up draped over the empty seat instead.]](else-if:$ddc_beat is "whisper")[(if:$ddc_date_enjoy's enjoyment > 9)[You lean over to whisper a joke and get shushed. $ddc_date_name is actually watching this.](else:)[You whisper a running commentary, and $ddc_date_name has to bury (print:$ddc_their) face in your shoulder to keep from laughing out loud. The couple in front of you turns around twice.]](else-if:$ddc_beat is "backrow")[You lean over and suggest the back row. $ddc_date_name doesn't even answer. (print:(upperfirst:$ddc_they)) just grabs your hand and pulls you up the aisle, and you miss the entire second act.](else:)[You both settle in and just watch. It's nice, not having to fill the silence.]
+{(unless:_gf is 0 and _ga is 0)[(set:$npc_select to $ddc_date_id)(display:"load relationship")(set:$gain_friendship to _gf)(set:$max_friendship to 30)(set:$gain_attraction to _ga)(set:$max_attraction to 30)(display:"change relationship")]}
+<div class='options'>(link:"The credits roll")[(cs:"ddc date after")]</div>
+
+:: ddc date after
+(print:"<img class='greyborder' src='img/dragonmods/wharf/cinema/Lobby" + (cond:$time is 2,"Day","Night") + ".jpg' width=100% height=auto>")
+(display:"movie calculate your results")
+(if:$ddc_date_enjoy's enjoyment > 9)[“That was SO good,” $ddc_date_name says as the lights come up. “Okay, you're picking the movie next time too.”](else-if:$ddc_date_enjoy's enjoyment > 0)[“That was fun,” $ddc_date_name says, stretching as the lights come up.](else:)[“Well,” $ddc_date_name says as the lights come up, “the company was good, anyway.”]
+<div class='options'>(link:"Walk " + $ddc_them + " out")[(cs:"ddc date goodbye")]</div>
+
+:: ddc date goodbye
+{(set:_gf to (cond:$ddc_date_happy >= 4,2,$ddc_date_happy >= 1,1,$ddc_date_happy <= -2,-1,0))(unless:_gf is 0)[(set:$npc_select to $ddc_date_id)(display:"load relationship")(set:$gain_friendship to _gf)(set:$max_friendship to 30)(display:"change relationship")]}(print:"<img class='greyborder' src='img/dragonmods/wharf/cinema/Exterior" + (cond:$time is 2,"Day","Night") + ".jpg' width=100% height=auto>")
+(if:$ddc_date_happy >= 4)[Out under the marquee, $ddc_date_name pulls you in for a kiss that lasts long enough to get a whistle from someone in line. “Text me,” (print:$ddc_they) says, walking backward up Beach Walk Rd.](else-if:$ddc_date_happy >= 1)[Out under the marquee, $ddc_date_name gives you a quick hug. “Thanks for tonight. This was nice.”](else:)[Out under the marquee, $ddc_date_name gives you an awkward little wave. “Thanks for the movie, I guess.” Then (print:$ddc_they) heads off up Beach Walk Rd without looking back.]
+{(display:"ddc date clear")}<div class='options'>(link:"Beach Walk Rd")[(display:"ddc exit")]</div>
+
+:: ddc alexia starts job
+{(set:$ddc_alexia_job to "working")(set:$ddc_alexia_seen to "false")(set:$ddc_alexia_times_worked to it + 1)(set:$ddc_alexia_ignored_weeks to 0)
+}
+:: ddc alexia quit check
+{(if:$ddc_alexia_job is "working" and (alexia:"content"))[(set:$ddc_alexia_job to "quit")(set:$ddc_alexia_cut to "false")(set:$ddc_alexia_ignored_weeks to 0)]
+}
+:: stepsis allowance options [around]
+{(display:_around)(if:$DeepDive_installed is "true" and $ddc_alexia_job is not "working")[($simple_option:"ddc alexia cut off","Cut her off. No more allowance, ever.")]}
+
+:: ddc alexia cut off
+{(load_npc:"stepsis")(set:$stepsis_allowance_recurring to false)(set:$stepsis_allowance_recurring_amount to 0)(set:$ddc_alexia_cut to "true")(display:"ddc alexia starts job")}(npcportrait:"shocked")“You know what? No. No more allowance. Not this week, not next week, not ever.”
+
+Alexia's mouth falls open. “Excuse me??”
+
+“You heard me. If you want money, get a job like everybody else.”
+
+“A JOB?” She says it the way other people say “a tapeworm.” “Do you have ANY idea what you're doing to me right now? I have a LIFESTYLE!”
+
+(npcportrait:"annoyed")She stomps toward the door, then whips back around. “Fine! FINE! I'll get a stupid job! And when I'm famous for being the best employee in the history of employees, don't come crawling to ME!”
+
+The door slams hard enough to rattle the window.
+{(set:$gain_friendship to -3)(set:$gain_respect to 2)(set:$gain_dom to -3)(set:$npc_select to "stepsis")(display:"change relationship")}($simple_option:"events","Continue.")
+
+:: ddc alexia counter
+{(set:_first to $ddc_alexia_seen is not "true")(set:$ddc_alexia_seen to "true")}(if:_first)[Alexia looks up from the register, sees you, and her face goes through about five emotions before it lands on pure, concentrated murder.
+
+“No. Nope. Absolutely not. Of ALL the theaters in Summer City, you had to come to MINE?” She tugs her paper hat lower like it might hide her. “If you tell ANYONE about this, I will end you. I will end you and then I'll tell daddy you ended yourself.”](else:)[(twirl:"Alexia sees you coming and sighs so loud the people in line turn around. “Oh GREAT. It's the reason I have to wear polyester.”","“Welcome to the Deep Dive, where your dreams come true,” Alexia recites, deadpan. “Unless your dream is getting your allowance. Then they die. Like mine did.”","Alexia is aggressively wiping the counter in a way that feels like a threat. “What do YOU want.”","“Oh look,” Alexia announces to the entire line, “it's my " + (nickname:'stepsis') + ", the one who made me get a JOB. Everybody say hi.”")](if:$ddc_date is "true")[ She looks at $ddc_date_name, then back at you, and smiles. It's the worst smile you've ever seen.]
+
+:: ddc alexia gag
+{(set:$ddc_alexia_seen to "true")(set:$ddc_gag to (either:"tax","spill","wrong","announce","tattle","spoiler"))(set:$ddc_gag_cost to 0)(if:$ddc_date is not "true" and ($ddc_gag is "tax" or $ddc_gag is "spill"))[(set:$ddc_gag_cost to (twist:5,10))(pay_money:$ddc_gag_cost)](if:$ddc_date is "true")[(set:$ddc_date_happy to it - 1)]}(if:$ddc_gag is "tax")[Alexia rings you up, then keeps typing. “Plus the sibling tax.” (if:$ddc_gag_cost > 0)[You're out another (currency:$ddc_gag_cost).](else:)[She waves it off with a glance at $ddc_date_name. “I'll collect later.”] “What? It's a real thing. I just made it real.”](else-if:$ddc_gag is "spill")[Alexia hands your order across the counter, and somehow, right at the handoff, half of it ends up on the floor. “OOPS!” She doesn't sound sorry. “Guess you'll have to buy another one.”(if:$ddc_gag_cost > 0)[ You do. That's another (currency:$ddc_gag_cost).]](else-if:$ddc_gag is "wrong")[You order one thing and Alexia gives you something else entirely. When you point it out, she gasps. “Oh no! I'm SO new here! I'm still learning! You know, because SOMEBODY made me get a job!”](else-if:$ddc_gag is "announce")[(if:$ddc_date is "true")[Alexia leans across the counter toward $ddc_date_name. “So, did they tell you about the thing with the bathroom mirror? No? Ask about the bathroom mirror.”](else:)[“FUN FACT,” Alexia announces to the line as she rings you up, “my (nickname:'stepsis') here still sleeps with a nightlight.” A kid behind you snickers.]](else-if:$ddc_gag is "tattle")[Alexia takes your money with two fingers. “Daddy's going to be SO interested to hear where you spend your money. Movies. Snacks. Not on your poor, starving sister.” She sniffs. “I'm telling.”](else:)[As you walk away, Alexia cups her hands around her mouth. “HEY! In case you were wondering, (twirl:"the dog dies!","it was all a dream!","the hot one is the killer!","he was dead the WHOLE TIME!")” Several people in line glare at you like it's your fault.](if:$ddc_date is "true")[ $ddc_date_name gives you a look that says you two are going to talk about this later.]
+
+:: house chores location options [around]
+{(display:_around)(if:$DeepDive_installed is "true" and $ddc_alexia_job is "working" and $ddc_alexia_seen is "true" and $ddc_alexia_begged_day is not $day and $current_location is $stepsis's "morning location")[<div class='options'>(link:"Alexia wants to talk")[(set:$ddc_alexia_begged_day to $day)(cs:"ddc alexia begs")]</div>]}
+
+:: ddc alexia begs
+{(load_npc:"stepsis")(set:$ddc_beg_amount to (alexia:"happy amount"))}(npcportrait:"sympathetic")Alexia corners you before you can escape, hands clasped under her chin, eyes enormous.
+
+“Okay. Okay okay okay. I've been doing a LOT of thinking, and I've decided to forgive you.” She takes a deep breath. “The theater is a NIGHTMARE. The popcorn machine burned me, my manager calls me 'kiddo,' and some guy asked if I was the same girl from the commercial. There IS no commercial!”
+
+She grabs your arm. “Please. PLEASE. Just put my allowance back, and I'll quit, and we never speak of the paper hat again. I'll even be nice to you. For like a week. Probably.”
+<div class='options'>(if:(money:) >= $ddc_beg_amount)[(link:"Reinstate her allowance (" + (currency:$ddc_beg_amount) + " now, every week)")[(cs:"ddc alexia reinstated")]](else:)[(print:"<font style='opacity: 0.5'>Reinstate her allowance (" + (currency:$ddc_beg_amount) + ", you can't afford it)</font>")](link:"“Keep the hat on.”")[(cs:"ddc alexia beg refused")]</div>
+
+:: ddc alexia reinstated
+{(load_npc:"stepsis")(pay_money:$ddc_beg_amount)(alexia:"give money",$ddc_beg_amount)(set:$total_stepsis_allowance to it + $ddc_beg_amount)(set:$stepsis_allowance_recurring to true)(set:$stepsis_allowance_recurring_amount to $ddc_beg_amount)(unless:$stepsis's "events" contains "allowance")[(set:$stepsis's "events" to it + (a:"allowance"))](set:$ddc_alexia_job to "quit")(set:$ddc_alexia_cut to "false")(set:$ddc_alexia_ignored_weeks to 0)}(npcportrait:"happytoseeyou")You hand it over and set it to recurring right there on your phone.
+
+Alexia SHRIEKS. She throws her arms around your neck, nearly takes you off your feet, then lets go just as fast and pulls out her own phone.
+
+“Hi, Deep Dive? This is Alexia. I quit. Byeee!” She hangs up before they can answer and beams at you. “You're the best, (nickname:'stepsis'). I take back almost everything.”
+{(set:$gain_friendship to 3)(set:$max_friendship to 30)(set:$gain_dom to 1)(set:$npc_select to "stepsis")(display:"change relationship")}<div class='options'>(link:"Continue")[(cs:"house chores location")]</div>
+
+:: ddc alexia beg refused
+{(load_npc:"stepsis")}(npcportrait:"annoyed")“Keep the hat on. It suits you.”
+
+Alexia stares at you. Then she makes a sound like a tea kettle reaching its breaking point.
+
+“You are a MONSTER. A heartless, cheap, popcorn-hating MONSTER!” She jabs a finger into your chest. “Fine! I'll keep working! And every time you come in, I'm going to make you SUFFER!”
+
+She storms off down the hall. A second later, a door slams.
+{(set:$gain_friendship to -1)(set:$gain_respect to 1)(set:$npc_select to "stepsis")(display:"change relationship")}<div class='options'>(link:"Continue")[(cs:"house chores location")]</div>
+:: deep dive cinema playlists
+{(set:$ddc_playlists to (a:(a:"back_to_the_future","pulp_fiction","forrest_gump","jurassic_park","titanic","die_hard","groundhog_day","princess_bride","saving_private_ryan","terminator_2","the_matrix","dirty_dancing","home_alone","pretty_woman","top_gun","blade_runner","10_things_i_hate_about_you","aliens","the_truman_show","when_harry_met_sally","airplane","apollo_13","batman_returns","edward_scissorhands","ferris_buellers_day_off","first_blood","four_weddings_and_a_funeral","ghost","indiana_jones_and_the_last_crusade","lethal_weapon","scarface","the_big_lebowski"),(a:"the_breakfast_club","the_goonies","the_wrath_of_khan","austin_powers","beetlejuice","clueless","gremlins","the_lost_boys","waynes_world","american_pie","friday_the_13th","amadeus","la_confidential","terms_of_endearment","a_league_of_their_own","say_anything","sling_blade","the_gods_must_be_crazy","the_thing","thelma_and_louise","tombstone","wargames","adventures_in_babysitting","beaches","big_trouble_in_little_china","bill_and_teds_excellent_adventure","cant_buy_me_love","dazed_and_confused","demolition_man","dirty_rotten_scoundrels","escape_from_new_york","fast_times_at_ridgemont_high","from_dusk_till_dawn"),(a:"interview_with_a_vampire","jerry_maguire","midnight_run","pretty_in_pink","reality_bites","sister_act","sleepless_in_seattle","starship_troopers","teenage_mutant_ninja_turtles","the_bodyguard","the_craft","the_evil_dead","the_first_wives_club","total_recall","true_lies","vacation","waiting_to_exhale","while_you_were_sleeping","death_becomes_her","my_bloody_valentine","prom_night","silent_night_deadly_night","ghost_in_the_shell","addams_family_values","fried_green_tomatoes","fright_night","mystic_pizza","point_break","revenge_of_the_nerds","risky_business","sea_of_love","the_age_of_innocence","the_fabulous_baker_boys"),(a:"to_live_and_die_in_la","willow","april_fools_day","basic_instinct","buffy_the_vampire_slayer","conan_the_barbarian","drop_dead_fred","freaky_friday","highlander","last_action_hero","maniac_cop","night_of_the_comet","night_of_the_creeps","one_crazy_summer","road_house","st_elmos_fire","showgirls","sliver","the_mutilator","electric_dreams","sirens","cherry_2000","emmanuelle","jade","red_sonja","side_out","surf_ninjas","the_blood_of_heroes","the_lawnmower_man","wild_orchid","chained_heat","hardbodies","moon_44"),(a:"the_burning","the_house_on_sorority_row","the_prowler","weekend_at_bernies","weird_science","chopping_mall","hello_mary_lou","the_blue_lagoon","the_slumber_party_massacre","waterworld","howards_end","body_heat","excalibur","real_genius","breakin","flash_gordon","joe_versus_the_volcano","legend","ninja_scroll","repo_man","scanners","terror_train","the_doors","videodrome","wild_at_heart","bloody_birthday","encino_man","happy_birthday_to_me","return_to_horror_high","sleepaway_camp","sorority_house_massacre","species","vice_versa")))
+}
+
+:: ddc drink count
+{(set:$ddc_drinks to 0)(for:each _b,...$ddc_bought)[(unless:$ddc_menu's (_b)'s kind is "snack")[(set:$ddc_drinks to it + 1)]]}
+
+:: ddc bathroom urge
+(nl:1)(twirl:"About forty minutes in, all those drinks catch up with you at once.","Right as the movie hits its big turn, your bladder files a formal complaint.","You shift in your seat. Then you shift again. That last drink was a mistake.") (if:$ddc_date is "true")[$ddc_date_name glances over at your fidgeting.]
+<div class='options'>(link:"Slip out to the bathroom")[(set:$ddc_bathroom_from to "movie")(cs:"ddc bathroom")](link:"Hold it")[(set:$ddc_held to "true")(set:$ddc_bathroom_from to "none")(cs:"ddc screening resume")]</div>
+
+:: ddc screening resume
+(print:"<img class='greyborder' src='img/dragonmods/wharf/cinema/Theater" + (str:$ddc_watched_theater) + ".jpg' width=100% height=auto>")
+(if:$ddc_held is "true")[You cross your legs and hold it. You spend the rest of the movie squirming and counting the minutes instead of following the plot.(if:$ddc_date is "true")[(set:$ddc_date_happy to it - 1) $ddc_date_name keeps shooting you looks every time you shift in your seat.]](else:)[You slip back into your seat in the dark. You've missed a chunk of the movie, and somebody on screen is now crying for reasons you'll never know.(if:$ddc_date is "true")[ $ddc_date_name leans over. “You missed the best part,” (print:$ddc_they) whispers, and fills you in.]]
+{(set:$ddc_held to "false")(set:$ddc_bathroom_from to "none")}(display:"ddc screening go on")
+
+:: ddc bathroom
+{(display:"ddc drink count")(set:$ddc_bladder_base to $ddc_drinks)(set:$current_location to "Deep Dive Cinema")}(print:"<img class='greyborder' src='img/dragonmods/wharf/cinema/" + (cond:(is_fem:),"LadiesRoom","MensRoom") + ".jpg' width=100% height=auto>")
+(if:(is_fem:) and $ddc_date is not "true" and (random:1,100) <= $ddc_bathroom_event_chance)[(cs:"ddc bathroom event")](else:)[(if:(is_fem:))[(twirl:"The Deep Dive's ladies' room is all retro tile and movie-poster frames, with a long mirror over the sinks and a line that moves faster than you'd expect.","You wash up under soft lighting while two teenagers argue about the movie at the next sink.")](else:)[(twirl:"The men's room smells like popcorn butter and industrial soap. Somebody has stuck a ticket stub to the mirror.","You wash up in the men's room next to a guy loudly explaining the ending of a movie you haven't seen yet.")]
+<div class='options'>(display:"ddc bathroom back")</div>]
+
+:: ddc bathroom back
+{(if:$ddc_bathroom_from is "movie")[(link:"Back to your seat")[(cs:"ddc screening resume")]](else:)[(link:"Back to the lobby")[(display:"ddc lobby return")]]}
+
+:: ddc pick guy
+{
+(set:_met to (a:))
+(if:(datatype:$npcs_men) is datamap)[(for: each _id, ...(dm-names:$npcs_men))[(set:_m to $npcs_men's (_id))(if:(datatype:_m) is datamap and not ((a:"dredd","bruce","joe sarano","joesarano","joesarano2","joesarano3","caretaker","bobby","bobbywales","tomanderson") contains _id))[(if:(safeget:_m,"img","str","") is not "" and (safeget:_m,"events","array",(a:))'s length > 0)[(set:_met to it + (a:_id))]]]]
+(if:_met's length > 0 and (random:1,100) <= 70)[(set:$wharf_select to (twirl: ..._met))(display:"wharf load male npc")]
+(else:)[
+(display:"wharf generation variable clear")
+(set:_race to (twirl:"asian","black","latin","white"))
+(set:$wharf_race to _race)(set:$wharf_age to (twist:20,34))
+(set:$wharf_id to "cinema guy " + (str:$day) + " " + (str:(random:100,999)))
+(if:_race is "black")[(display:"generate random wharf male black")](else:)[(display:"generate random wharf male")]
+(display:"wharf generation variable clear")
+(npc_add_unique:"events","deep dive met")
+(display:"save npc male")
+(display:"npc screen update")
+]
+(set:_ev to (npc:"events"))(if:(datatype:_ev) is not array)[(set:_ev to (a:))]
+(set:$ddc_guy_hookup to (cond:_ev contains "party house hookup","true","false"))
+}
+
+:: ddc bathroom event
+{(display:"ddc pick guy")}(print:"<img class='greyborder' src='img/dragonmods/wharf/cinema/LadiesRoom.jpg' width=100% height=auto>")
+You're fixing your makeup in the mirror when the door swings open behind you and a man steps inside. He takes one look at the movie posters and the row of stalls, then at you, and doesn't leave. Instead he leans back against the door until the latch clicks.
+(if:$ddc_guy_hookup is "true")[“Small world,” (npc:"name") says. “I saw you come in here. Figured we could pick up where we left off.”](else:)[“Wrong room,” he says, not sounding sorry about it at all. “But I've been watching you since the previews, and I figured this was my best shot at getting you alone.”]
+(if:(is_bim:))[(nl:1)*Ohmygod. A guy. In the girls' room. That's like, so naughty.*](else-if:(is_pp:))[(nl:1)*He looks so hopeful. It would feel awful to just send him away.*]
+<div class='options'>(link:"Let him have his shot")[(set:$reward to "nothing")(set:$stage to 0)(set:$location_params's "sex location name" to "the Deep Dive's ladies' room")(cs:$location_params's "sex location passage")](link:"Tease him and leave")[(cs:"ddc bathroom tease")](link:"Tell him to get out")[(if:(is_pp:))[(set:_reason to "")(if:$pill_known is "true")[(set:_reason to " (People Pleaser Side Effect)🍀")]*You don't really want to disappoint him, though.* _reason(nl:1)(link:"Use Action Point (to say 'No')")[(set:$action_params to (dm:"cost",1,"result","ddc bathroom refuse","type","change screen"))(display:"use action point")]](else:)[(cs:"ddc bathroom refuse")]]</div>
+
+:: ddc bathroom tease
+(print:"<img class='greyborder' src='img/dragonmods/wharf/cinema/LadiesRoom.jpg' width=100% height=auto>")
+You step close enough that he stops breathing, trail a finger down his chest, and whisper that he'll have to try a lot harder than that. Then you slip past him and out the door, leaving him alone with the movie posters.
+(gain_arousal:5)
+<div class='options'>(display:"ddc bathroom back")</div>
+
+:: ddc bathroom refuse
+(print:"<img class='greyborder' src='img/dragonmods/wharf/cinema/LadiesRoom.jpg' width=100% height=auto>")
+“Out,” you say, pointing at the door. He holds up both hands, mutters something about mixed signals, and lets himself out.
+<div class='options'>(display:"ddc bathroom back")</div>

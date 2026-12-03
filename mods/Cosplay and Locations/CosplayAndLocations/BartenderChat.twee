@@ -1,0 +1,1953 @@
+:: bartender management initialize [initialize init_new]
+{
+(set:$bartender_management_installed to "true")
+(unless:(datatype:$bar_girl_management) is datamap)[(set:$bar_girl_management to (dm:))]
+(unless:(datatype:$bar_server_registry) is datamap)[(set:$bar_server_registry to (dm:))]
+(unless:(datatype:$bar_shift) is datamap)[(set:$bar_shift to (dm:))]
+(if:$bar_on_duty is not defined)[(set:$bar_on_duty to "none")]
+(if:$bar_server_id is not defined)[(set:$bar_server_id to "none")]
+(set:$bartender_girl_round to false)
+(set:$bt_comp to false)
+(for: each _k, ...(dm-names:$bar_girl_management))[
+	(unless:(datatype:$bar_girl_management's _k) is datamap)[(dm-delete:$bar_girl_management,_k)]
+]
+(for: each _k, "theinn_bartender", "sirenscall_bartender")[
+	(if:(dm-names:$bar_girl_management) contains _k)[(dm-delete:$bar_girl_management,_k)]
+]
+(set:$bar_girl_management_list to (dm-names:$bar_girl_management))
+($passage_tags:"bartender_initialize_server")
+($passage_tags:"bartender_chat_register_bars")
+(display:"bartender backfill servers")
+(display:"bartender sync girl traits")
+}
+
+:: bartender register server
+{
+(if:(datatype:$bt_new) is datamap)[
+	(unless:(dm-names:$bar_girl_management) contains $bt_new's "id")[
+		(set:_e to (dm:
+			"unfamiliar name", "bartender",
+			"role", "bartender",
+			"home bar", "none",
+			"bar girl", "false",
+			"use bar art", "true",
+			"race", "white",
+			"gender", "female",
+			"traits", (a:"kind","none"),
+			"events", (a:),
+			"topics", (a:),
+			"knows xchange", "no",
+			"familiarity male", 0,
+			"familiarity female", 0,
+			"img", "",
+			"img wide", "",
+			"img server", ""
+		) + $bt_new)
+		(unless:(dm-names:_e) contains "name")[(set:_e's "name" to _e's "possible names")]
+		(set:$bar_girl_management's (_e's "id") to _e)
+	]
+	(unless:$bar_girl_management_list contains $bt_new's "id")[(set:$bar_girl_management_list to it + (a:$bt_new's "id"))]
+]
+(set:$bt_new to 0)
+}
+
+:: bartender backfill servers
+{
+(for: each _id, ...$bar_girl_management_list)[
+	(set:_e to $bar_girl_management's _id)
+	(unless:(dm-names:_e) contains "ledger")[
+		(set:_m to (dm:"sales",0,"tips",0,"drinks",0,"stiffs",0,"streak",0,"big",0,"rapport",0,"stage",0,"last chat day",-1,"perk day",-1,"rain day",-1))
+		(set:_f to (dm:"sales",0,"tips",0,"drinks",0,"stiffs",0,"streak",0,"big",0,"rapport",0,"stage",0,"last chat day",-1,"perk day",-1,"rain day",-1))
+		(if:(checkdm:_e,"sales male",">",0))[
+			(set:_m's "sales" to _e's "sales male")
+			(set:_m's "tips" to (safeget:_e,"tip male","num",0))
+			(set:_m's "rapport" to (clamp:(round:(_m's "tips" / _m's "sales") * 100) - 5,-30,60))
+		]
+		(if:(checkdm:_e,"sales female",">",0))[
+			(set:_f's "sales" to _e's "sales female")
+			(set:_f's "tips" to (safeget:_e,"tip female","num",0))
+			(set:_f's "rapport" to (clamp:(round:(_f's "tips" / _f's "sales") * 100) - 5,-30,60))
+		]
+		(set:_e's "ledger" to (dm:"male",_m,"female",_f))
+	]
+	(for: each _side, "male", "female")[
+		(unless:(dm-names:_e's "ledger"'s _side) contains "rain day")[(set:_e's "ledger"'s _side's "rain day" to -1)]
+	]
+	(unless:(dm-names:_e) contains "role")[(set:_e's "role" to (cond:(dm-names:_e) contains "waitress home bar","waitress","bartender"))]
+	(unless:(dm-names:_e) contains "home bar")[(set:_e's "home bar" to (safeget:_e,"bartender home bar","str",(safeget:_e,"waitress home bar","str","none")))]
+	(unless:(dm-names:_e) contains "bar girl")[(set:_e's "bar girl" to "false")]
+	(unless:(dm-names:_e) contains "use bar art")[(set:_e's "use bar art" to (cond:_e's "bar girl" is "true","false","true"))]
+	(unless:(dm-names:_e) contains "events")[(set:_e's "events" to (a:))]
+	(unless:(dm-names:_e) contains "knows xchange")[(set:_e's "knows xchange" to "no")]
+	(unless:(dm-names:_e) contains "familiarity male")[(set:_e's "familiarity male" to 0)]
+	(unless:(dm-names:_e) contains "familiarity female")[(set:_e's "familiarity female" to 0)]
+	(unless:(dm-names:_e) contains "traits")[(set:_e's "traits" to (a:"kind","none"))]
+	(if:_e's "role" is "waitress" and (safeget:_e,"img server","str","") is "img/npc/girls/" + _id + "/bar_icon.jpg")[
+		(set:_e's "img" to "")(set:_e's "img wide" to "")(set:_e's "img server" to "")
+	]
+	(set:$bar_girl_management's _id to _e)
+]
+}
+
+:: bartender sync girl traits
+{
+(for: each _id, ...$bar_girl_management_list)[
+	(set:_e to $bar_girl_management's _id)
+	(if:_e's "bar girl" is "true" and (dm-names:$npcs) contains _id)[
+		(set:_g to $npcs's _id)
+		(set:_nt to (cond:(dm-names:_g) contains "traits",_g's "traits",(a:)))
+		(set:_mood to (cond:
+			_nt contains "bitch","bitch",
+			_nt contains "slut","slut",
+			_nt contains "religious","religious",
+			_nt contains "kind","kind",
+			"none"
+		))
+		(set:_persona to (cond:
+			_nt contains "bimbo","bimbo",
+			_nt contains "nerdy","nerdy",
+			_nt contains "sporty","sporty",
+			_nt contains "rich","rich",
+			_nt contains "feminine","feminine",
+			"none"
+		))
+		(set:_e's "traits" to (a:_mood,_persona))
+		(if:(dm-names:_g) contains "name")[(set:_e's "name" to _g's "name")]
+		(if:(dm-names:_g) contains "race")[(set:_e's "race" to _g's "race")]
+		(set:$bar_girl_management's _id to _e)
+	]
+]
+}
+
+:: bartender initialize base servers [bartender_initialize_server]
+{
+(set:$bt_new to (dm:
+	"id", "stewmccoy",
+	"race", "white",
+	"gender", "male",
+	"possible names", "Stew",
+	"name", "Stew",
+	"home bar", "The Broken Drum",
+	"traits", (a:"kind","sporty"),
+	"img", "img/npc/guys/stewmccoy/portrait_normal.jpg",
+	"img wide", "img/npc/guys/stewmccoy/bar_pour.jpg",
+	"img server", "img/npc/guys/stewmccoy/bar_icon.jpg"
+))
+(display:"bartender register server")
+(if:(dm-names:$npcs) contains "aaliyahclark")[
+	(set:$bt_new to (dm:
+		"id", "aaliyahclark",
+		"race", "black",
+		"gender", "female",
+		"possible names", $npcs's "aaliyahclark"'s "name",
+		"name", $npcs's "aaliyahclark"'s "name",
+		"unfamiliar name", "waitress",
+		"role", "waitress",
+		"home bar", "The Broken Drum",
+		"bar girl", "true",
+		"use bar art", "false"
+	))
+	(display:"bartender register server")
+]
+}
+
+:: bartender broken drum roster [bartender_chat_register_bars]
+{
+(set:$bar_server_registry's "The Broken Drum" to (dm:
+	"bartenders", (a:"stewmccoy"),
+	"servers", (a:),
+	"own menu", "false"
+))
+}
+
+:: bartender register shift waitress
+{
+(set:_g to $npcs's $bt_shift_girl)
+(set:_role to (cond:$bt_shift_role is "bartender","bartender","waitress"))
+(set:$bt_new to (dm:
+	"id", $bt_shift_girl,
+	"race", (safeget:_g,"race","str","white"),
+	"gender", "female",
+	"possible names", (safeget:_g,"name","str","Waitress"),
+	"name", (safeget:_g,"name","str","Waitress"),
+	"unfamiliar name", _role,
+	"role", _role,
+	"home bar", $current_location,
+	"bar girl", "true",
+	"use bar art", "false"
+))
+(display:"bartender register server")
+(display:"bartender backfill servers")
+}
+
+:: bartender roll shift
+{
+(if:(dm-names:$bar_server_registry) contains $current_location)[
+	(set:_slot to (text:$day) + " " + (text:(min:(max:$time,1),3)))
+	(set:_need to true)
+	(if:(dm-names:$bar_shift) contains $current_location)[
+		(if:$bar_shift's $current_location's "day" is _slot)[(set:_need to false)]
+	]
+	(if:_need)[
+		(set:_reg to $bar_server_registry's $current_location)
+		(set:_bt to "none")
+		(set:_srv to (a:))
+		(if:$jobs_code_installed is "true")[
+			(display:"jobs ensure")
+			(set:_at to (safeget:$jobs_at_now,$current_location,"datamap",(dm:"bartender",(a:),"waitress",(a:))))
+			(for: each _id, ...(_at's "bartender"))[(if:_bt is "none")[(set:_bt to _id)]]
+			(set:_srv to _at's "waitress")
+		]
+		(if:_bt is "none")[
+			(for: each _id, ...(cond:$time >= 3 and (dm-names:_reg) contains "night",_reg's "night",_reg's "bartenders"))[
+				(if:_bt is "none" and (dm-names:$bar_girl_management) contains _id)[
+					(unless:$bar_girl_management's _id's "bar girl" is "true")[(set:_bt to _id)]
+				]
+			]
+		]
+		(for: each _id, ...(_reg's "servers"))[
+			(if:(dm-names:$bar_girl_management) contains _id and _srv does not contain _id)[
+				(unless:$bar_girl_management's _id's "bar girl" is "true")[(set:_srv to it + (a:_id))]
+			]
+		]
+		(set:_srv to it - (a:_bt))
+		(set:$bt_shift_role to "bartender")
+		(for: each _id, ...(a:_bt))[
+			(if:(dm-names:$npcs) contains _id and (dm-names:$bar_girl_management) does not contain _id)[(set:$bt_shift_girl to _id)(display:"bartender register shift waitress")]
+		]
+		(set:$bt_shift_role to "waitress")
+		(for: each _id, ..._srv)[
+			(if:(dm-names:$npcs) contains _id and (dm-names:$bar_girl_management) does not contain _id)[(set:$bt_shift_girl to _id)(display:"bartender register shift waitress")]
+		]
+		(set:_known_srv to (a:))
+		(for: each _id, ..._srv)[(if:(dm-names:$bar_girl_management) contains _id)[(set:_known_srv to it + (a:_id))]]
+		(set:_srv to _known_srv)
+		(unless:(dm-names:$bar_girl_management) contains _bt)[(set:_bt to "none")]
+		(set:$bar_shift's $current_location to (dm:"day",_slot,"bartender",_bt,"servers",_srv))
+		(display:"bartender sync girl traits")
+	]
+]
+}
+
+:: bartender get current servers
+{
+(display:"bartender roll shift")
+(set:$bar_servers_present to (a:))
+(if:(dm-names:$bar_shift) contains $current_location)[
+	(set:_sh to $bar_shift's $current_location)
+	(if:(dm-names:$bar_girl_management) contains _sh's "bartender")[(set:$bar_servers_present to it + (a:_sh's "bartender"))]
+	(for: each _id, ...(_sh's "servers"))[
+		(if:(dm-names:$bar_girl_management) contains _id)[(set:$bar_servers_present to it + (a:_id))]
+	]
+]
+(if:$bar_server_list_at is $current_location and (datatype:$bar_server_list) is array)[
+	(for: each _id, ...$bar_server_list)[
+		(if:(dm-names:$bar_girl_management) contains _id and $bar_servers_present does not contain _id)[(set:$bar_servers_present to it + (a:_id))]
+	]
+]
+}
+
+:: bartender server image set
+{
+(set:$bt_comp to false)
+(set:$bartender_name to (safeget:$location_params,"npc name","str","Bartender"))
+(set:$bartender_image to (safeget:$location_params,"npc image","str","npc/store/bartender.jpg"))
+(set:$bar_image to (safeget:$location_params,"main location image","str","places/bar/wide.jpg"))
+(set:$bar_server_list to (a:))
+(set:$bar_server_list_at to $current_location)
+(set:$bartender_list to (a:"stewmccoy"))
+(if:$current_location is not "The Broken Drum")[(set:$bartender_list to (a:$current_location))]
+(if:(datatype:$bar_server_registry) is datamap)[(if:(dm-names:$bar_server_registry) contains $current_location)[(set:$bartender_list to (safeget:$bar_server_registry's $current_location,"bartenders","array",$bartender_list))]]
+($passage_tags:"bartender_server_set")
+(display:"bartender get current servers")
+(set:$bar_on_duty to "none")
+(if:(dm-names:$bar_shift) contains $current_location)[(set:$bar_on_duty to $bar_shift's $current_location's "bartender")]
+(if:$bar_on_duty is "none")[
+	(set:_bt_choices to (a:))
+	(for: each _id, ...$bartender_list)[
+		(if:(dm-names:$bar_girl_management) contains _id)[
+			(unless:$jobs_code_installed is "true" and (safeget:$jobs_busy_now,"all","array",(a:)) contains _id)[(set:_bt_choices to it + (a:_id))]
+		]
+	]
+	(if:_bt_choices's length > 0)[(set:$bar_on_duty to (twirl:..._bt_choices))]
+]
+(if:(dm-names:$bar_girl_management) contains $bar_on_duty)[
+	(set:_e to $bar_girl_management's $bar_on_duty)
+	(if:_e's "knows xchange" is "yes")[
+		(set:_known to _e's "familiarity male" > 0 or _e's "familiarity female" > 0)
+	](else:)[
+		(set:_known to _e's ("familiarity " + (cond:(is_male:),"male","female")) > 0)
+	]
+	(if:_known)[(set:$bartender_name to _e's "name")]
+	(unless:_e's "use bar art" is "true")[
+		(set:_bt_art_for to $bar_on_duty)(display:"bartender server art")
+		(set:$bartender_image to _bt_img)
+		(if:_e's "bar girl" is "true")[(set:$bar_image to _bt_wide)]
+	]
+]
+(set:$location_params's "npc name" to $bartender_name)
+(set:$location_params's "npc image" to $bartender_image)
+(set:$location_params's "main location image" to $bar_image)
+}
+
+:: bartender server art
+{
+(set:_bt_ae to $bar_girl_management's _bt_art_for)
+(set:_bt_img to (safeget:_bt_ae,"img","str",""))
+(set:_bt_wide to (safeget:_bt_ae,"img wide","str",""))
+(set:_bt_server to (safeget:_bt_ae,"img server","str",""))
+(set:_bt_chat to "")
+(set:_bt_face to "")
+(if:_bt_ae's "use bar art" is "true")[
+	(set:_bt_img to $location_params's "npc image")(set:_bt_server to _bt_img)
+	(if:_bt_wide is "")[(set:_bt_wide to $location_params's "main location image")]
+](else-if:_bt_img is "" or _bt_wide is "" or _bt_server is "")[
+	(set:_bt_dir to "img/npc/girls/" + (text:_bt_art_for) + "/")(set:_bt_pre to "bar")
+	(if:$iss_active is "true")[
+		(set:$iss_girl to (text:_bt_art_for))
+		(set:$iss_role to (text:_bt_ae's "role"))
+		(display:"iss uniform number")
+		(if:$iss_number > 0)[
+			(set:_bt_dir to "img/npc/girls/" + (text:_bt_art_for) + "/cosplay/" + $iss_role + "/" + (text:$iss_number) + "/")(set:_bt_pre to $iss_role)
+		](else-if:$iss_daily's $iss_girl's "picks" contains "bar")[
+			(if:$iss_daily's $iss_girl's "picks"'s "bar" > 0)[(set:_bt_dir to "img/npc/girls/" + (text:_bt_art_for) + "/outfits/" + (text:$iss_daily's $iss_girl's "picks"'s "bar") + "/")]
+		]
+	]
+	(if:_bt_img is "")[(set:_bt_img to _bt_dir + _bt_pre + "_normal.jpg")]
+	(if:_bt_wide is "")[(set:_bt_wide to _bt_dir + _bt_pre + (cond:_bt_pre is "bartender","_pour.jpg","_happy.jpg"))]
+	(if:_bt_server is "")[(set:_bt_server to _bt_dir + _bt_pre + "_icon.jpg")]
+	(set:_bt_chat to _bt_dir + _bt_pre + "_happy.jpg")
+	(set:_bt_face to _bt_dir + _bt_pre)
+]
+(if:_bt_chat is "")[(set:_bt_chat to (cond:_bt_wide is not "",_bt_wide,_bt_img))]
+}
+
+:: bartender identity
+{
+(set:$bt_ident to (cond:(is_male:),"male","female"))
+(if:(dm-names:$bar_girl_management) contains $bar_server_id)[
+	(if:$bar_girl_management's $bar_server_id's "knows xchange" is "yes")[(set:$bt_ident to "male")]
+]
+}
+
+:: bartender load server
+{
+(display:"bartender identity")
+(set:$bt_s to $bar_girl_management's $bar_server_id)
+(set:$bt_led to $bt_s's "ledger"'s $bt_ident)
+(if:$bt_s's "knows xchange" is "yes")[
+	(set:$bt_known to $bt_s's "familiarity male" > 0 or $bt_s's "familiarity female" > 0)
+](else:)[
+	(set:$bt_known to $bt_s's ("familiarity " + $bt_ident) > 0)
+]
+(set:$bt_realname to $bt_s's "name")
+(set:$bt_name to (cond:$bt_known,$bt_s's "name","the " + $bt_s's "unfamiliar name"))
+(set:$bt_Name to (cond:$bt_known,$bt_s's "name","The " + $bt_s's "unfamiliar name"))
+(set:$bt_fem to $bt_s's "gender" is not "male")
+(set:$bt_he to (cond:$bt_fem,"she","he"))
+(set:$bt_He to (cond:$bt_fem,"She","He"))
+(set:$bt_his to (cond:$bt_fem,"her","his"))
+(set:$bt_His to (cond:$bt_fem,"Her","His"))
+(set:$bt_him to (cond:$bt_fem,"her","him"))
+(set:$bt_self to (cond:$bt_fem,"herself","himself"))
+(set:$bt_scent to (cond:$bt_fem,"perfume","cologne"))
+(set:$bt_keep to (cond:(is_male:),"him","her"))
+(set:$bt_mood to (cond:
+	$bt_s's "traits" contains "bitch","bitch",
+	$bt_s's "traits" contains "slut","slut",
+	$bt_s's "traits" contains "religious","religious",
+	$bt_s's "traits" contains "kind","kind",
+	"none"
+))
+(set:$bt_persona to (cond:
+	$bt_s's "traits" contains "bimbo","bimbo",
+	$bt_s's "traits" contains "nerdy","nerdy",
+	$bt_s's "traits" contains "sporty","sporty",
+	$bt_s's "traits" contains "rich","rich",
+	$bt_s's "traits" contains "feminine","feminine",
+	"none"
+))
+(set:$bt_opposite to ($bt_fem and (is_male:)) or ((not $bt_fem) and (is_fem:)))
+(set:$bt_flirty to $bt_opposite or $bt_mood is "slut")
+(set:$bt_you to $character's "name")
+(set:_bt_art_for to $bar_server_id)(display:"bartender server art")
+(set:$bt_face to _bt_face)
+(set:$bt_pour_art to _bt_wide)
+(set:$bt_icon to _bt_server)
+(display:"bartender tier calc")
+(set:$bt_art to _bt_chat)
+(if:$bt_face is not "")[
+	(set:$bt_art to $bt_face + (cond:
+		$bt_tier is "stiff" or $bt_led's "rapport" < 0,"_unhappy.jpg",
+		$bt_tier is "stranger" or $bt_tier is "familiar","_normal.jpg",
+		"_happy.jpg"
+	))
+]
+(display:"bartender pet name")
+}
+
+:: bartender tier calc
+{
+(set:_r to $bt_led's "rapport")
+(set:$bt_tier to (cond:
+	$bt_led's "streak" >= 3 or _r <= -10,"stiff",
+	_r >= 85 and $bt_led's "big" >= 5,"lover",
+	_r >= 60,"favorite",
+	_r >= 30,"regular",
+	_r >= 10,"familiar",
+	"stranger"
+))
+}
+
+:: bartender pet name
+{
+(if:$bt_tier is "stiff")[
+	(set:$bt_pet to (twirl:"cheapskate","big spender","champ"))
+](else-if:(is_fem:) and not $bt_fem)[
+	(set:$bt_pet to (twirl:"sweetheart","honey","darlin'","doll"))
+](else-if:(is_fem:))[
+	(set:$bt_pet to (twirl:"hon","babe","girl"))
+](else-if:$bt_fem)[
+	(set:$bt_pet to (twirl:"hon","handsome","sugar","babe"))
+](else:)[
+	(set:$bt_pet to (twirl:"pal","buddy","man","chief"))
+]
+}
+
+:: bartender save ledger
+{
+(set:$bar_girl_management's $bar_server_id's "ledger"'s $bt_ident to $bt_led)
+(set:$bt_s to $bar_girl_management's $bar_server_id)
+(display:"bartender tier calc")
+}
+
+:: bartender add event
+{
+(unless:$bar_girl_management's $bar_server_id's "events" contains $bt_event)[
+	(set:$bar_girl_management's $bar_server_id's "events" to it + (a:$bt_event))
+]
+(set:$bt_s to $bar_girl_management's $bar_server_id)
+}
+
+:: bartender bar menu injection [bar_options]
+{
+(if:$bartender_management_installed is "true" and (dm-names:$bar_server_registry) contains $current_location)[
+	(unless:$bar_server_registry's $current_location's "own menu" is "true")[(display:"bartender bar menu injection links")]
+]
+}
+
+:: bartender wharf bar menu injection [sirenscall_bar_options endroad_bar_options wharfrat_bar_options nessus_bar_options nerdvanabar_bar_options dragonslair_bar_options jazzbar_bar_options loveboat_bar_options wharf_bbccabana_bar_options sindaenewinery_bar_options whisperlounge_bar_options theinn_bar_options beachbonfire_bar_options purpleoyster_bar_options jirkislos_bar_options cuntina_bar_options ettamogah_bar_options redneckvirgin_bar_options]
+{
+(if:$bartender_management_installed is "true" and (dm-names:$bar_server_registry) contains $current_location)[
+	(if:$bar_server_registry's $current_location's "own menu" is "true")[(display:"bartender bar menu injection links")]
+]
+}
+
+:: bartender bar menu injection links
+{
+(if:$bartender_management_installed is "true")[
+	(display:"bartender get current servers")
+	(if:$bar_servers_present's length > 0)[
+		(set:_who to "the bartender")
+		(if:$bar_servers_present's length is 1)[
+			(set:_e to $bar_girl_management's (1st of $bar_servers_present))
+			(set:_side to (cond:_e's "knows xchange" is "yes","male",(is_male:),"male","female"))
+			(if:_e's ("familiarity " + _side) > 0)[(set:_who to _e's "name")]
+			(else-if:_e's "role" is "waitress")[(set:_who to "the waitress")]
+		](else:)[(set:_who to "the staff")]
+		(if:(safeget:$bar_server_registry's $current_location,"own talk","str","false") is "true")[
+			(link:"Talk to Server")[
+				(set:$bar_server_return_passage to $location_params's "home")
+				(cs:"bartender server select chat")
+			]
+		](else:)[
+			(link:"Talk to " + _who)[
+				(set:$bar_server_return_passage to $location_params's "home")
+				(cs:"bartender server select chat")
+			]
+		]
+	](else:)[
+		(link:"Order a drink")[(set:$drink to "normal")(cs:"bar buy drink")]
+	]
+]
+}
+
+:: bartender server select chat
+{
+(display:"bartender get current servers")
+(if:$bar_servers_present's length is 1)[
+	(set:$bar_server_id to 1st of $bar_servers_present)
+	(display:"bartender server chat")
+](else-if:$bar_servers_present's length is 0)[
+	(media:$location_params's "main location image")
+	Nobody's working the bar right now.
+	<div class='options'>(link:"Back")[(cs:$bar_server_return_passage)]</div>
+](else:)[
+	(display:"npc screen clear")
+	<span class='third'>
+	(for: each _sid, ...$bar_servers_present)[
+		(set:_bt_art_for to _sid)(display:"bartender server art")(set:_pic to _bt_server)
+		(link-repeat:(media:_pic,"portrait","wobbly"))[
+			(set:$bar_server_id to _sid)
+			(cs:"bartender server chat")
+		]
+	]
+	</span>
+	<div class='options'>
+		(link:"Back")[(cs:$bar_server_return_passage)]
+	</div>
+]
+}
+
+:: bartender server chat
+{
+(display:"bartender load server")
+(set:_bt_talked to false)
+(media:$bt_art)
+|bt_text>[(display:"bartender chat opener")]
+<div class='options'>|bt_options>[(display:"bartender chat options")]</div>
+}
+
+:: bartender chat options
+{
+(unless:_bt_talked is true)[
+	(link:"Chat")[
+		(set:_bt_talked to true)
+		(replace:?bt_text)[(display:"bartender chat beat")]
+		(replace:?bt_options)[(display:"bartender chat options")]
+	]
+]
+(link:"Order a drink")[
+	(set:$drink to "normal")
+	(set:$bt_ordering to "true")
+	(cs:"bar buy drink")
+]
+(if:$bt_tier is not "stiff" and $bt_led's "rapport" >= 60 and $bt_led's "perk day" is not $day)[
+	(link:"Ask for one on the house")[
+		(set:$bt_comp to true)
+		(set:$drink to "normal")
+		(set:$bt_ordering to "true")
+		(cs:"bar buy drink")
+	]
+]
+(display:"bartender xchange topic")
+($passage_tags:"bartender_chat_options")
+(link:"Back")[(set:$bt_ordering to "false")(cs:$bar_server_return_passage)]
+}
+
+:: bartender chat opener
+{
+(set:$bt_opener_done to "false")
+($passage_tags:"bartender_chat_opener")
+(if:$bt_opener_done is "false")[
+(set:_raining to false)
+(if:$wharf_rain is defined)[(set:_raining to $wharf_rain is "true" and $current_location is not "The Broken Drum")]
+(if:_raining and $bt_led's "rain day" is not $day)[
+	(set:$bt_led's "rain day" to $day)
+	(set:$bt_led's "rapport" to (clamp:it + 1,-30,100))
+	(display:"bartender save ledger")
+	(twirl:
+		"Rain hammers the windows and the place is half empty. “Nobody's out in this,” $bt_name says, sliding a coaster your way. “Appreciate you showing up.”",
+		"Water drips off your clothes onto the floor while $bt_name watches the door for anyone else brave enough. “Slowest night all month. Glad you came.”",
+		"$bt_Name is leaning on the bar doing nothing when you come in out of the storm. “Oh thank god, a customer,” $bt_he says. “I was about to start talking to the bottles.”"
+	)
+](else-if:$bt_tier is "stiff")[
+	(twirl:
+		"$bt_Name sees you and $bt_his face goes flat. “Oh. It's you.”",
+		"$bt_Name makes you wait a long time before $bt_he comes over, and $bt_he doesn't smile when $bt_he finally does.",
+		"“Cash up front, $bt_pet,” $bt_name says without looking up. “I remember you.”"
+	)
+](else-if:$bt_tier is "lover" and $bt_flirty)[
+	(twirl:
+		"$bt_Name doesn't bother hiding the way $bt_his eyes drop to your mouth. “Hey, you,” $bt_he says, soft and low.",
+		"“Mm. There you are,” $bt_name purrs, sliding your usual across the bar and letting $bt_his fingers linger on yours.",
+		"$bt_Name abandons a customer halfway through an order to come lean across the bar at you. “I've been thinking about you all shift.”"
+	)
+](else-if:($bt_tier is "favorite" or $bt_tier is "lover") and $bt_flirty)[
+	(twirl:
+		"$bt_Name lights up when $bt_he sees you, and leans in close enough that you catch $bt_his $bt_scent.",
+		"“I was hoping you'd come in tonight,” $bt_name says, low enough that only you can hear it.",
+		"$bt_Name takes $bt_his time looking you over before $bt_he says anything. “You look good tonight, $bt_pet.”"
+	)
+](else-if:$bt_tier is "favorite" or $bt_tier is "lover")[
+	(twirl:
+		"“My favorite customer,” $bt_name announces to nobody in particular, pulling a fresh glass down for you.",
+		"$bt_Name grins and knocks on the bar in front of you. “Thank god, somebody I actually like.”",
+		"$bt_Name waves off two people at the end of the bar to come see you first."
+	)
+](else-if:$bt_tier is "regular")[
+	(twirl:
+		"$bt_Name already has a glass in hand when you sit down. “The usual, or are we living dangerously tonight?”",
+		"“There's my $bt_pet,” $bt_name says, leaning on the bar. “Long day?”",
+		"$bt_Name gives you a real smile across the crowd and holds up one finger. Be right there."
+	)
+](else-if:$bt_tier is "familiar")[
+	(twirl:
+		"$bt_Name gives you a nod of recognition. “Back again, $bt_pet?”",
+		"“Thought I recognized you,” $bt_name says, wiping down the bar in front of you.",
+		"$bt_Name raises an eyebrow at you. “You're starting to become a regular.”"
+	)
+](else-if:$bt_mood is "bitch")[
+	(twirl:
+		"$bt_Name finishes texting before $bt_he acknowledges you. “Yeah?”",
+		"$bt_Name looks you over like $bt_he's already decided what kind of tipper you are. “What do you want?”"
+	)
+](else-if:$bt_mood is "slut")[
+	(twirl:
+		"$bt_Name leans on the bar with $bt_his elbows, giving you a long, slow look. “Well, hi there. What can I get you?”",
+		"“New face,” $bt_name says, smiling like that's a good thing. “What are you drinking, $bt_pet?”"
+	)
+](else:)[
+	(twirl:
+		"$bt_Name glances up from the taps. “What can I get you?”",
+		"$bt_Name slaps a coaster down in front of you. “What're you having?”",
+		"$bt_Name finishes with another customer and drifts your way. “Hey there. Get you something?”"
+	)
+]
+]
+}
+
+:: bartender chat beat
+{
+(display:"bartender load server")
+(if:$bt_tier is "stiff" or $bt_led's "streak" >= 2 or $bt_led's "rapport" < 0)[
+	(display:"bartender chat refuse")
+](else-if:$bt_led's "last chat day" is $day)[
+	(display:"bartender chat repeat")
+](else:)[
+	(set:_st to (min:6,$bt_led's "stage"))
+	(set:_gate to (a:0,10,20,30,45,60,85))
+	(set:_needed to _gate's (_st + 1))
+	(if:$bt_led's "rapport" >= _needed and (_st < 6 or $bt_led's "big" >= 5))[
+		(set:$bt_led's "last chat day" to $day)
+		(if:_st < 6)[(set:$bt_led's "stage" to _st + 1)]
+		(display:"bartender save ledger")
+		(display:(a:"bartender chat intro","bartender chat smalltalk","bartender chat persona","bartender chat gossip","bartender chat personal","bartender chat close","bartender chat payoff")'s (_st + 1))
+	](else:)[
+		(display:"bartender chat repeat")
+		(nl:2)
+		(twirl:
+			"$bt_He's friendly enough, but you get the feeling $bt_he saves the real conversation for people who make it worth $bt_his while.",
+			"$bt_He keeps one eye on the tip jar the whole time you talk.",
+			"You get the polite version of $bt_name tonight, the one everybody gets."
+		)
+	]
+]
+}
+
+:: bartender chat refuse
+{
+(if:$bt_mood is "bitch")[
+	(twirl:
+		"“Tip first, talk later,” $bt_name says, and walks off to serve someone who does.",
+		"“I don't do conversation for free,” $bt_he says. “Clearly neither do you.”"
+	)
+](else-if:$bt_mood is "slut")[
+	(twirl:
+		"“Sweetie, the flirting's for paying customers,” $bt_name says, and turns $bt_his back on you.",
+		"$bt_Name laughs in your face. “You want my attention? It costs about twenty percent.”"
+	)
+](else-if:$bt_mood is "kind")[
+	(twirl:
+		"$bt_Name gives you a tight smile. “I've got a lot of people waiting, sorry.” It's the first time $bt_he's ever looked relieved to get away from someone.",
+		"“Maybe later,” $bt_name says, which you both know means no."
+	)
+](else-if:$bt_mood is "religious")[
+	(twirl:
+		"“I'm sure you mean well,” $bt_name says, in the tone people use when they don't think you do. “I need to get back to work.”",
+		"$bt_Name presses $bt_his lips together and finds something urgent to do at the far end of the bar."
+	)
+](else:)[
+	(twirl:
+		"“I'm busy,” $bt_name says, and doesn't elaborate.",
+		"$bt_Name pretends not to hear you."
+	)
+]
+}
+
+:: bartender chat repeat
+{
+(twirl:
+	"$bt_Name chats with you between orders, but $bt_he's slammed tonight and keeps getting pulled away.",
+	"You trade a few words with $bt_name about the music, which $bt_he hates, and the crowd, which $bt_he hates more.",
+	"$bt_Name tells you about a guy who tried to pay for his drinks with a gift card to a steakhouse. You both agree it was a bold move.",
+	"$bt_Name rests $bt_his elbows on the bar and people-watches with you for a while, quietly roasting everyone who walks in.",
+	"You ask $bt_name how the night's going. $bt_He holds up a hand that's wet, sticky, and very slightly bleeding. “Living the dream.”",
+	"$bt_Name laughs at one of your jokes, which is either a good sign or a sign that $bt_he's been on shift too long."
+)
+}
+
+:: bartender chat intro
+{
+(set:$bar_girl_management's $bar_server_id's ("familiarity " + $bt_ident) to 1)
+(set:$bt_event to "met " + $bt_ident)(display:"bartender add event")
+(set:$location_params's "npc name" to $bt_realname)
+(if:$bt_mood is "bitch")[
+	(twirl:
+		"“It's $bt_realname,” $bt_he says, like you should've asked a long time ago. “Don't wear it out.”",
+		"“$bt_realname,” $bt_he says flatly, tapping the name tag you somehow never noticed. “It's been right here the whole time.”",
+		"$bt_Name doesn't look up from the register. “$bt_realname. Now you know. Are you ordering or not?”",
+		"“If I tell you my name, are you going to start yelling it across the bar?” $bt_He sighs. “Fine. $bt_realname. Use it sparingly.”",
+		"“$bt_realname,” $bt_he says. “Tip well and I'll remember yours. Tip badly and I'll remember it for a different reason.”",
+		"$bt_Name snaps a towel over $bt_his shoulder. “It's $bt_realname, and no, I don't want to hear what it rhymes with.”",
+		"“You want my name?” $bt_name asks, like you asked for a kidney. “$bt_realname. That one is free. Nothing else is.”",
+		"“$bt_realname,” $bt_he mutters, already looking past you at the next order. “Write it on the receipt if you think you'll forget.”",
+		"$bt_Name gives you a long, unimpressed look before $bt_he answers. “$bt_realname. Most people don't bother asking.”",
+		"“It's $bt_realname,” $bt_he says. “Not sweetheart, not honey, and definitely not ‘hey, you.’”",
+		"“$bt_realname,” $bt_name says, sliding your change back a little harder than necessary. “Don't make it weird.”",
+		"“$bt_realname. And before you ask, yes, it's my real name, and no, I'm not telling you my last one.”",
+		"$bt_Name chews the inside of $bt_his cheek for a second, deciding whether you are worth the effort. “$bt_realname,” $bt_he finally says.",
+		"“People call me $bt_realname,” $bt_he says, “when they want something. So what do you want?”",
+		"“$bt_realname,” $bt_he says, rolling $bt_his eyes at the line forming behind you. “Great talk. Now move, there's a line.”",
+		"“Fine, it's $bt_realname,” $bt_he says, “but if you start calling me by it every five seconds, I'm changing it.”",
+		"$bt_Name pops the cap off a bottle with $bt_his thumb. “$bt_realname. I've been here every night you have, by the way.”",
+		"“$bt_realname,” $bt_he says, holding your eye like a dare. “The last person who got cute with it is drinking somewhere else now.”",
+		"“Took you long enough,” $bt_name says. “It's $bt_realname. Try not to slur it.”",
+		"“$bt_realname, and I don't do small talk,” $bt_he says, and goes back to slicing limes.",
+		"$bt_Name taps the tip jar twice before $bt_he answers. “$bt_realname. That jar is how you say thank you.”",
+		"“It's $bt_realname,” $bt_he says without smiling. “And you're the one who orders and then stares at the TV for an hour. I know who you are.”"
+	)
+](else-if:$bt_mood is "slut")[
+	(twirl:
+		(cond:$bt_fem,"“$bt_realname,” $bt_he says, leaning on the bar so you get a good look down $bt_his top. “Remember it. People usually do.”","“$bt_realname,” $bt_he says, leaning on the bar with $bt_his sleeves pushed up so you get a good look at $bt_his arms. “Remember it. People usually do.”"),
+		"“$bt_realname,” $bt_he purrs, letting the name roll around in $bt_his mouth like it tastes good. “Say it back to me.”",
+		"$bt_Name leans in close enough to share your air. “I'm $bt_realname. You can scream it later if you want.”",
+		"“Call me $bt_realname,” $bt_he says with a wink. “Everybody else does, eventually.”",
+		"“$bt_realname,” $bt_he says, tracing a slow circle on the bar next to your hand. “I like knowing who I'm flirting with, so you're next.”",
+		(cond:$bt_fem,"$bt_Name tugs $bt_his neckline down a little to show you the name tag pinned there. “$bt_realname,” $bt_he says. “Eyes up here, though. Or not.”","$bt_Name pops open a button on $bt_his shirt to show you the name tag pinned there. “$bt_realname,” $bt_he says. “Eyes up here, though. Or not.”"),
+		"“It's $bt_realname,” $bt_he says, and bites $bt_his lip like $bt_he just told you a secret.",
+		"“$bt_realname,” $bt_he says, catching your straw between two fingers and steering it to your lips. “Now you owe me yours.”",
+		"“Most people learn my name the morning after,” $bt_name says. “You get it early. $bt_realname.”",
+		"$bt_Name hops up to sit on the back counter and smiles down at you. “$bt_realname. Make a note of it, cutie.”",
+		"“I'm $bt_realname,” $bt_he says, pouring your drink slowly so you have to watch $bt_his wrist. “And you're cute when you stare.”",
+		"“$bt_realname,” $bt_he whispers on the way past, close enough that $bt_his lips almost brush your ear.",
+		"“You can have my name,” $bt_name says, grinning. “$bt_realname. My number costs extra.”",
+		"“$bt_realname,” $bt_he says, running $bt_his tongue along a lime wedge before dropping it in your glass. “Enjoy.”",
+		(cond:$bt_fem,"$bt_Name writes $bt_realname on a napkin in lipstick and tucks it under your glass. “In case you forget,” $bt_he says.","$bt_Name writes $bt_realname on a napkin in marker, adds a little heart, and tucks it under your glass. “In case you forget,” $bt_he says."),
+		"“$bt_realname,” $bt_he says, looking you up and down twice. “And I already know who you're going to dream about tonight.”",
+		"“It's $bt_realname, babe,” $bt_he says. “Say it slower. Yeah, like that.”",
+		"“$bt_realname,” $bt_he says, sliding a cherry stem across the bar, tied in a knot. “I did that with my tongue, in case you were wondering.”",
+		"“The regulars call me $bt_realname,” $bt_name says, “and the lucky ones call me other things.”",
+		(cond:$bt_fem,"$bt_Name stretches over the taps so $bt_his shirt rides up. “$bt_realname,” $bt_he says. “Since you've been checking out everything else.”","$bt_Name reaches for the top shelf so $bt_his shirt rides up over $bt_his stomach. “$bt_realname,” $bt_he says. “Since you've been checking out everything else.”"),
+		"“$bt_realname,” $bt_he says, dragging the word out. “Write it somewhere you'll see it in the shower.”",
+		"“I'm $bt_realname, and I'm off at two,” $bt_he says. “Not that you asked. Yet.”"
+	)
+](else-if:$bt_mood is "kind")[
+	(twirl:
+		"“I'm $bt_realname, by the way,” $bt_he says with a warm smile, reaching across the bar to shake your hand. “Nice to finally put a name to the face.”",
+		"“Oh, I never told you, did I? I'm $bt_realname,” $bt_he says, wiping $bt_his hand on a bar towel before offering it to you.",
+		"“$bt_realname,” $bt_he says with a smile that reaches $bt_his eyes. “If you ever need a ride or a glass of water, just ask.”",
+		"$bt_Name sets a glass of water next to your drink without being asked. “I'm $bt_realname. Hydrate, okay?”",
+		"“I'm $bt_realname,” $bt_he says. “I try to learn the name of everyone who comes back more than once, and you've earned it.”",
+		"“Hi, I'm $bt_realname,” $bt_he says, a little shy about it. “Sorry, I should've said that the first night.”",
+		"“$bt_realname,” $bt_he says, tapping $bt_his chest. “I'm here till close, so if anybody bothers you, I'm your person.”",
+		"$bt_Name slides a little bowl of pretzels your way. “On me. I'm $bt_realname, by the way. I like to know who I'm feeding.”",
+		"“It's $bt_realname,” $bt_he says warmly. “I'm glad you keep coming back. It makes the shift go faster.”",
+		"“I'm $bt_realname,” $bt_he says, “and you look like you've had a day. Want to tell me about it, or do you just want a quiet corner?”",
+		"$bt_Name gives you a little wave even though you are sitting right in front of $bt_him. “Hi! $bt_realname. Nice to officially meet you.”",
+		"“$bt_realname,” $bt_he says, and then laughs at $bt_self. “I always forget to introduce myself until people are halfway to being friends.”",
+		"“Call me $bt_realname,” $bt_he says, topping off your glass with a wink. “That splash was a welcome gift.”",
+		"“I'm $bt_realname,” $bt_he says, squeezing your hand before letting go. “You're always so polite to me. You'd be amazed how rare that is.”",
+		"“$bt_realname,” $bt_he says. “And if the music gets too loud, the stool at the end is the quiet one. That is where I sit on my break.”",
+		"$bt_Name smiles over the rim of the glass $bt_he is polishing. “I'm $bt_realname. I figured it was time we stopped being strangers.”",
+		"“I'm $bt_realname,” $bt_he says, “and that is your seat now, as far as I'm concerned.”",
+		"“$bt_realname,” $bt_he says, beaming. “I'll remember how you take your drink if you remember my name. Deal?”",
+		"“Oh, hey, I'm $bt_realname,” $bt_he says, setting down a crate of glasses so $bt_he can shake your hand properly.",
+		"“$bt_realname,” $bt_he says softly, like it matters to $bt_him that you asked. “Thanks for wanting to know.”",
+		"“I'm $bt_realname,” $bt_he says. “I keep a list of the nice ones in my head, and you're on it.”",
+		"$bt_Name leans on the bar on folded arms. “I'm $bt_realname. Everybody needs one friendly face in a bar, right?”"
+	)
+](else-if:$bt_mood is "religious")[
+	(twirl:
+		"“$bt_realname,” $bt_he says, then hesitates. “Most people just call me ‘hey you,’ so this is nice.”",
+		"“$bt_realname,” $bt_he says, touching the little cross at $bt_his throat without seeming to notice. “It's nice to meet you properly.”",
+		"“I'm $bt_realname,” $bt_he says quietly. “My grandmother picked the name. She would be horrified to know where I'm saying it.”",
+		"“$bt_realname,” $bt_he says, then adds, a little embarrassed, “and God bless, I guess. Habit.”",
+		"$bt_Name hesitates before offering $bt_his hand. “$bt_realname. Sorry, I'm not used to people here asking.”",
+		"“It's $bt_realname,” $bt_he says. “I'd say come find me at church sometime, but I don't think either of us would be comfortable.”",
+		"“$bt_realname,” $bt_he says, eyes drifting to the couple groping in the corner booth. “Pray for me. It's a long shift.”",
+		"“I'm $bt_realname,” $bt_he says, with a small, careful smile. “You seem decent. I don't get to say that a lot in here.”",
+		"“$bt_realname,” $bt_he says, turning a little pink. “I don't know why that felt so personal to say.”",
+		"“My name is $bt_realname,” $bt_he says formally, like $bt_he is introducing $bt_self at a church potluck instead of a bar.",
+		"“$bt_realname,” $bt_he says. “And please don't tell me your sins. Everybody tries by the third drink.”",
+		"“Oh. I'm $bt_realname,” $bt_he says, startled. “I keep forgetting people can see me back here.”",
+		"“It's $bt_realname,” $bt_he says, sliding your drink over. “I'll be praying you get home safe tonight. I do that for everyone.”",
+		"“$bt_realname,” $bt_he says softly. “My Bible study would faint if they saw this job, so let's keep that between us.”",
+		"“I'm $bt_realname,” $bt_he says. “I try to be kind to everyone who sits there. Some of them make it hard. You don't.”",
+		"“$bt_realname,” $bt_he says, folding $bt_his hands on the bar for a moment like $bt_he is about to say grace. “Welcome. I mean that.”",
+		"“Oh, it's $bt_realname,” $bt_he says, flustered. “Sorry, I'm terrible at this part. I can pour a drink, but small talk is my cross to bear.”",
+		"“$bt_realname,” $bt_he says. “I'll be honest, I almost didn't tell you. My pastor says names have power.”",
+		"$bt_Name glances up at the ceiling as if checking whether anyone is listening. “$bt_realname. Nice to meet you.”",
+		"“I'm $bt_realname,” $bt_he says. “I'm only here until I've saved enough to do something good with my life. This counts a little, maybe.”",
+		"“$bt_realname,” $bt_he says with a quiet laugh. “Not ‘hey, you,’ not ‘sweetie.’ It's nice to hear it from somebody for once.”",
+		"“It's $bt_realname,” $bt_he says, and the way $bt_he says it sounds almost like a blessing. “Go easy tonight, okay?”"
+	)
+](else:)[
+	(twirl:
+		"“Name's $bt_realname,” $bt_he says. “Holler if you need anything.”",
+		"“$bt_realname,” $bt_he says, sliding a coaster under your glass. “If I'm slow, it's because I'm slammed, not because I forgot you.”",
+		"“I'm $bt_realname,” $bt_he says over the noise. “Wave if you need me. Don't whistle.”",
+		"$bt_Name taps the name tag on $bt_his shirt. “$bt_realname. It's been there the whole time, but I appreciate you asking.”",
+		"“$bt_realname,” $bt_he says, already pulling the next pint. “You're the one who doesn't spill. I like you already.”",
+		"“Call me $bt_realname,” $bt_he says. “Everyone does, except the guys who call me ‘hey, you.’”",
+		"“It's $bt_realname,” $bt_he says, wiping down the bar in front of you. “And you've got a tab open, so I'm going to need yours too.”",
+		"“$bt_realname,” $bt_he says, nodding once. “Good to know you.”",
+		"$bt_Name finishes ringing up an order before $bt_he answers. “Sorry. $bt_realname. Busy night.”",
+		"“$bt_realname,” $bt_he says. “I work most nights, so you'll see a lot of me.”",
+		"“I'm $bt_realname,” $bt_he says, shaking ice into a tin. “Hang on, let me finish this and I'll be all yours.”",
+		"“$bt_realname,” $bt_he says, holding up a hand to the next customer so $bt_he can finish talking to you.",
+		"“I'm $bt_realname,” $bt_he says, “and if you want food, ask me before the kitchen closes.”",
+		"“$bt_realname,” $bt_he says, sliding over a bowl of peanuts. “Peanuts are free. Everything else, I'm going to need to see a card.”",
+		"$bt_Name gives you a quick fist bump across the bar. “$bt_realname. Nice to meet you.”",
+		"“It's $bt_realname,” $bt_he says. “I've been calling you ‘the one with the good tips’ in my head.”",
+		"“$bt_realname,” $bt_he says, checking the clock over the door. “Talk to me. It makes the shift go faster.”",
+		"“I'm $bt_realname,” $bt_he says, flipping a glass upright and filling it in one smooth move. “Been doing this long enough to do it in my sleep.”",
+		"“$bt_realname,” $bt_he says. “If the jukebox eats your dollar, come tell me. It does that.”",
+		"“Most people never ask,” $bt_name says. “It's $bt_realname.”",
+		"“$bt_realname,” $bt_he says, scribbling on your receipt. “There. Now it's in writing.”",
+		"“I'm $bt_realname,” $bt_he says, leaning on the taps for a moment of rest. “First break I've had all night, and I'm spending it on you. Feel special.”"
+	)
+]
+(nl:2)(twirl:
+	"You tell $bt_him your name, and $bt_he repeats it once like $bt_he's filing it away.",
+	"You tell $bt_him your name, and $bt_he says it back to $bt_self a couple of times to make it stick.",
+	"You give $bt_him your name in return, and $bt_he nods like you just passed some kind of test.",
+	"You tell $bt_him yours. “$bt_you,” $bt_he repeats, trying it out. “Got it.”",
+	"You trade names across the bar, and $bt_he shakes your hand like the two of you just closed a deal.",
+	"You tell $bt_him your name. $bt_He mouths it once while $bt_he pours, like $bt_he is memorizing a drink order.",
+	"You offer your name in return. “$bt_you,” $bt_he says. “I'll remember that.”",
+	"You tell $bt_him your name, and $bt_he smiles like $bt_he had a guess and got it wrong.",
+	"When you give $bt_him your name, $bt_he writes it on the back of a coaster and tucks it by the register.",
+	"You tell $bt_him your name, and $bt_he says it back once, testing how it sounds over the music."
+)
+(display:"bartender load server")
+}
+
+:: bartender chat smalltalk
+{
+(if:$bt_mood is "bitch")[
+	(twirl:
+		(cond:$bt_fem,"“See the guy in the corner? He's been nursing one beer for two hours and asking me to smile.” $bt_Name rolls $bt_his eyes hard. “I'm going to put salt in his next one.”","“See the guy in the corner? He's been nursing one beer for two hours and telling me how to pour it.” $bt_Name rolls $bt_his eyes hard. “I'm going to put salt in his next one.”"),
+		"“My manager scheduled me for a double again. Birthday week. I'm keeping a list,” $bt_name says darkly, “and he's at the top of it.”",
+		"“People think working a bar is fun,” $bt_name says. “It's babysitting drunks who think they're funny.” $bt_He looks at you. “Present company excluded. Barely.”"
+	)
+](else-if:$bt_mood is "slut")[
+	(twirl:
+		(cond:$bt_fem,"“Some guy offered me fifty bucks to see my tits earlier,” $bt_name says with a shrug. “I told him it'd cost a hundred, and he actually went to the ATM.”","“Some girl offered me fifty bucks to take my shirt off earlier,” $bt_name says with a shrug. “I told her it'd cost a hundred, and she actually went to the ATM.”"),
+		"“You'd be amazed what people get up to in the bathrooms here,” $bt_name says. “I broke up three couples tonight, and one of them was three people.”",
+		"“Best part of this job? Watching people get drunk enough to say what they actually want.” $bt_Name grins. “Worst part is I'm usually on the clock when they do.”"
+	)
+](else-if:$bt_mood is "kind")[
+	(twirl:
+		"“Slow night, which is nice for once,” $bt_name says. “I actually get to talk to people instead of just pouring.”",
+		"“A regular brought me cookies earlier. Homemade.” $bt_Name laughs at $bt_self. “I almost cried. It's been that kind of week.”",
+		"“I like this shift,” $bt_name says. “The late crowd's honest. Nobody's pretending anymore by midnight.”"
+	)
+](else-if:$bt_mood is "religious")[
+	(twirl:
+		"“I go to early service on Sundays,” $bt_name says, “so you can imagine how much I love closing Saturday nights.”",
+		"“My mom thinks I wait tables at a diner.” $bt_Name winces. “I'm going to hell for that one, probably. Among others.”",
+		"“You hear a lot of confessions back here,” $bt_name says. “More than a priest, probably, and nobody tips the priest.”"
+	)
+](else:)[
+	(twirl:
+		"“It's been a weird night,” $bt_name says. “Full moon, maybe. Everybody's acting up.”",
+		"$bt_Name tells you about the regulars: who fights, who cries, and who always ends up making out with someone in the hallway by the bathrooms.",
+		"“I keep telling myself I'll quit and do something normal,” $bt_name says, “and then I remember normal jobs don't pay cash.”"
+	)
+]
+}
+
+:: bartender chat persona
+{
+(if:$bt_persona is "rich")[
+	(twirl:
+		"“Don't tell anyone, but I don't really need this job,” $bt_name admits. “My family pays my rent. I just like being where things happen.”",
+		"$bt_Name eyes the cheap well liquor with open disgust. “I'm going to sneak in a decent bottle one of these nights and charge accordingly.”",
+		"“You can tell everything about a person from their watch and their shoes,” $bt_name says, looking pointedly at yours."
+	)
+](else-if:$bt_persona is "sporty")[
+	(twirl:
+		"“You catch the game?” $bt_name asks, eyes on the TV over the bar. “Ref should be arrested. I'm serious.”",
+		"“I run before every shift,” $bt_name says. “Ten miles. It's the only way I don't murder anyone by last call.”",
+		"$bt_Name flexes when $bt_he lifts a full keg onto the counter, and catches you watching. “What? Gotta stay in shape somehow.”"
+	)
+](else-if:$bt_persona is "nerdy")[
+	(twirl:
+		"“I have a theory that you can sort every customer into a class by their drink,” $bt_name says. “Whiskey neat is a paladin. Anything blue is a chaotic neutral bard.”",
+		"$bt_Name tells you, at length, about the tabletop campaign $bt_he's running, and the player who seduced a dragon on the first night.",
+		"“I'm saving up for a new graphics card,” $bt_name says. “Every tip goes in the fund. So, you know. No pressure.”"
+	)
+](else-if:$bt_persona is "feminine")[
+	(twirl:
+		"“I redid the garnish tray. Did you notice?” $bt_name asks hopefully. “Nobody notices.”",
+		(cond:$bt_fem,"$bt_Name shows you $bt_his nails, freshly done. “Took two hours. I'm going to ruin them on a lime by midnight.”","$bt_Name shows you the shirt $bt_he ironed for tonight. “Took me twenty minutes. Somebody is going to spill a margarita on it by midnight.”"),
+		"“It's all presentation,” $bt_name says, angling a cocktail glass under the light. “A drink should look like it costs twice what it does.”"
+	)
+](else-if:$bt_persona is "bimbo")[
+	(twirl:
+		(cond:$bt_fem,"“People think I'm dumb,” $bt_name says with a giggle, “so they tip me more to explain the menu. It's like, the best scam ever.”","“People think I'm dumb,” $bt_name says with a big grin, “so they tip me more to explain the menu. It's like, the best scam ever.”"),
+		"$bt_Name tells you about $bt_his ex, then $bt_his other ex, then gets confused about which one had the boat.",
+		(cond:$bt_fem,"“I know exactly what guys think when they look at me,” $bt_name says, popping $bt_his gum. “That's why I make the strong drinks weak.”","“I know exactly what girls think when they look at me,” $bt_name says, popping $bt_his gum. “That's why I make the strong drinks weak.”")
+	)
+](else:)[
+	(twirl:
+		"$bt_Name tells you about growing up two towns over and moving to Summer City with a backpack and forty bucks.",
+		"“I wanted to be a cop, once,” $bt_name says. “Then I met some cops.”"
+	)
+]
+(if:((arch:"nerd","stats") and $bt_persona is "nerdy") or ((arch:"jock","stats") and $bt_persona is "sporty"))[
+	(nl:2)You actually know what $bt_he's talking about, and $bt_his whole face changes when $bt_he realizes it.
+	(unless:$bt_s's "events" contains "affinity " + $bt_ident)[
+		(set:$bt_event to "affinity " + $bt_ident)(display:"bartender add event")
+		(set:$bt_led's "rapport" to (clamp:it + 3,-30,100))
+		(display:"bartender save ledger")
+	]
+]
+}
+
+:: bartender chat gossip
+{
+(set:_tells to (a:))
+(set:_crowd to (a:))
+(if:$npcs_present is defined)[(if:(datatype:$npcs_present) is array)[(set:_crowd to $npcs_present)]]
+(if:_crowd's length > 0)[
+	(for: each _gid, ..._crowd)[
+		(if:(dm-names:$npcs) contains _gid)[
+			(if:(dm-names:$npcs's _gid) contains "likes")[
+				(set:_likes to $npcs's _gid's "likes")
+				(if:_likes contains any of (a:"beer","wine","whisky","tequila","fruity cocktail"))[(set:_tells to it + (a:_gid))]
+			]
+		]
+	]
+]
+(if:_tells's length > 0)[
+	(set:_gid to (twirl:..._tells))
+	(set:_likes to $npcs's _gid's "likes")
+	(set:_drink to (twirl:...(find:_d where (a:"beer","wine","whisky","tequila","fruity cocktail") contains _d, ..._likes)))
+	(set:$bt_gossip_girl to $npcs's _gid's "name")
+	(set:$bt_gossip_drink to (cond:_drink is "fruity cocktail","something fruity",_drink is "tequila","tequila shots",_drink))
+	(set:_rkey to (cond:(is_fem:) and not ((dm-names:$npcs's _gid) contains "events" and $npcs's _gid's "events" contains "knows xchange"),_gid + " while female",_gid))
+	(set:_tag to (cond:_drink is "fruity cocktail","likes cocktails","likes " + _drink))
+	(if:(dm-names:$relationships) contains _rkey)[
+		(unless:$relationships's _rkey's "tags" contains _tag)[(set:$relationships's _rkey's "tags" to it + (a:_tag))]
+	]
+	(twirl:
+		"$bt_Name tips $bt_his head toward $bt_gossip_girl. “You've been looking. Do yourself a favor and don't order her anything sweet. She drinks $bt_gossip_drink, every single time.”",
+		"“See $bt_gossip_girl?” $bt_name murmurs. “Buy her $bt_gossip_drink and she'll talk to you all night. Buy her anything else and she'll let you know it.”",
+		"$bt_Name leans close. “Free tip, since you actually tip. $bt_gossip_girl? $bt_gossip_drink. Trust me.”"
+	)
+	($notification:"You know what " + $bt_gossip_girl + " likes to drink.")
+](else:)[
+	(twirl:
+		"$bt_Name gives you the rundown on the regulars: which ones are married, which ones pretend not to be, and which ones have been banned from the bathroom.",
+		"“Want to know a secret?” $bt_name asks, and tells you which of the waitstaff are sleeping together. It's more of them than you'd guess.",
+		"$bt_Name points out a guy at the end of the bar. “Him? Don't take anything he buys you. I mean it.”"
+	)
+]
+}
+
+:: bartender chat personal
+{
+(if:$bt_mood is "bitch")[
+	(twirl:
+		(cond:$bt_fem,"“I was engaged once,” $bt_name says out of nowhere. “He cheated with my sister. I got the ring and the car. She got him.” $bt_He shrugs. “Pretty sure I won.”","“I was engaged once,” $bt_name says out of nowhere. “She cheated with my brother. I got the ring and the car. He got her.” $bt_He shrugs. “Pretty sure I won.”"),
+		"“I'm going to own a place like this one day,” $bt_name says. “Except I'll be the one making some poor idiot smile at drunks.”"
+	)
+](else-if:$bt_mood is "slut")[
+	(twirl:
+		"“Honestly? I took this job because I like being looked at,” $bt_name admits, and doesn't seem embarrassed about it at all. “Tips are just a bonus.”",
+		"“I've hooked up with a customer in the walk-in cooler,” $bt_name says, lowering $bt_his voice. “More than once. Different customers.” $bt_He watches your face for a reaction."
+	)
+](else-if:$bt_mood is "kind")[
+	(twirl:
+		"“I'm saving up for nursing school,” $bt_name says. “Two more years of this and I'm out. So every tip actually matters, you know?”",
+		"“My little brother's living with me right now,” $bt_name says. “It's a lot, but he's a good kid. I just want him to have better than this.”"
+	)
+](else-if:$bt_mood is "religious")[
+	(twirl:
+		"“I pray for half the people who walk in here,” $bt_name admits. “The other half I pray will leave.”",
+		"“I grew up in a really strict house,” $bt_name says quietly. “Working here is the first time I've ever felt like I'm allowed to have a life.”"
+	)
+](else:)[
+	(twirl:
+		"“I moved here for someone,” $bt_name says. “Didn't work out. I stayed anyway.”",
+		"“I like you,” $bt_name says, a little surprised. “Most people who sit there just want to talk at me.”"
+	)
+]
+(nl:2)
+(if:(is_bim:))[
+	“You're sweet,” $bt_name says, studying you. “A little scrambled, but sweet. Somebody's going to take advantage of that, and I'd rather it wasn't anybody in my bar.”
+](else-if:(is_fem:) and $bt_s's "knows xchange" is not "yes" and (masc:) > 60)[
+	$bt_Name looks at you for a second too long. “You weren't always a girl, were you?” $bt_He holds up a hand before you can answer. “I don't care. I'm just saying. You hold your drink like a guy.”
+](else-if:(is_fem:))[
+	“Just so you know,” $bt_name says, “if anybody in here gives you trouble, you come to me. I've got a bat back here, and I've used it.”
+](else:)[
+	“And what about you?” $bt_name asks, chin in $bt_his hand. “What's your deal?” $bt_He actually listens when you tell $bt_him.
+]
+}
+
+:: bartender chat close
+{
+($notification:$bt_realname + " will pour you one on the house now and then.")
+(if:$bt_fem and (is_male:))[
+	(twirl:
+		"$bt_Name leans across the bar until $bt_his tits are practically resting on it. “You know what I think about when I'm closing up?” $bt_He lets the question hang. “Guys who tip like you.”",
+		"“I get off at two,” $bt_name says, tracing a fingertip slowly around the rim of your glass. “Just so you know. No reason.”",
+		"$bt_Name catches you staring at $bt_his chest and arches $bt_his back a little. “Keep tipping like that, $bt_pet, and you can do a lot more than look.”"
+	)
+](else-if:(not $bt_fem) and (is_fem:))[
+	(twirl:
+		"$bt_Name lets his eyes travel slowly down your body and back up again. “Every guy in here's trying to figure out how to get you alone,” he says. “I'm the only one with a key to the back room.”",
+		"“You keep coming back to my bar,” $bt_name says, sliding you a drink you didn't order, “and I'm going to start thinking you want something from me.”",
+		"$bt_Name leans in, his voice dropping. “I've been hard half my shift watching you sip that drink. You know that, right?”"
+	)
+](else-if:$bt_mood is "slut" and $bt_fem)[
+	“If you ever get bored of the guys in here,” $bt_name says, biting $bt_his lip as $bt_he looks you over, “I don't bite. Much.”
+](else-if:$bt_mood is "slut")[
+	“Between you and me,” $bt_name says with a sly look, “the back room isn't just for the ladies.”
+](else-if:$bt_fem)[
+	(twirl:
+		"“Watch the guy in the polo,” $bt_name says quietly, nodding down the bar. “He's been buying girls drinks all week, and two of them don't remember getting home.” $bt_He squeezes your hand. “You drink what I pour you and nothing else, okay?”",
+		"“Okay, girl to girl?” $bt_name says, leaning in. “The cute one by the pool table has a wife. The one by the jukebox is a sweetheart, and he tips. Go get him.”"
+	)
+](else:)[
+	(twirl:
+		"“Word of advice,” $bt_name says, nodding across the room. “The redhead by the jukebox is way out of your league, but the blonde next to her has been checking you out for an hour.”",
+		"“Anybody gives you trouble, I'll have you covered,” $bt_name says. “Good tippers don't get thrown out of my bar. Bad tippers don't get back in.”"
+	)
+]
+}
+
+:: bartender chat payoff
+{
+(if:(is_fem:) and not $bt_fem)[
+	$bt_Name glances at the clock, then at you, then nods at the door marked staff only.
+	“I've got fifteen minutes and a lock on that door,” he says. “And I've been wanting to bend you over something since the first night you sat at my bar.”
+	<div class='options'>
+		(link:"Follow him to the back")[(cs:"bartender payoff him")]
+		(link:"Not tonight")[(replace:?bt_text)[“Your loss,” $bt_name says with a grin. “Offer stands.”]]
+	</div>
+](else-if:(is_male:) and $bt_fem and $bt_s's "bar girl" is "true" and (dm-names:$npcs) contains $bar_server_id)[
+	$bt_Name unties $bt_his apron and tosses it on the bar. “I'm off in five,” $bt_he says, eyes fixed on yours. “Are you taking me home, or do I have to drag you?”
+	<div class='options'>
+		(link:"Take her home")[(cs:"bartender payoff her")]
+		(link:"Not tonight")[(replace:?bt_text)[$bt_Name pouts, then laughs. “Fine. But I'm going to keep asking.”]]
+	</div>
+](else-if:$bt_flirty)[
+	$bt_Name leans across the bar and kisses you, slow and deep, in front of everyone. When $bt_he pulls back, $bt_his eyes are dark. “Meet me out back after close.”
+	(nl:2)ALL CAPS PLACEHOLDER: BACK ROOM SEX SCENE WITH A GENERIC SERVER. NO BASE SCENE EXISTS FOR THIS PAIRING.
+](else:)[
+	“You're one of the good ones,” $bt_name says, and pours you something from the top shelf that isn't on the menu. “That one's not on the house. That one's on me.”
+]
+}
+
+:: bartender payoff him
+{
+(display:"bartender load server")
+(display:"bartender make him npc")
+(set:$reward to "nothing")
+(set:$reward_amount to 0)
+(set:$load to (twirl:"normal","big"))
+(set:$proposition_offer to 0)
+(set:$petname to $bt_pet)
+(set:$option to "none")
+(set:$bt_event to "back room " + $bt_ident)(display:"bartender add event")
+(media:$location_params's "bj location pic")
+The door clicks shut behind you and $bt_name is on you before you can turn around, one hand fisted in your hair, the other already working his belt open. “Been thinking about this all night,” he growls against your neck. “Get on your knees or bend over the crates. Your choice, sweetheart. Not for long.”
+<div class='options'>
+	(link:"Get on your knees")[(cs:"proposition accept bj")]
+	(if:(dm-names:$location_params) contains "sex location passage")[
+		(link:"Bend over the crates")[(cs:"proposition accept fuck")]
+	]
+</div>
+}
+
+:: bartender make him npc
+{
+(set:_hid to "bartender " + (lowercase:$bar_server_id))
+(if:(datatype:$npcs_men) is datamap)[(if:(dm-names:$npcs_men) contains $bar_server_id)[(set:_hid to $bar_server_id)]]
+(if:(datatype:$named_men) is datamap)[(if:(dm-names:$named_men) contains $bar_server_id)[(set:_hid to $bar_server_id)]]
+(set:$npc_to_load to _hid)
+(display:"load npc male")
+(unless:$found is "true")[
+	(display:"bartender clear wharf overrides")
+	(if:(mod:"Clone Wars"))[
+		(set:$wharf_name to $bt_s's "name")
+		(set:$wharf_first_name to $bt_s's "name")
+		(set:$wharf_id to _hid)
+		(set:$wharf_unfamiliar_name to "bartender")
+		(set:$wharf_type to "lad")
+		(if:$bt_s's "race" is "black")[(display:"generate random male black generic")](else:)[(display:"generate random male generic")]
+	](else:)[
+		(display:"generate random guy")
+		(set:$npc's "id" to _hid)
+		(set:$npc's "name" to $bt_s's "name")
+		(set:$npc's "first name" to $bt_s's "name")
+		(set:$npc's "unfamiliar name" to "bartender")
+	]
+	(display:"bartender clear wharf overrides")
+	(set:$npc's "img" to (cond:$bt_s's "use bar art" is "true",$location_params's "npc image",$bt_s's "img"))
+	(if:(datatype:$named_men) is datamap)[(if:(dm-names:$named_men) contains _hid)[(set:$npc's "first name" to $named_men's _hid's "first name")(set:$npc's "last name" to $named_men's _hid's "last name")]]
+	(display:"save npc male")
+]
+(set:$npc's "events" to it + (a:"your name","name"))
+(display:"npc screen update")
+}
+
+:: bartender clear wharf overrides
+{
+(set:$wharf_age to 0)
+(set:$wharf_generation to 0)
+(set:$wharf_type to 0)
+(set:$wharf_types to 0)
+(set:$wharf_variant to 0)
+(set:$wharf_first_name to 0)
+(set:$wharf_last_name to 0)
+(set:$wharf_name to 0)
+(set:$wharf_wealth to 0)
+(set:$wharf_looks to 0)
+(set:$wharf_cocklength to 0)
+(set:$wharf_cockrating to 0)
+(set:$wharf_img to 0)
+(set:$wharf_id to 0)
+(set:$wharf_unfamiliar_name to 0)
+(if:(exists:"cw generation clear"))[(display:"cw generation clear")]
+}
+
+:: bartender payoff her
+{
+(set:$bt_event to "went home " + $bt_ident)(display:"bartender add event")
+(if:$bar_server_id is "susanmorehead" and (exists:"wharf inn suzie load"))[(display:"wharf inn suzie load")]
+(set:$select to $bar_server_id)
+(if:$iss_active is "true")[
+	(set:$iss_role to (text:$bar_girl_management's $bar_server_id's "role"))
+	(display:"iss serve uniform")
+](else:)[(display:"any bar cosplay load")]
+(display:"load npc")
+(set:$npc_select to (npc:"id"))
+(display:"load relationship")
+(set:$npc's "gender" to "female")
+(display:"npc screen update")
+(set:$events to (a:"","agree to fuck"))
+(media:$any_location_happy)
+(npc:"name") grabs her purse from under the bar and hooks her arm through yours on the way out, ignoring the manager yelling after her about the rest of her shift. Out on the sidewalk she pushes you up against the wall and kisses you hard, grinding against your thigh. “My place is closer,” she breathes. “Walk fast.”
+<div class='options'>
+	(color:"bisque")[(link:"Go home with her")[
+		(set:$exit_index to 0)
+		(set:$exit_tag to "bar_sex_exit")
+		(set:$exit_chk to "bar sex exit check")
+		(set:$exit_loc to $location)
+		(cs:"bar sex exit check")
+	]]
+</div>
+}
+
+:: bartender xchange topic
+{
+(if:$bt_s's "knows xchange" is not "yes" and $bt_s's "familiarity male" > 0 and $bt_s's "familiarity female" > 0 and $bt_tier is not "stiff")[
+	(link:"Tell " + $bt_name + " you're the same person")[(cs:"bartender xchange reveal")]
+]
+}
+
+:: bartender xchange reveal
+{
+(display:"bartender load server")
+(set:_m to $bt_s's "ledger"'s "male")
+(set:_f to $bt_s's "ledger"'s "female")
+(set:_new to (dm:
+	"sales", _m's "sales" + _f's "sales",
+	"tips", _m's "tips" + _f's "tips",
+	"drinks", _m's "drinks" + _f's "drinks",
+	"stiffs", _m's "stiffs" + _f's "stiffs",
+	"streak", (max:_m's "streak",_f's "streak"),
+	"big", _m's "big" + _f's "big",
+	"rapport", (max:_m's "rapport",_f's "rapport"),
+	"stage", (max:_m's "stage",_f's "stage"),
+	"last chat day", (max:_m's "last chat day",_f's "last chat day"),
+	"perk day", (max:_m's "perk day",_f's "perk day"),
+	"rain day", (max:_m's "rain day",_f's "rain day")
+))
+(set:$bar_girl_management's $bar_server_id's "ledger"'s "male" to _new)
+(set:$bar_girl_management's $bar_server_id's "knows xchange" to "yes")
+(set:$bt_event to "knows xchange")(display:"bartender add event")
+(media:$bt_art)
+(if:(is_fem:))[
+	You lean in and tell $bt_name the truth: (print:$character's "male name"), the guy who's been drinking here, and the girl sitting in front of $bt_him are the same person.
+](else:)[
+	You lean in and tell $bt_name the truth: the girl who's been drinking here and the guy sitting in front of $bt_him are the same person.
+]
+(nl:2)
+(if:$bt_mood is "kind")[
+	$bt_Name looks surprised, and then $bt_his face softens. “Huh. That actually explains a lot,” $bt_he says. “You tip the same, anyway.”
+](else-if:$bt_mood is "bitch")[
+	$bt_Name stares at you for a long moment, one eyebrow climbing. “So I've been flirting with you twice,” $bt_he says flatly. “Great. Love that for me.”
+](else-if:$bt_mood is "slut")[
+	$bt_Name's eyes light up. “Both of you?” $bt_he says, looking you up and down with new interest. “Oh, that's hot. I've had you both ways and didn't even know it.”
+](else-if:$bt_mood is "religious")[
+	$bt_Name's hand drifts to the little cross at $bt_his throat. “Those pills,” $bt_he says quietly. “I've heard about them. I didn't think they were real.”
+](else:)[
+	$bt_Name looks genuinely surprised. “Well,” $bt_he says eventually, “that's a first.”
+]
+<div class='options'>(link:"Continue")[(cs:"bartender server chat")]</div>
+}
+
+:: bartender server select drink
+{
+(display:"bartender get current servers")
+(set:$bar_servers_present to it - (a:(npc:"id")))
+(if:$bar_servers_present's length is 1)[
+	(set:$bar_server_id to 1st of $bar_servers_present)
+	(display:"bartender server drink")
+](else-if:$bar_servers_present's length is 0)[
+	(display:"bartender back to girl")
+](else:)[
+	(display:"npc screen clear")
+	<h3>Who do you flag down?</h3>
+	<span class='third'>
+	(for: each _sid, ...$bar_servers_present)[
+		(set:_bt_art_for to _sid)(display:"bartender server art")(set:_pic to _bt_server)
+		(link-repeat:(media:_pic,"portrait","wobbly"))[(set:$bar_server_id to _sid)(display:"npc screen update")(cs:"bartender server drink")]
+	]
+	</span>
+	<div class='options'>(link:"Never mind")[(cs:"bartender back to girl")]</div>
+]
+}
+
+:: bartender back to girl
+{
+(display:"npc screen update")
+(media:$any_location_normal)
+(display:"bar chat girl options")
+}
+
+:: bartender server drink
+{
+(display:"bartender load server")
+(set:$bt_her to (npc:"name"))
+(media:$bt_pour_art)
+|bt_text>[
+	(if:$bt_tier is "stiff")[
+		$bt_Name looks from you to $bt_her and back again. “What's she having,” $bt_he says, “and are you actually paying for it this time?”
+	](else-if:$bt_tier is "favorite" or $bt_tier is "lover")[
+		$bt_Name gives $bt_her a long, measuring look, then winks at you. “What can I get you two?”
+	](else:)[
+		(twirl:
+			"$bt_Name wanders over and glances between you and $bt_her. “What can I get you two?”",
+			"$bt_Name sets two coasters down in front of you. “Drinks?”"
+		)
+	]
+]
+<div class='options'>
+	(unless:$events's last is "buy girl drink" or $events's 2ndlast is "buy girl drink")[
+		(link:"Buy her a drink")[(cs:"bartender server girl drink")]
+	]
+	(link:"Buy yourself a drink")[
+		(set:$drink to "girl")
+		(cs:"bar buy drink")
+	]
+	(link:"Never mind")[(cs:"bartender back to girl")]
+</div>
+}
+
+:: bartender server girl drink
+{
+(display:"cl drink pricing")
+(display:"bartender load server")
+|center_image>[(media:$bt_pour_art)]
+|center_text>[$bt_Name looks at her. “What are we getting the lady?”]
+(set:$events to it + (a:"buy girl drink"))
+<div class='options'>
+	(link:"Ask her what she wants")[(display:"bar buy girl drink ask her")]
+	(set:_drink to (macro: str-type _name, str-type _id, num-type _price, [
+		(set:_hint_type to "")
+		(set:_reveal_tag to (cond:_id is "fruity cocktail","likes cocktails","likes " + _id))
+		(if:_id is in (npc:"likes") and $relationship is not 0 and $relationship contains "tags")[
+			(if:$relationship's "tags" contains _reveal_tag)[(set:_hint_type to " 🥰")]
+		]
+		(out:)[{
+			(if:$cl_on_tab or (money:) >= _price)[
+				(link:_name + " (" + (currency:_price) + ")" + _hint_type)[
+					(set:$purchase to _id)
+					(set:$price to _price)
+					(cs:"bartender server girl drink purchase")
+				]
+			]
+		}]
+	]))
+	(_drink: "Whisky", "whisky", (floor:7 * $cl_drink_mult))
+	(_drink: "Fruity Cocktail", "fruity cocktail", (floor:12 * $cl_drink_mult))
+	(_drink: "Beer", "beer", (floor:5 * $cl_drink_mult))
+	(_drink: "Tequila shots", "tequila", (floor:6 * $cl_drink_mult))
+	(_drink: "Wine", "wine", (floor:10 * $cl_drink_mult))
+	($passage_tags:"bar_girl_drink_options")
+	(link:"Never mind")[
+		(set:$purchase to "nothing")
+		(set:$price to 0)
+		(cs:"bar buy girl drink purchase")
+	]
+</div>
+}
+
+:: bartender server girl drink purchase
+{
+(if:$purchase is "nothing" or $tipsy > 4.5)[
+	(display:"bar buy girl drink purchase")
+](else:)[
+	(display:"bartender load server")
+	(set:$bartender_girl_round to true)
+	(set:$bar_server_last_sale to $price)
+	(display:"bartender record sale")
+	|bt_face>[(media:$bt_pour_art)]
+	|bt_text>[
+		$bt_Name mixes the drink and sets it down in front of her, then waits on you with $bt_his hand out.
+		|bt_tip>[(display:"bartender tip menu")]
+	]
+]
+}
+
+:: bartender girl drink continue
+{
+(display:"bar buy girl drink purchase")
+}
+
+:: bartender pick server for order
+{
+(display:"bartender get current servers")
+(if:$drink is "girl" and (datatype:$npc) is datamap)[(set:$bar_servers_present to it - (a:(safeget:$npc,"id","str","")))]
+(unless:$bar_servers_present contains $bar_server_id)[
+	(if:$bar_servers_present contains $bar_on_duty)[
+		(set:$bar_server_id to $bar_on_duty)
+	](else-if:$bar_servers_present's length > 0)[
+		(set:$bar_server_id to 1st of $bar_servers_present)
+	](else:)[
+		(set:$bar_server_id to "none")
+	]
+]
+}
+
+:: bartender server drink purchase
+{
+(display:"bartender pick server for order")
+(if:$bar_server_id is "none")[
+	(display:"bartender plain drink purchase")
+](else:)[
+	(display:"bartender load server")
+	|bt_face>[(if:$purchase is "nothing")[
+		(media:(cond:$bt_ordering is "true",$bt_pour_art,$location_params's "main location image"))
+	](else:)[
+		(pic:"places/bar/drinks/" + $purchase + ".jpg")
+	]]
+	(display:"cl drink pricing")
+	(set:$bt_menu_price to $price)
+	($passage_tags:"cl_drink_price_fix")
+	|bt_text>[
+		(if:$purchase is "nothing")[
+			(set:$bt_comp to false)
+			(display:"bartender after drink")
+		](else-if:$today_events contains "bartender cut off " + $current_location)[
+			(set:$bt_comp to false)
+			($passage_tags:"cl_drink_refund")
+			$bt_Name doesn't even look at you. You're not getting served again tonight.
+			(nl:2)
+			(display:"bartender after drink")
+		](else:)[
+			(set:$bt_was_comp to $bt_comp is true)
+			(if:$bt_comp is true)[
+				(set:$bt_comp to false)
+				(set:$price to 0)
+				($passage_tags:"cl_drink_refund")
+				(set:$bt_led's "perk day" to $day)
+				(display:"bartender save ledger")
+				(twirl:
+					"$bt_Name waves off your money. “This one's on me. Don't tell my manager.”",
+					"“Put that away,” $bt_name says when you reach for your wallet. “You've earned one.”"
+				)
+				(nl:2)
+			](else:)[
+				(pay_money:$price)
+			]
+			(set:$bar_server_last_sale to $bt_menu_price)
+			(display:"bartender record sale")
+			(display:"bartender stiff check")
+			(if:$bt_stiff_event is "spike")[
+				(display:"bartender server spike")
+			](else-if:$bt_stiff_event is "payback")[
+				(display:"bartender worst guy approach")
+			](else:)[
+				(set:$time_events to $time_events + (a:"drink"))
+				(set:$se to $purchase)(display:"play sound")
+				(display:"bar drink alcohol content")
+				(set:$gain to $alcohol_content)
+				(display:"drink alcohol")
+				(if:(is_male:))[
+					(set:$spike_context to "bar")
+					(display:"dynamic spike pressure drink")
+				]
+				(set:$events to $events + (a:"drink"))
+				(display:"refresh stats")
+				<!-- A drink on the house expects no tip: skip the tip menu (no rapport change, no stiff). -->
+				(if:$bt_was_comp)[(set:$bt_was_comp to false)(nl:1)(display:"bartender after drink")](else:)[|bt_tip>[(display:"bartender tip menu")]]
+			]
+		]
+	]
+]
+(set:$bt_ordering to "false")
+}
+
+:: bartender after drink
+{
+(if:$drink is "girl")[
+	(if:$purchase is "nothing")[
+		(set:$gain_friendship to -2)
+		(set:$gain_attraction to -2)
+		(inc:'boredom',4)
+		(display:"girl alcohol effects")
+		(display:"change relationship")
+	]
+	(display:"bar chat girl options")
+](else:)[
+	(display:$location_params's "options passage")
+]
+}
+
+:: bartender plain drink purchase
+{
+(if:$purchase is "nothing")[
+	(media:$location_params's "main location image")
+](else:)[
+	(pic:"places/bar/drinks/" + $purchase + ".jpg")
+]
+|text>[
+	(unless:$purchase is "nothing")[
+		(set:$time_events to $time_events + (a:"drink"))
+		(pay_money:$price)(set:$se to $purchase)(display:"play sound")
+		(display:"bar drink alcohol content")
+		(set:$gain to $alcohol_content)
+		(display:"drink alcohol")
+		(if:(is_male:))[
+			(set:$spike_context to "bar")
+			(display:"dynamic spike pressure drink")
+		]
+		(set:$events to $events + (a:"drink"))
+		(display:"refresh stats")
+	]
+	(display:"bartender after drink")
+]
+}
+
+:: bartender record sale
+{
+(set:$bt_led's "sales" to it + $bar_server_last_sale)
+(set:$bt_led's "drinks" to it + 1)
+(if:(floor:$bt_led's "drinks" / 5) * 5 is $bt_led's "drinks" and $bt_led's "drinks" <= 50)[
+	(set:$bt_led's "rapport" to (clamp:it + 1,-30,100))
+]
+(display:"bartender save ledger")
+}
+
+:: bartender tip menu
+{(display:"cl bartender tip menu")}
+
+:: cl bartender tip menu
+{
+(set:_sale to (max:0,$bar_server_last_sale))
+(if:_sale <= 0)[(set:_sale to (max:0,$bt_menu_price))]
+(if:_sale <= 0)[(set:_sale to (max:0,$price))]
+(display:"cl drink pricing")
+(set:_owed to (cond:$bartender_girl_round is true and not $cl_on_tab,$price,0))
+(nl:1)**How much do you tip $bt_name?**
+<div class='options'>
+	(link:(cond:$bt_fem,"Stiff her","Stiff him"))[
+		(set:$bar_server_tip to 0)
+		(replace:?bt_tip)[(display:"bartender tip purchase")]
+	]
+	(for: each _pct, 10, 15, 20, 25, 50)[
+		(set:_amt to (max:1,(ceil:_sale * _pct / 100)))
+		(if:(money:) >= _amt + _owed)[
+			(link:(text:_pct) + "% (" + (currency:_amt) + ")")[
+				(set:$bar_server_tip to _amt)
+				(replace:?bt_tip)[(display:"bartender tip purchase")]
+			]
+		]
+	]
+</div>
+}
+
+:: bartender tip purchase
+{
+(display:"bartender load server")
+(if:$bar_server_tip > 0)[(pay_money:$bar_server_tip)]
+(display:"bartender ledger update")
+(if:$bt_face is not "")[
+	(replace:?bt_face)[(media:$bt_face + (cond:
+		$bt_band is "stiff" or $bt_band is "low","_unhappy.jpg",
+		$bt_band is "fair","_normal.jpg",
+		"_happy.jpg"
+	))]
+]
+(display:"bartender tip reaction")
+(if:$bartender_girl_round is true or $drink is "girl")[
+	(nl:2)(display:"bartender tells the girl")
+]
+(nl:2)
+(if:$bartender_girl_round is true)[
+	<div class='options'>(link:"Hand her the drink")[(cs:"bartender girl drink continue")]</div>
+](else-if:$drink is "girl")[
+	(display:"bartender girl notices")
+	(display:"bar chat girl options")
+](else:)[
+	(display:$location_params's "options passage")
+]
+}
+
+:: bartender ledger update
+{
+(set:_sale to (max:1,$bar_server_last_sale))
+(set:_pct to ($bar_server_tip / _sale) * 100)
+(set:$bt_band to (cond:
+	_pct <= 0,"stiff",
+	_pct < 10,"low",
+	_pct < 15,"fair",
+	_pct < 20,"good",
+	_pct < 25,"great",
+	_pct < 50,"big",
+	"huge"
+))
+(set:_pts to (cond:
+	$bt_band is "stiff",-4,
+	$bt_band is "low",-1,
+	$bt_band is "fair",1,
+	$bt_band is "good",2,
+	$bt_band is "great",3,
+	$bt_band is "big",5,
+	7
+))
+(set:$bt_led's "tips" to it + $bar_server_tip)
+(if:$bar_server_tip > 0)[
+	(set:$bt_led's "streak" to 0)
+](else:)[
+	(set:$bt_led's "streak" to it + 1)
+	(set:$bt_led's "stiffs" to it + 1)
+]
+(if:_pct >= 25)[(set:$bt_led's "big" to it + 1)]
+(set:$bt_led's "rapport" to (clamp:$bt_led's "rapport" + _pts,-30,100))
+(display:"bartender save ledger")
+(if:$bt_band is "huge")[
+	($notification:$bt_realname + " won't forget that.")
+](else-if:$bt_band is "stiff" and $bt_led's "streak" >= 3)[
+	($notification:$bt_realname + " has had enough of you.")
+](else-if:$bt_band is "stiff")[
+	($notification:"That didn't go unnoticed.")
+]
+}
+
+:: bartender tip reaction
+{
+(if:$bt_band is "stiff")[
+	(if:$bt_mood is "bitch")[
+		(twirl:
+			"$bt_Name looks at the empty spot on the bar where a tip should be, then at you. “Wow. Okay.”",
+			"“Don't worry, I'll remember your face,” $bt_name says sweetly, which is somehow worse than yelling.",
+			"$bt_Name drops your change on the bar from a height, one coin at a time, staring at you the whole while."
+		)
+	](else-if:$bt_mood is "slut")[
+		(twirl:
+			"“Not even a dollar?” $bt_Name pouts. “And here I was showing you my good side.”",
+			(cond:(is_male:),"“Most guys at least try to get something for free,” $bt_name says. “You're just cheap.”","“Most girls at least bat their eyes for a free one,” $bt_name says. “You're just cheap.”")
+		)
+	](else-if:$bt_mood is "kind")[
+		(twirl:
+			"$bt_Name's smile falters for half a second before $bt_he puts it back on.",
+			"“Oh. Okay,” $bt_name says quietly, and moves on to the next customer."
+		)
+	](else-if:$bt_mood is "religious")[
+		(twirl:
+			"“Bless your heart,” $bt_name says.",
+			"$bt_Name takes a slow breath, the kind people take when they're counting to ten."
+		)
+	](else:)[
+		(twirl:
+			"$bt_Name says nothing, but $bt_he doesn't need to.",
+			"$bt_Name looks at the bar, looks at you, and walks away."
+		)
+	]
+	(if:$bt_led's "streak" is 2)[(nl:2)That's twice now. $bt_He's noticed.]
+	(else-if:$bt_led's "streak" >= 3)[(nl:2)$bt_He watches you a little too long as you lift your glass, and $bt_he smiles for the first time all night.]
+](else-if:$bt_band is "low")[
+	(twirl:
+		"$bt_Name glances at the coins and gives you a polite, empty nod.",
+		"“Thanks,” $bt_name says, in a way that means the opposite."
+	)
+](else-if:$bt_band is "fair")[
+	(twirl:
+		"“Thanks,” $bt_name says, already reaching for the next order.",
+		"$bt_Name gives you a quick nod and sweeps the money into the jar."
+	)
+](else-if:$bt_band is "good")[
+	(if:$bt_mood is "slut")[
+		“Ooh, (if:(is_male:))[a gentleman](else:)[a lady],” $bt_name teases, and lets $bt_his fingers brush yours when $bt_he takes it.
+	](else:)[
+		(twirl:
+			"“Appreciate it,” $bt_name says, and actually means it.",
+			"$bt_Name gives you a real smile, the kind $bt_he doesn't hand out to everybody."
+		)
+	]
+](else-if:$bt_band is "great")[
+	(if:$bt_mood is "bitch")[
+		“Huh,” $bt_name says. “Look at you, knowing how money works.” $bt_He's almost smiling.
+	](else-if:$bt_mood is "kind")[
+		“That's really sweet of you,” $bt_name says. “Thank you. Seriously.”
+	](else:)[
+		“You're one of the good ones,” $bt_name says, tapping the bar twice in front of you.
+	]
+](else-if:$bt_band is "big")[
+	(if:$bt_fem and (is_male:))[
+		(twirl:
+			"“Mm, generous,” $bt_name says, folding the bills and tucking them into $bt_his bra slowly enough that you watch $bt_him do it.",
+			"$bt_Name leans over the bar to take it, giving you a long look down $bt_his top. “Keep that up and I'll start pouring heavy for you, $bt_pet.”"
+		)
+	](else-if:(not $bt_fem) and (is_fem:))[
+		(twirl:
+			"$bt_Name lets his hand cover yours when he takes the money. “Careful, sweetheart,” he says. “Keep tipping like that and I'll start thinking you want something.”",
+			"$bt_Name tucks the cash away and gives you a slow once-over. “For that,” he says, “you can sit at my bar any night you want.”"
+		)
+	](else-if:$bt_mood is "bitch")[
+		$bt_Name pauses, counts it, and actually smiles. “Okay,” $bt_he says. “You can stay.”
+	](else:)[
+		“Damn. Thank you,” $bt_name says, honestly surprised.
+	]
+](else:)[
+	(if:$bt_fem and (is_male:))[
+		(twirl:
+			"$bt_Name's eyes go wide, then heavy-lidded. “Keep throwing money at me like that,” $bt_he murmurs, “and I'm going to have to thank you properly.”",
+			"$bt_Name leans all the way over the bar to kiss your cheek, pressing $bt_his tits against your arm while $bt_he does it. “You're dangerous,” $bt_he whispers."
+		)
+	](else-if:(not $bt_fem) and (is_fem:))[
+		(twirl:
+			"$bt_Name whistles low. “Baby, for that I'd let you sit up on the bar and drink it off me.”",
+			"$bt_Name holds up the bills and grins. “You know what this buys you? Anything you want. Anything.”"
+		)
+	](else-if:$bt_mood is "bitch")[
+		$bt_Name stares at the money, then at you. “What do you want?” $bt_he asks suspiciously, before $bt_he finally laughs and pockets it.
+	](else:)[
+		“Are you serious?” $bt_name holds up the bills. “Okay. You're my favorite person tonight.”
+	]
+]
+}
+
+:: bartender tells the girl
+{
+(set:$bt_her to (npc:"name"))
+(if:$bt_band is "big" or $bt_band is "huge")[
+	(twirl:
+		"$bt_Name glances at $bt_her and jerks a thumb your way. “This one tips. I'd keep $bt_keep.”",
+		"“Treat this one nice,” $bt_name tells $bt_her. “Good tippers are hard to find.”"
+	)
+](else-if:$bt_band is "stiff" and $bt_led's "streak" >= 2)[
+	(twirl:
+		"$bt_Name leans toward $bt_her as $bt_he wipes the bar. “Watch your purse, honey. This one doesn't tip.”",
+		"“Hope you're paying for your own drinks tonight,” $bt_name tells $bt_her, loud enough for you to hear."
+	)
+]
+}
+
+:: bartender girl notices
+{
+(set:_band to (cond:$bt_band is "stiff" or $bt_band is "low","stiff",$bt_band is "big" or $bt_band is "huge","big","none"))
+(set:_key to "bt saw " + _band + " " + (npc:"id"))
+(unless:_band is "none" or $today_events contains _key)[
+	(set:$today_events to it + (a:_key))
+	(set:_t to (npc:"traits"))
+	(set:_mood to (cond:_t contains "bitch","bitch",_t contains "slut","slut",_t contains "religious","religious",_t contains "kind","kind","none"))
+	(set:_persona to (cond:_t contains "bimbo","bimbo",_t contains "nerdy","nerdy",_t contains "sporty","sporty",_t contains "rich","rich",_t contains "feminine","feminine","none"))
+	(set:_att to 0)
+	(set:_fri to 0)
+	(if:_band is "stiff")[
+		(npc_add_unique:"events","bt saw stiff")
+		(if:_mood is "kind")[
+			(twirl:
+				"She winces on the bartender's behalf. “You didn't tip? They work so hard.”",
+				"She digs a few dollars out of her own purse and slides them across the bar when she thinks you aren't looking."
+			)
+			(set:_fri to -1)
+		](else-if:_mood is "religious")[
+			“My dad always said you can tell everything about (if:(is_male:))[a man by how he treats](else:)[a person by how they treat] the waitstaff,” she says, not looking at you.
+			(set:_fri to -1)
+		](else-if:_mood is "bitch")[
+			(twirl:
+				"She laughs, sharp and ugly. “Wow. Cheap and not even subtle about it.”",
+				"“Classy,” she says, and turns a little on her stool so her shoulder's to you."
+			)
+			(set:_att to -1)
+		](else:)[
+			She notices. She doesn't say anything, but she notices.
+			(if:_persona is "rich" or _persona is "bimbo")[(set:_att to -1)]
+		]
+	](else:)[
+		(npc_add_unique:"events","bt saw big tip")
+		(if:_mood is "slut")[
+			(if:(is_male:))[She watches the money change hands and licks her lips. “I like a man who's generous,” she says, and her hand finds your thigh under the bar.]
+			(else:)[She watches the money change hands and grins. “Big spender. I like that in a girl.”]
+			(set:_att to 1)
+		](else-if:_mood is "kind")[
+			“That was really nice of you,” she says softly, and scoots her stool a little closer.
+			(set:_fri to 1)
+		](else-if:_mood is "bitch" and $bt_band is "huge")[
+			“Okay,” she admits, eyeing you. “That's actually kind of hot.”
+			(set:_att to 1)
+		](else-if:_mood is "religious")[
+			She smiles at you like you passed a test you didn't know you were taking.
+			(set:_fri to 1)
+		](else:)[
+			She raises an eyebrow, impressed.
+		]
+		(if:_persona is "rich")[(nl:1)“Big spender,” she says, and her knee bumps yours under the bar.(set:_att to (min:1,_att + 1))]
+		(else-if:_persona is "bimbo")[(nl:1)“Oh my god, are you, like, rich?” she giggles.(set:_att to (min:1,_att + 1))]
+	]
+	(if:_att is not 0 or _fri is not 0)[
+		(set:$gain_attraction to _att)(set:$max_attraction to 10)
+		(set:$gain_friendship to _fri)(set:$max_friendship to 10)
+		(display:"change relationship")
+	]
+]
+}
+
+:: bartender girl round notices [buy_girl_drink]
+{
+(if:$bartender_girl_round is true)[
+	(set:$bartender_girl_round to false)
+	(nl:2)(display:"bartender girl notices")
+]
+}
+
+:: bartender girl remembers [girl_approach]
+{
+(set:_key to "bt remembered " + (npc:"id"))
+(unless:$today_events contains _key)[
+	(if:(npc:"events") contains "bt saw big tip")[
+		(set:$today_events to it + (a:_key))
+		(nl:1)(twirl:"“Oh hey, it's the big tipper,” she says, brightening.","She smiles. “You're the one who tips like a millionaire.”")
+	](else-if:(npc:"events") contains "bt saw stiff")[
+		(set:$today_events to it + (a:_key))
+		(nl:1)(twirl:"“Oh. You're the one who stiffed the bartender,” she says.","She eyes you. “Planning on tipping tonight, or should I warn the staff?”")
+	]
+]
+}
+
+:: bartender stiff check
+{
+(set:$bt_stiff_event to "none")
+(set:_st to $bt_led's "streak")
+(if:_st >= 3)[
+	(set:_ch to (min:60,15 + (15 * (_st - 3))))
+	(if:$drink_spike_activity is "Drink Spikes: Low")[(set:_ch to (floor:_ch * 0.65))]
+	(else-if:$drink_spike_activity is "Drink Spikes: High")[(set:_ch to (ceil:_ch * 1.35))]
+	(if:(is_male:))[
+		(unless:$drugging is "Non-con: Disabled" or $today_events contains "spiked")[
+			(if:(twist:1,100) <= _ch)[(set:$bt_stiff_event to "spike")]
+		]
+	](else:)[
+		(unless:$today_events contains "bartender payback")[
+			(if:(twist:1,100) <= _ch)[(set:$bt_stiff_event to "payback")]
+		]
+	]
+]
+(if:$drink is "girl")[(set:$bt_stiff_event to "none")]
+}
+
+:: bartender spike roll [spike_roll_chance]
+{
+(if:$spike_context is "bar" and $bartender_management_installed is "true")[
+	(if:(dm-names:$bar_girl_management) contains $bar_on_duty)[
+		(set:_l to $bar_girl_management's $bar_on_duty's "ledger"'s (cond:(is_male:),"male","female"))
+		(if:_l's "streak" >= 3)[(set:$spike_roll_chance to it + 10)]
+	]
+]
+}
+
+:: bartender server spike
+{
+(set:$spike_context to "bar")
+(set:$spike_motive to "humiliate")
+(set:$avoidable to "true")
+(set:$today_events to it + (a:"spiked"))
+(set:$threshold to (twist:7,10))
+(set:_v to (twist:1,4))
+(if:_v is 1)[
+	$bt_Name takes your glass below the counter to top it off. When it comes back up, $bt_he's smiling at you for the first time all night.
+	(set:$spike_option to "Drink it.")
+	(set:$bt_spike_result to "It goes down smooth, then hot, then wrong. Across the bar, " + $bt_name + " is still smiling.")
+	(set:$avoid_option to "Check the glass.")
+	(set:$bt_avoid_result to "There's a chalky swirl settling at the bottom of the glass. You push it back across the bar, and " + $bt_name + " just shrugs.")
+](else-if:_v is 2)[
+	“On the house,” $bt_name says sweetly, sliding you a fresh drink you didn't order. “For being such a loyal customer.”
+	(set:$spike_option to "Take the free drink.")
+	(set:$bt_spike_result to "You drink. " + $bt_Name + " leans on the bar to watch, chin in " + $bt_his + " hand, like " + $bt_he + "'s waiting for a show to start.")
+	(set:$avoid_option to "Ask what's in it.")
+	(set:$bt_avoid_result to "“Just a little something,” " + $bt_name + " says, and pours it down the drain when you don't touch it.")
+](else-if:_v is 3)[
+	You glance down at your phone for a second. When you look back up, $bt_name is already walking away, and your drink is fizzing faintly.
+	(set:$spike_option to "Drink anyway.")
+	(set:$bt_spike_result to "The fizz is the last thing you notice before the tingling starts.")
+	(set:$avoid_option to "Look closer.")
+	(set:$bt_avoid_result to "The ghost of a pill is still dissolving at the bottom. You leave the drink where it is.")
+](else:)[
+	“You know what happens to guys who don't tip around here?” $bt_name asks, setting your drink down a little too gently.
+	(set:$spike_option to "Laugh it off and drink.")
+	(set:$bt_spike_result to "“They learn,” " + $bt_he + " finishes, as the heat spreads through your chest.")
+	(set:$avoid_option to "Don't touch it.")
+	(set:$bt_avoid_result to "You slide the glass back. “Smart boy,” " + $bt_name + " says, and dumps it.")
+]
+<div class='options'>
+	(link:$avoid_option)[($intellect_check:"bartender server spike check",(5 * $threshold) + (10 * $character's "alcohol status"))]
+	(link:$spike_option)[(display:"bartender server spike occurs")]
+</div>
+}
+
+:: bartender server spike check
+{
+(if:$result is "pass")[
+	(display:"bartender server spike avoid")
+](else-if:$roll_type is "normal" and ($needed - $roll) <= 2)[
+	(display:"bartender server spike close call")
+](else:)[
+	(display:"bartender server spike occurs")
+]
+}
+
+:: bartender server spike occurs
+{
+(set:$bt_led's "streak" to 0)
+(set:$bt_led's "rapport" to 0)
+(display:"bartender save ledger")
+(set:$bt_event to "spiked you")(display:"bartender add event")
+(replace:?bt_text)[(print:$bt_spike_result)(nl:2)
+(set:$spike_context to "bar")
+(display:"dynamic spike pressure hit")
+(display:"dynamic spike select pill")
+(set:$take_card_disabled to "bartender server spike finish")(display:"spike transform")]
+}
+
+:: bartender server spike avoid
+{
+(set:$spike_context to "bar")
+(display:"dynamic spike pressure avoid")
+(replace:?bt_text)[(print:$bt_avoid_result)
+<div class='options'>(display:"location home link")</div>](display:$location_params's "location refresh")
+}
+
+:: bartender server spike close call
+{
+(set:$spike_context to "bar")
+(replace:?bt_text)[(display:"dynamic spike close call")
+<div class='options'>(display:"location home link")</div>](display:$location_params's "location refresh")
+}
+
+:: bartender server spike finish
+{
+(remember:"spike",10,"none","none","bar")
+(twirl:
+	"“Tips are optional,” $bt_name says, leaning over the bar to admire the view. “So was that.”",
+	"“There,” $bt_name says, looking you up and down. “Now you'll get free drinks all night, and you'll learn real quick how to say thank you.”",
+	"“Welcome to the other side of the bar, sweetheart,” $bt_name laughs. “Hope you tip better as a girl.”",
+	"“Don't look at me like that,” $bt_name says. “You had it coming. Now drink up. Guys have been waiting all night for someone like you to walk in.”"
+) Somebody down the bar wolf-whistles. (display:"spike reluctance")
+<div class='options'>(display:"location home link register reluctance")</div>
+}
+
+:: bartender worst guy generate
+{
+(display:"bartender clear wharf overrides")
+(if:(mod:"Clone Wars"))[
+	(set:$wharf_type to "bad")
+	(set:$wharf_generation to "genx")
+	(set:$wharf_age to (twist:50,58))
+	(set:$wharf_cockrating to 2)
+	(set:$wharf_wealth to 1)
+	(display:"generate random male generic")
+](else:)[
+	(display:"generate random guy")
+]
+(display:"bartender clear wharf overrides")
+(set:$npc's "looks" to 1)
+(set:$npc's "personality" to 1)
+(set:$npc's "dominance" to 9)
+(set:$npc's "wealth" to 1)
+(set:$npc's "stamina" to (twist:2,4))
+(set:$npc's "appeal" to 1)
+(set:$npc's "unfamiliar name" to (twirl:"Greasy regular","Sweaty old drunk","Balding regular"))
+(set:$npc's "tags" to (safeget:$npc,"tags","array",(a:)))(unless:$npc's "tags" contains "creepy")[(set:$npc's "tags" to it + (a:"creepy"))]
+(unless:$npc's "tags" contains "selfish")[(set:$npc's "tags" to it + (a:"selfish"))]
+(display:"alcohol modify appeal")
+(display:"npc screen update")
+}
+
+:: bartender worst guy approach
+{
+(set:$today_events to it + (a:"bartender payback"))
+(set:$bt_payback_tries to 0)
+(set:$bt_led's "streak" to 0)
+(display:"bartender save ledger")
+(set:$bt_event to "worked off tab")(display:"bartender add event")
+(display:"bartender worst guy generate")
+(set:$petname to (twirl:"sweetheart","sugar tits","baby girl","princess"))
+(set:$reward to "nothing")
+(set:$reward_amount to 0)
+(set:$load to "normal")
+(set:$proposition_offer to 0)
+(set:$option to "none")
+Before you can take a sip, $bt_name catches your eye and tips $bt_his head toward the far end of the bar. A man peels himself off his stool and shuffles over: fifty-something, gut straining his shirt, a comb-over plastered down with sweat. He smells like beer and old cigarettes, and he's staring at your chest before he even sits down.
+(nl:2)“$bt_Name says you've been drinking on everybody's dime and not paying your way,” he says, dropping onto the stool next to you. His knee presses against yours and stays there. “Told $bt_him I'd help you settle up. Real quick. I don't last long.”
+(nl:2)“He's a regular,” $bt_name says from behind the bar, not even pretending to be sorry. “He tips. You could learn something.”
+<div class='options'>|bt_payback_opts>[(display:"bartender worst guy options")]</div>
+}
+
+:: bartender worst guy options
+{
+(link:"Get it over with")[(cs:"proposition accept bj")]
+(if:(dm-names:$location_params) contains "sex location passage")[
+	(link:"Let him have you")[(cs:"proposition accept fuck")]
+]
+(if:$bt_payback_tries < 2)[
+	(link:(cond:$bt_payback_tries is 0,"Refuse","Refuse again"))[
+		(if:$drugging is "Non-con: Disabled")[
+			(display:"bartender worst guy escape")
+		](else:)[
+			(set:_diff to 70 + (15 * $character's "alcohol status") + (15 * $bt_payback_tries) + (cond:(is_pp:),15,0))
+			($intellect_check:"bartender worst guy refuse check",_diff)
+		]
+	]
+]
+}
+
+:: bartender worst guy refuse check
+{
+(if:$result is "pass")[
+	(display:"bartender worst guy escape")
+](else:)[
+	(set:$bt_payback_tries to it + 1)
+	(if:$bt_payback_tries >= 2)[
+		(replace:?bt_text)[
+			You try again, but your voice comes out small, and nobody's listening anyway. He's got a fistful of your hair now, steering you off the stool toward (print:$location_params's "bj location name") like he's done this before. Behind the bar, $bt_name is already pouring someone else's drink.
+			(nl:2)“Don't be like that,” he wheezes in your ear. “You owe.”
+			<div class='options'>|bt_payback_opts>[(display:"bartender worst guy options")]</div>
+		]
+	](else:)[
+		(replace:?bt_text)[
+			You tell him no. He doesn't move. “C'mon, don't be like that,” he says, and his hand lands on your thigh, heavy and damp, sliding up under the hem of your outfit. “Your bartender friend says you owe. I'm just collecting.”
+			(nl:2)“Nobody walks on a tab in my bar,” $bt_name says, and the bouncer by the door looks over at you like he's been told to.
+			<div class='options'>|bt_payback_opts>[(display:"bartender worst guy options")]</div>
+		]
+	]
+]
+}
+
+:: bartender worst guy escape
+{
+(set:$today_events to it + (a:"bartender cut off " + $current_location))
+(replace:?bt_text)[
+	You shove his hand off and tell him exactly where he can put his offer, loud enough that half the bar turns to look. He mutters something about stuck-up bitches and slinks back to his stool. $bt_Name just shrugs, but you know you won't be getting served again tonight.
+	<div class='options'>(display:"location home link")</div>
+]
+}

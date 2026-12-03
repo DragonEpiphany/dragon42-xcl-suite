@@ -1,0 +1,348 @@
+:: cpatch btg drink pricing [cl_drink_pricing]
+{
+<!-- Bar Tabs and Gloryholes puts Broken Drum drinks on $bar_tab at its own multiplier; price C&L's menus the same way. -->
+(if:$current_location is "The Broken Drum" and (mod:"Bar Tabs and Gloryholes"))[
+	(if:(datatype:$bar_tab_price_multiplier) is not num or $bar_tab_price_multiplier <= 0)[(set:$bar_tab_price_multiplier to 2.5)]
+	(set:$cl_on_tab to true)
+	(set:$cl_drink_mult to $bar_tab_price_multiplier)
+]
+}
+
+:: cpatch btg drink price fix [cl_drink_price_fix]
+{
+<!-- BTG's purchase [around] has already zeroed $price; rebuild it so tips and the bartender ledger see the real price. -->
+(if:$cl_on_tab and $bt_menu_price <= 0 and (dm-names:$cl_drink_base) contains $purchase)[
+	(set:$bt_menu_price to (floor:($cl_drink_base's $purchase) * $cl_drink_mult))
+]
+}
+
+:: cpatch btg drink refund [cl_drink_refund]
+{
+<!-- Drink on the house or refused: take it back off BTG's tab. -->
+(if:$cl_on_tab and (datatype:$bar_tab) is num)[(set:$bar_tab to (max:0,$bar_tab - $bt_menu_price))]
+}
+
+:: cpatch btg bar options yield [cl_bar_options_yield]
+{
+<!-- BTG's "just dosed" lock-in needs its own bar options instead of C&L's bartender override. -->
+(if:$bar_tab_gh_just_dosed is true and (mod:"Bar Tabs and Gloryholes"))[(set:$cl_bar_options_yield to true)]
+}
+
+:: bar buy drink [around]
+{
+<!-- BTG's Broken Drum menu never calls through; show C&L's menu there instead. -->
+(if:$current_location is "The Broken Drum" and (mod:"Bar Tabs and Gloryholes"))[(display:"cl bar buy drink menu")](else:)[(display:_around)]
+}
+
+:: bar buy girl drink [around]
+{
+(if:$current_location is "The Broken Drum" and (mod:"Bar Tabs and Gloryholes"))[(display:"cl bar buy girl drink menu")](else:)[(display:_around)]
+}
+
+:: girl agrees to fuck chanel [girl_agrees_fuck]
+{
+<!-- Overwrites Bar Girl - chanel (Chanel Camryn): her copy has no id guard, so every girl said these lines. -->
+(if:(npc:"id") is "chanel")[
+    (nl:2)
+    “
+        (twirl:"Mmm, I’ve got a mirror over the bed. Hope you like watching me ride.",
+        "I hope you’re ready for the kind of fuck you’ll still feel tomorrow.",
+        "I’ve been horny all night. Time to see if you finish the job.")
+    ”
+]
+}
+
+:: girl agrees to fuck nikki [girl_agrees_fuck]
+{
+<!-- Overwrites Bar Girl - Nikki Nicole: her copy has no id guard, so every girl said these lines. -->
+(if:(npc:"id") is "nikki")[
+    (nl:2)
+    “
+        (twirl:"I’ve been horny all night. Time to see if you finish the job.",
+        "You’re lucky I’m horny. Let’s go before I climb on you right here.",
+        "Let’s skip the foreplay and get to the part where you fuck me stupid.",
+        "You’ve got five seconds to get us out of here before I change my mind.",
+        "You think you can make this bad girl behave?")
+    ”
+]
+}
+
+:: kenna interests [bar_girl_interests]
+{
+<!-- Overwrites Bar Girl - Kenna: her set had no question line, so the player saw two answers and no question. Her answers and replies are unchanged. -->
+    (if:(npc:"id") is "kenna" and $topic is "kenna money")[
+        “(twirl:"My family has more money than God. Everybody has an opinion about that. What’s yours?",
+            "Go on. You recognized the last name. What do you think money buys?",
+            "People always want to know what it’s like having money. So tell me what you think it’s like.")”
+        (set:$topic to "her family's money")
+        (set:$right_answer to "Money is nothing without taste")
+        (set:$wrong_answer to "You must never have to worry about bills")
+        (set:$right_response to "At least you noticed the difference.")
+        (set:$wrong_response to "How tedious. Do try to be less obvious.")
+        (set:$question_bonus to 3)
+        (set:$response to "true")
+    ]
+}
+
+:: kenna interests female [bar_girl_interests_female]
+{
+<!-- Overwrites Bar Girl - Kenna: her set had no question line. Her answers and replies are unchanged. -->
+    (if:(npc:"id") is "kenna" and $topic is "kenna money")[
+        “(twirl:"Girls either want to be me or hate me for my family’s money. What do you think of it?",
+            "Daddy’s money follows me everywhere. Go on, say what you’re thinking.",
+            "Everyone assumes they know what money means to me. What do you think it means?")”
+        (set:$topic to "her family's money")
+        (set:$right_answer to "Money is nothing without taste")
+        (set:$wrong_answer to "You must never have to worry about bills")
+        (set:$right_response to "Finally, someone with a brain.")
+        (set:$wrong_response to "Spare me the envy.")
+        (set:$question_bonus to 3)
+        (set:$response to "true")
+    ]
+}
+
+:: bar girl interests alexa grace [bar_girl_interests]
+{
+<!-- Overwrites Bar Girl - alexa grace: the set was an unfinished stub (no question, blank replies, no id guard). Her traits roll at random, so the lines stay trait-neutral. -->
+    (if:(npc:"id") is "alexa grace" and $topic is "Weekend")[
+        “(twirl:"Got anything fun planned this weekend?",
+            "So, any big plans for the weekend?",
+            "Tell me you’re doing something fun this weekend.")”
+        (set:$right_answer to "Yes")
+        (set:$wrong_answer to "No")
+        (set:$right_response to (twirl:"Nice! Maybe I’ll tag along if you play your cards right.",
+            "Good. Life’s too short to spend Saturday on the couch.",
+            "Ooh, look at you. You’ll have to tell me how it goes."))
+        (set:$wrong_response to (twirl:"Nothing? Come on, you have to get out of the house.",
+            "That sounds so boring. We should fix that.",
+            "Oh. Well, there’s still time to change your mind."))
+        (set:$question_bonus to 3)
+        (set:$response to "true")
+    ]
+}
+
+:: bar girl interest female alexa grace [bar_girl_interests_female]
+{
+<!-- Overwrites Bar Girl - alexa grace: unfinished stub, as above. -->
+    (if:(npc:"id") is "alexa grace" and $topic is "Weekend")[
+        “(twirl:"Any fun plans this weekend? I need ideas.",
+            "Girl, tell me you’re doing something fun this weekend.",
+            "So what are you getting up to this weekend?")”
+        (set:$right_answer to "Yes")
+        (set:$wrong_answer to "No")
+        (set:$right_response to (twirl:"Okay, I’m jealous. Invite me next time.",
+            "Yes! That’s what weekends are for.",
+            "Love that for you. Send me pictures."))
+        (set:$wrong_response to (twirl:"Nothing? Okay, we’re doing a girls’ night. No arguments.",
+            "That’s a waste of a weekend, babe.",
+            "Ugh, same, honestly. We should change that."))
+        (set:$question_bonus to 3)
+        (set:$response to "true")
+    ]
+}
+
+:: bar girl interests casey calvert [bar_girl_interests]
+{
+<!-- Overwrites Bar Girl - casey calvert: the set was an unfinished stub (no question, blank replies, no id guard). Her traits roll at random, so the lines stay trait-neutral. -->
+    (if:(npc:"id") is "casey calvert" and $topic is "Hobby")[
+        “(twirl:"So what do you do for fun? Got a hobby you’re really into?",
+            "Do you have a hobby? Something you could talk about for hours?",
+            "Tell me you have a hobby besides sitting in bars.")”
+        (set:$right_answer to "Yes")
+        (set:$wrong_answer to "No")
+        (set:$right_response to (twirl:"Love that. A guy who’s into something is hot.",
+            "Okay, you have to tell me all about it later.",
+            "Good. I can’t stand people who aren’t into anything."))
+        (set:$wrong_response to (twirl:"Nothing at all? Huh. You should find something.",
+            "That’s kind of sad, honestly.",
+            "Really? Everybody needs something."))
+        (set:$question_bonus to 3)
+        (set:$response to "true")
+    ]
+}
+
+:: bar girl interest female casey calvert [bar_girl_interests_female]
+{
+<!-- Overwrites Bar Girl - casey calvert: unfinished stub, as above. -->
+    (if:(npc:"id") is "casey calvert" and $topic is "Hobby")[
+        “(twirl:"So what’s your thing? Got a hobby you’re obsessed with?",
+            "Do you have a hobby? I’m always looking for something new to try.",
+            "Tell me you have a hobby. I need someone to nerd out with.")”
+        (set:$right_answer to "Yes")
+        (set:$wrong_answer to "No")
+        (set:$right_response to (twirl:"Okay, you have to show me sometime.",
+            "Yes! A girl with a passion. Love it.",
+            "That’s awesome. I want to hear everything."))
+        (set:$wrong_response to (twirl:"Nothing? We need to find you something, girl.",
+            "Huh. Well, you can borrow one of mine.",
+            "Really? Not even a little one?"))
+        (set:$question_bonus to 3)
+        (set:$response to "true")
+    ]
+}
+
+:: girl cum creampie daisyfox
+{
+    <!-- Bar Girl - daisyfox 1.0.0 (Sidewinder45) set $current_img, which base never reads, and played the bbc clip for both races. -->
+    (if:$character's "race" is "black")[
+        (set:$cum_img to "npc/girls/daisyfox/sex/bbc/creampie.mp4")
+    ]
+    (else:)[
+        (set:$cum_img to "npc/girls/daisyfox/sex/bwc/creampie.mp4")
+    ]
+}
+
+:: bae game picker
+{
+    <!-- Bar Activities Expanded 1.1.4 (Athena): with C&L, show the girl in her C&L cosplay instead of the plain bar still. -->
+    (set:_bae_id to (npc:"id"))
+    (set:_bae_girl to (npc:"gender") is "female")
+    (set:_bae_cards_hidden to (_bae_girl and $bae_cards_spent is true))
+    (set:$bae_cards_spent to false)
+    (set:_bae_darts_hidden to (_bae_girl and $today_events contains "bae darts " + _bae_id))
+    (set:_bae_pool_hidden to (_bae_girl and $today_events contains "bae pool " + _bae_id))
+    <!-- The player drinks for real in pong, so base's pregnancy drinking gate
+         hides the whole game (Athena's call over a soda variant). -->
+    (set:_bae_pong_hidden to ((_bae_girl and $today_events contains "bae pong " + _bae_id) or (knows_preg:)))
+    (set:_bae_bowl_hidden to (_bae_girl and $today_events contains "bae bowling " + _bae_id))
+    (set:_bae_hockey_hidden to (_bae_girl and $today_events contains "bae hockey " + _bae_id))
+
+    (if:_bae_cards_hidden and _bae_darts_hidden and _bae_pool_hidden and _bae_pong_hidden and _bae_bowl_hidden and _bae_hockey_hidden)[
+        (display:_around)
+    ](else:)[
+        (if:_bae_girl)[
+            (if:$locations_and_cosplay is "true")[
+                (set:$select to _bae_id)
+                (display:"any bar cosplay load")
+                (media:$any_location_normal)
+            ](else:)[
+                (pic:"npc/girls/" + _bae_id + (cond:$variant > 1, "/" + (text:$variant), "") + "/bar_normal.jpg")
+            ]
+        ](else:)[
+            (pic:"npc/guys/" + _bae_id + "/bar_normal.jpg")
+        ]
+
+        (if:_bae_girl)[
+            (twirl:
+                "\"So. Cards?\" She fans the deck, then nods toward the corner board. \"Or do you throw? I'm good either way.\"",
+                "She squares the deck and leaves it sitting on the felt. \"Unless you'd rather settle this another way. Winner's still the winner.\"",
+                "\"Before I deal,\" she says, tapping the top card, \"last chance to pick your poison.\"",
+                "\"Same stakes whatever we play.\" She produces a dart flight from somewhere and spins it between two fingers. \"Dealer's choice. You're the dealer.\"",
+                "\"Money's on the table either way.\" She shrugs. \"Pick the game.\""
+            )
+        ](else-if:_bae_id is "bruce" and (is_male:) and ($xchange_bet is "true" or $xchange_bet is "match"))[
+            (twirl:
+                "\"Doesn't matter what we play, man. Cards, arrows, you're walking out of here in heels either way.\"",
+                "\"Pick your game,\" Bruce says, rolling the pill across his knuckles like a poker chip. \"The prize doesn't change.\"",
+                "\"Ooh, options.\" Bruce leans back. \"Choose careful. This is the last decision you'll be making with those balls.\"",
+                "\"Game's your call. The bet stays the bet.\" He taps the table. \"I'm generous like that.\"",
+                "\"Take your time picking, sweetheart. Consider it practice for all the agonizing you'll be doing in fitting rooms.\""
+            )
+        ](else:)[
+            "(twirl:
+                "Money's down. Pick the game.",
+                "Cards or arrows, makes no difference to me.",
+                "Your funeral either way. What are we playing?",
+                "Pick your game."
+            )"
+        ]
+
+        <div class='options'>
+            (unless:_bae_cards_hidden)[
+                (link:"Blackjack")[
+                    (set:$bae_game to "cards")
+                    (set:$bae_pick_done to true)
+                    (cs:"bar play blackjack")
+                ]
+            ]
+            (unless:_bae_darts_hidden)[
+                (link:"Darts")[
+                    (if:_bae_girl)[
+                        (set:$today_events to it - (a:"play cards " + _bae_id) + (a:"bae darts " + _bae_id))
+                    ]
+                    (set:$bae_game to "darts")
+                    (set:$bae_pick_done to true)
+                    (cs:"bar play blackjack")
+                ]
+            ]
+            (unless:_bae_pool_hidden)[
+                (link:"Pool")[
+                    (if:_bae_girl)[
+                        (set:$today_events to it - (a:"play cards " + _bae_id) + (a:"bae pool " + _bae_id))
+                    ]
+                    (set:$bae_game to "pool")
+                    (set:$bae_pick_done to true)
+                    (cs:"bar play blackjack")
+                ]
+            ]
+            (unless:_bae_pong_hidden)[
+                (link:"Beer pong")[
+                    (if:_bae_girl)[
+                        (set:$today_events to it - (a:"play cards " + _bae_id) + (a:"bae pong " + _bae_id))
+                    ]
+                    (set:$bae_game to "pong")
+                    (set:$bae_pick_done to true)
+                    (cs:"bar play blackjack")
+                ]
+            ]
+            (unless:_bae_bowl_hidden)[
+                (link:"Virtual Bowling")[
+                    (if:_bae_girl)[
+                        (set:$today_events to it - (a:"play cards " + _bae_id) + (a:"bae bowling " + _bae_id))
+                    ]
+                    (set:$bae_game to "bowling")
+                    (set:$bae_pick_done to true)
+                    (cs:"bar play blackjack")
+                ]
+            ]
+            (unless:_bae_hockey_hidden)[
+                (link:"Air hockey")[
+                    (if:_bae_girl)[
+                        (set:$today_events to it - (a:"play cards " + _bae_id) + (a:"bae hockey " + _bae_id))
+                    ]
+                    (set:$bae_game to "hockey")
+                    (set:$bae_pick_done to true)
+                    (cs:"bar play blackjack")
+                ]
+            ]
+        </div>
+    ]
+}
+
+:: bar girl variant ariana [around]
+{
+(if:$iss_active is "true" and $locations_and_cosplay_active is not "false")[
+	(set:$variant to 1)
+	(if:$iss_daily contains "ariana")[
+		(set:_av_outfit to $iss_daily's "ariana"'s "outfit")
+		(if:_av_outfit > 1 and _av_outfit <= 3)[(set:$variant to _av_outfit)]
+	]
+](else:)[(display:_around)]
+}
+
+:: xclo bar option [around]
+{
+(set:_lc_girl_on_duty to false)
+(if:$current_location is "The Broken Drum" and (dm-names:$bar_girl_management) contains $bar_on_duty)[
+	(set:_lc_girl_on_duty to $bar_girl_management's $bar_on_duty's "bar girl" is "true")
+]
+(if:_lc_girl_on_duty and not (xclo_is_hired:"brokendrum"))[](else:)[(display:_around)]
+}
+
+:: xclp care block [around]
+{
+(unless:(passage_exists:"als pets check"))[(display:_around)](else:)[(display:"als pets check")
+(if:_als_pets_on and _als_pets_away)[<div class='options'>(color:"#8a8a8a")[(print:"Your pets are back at " + _als_pets_home + ", so there is nobody here to look after.")]</div>](else:)[(display:_around)]]
+}
+
+:: xclp gift check [around]
+{
+(unless:(passage_exists:"als pets check"))[(display:_around)](else:)[(display:"als pets check")
+(if:_als_pets_on and _als_pets_away)[(set:_xclp_gift_found to false)](else:)[(display:_around)]]
+}
+
+:: club chat dealer patrons [around]
+{
+<!-- Bad Habits (Athena): the Wharf's alley dealer returns to the alley instead of the club. -->
+(unless:(passage_exists:"night wharf first street alley dead end"))[(display:_around)](else:)[(if:$wharf_flag is "true")[(set:$wharf_flag to "false")(cs:"night wharf first street alley dead end")](else:)[(display:_around)]]
+}
