@@ -1,0 +1,377 @@
+:: corinthian rent start event
+{
+    (if:$corboss contains "name")[
+		(set:$npc to $corboss)
+	]
+	(else:)[
+		(display:"cor boss generator")
+	]
+    (masteraudio: 'stopall')
+	|status>[(display:"character status")]
+	<div class='top_right' data-simplebar>
+    |right_screen>[(display:"npc screen update")]
+	</div>
+	<div class='center_screen' data-simplebar>
+    |screen>[
+        (set: $global_events to it + (a:"cor rent"))
+
+        (if:$corfacilities contains "upgraded office")[
+            (media:"img/corinthian/cor night office 1.jpg","","small")
+        ]
+        (else-if:$corfacilities contains "cleanup")[
+            (media:"img/corinthian/corinthian basement clean.jpg")
+        ]
+        (else:)[
+            (pic:"img/corinthian/cor-basement 1.jpg","","small")
+        ]
+        (nl:2)
+        As you approach your office you see the door is open. Inside you the hotel manager. (nl:1)
+        He's already seated in the chair behind your desk, his cheap cologne hanging heavy in the stale office air.(nl:1)
+        The hotel manager's fingers drum against the leather armrest, his teeth visible in a practiced smile that never reaches his eyes.(nl:1)
+        "Ah, right on time," he croons, not bothering to stand as you enter. (nl:1)
+        "Hope you don't mind, I helped myself to some of that wonderful Cuban coffee you keep in your cabinet. Excellent vintage." (nl:2)
+
+        "But to cut to the point: I see you are getting well adjusted." he says. "I think it's time we start looking at our finanicial ararngement."(nl:1)
+        "Now that the business is up and running, we should start looking at making you contribute a bit more." (nl:2)
+
+        (if:$corinthiandiff is "easy")[
+            (set:$corrent to 25)
+        ]
+        (else-if:$corinthiandiff is "normal")[
+            (set:$corrent to 175)
+        ]
+        (else-if:$corinthiandiff is "hard")[
+            (set:$corrent to 300)
+        ]
+        (else:)[
+            <!-- shouldn't be reached but sets rent to normal level as a failsafe -->
+            (set:$corrent to 200)
+            (set:$corinthiandiff to "normal")
+        ]
+        "I propose we start easy by making you pay (currency:$corrent) a week." (nl:2)
+
+        He then leaves and after that particular piece of bad news, you start your night.
+
+        (display:"generate rent mission")
+
+        <div class='options'>
+            (link:"Continue")[
+                ($nx: "corinthian main menu")
+            ]
+        </div>
+    ]
+	<screen|</div>
+    
+}
+
+
+:: generate rent mission
+{
+    (set:_rent to (dm: 
+        "id", "rent",
+        "type", "rent",  
+        "participants", 0, 
+        "currentlength", 7,
+        "payout", 0,
+        "success", 100, 
+		"fail", 0, 
+		"critfail", 0, 
+		"critsuccess", 0,
+        "party", (a:)
+    ))
+    (set: $activemissions to it + (a: _rent))
+}
+
+
+:: calculate new rent
+{
+    (if:$corinthiandiff is "easy")[
+        (if:$corrent < 50)[
+            (set:$corrent to it + 1)
+        ]
+        (else:)[
+            (set:$corrent to 50)
+        ]
+    ]
+    (else-if:$corinthiandiff is "hard")[
+        (set:_facilitycounter to ($corfacilities's length))
+        (set:$corrent to 500 + (_facilitycounter * 50))
+    ]
+    (else:)[
+        <!-- normal and fallback -->
+        (set:_facilitycounter to ($corfacilities's length))
+        (set:$corrent to 150 + (_facilitycounter * 10))
+    ]
+    (if: $global_events contains "cordoublerent")[
+        (set:$corrent to it * 2)
+    ]
+}
+
+
+:: cor resolution rent
+{
+    (if:$corboss contains "name")[
+		(set:$npc to $corboss)
+	]
+	(else:)[
+		(display:"cor boss generator")
+	]
+    <!-- check if enough money to pay -->
+    <!-- if not: take remaining money. Plan for later event. Or event now? -->
+    <!-- If enough: Take money and proceed as normal -->
+    <!-- update $corrent to new value depending on difficulty -->
+    (masteraudio: 'stopall')
+	|status>[(display:"character status")]
+	<div class='top_right' data-simplebar>
+    |right_screen>[(display:"npc screen update")]
+	</div>
+	<div class='center_screen' data-simplebar>
+    |screen>[
+        The hotel manager is there waiting for you when you arrive at your office. It is time to pay rent. (nl:2)
+
+        You owe him (currency:$corrent). ($pay_money:$corrent) (nl:2)
+
+        (if:(money:) >= $corrent)[
+            (if: $global_events contains "cordoublerent")[
+                (set: $global_events to it - (a:"cordoublerent"))
+            ]
+            (display: "calculate new rent")
+            (display: "generate rent mission")
+            You pay the amount owed. He smiles and tells you that the rent is (currency:$corrent) next week. (nl:2)
+            
+            <div class='options'>
+                (link:"Start your day")[
+                    ($nx: "corinthian main menu")
+                ]
+            </div>     
+        ]
+        (else:)[
+            <!-- TODO: nothing, event or pill spike here? -->
+            "You don't have enough money to pay? Well that leaves in a bit of a pickle doesn't it?" the manager says with grim determination. (nl:2)
+            "The way I see it there are a few options!" he continues. (nl:1)
+            (if:(isMale:))[
+                "Take a pill and either work for me tonight or get down on your knees." (nl:2)    
+            ]
+            (else:)[
+                "You can either work for me tonight or get down on your knees." (nl:2)
+            ]
+            (if: $global_events does not contain "cordoublerent")[
+                "Or alternatively you can pay double next week." (nl:2)
+                <div class='options'>
+                    (link:"Double rent")[
+                        ($cs: "corinthian double rent")
+                    ]
+                </div>
+            ]
+            (else:)[
+                (set: $global_events to it - (a:"cordoublerent"))
+            ]
+            (set:_player to (find:_person where _person's "origin" is "player", ...($corinthianpersons)))
+            (set:_player to _player's 1st)
+            <div class='options'>
+                (if:_player's "active" is false)[
+                    (link:"Work for him")[
+                        ($cs: "corinthian rent work")
+                    ]
+                ]
+                (link:"Get on your knees")[
+                    ($cs: "corinthian rent knees")
+                ]
+            </div>
+        ]
+    ]
+	<screen|</div>
+}
+
+
+:: cor short description rent
+{
+    You owe (currency:$corrent) in rent.
+}
+
+
+:: cor title rent
+{
+    Rent
+}
+
+
+:: corinthian rent work
+{
+    <!-- regular mission but with no pay -->
+    "As you wish. You will be sent out tonight to a friend of mine. I'm sure you will do... nicely." He smirks. 
+    He tells you that the rent is (currency:$corrent) next week, then leaves, leaving you with the details of where you will be working tonight.(nl:2)
+    (display: "calculate new rent")
+    (display: "generate rent mission")
+
+    (nl:2)
+    (set:_player to (find:_person where _person's "origin" is "player", ...($corinthianpersons)))
+	(set:_player to _player's 1st)
+    (set: _party to (a:_player))
+    (set:_player's "active" to true)
+    (set:_escort to (dm: 
+        "id", "escort",
+        "type", "mission",  
+        "participants", 1, 
+        "currentlength", 1,
+        "payout", 1,
+        "success", 60, 
+		"fail", 30, 
+		"critfail", 5, 
+		"critsuccess", 5,
+        "party", _party
+    ))
+    (set: $activemissions to it + (a: _escort))
+
+    <div class='options'>
+        (link:"Start your day")[
+            ($nx: "corinthian main menu")
+        ]
+    </div>
+}
+
+
+:: corinthian rent knees
+{
+    <!-- give bj to hotel manager -->
+    (if:(isMale:))[
+        You take the offered basic pill and immidiately feel the effects. (nl:2)
+        (set:$select to "Basic")
+        (set:$take_card_disabled to "cor rent start bj")
+        (cs:"take pill")
+    ]
+    (else:)[
+        (display:"cor rent start bj")
+    ]
+}
+
+
+:: cor rent start bj
+{
+    (set:$position to "bj rough")
+
+	(if:$character's "identity" < 80)[
+		(print:"\n\n")This is strangely arousing!
+		(print:"\n")
+		(set:$gain to 1)
+		(display:"gain arousal")
+	]
+	(display:"blowjob transactional facefuck " + $character's "id")
+	<div class='options'>
+		(link:"Don't gag!")[
+
+			(set:$backdrop to "scenes/characters/" + $img + ".mp4")
+			(set:$quicktime_params to (dm:
+				"objective","Don't gag!",
+				"points to win",35,
+				"points",15,
+				"skill check","gag reflex",
+				"skill check difficulty",80,
+				"timing message","but not faster than you're being face-fucked.",
+				"result passage","cor rent cum",
+				"time",30,
+				"rhythm",600,
+				"backdrop",$backdrop,
+				"sex loop",$sex_loop,
+				"interrupt passage","cor bj interrupt",
+				"interrupts", 3
+				)
+			)
+
+			(set:$next to "dont cum initialize")(display:"change screen")
+		]
+	</div>
+}
+
+:: cor bj interrupt
+{
+	(set:$desc to (either:"he talks","you think"))(if:$position is "doggy" and (twist:1,2) is 1)[(set:$desc to "spank")]
+	(if:$desc is "he talks")[(either:"He taunts you.","He grunts as he goes deep.","He's balls deep inside you.","He laughs at your moans.","He laughs at you.")]
+	(if:$desc is "you think")[*(either:"I'm not sure if I can handle this...","He's going so deep...","I think I'm gonna go crazy...","Shit... it feels way too good...","Must... resist...")*]
+	(if:$desc is "spank")[He gives your (print:$character's "butt") ass a spank.(set:$se to "slap " + (text:(random:1,4)))(display:"play sound")]
+}
+
+:: cor rent cum
+{
+    (masteraudio: 'stopall')  
+  	(set:$ambience to "bar muffled ambience")
+	(display:"play ambience")
+	(if:$result is "fail")[
+		(set:$load to "unwilling")
+	]
+	(display:"sex cum on face")
+	(print:"<video src='img/"+ $img + "' autoplay='' loop='' muted='' playsinline/>")(nl:1)
+	(set:$his_choice to "face")
+	(if:$character's "identity" < 75)[
+		(display:"cum face description")
+	]
+	(else:)[
+		He holds his cock in front of your face and empties his filled balls on you. Ropes of cum hits you and covers your face. Drops of it hits your lip and tongue, filling you with his taste.
+		(nl:1)
+		You can't help but to feel so very used, the ache in your jaw a constant reminder of what he just did to you.
+		(nl:1)
+		(set:$gain to -1)
+		(display:"gain masculinity")
+		(nl:1)
+	]
+	
+	(display:"his cum sounds")
+	(replace:?portrait)[(print:"<img class='border' src='img/characters/cum/" + (text:$character's "id") + ".jpg' width='100%' height=auto>")]
+	(set:$character's "status" to "cum")
+	(set:$npc_cum to $npc's "name")
+
+	(set:$minigame to (dm:
+		"difficulty",6,
+		"babe type","clothed",
+		"cock type","nsfw",
+		"masculinity level",50,
+		"reason 1","You just paid for your rent with a blowjob.",
+		"reason 2","How did it feel getting a load?",
+		"reason 3","You look so cute with cum on your face.",
+		"afterwards","cor rent finish bj"
+	))
+
+	(nl:1)
+	"Mmmm 'thanks' for that!" He says while having the biggest smirk on his face. "You'll get the pleasure of paying again next week. (nl:1)
+	With that he zips up.
+	(nl:2)
+	<div class='options'>
+		(set:$next to "cor rent finish bj")
+		(display:"masculinity crisis link")
+	</div>
+}
+
+
+:: cor rent finish bj
+{
+    (display: "calculate new rent")
+    (display: "generate rent mission")
+
+    He tells you that the rent is (currency:$corrent) next week. (nl:2)
+
+    <div class='options'>
+        (link:"Start your day")[
+            ($nx: "corinthian main menu")
+        ]
+    </div>
+}
+
+
+:: corinthian double rent
+{
+    (set: $global_events to it + (a:"cordoublerent"))
+
+    You reluctantly agree to pay double next week, hoping that it will get you out of doing anything... seedy. (nl:2)
+
+    (display: "calculate new rent")
+    (display: "generate rent mission")
+
+    He tells you that the rent is (currency:$corrent) next week. (nl:2)
+
+    <div class='options'>
+        (link:"Start your day")[
+            ($nx: "corinthian main menu")
+        ]
+    </div>
+
+}

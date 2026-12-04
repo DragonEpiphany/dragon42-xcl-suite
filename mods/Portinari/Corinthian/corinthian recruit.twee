@@ -1,0 +1,133 @@
+:: corinthian select recruiter
+{ 
+    <!-- todo select recruiter. make resolve passage. beginning low number of max girls-->
+    <!-- figure out what success chance should be for a recruiting mission. Scripted missions for OG girls or more general recruiting mission. -->
+    <!-- recruiting. Blackmail? More voluntary? -->
+	
+	(if: $corinthianpersons's length >= $maxgirls)[
+		There is no more room for girls. Expand the operation to allow room for more.
+
+		(nl:2)
+		<div class='options'>
+			(link:"Back")[
+				(cs:'corinthian main menu screen')
+			]
+		</div>
+	]
+	(else:)[
+		<div class='options'>
+			(link:"Go back")[
+				(cs:'corinthian main menu screen')
+			]
+		</div>
+		(nl:2)
+		(set:$taskforplan to (dm:))
+		Select recruiter:(nl:2)
+		(for: _girl where (_girl's "active" is false) and (_girl's "traits" contains "recruiter"), ...$corinthianpersons)[
+				<div class='top_left_third'><div class='options'>
+				(print:"<img class='greyborder' src='" + _girl's img + "' width=100% height=auto>")
+				(print: _girl's "name")(nl:1)
+				Charm: (print: _girl's "charm")(nl:1)
+				(nl:1)
+				(print:"(link:'Select')[
+					(set:_girl's 'active' to true)
+					(set:$taskforplan's 'party' to (a:_girl))
+					($cs:'corinthian recruit mission')
+					]
+				")
+				</div></div>
+		]
+	]
+    
+}
+
+
+:: corinthian recruit mission
+{	
+	(if:($taskforplan's "party"'s 1st's "origin") is "player")[
+		Send yourself to try to recruit a new worker? (nl:2)
+	]
+	(else:)[
+		Send (print: $taskforplan's "party"'s 1st's "name") to try to recruit a new worker? (nl:2)
+	]
+	
+	<div class='options'>
+		(link:"Yes")[
+			(set:$taskforplan's "id" to "recruit")
+			(set:$taskforplan's "type" to "recruit")
+			(set:$taskforplan's "success" to 15)
+			(set:$taskforplan's "fail" to 80)
+			(set:$taskforplan's "critfail" to 0)
+			(set:$taskforplan's "critsuccess" to 5)
+			(set:$taskforplan's "currentlength" to 1)
+			(set:$taskforplan's "payout" to 0)
+
+			(set:$taskforplan's "success" to it + ($taskforplan's "party"'s 1st's "charm"))
+			(set:$taskforplan's "fail" to it - ($taskforplan's "party"'s 1st's "charm"))
+
+			(for: each _part, ...$taskforplan's "party")[
+				(if:_part's "traits" contains "hypno")[
+					(set:$taskforplan's "success" to it + 5)
+					(set:$taskforplan's "critsuccess" to it + 1)
+					(set:$taskforplan's "fail" to it - 6)
+				]
+			]
+
+			(set: $activemissions to it + (a:$taskforplan))
+
+			(cs:'corinthian main menu screen')
+		]
+		(link:"No")[
+			(for: each _part, ...$taskforplan's "party")[
+				(for:  _person where _person's 'name' is _part's 'name', ...$corinthianpersons)[
+					(set:_person's 'active' to false)
+				]
+			]
+			(set:$taskforplan to (dm:))
+			(cs:'corinthian main menu screen')
+		]
+	</div>
+}
+
+
+:: cor resolution recruit
+{
+    
+	(set:$cornpc to $currentmission's "party"'s 1st)
+	<!-- if success: select random bar girl, generate cor girl, add cor girl to $corinthianpersons -->
+	<!-- take list of bar girls, remove those that are excluded for one reason or another, remove those already recruited -->
+	
+	<!-- resolve success-->
+	(if:($currentmissionstate is "success") or ($currentmissionstate is "critsuccess"))[
+		<!-- how to handle already recruited girls? -->
+		(set:_recruitednames to (a:))
+		(for: _person where _person's "origin" is "bargirl", ...$corinthianpersons)[
+			(set:_recruitednames to it + (a:(_person's "id")))
+		]
+		(set:_recruitednames to it + $corinthianpreviousemployees)
+		(set:_npc to (subarray:(twisted: ...(datanames:$npcs)) - $excluded_npcs_from_bar - _recruitednames - (a:"cory chase", "mariselle", "alexia","stepsis","hailey", "kimmykimm"), 1, 1))
+		
+		(if:_npc's length > 0)[
+			(set:$select to _npc's 1st)
+			(display:"load npc")
+			(display:"convert to cor girl")
+
+			<!-- todo more flavour text -->
+			(print:"<img class='greyborder' src='" + $npc's img + "' width=50% height=auto>")(nl:1)
+			(display:"cor pronoun helper upperfirst") searched many of the towns clubs and bars for a good candidate. After a long while a prospect were found and approached.(nl:1)
+			You are certain that (print:$npc's "name") will be a (if:$currentmissionstate is "critsuccess")[fantastic](else:)[decent] addition to the team.(nl:1)
+			(if:$excluded_npcs_from_bar does not contain (a:($npc's "id")))[
+				(set: $excluded_npcs_from_bar to it + (a:($npc's "id")))
+			]
+		]
+		(else:)[
+			(display:"cor pronoun helper upperfirst") worked hard but somehow there were noone to be recruited. (nl:1)
+		]
+	]
+	(else:)[
+		<!-- todo more flavour text -->
+		(display:"cor pronoun helper upperfirst") searched many of the towns clubs and bars.(nl:1)
+		Unfortunately (display:"cor pronoun helper") failed to recruit anyone.(nl:1)
+		<!-- handle crit fail here? -->
+	]	
+}

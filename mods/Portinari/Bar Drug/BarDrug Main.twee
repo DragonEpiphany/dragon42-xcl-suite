@@ -1,0 +1,1230 @@
+:: bar drug start [bar_exit] 
+{
+    (if:$today_events does not contain "barstuck")[     
+        (set:$today_events to $today_events + (a:"barstuck"))
+		(unless:$character's "gender" is "female" or $drugging is "Non-con: Disabled")[
+			(set:$bardrugorigin to "bar_exit")
+			(set:_exit to "false")
+			(set:$next to "bar drug backroom")
+			(display:"bar drug unified motivation")
+		] 
+    ]
+}
+
+:: club drug start [club_exit] 
+{
+	<!-- needs more finetuning, ie. make location specific changes in the code... -->
+    (if:$today_events does not contain "barstuck")[     
+        (set:$today_events to $today_events + (a:"barstuck"))
+		(unless:$character's "gender" is "female" or $drugging is "Non-con: Disabled")[
+			(set:$bardrugorigin to "club_exit")
+			(set:_exit to "false")
+			(set:$next to "bar drug backroom")
+			(display:"bar drug unified motivation")
+		] 
+    ]
+}
+
+:: bar drug female start [bar_options] 
+{
+    (if:$today_events does not contain "barstuck")[     
+		(if:$character's "gender" is "female" and $drugging is "Non-con: Enabled")[
+			(set:$bardrugorigin to "bar_options")
+			(if:$easybardrug is "Bardrug: Standard spikings" or ($easybardrug is "Bardrug: More spikings"))[
+				(if:((twist:1,16) is 1) and $time_events contains "drink")[
+					(set:$next to "bar drug check motivation female")
+					(display:"bar drug unified motivation")
+				]
+			]
+			(else:)[
+				(if:((twist:1,6) is 1))[
+					(set:$next to "bar drug check motivation female")
+					(display:"bar drug unified motivation")
+				]
+			]
+		]
+    ]
+}
+
+:: club drug female start [club_options] 
+{
+    (if:$today_events does not contain "barstuck")[     
+		(if:$character's "gender" is "female" and $drugging is "Non-con: Enabled")[
+			(set:$bardrugorigin to "club_options")
+			(if:($easybardrug is "Bardrug: Standard spikings") or ($easybardrug is "Bardrug: More spikings"))[
+				(if:((twist:1,18) is 1) and $time_events contains "drink")[
+					(set:$next to "bar drug check motivation female")
+					(display:"bar drug unified motivation")
+				]
+			]
+			(else:)[
+				(if:((twist:1,12) is 1))[
+					(set:$next to "bar drug check motivation female")
+					(display:"bar drug unified motivation")
+				]
+			]
+		]
+    ]
+}
+
+<!-- bar sex exit check -->
+:: bar drug intercept sex attempt [bar_sex_exit] 
+{
+	(if:$today_events does not contain "barstuck")[     
+        (set:$today_events to $today_events + (a:"barstuck"))
+		(set:$bardrugorigin to "bar_sex_exit")
+		(unless:($character's "gender" is "female") or ($drugging is "Non-con: Disabled") or ($npc's "traits" contains "kind") or ($npc's "traits" contains "religious"))[
+			<!-- kind and religious are exempt. Kind for obvious reasons. Religious because their chatlines speak of how much they hate x-change -->
+			(set:_exit to "false")
+			(set:$next to "bar drug sex exit motivation")
+			(display:"bar drug unified motivation")
+		] 
+    ]
+}
+
+:: bar drug setup [initialize]
+{
+    (set:$drugpilled to 0)
+	(set:$bd_sold_collar_state to "start")
+	(set:$evaluation_performance to 0)
+	(set:$collarstorystate to "")
+
+	(set:$bd_owner_pet to 0)
+	(unless:$easybardrug is "Bardrug: Standard spikings" or $easybardrug is "Bardrug: More spikings" or $easybardrug is "Bardrug: Lots of spikings")[
+		(set:$easybardrug to "Bardrug: Standard spikings")
+	]
+	(unless:$bardrugstoryline is "Bardrug: Storyline included" or $bardrugstoryline is "Bardrug: Just spikings")[
+		(set:$bardrugstoryline to "Bardrug: Storyline included")
+	]
+	(set:$bd_sold_owner_npc to "")
+}
+
+:: bar drug save load [init_new]
+{
+	<!-- to prevent errors when upgrading from old versions or possible when installing the mod on a save in progress -->
+	(unless:$bd_sold_collar_state is "start" or $bd_sold_collar_state is "rejected" or $bd_sold_collar_state is "willing" or $bd_sold_collar_state is "forced")[
+		(set:$bd_sold_collar_state to "start") 
+	]
+	(if:$drugpilled is "yes")[(set:$drugpilled to 1)]
+	(if:$drugpilled is "no")[(set:$drugpilled to 0)]
+	(unless:$easybardrug is "Bardrug: Standard spikings" or $easybardrug is "Bardrug: More spikings" or $easybardrug is "Bardrug: Lots of spikings")[
+		(set:$easybardrug to "Bardrug: Standard spikings")
+	]
+	(unless:$bardrugstoryline is "Bardrug: Storyline included" or $bardrugstoryline is "Bardrug: Just spikings")[
+		(set:$bardrugstoryline to "Bardrug: Storyline included")
+	]
+	(if:$collarstorystate is 0)[
+		(set:$collarstorystate to "")
+	]
+}
+
+:: bar drug options [mod_options]
+{
+	(_setting_button:
+		"$easybardrug",
+		(a:"Bardrug: Standard spikings","Bardrug: More spikings","Bardrug: Lots of spikings"),
+		"Makes the events for bar drug happen more often. Useful for getting the story quick compared to a more long term variety option."
+	)
+	(_setting_button:
+		"$bardrugstoryline",
+		(a:"Bardrug: Storyline included","Bardrug: Just spikings"),
+		"Turning off the storyline so that only the basic random bar spikings occur."
+	)
+}
+
+:: bar drug tipjars [tipjar]
+{
+	(set: _tips to it + (a: "Ladies: Always watch your drinks.",
+		"Gentlemen: Remember that sometimes you have to watch your drinks too.",
+		"When at an auction remember that performance is a triple travelled road."))
+}
+
+
+:: bar drug check motivation female
+{
+	(cs: "bar drug backroom female")(display:"next")
+}
+
+:: bar drug unified motivation
+{
+	(set:_drugreason to "no")
+	(set:_bardrugchance to 2)
+	(set:_motivationlist to (a:))
+
+	(if:$drugpilled is 1)[
+		(set:_bardrugchance to it + 5)
+	]
+
+	(if:$easybardrug is "Bardrug: Standard spikings" or $easybardrug is "Bardrug: More spikings")[
+		<!-- standard few events option -->
+		
+		(set:_motivationlist to it + (a:"Aww fuck. Not my type, but you are the only mark I could find tonight"))
+		
+		(if:$next is "bar drug backroom")[
+			(if:$character's "masculinity" < 65) [
+				(set:_bardrugchance to it + 3)
+				(set:_motivationlist to it + (a:"You are way too sexy for your own good! I must have you. Now!"))
+			]
+			(else-if:$character's "masculinity" < 75) [
+				(set:_bardrugchance to it + 2)
+				(set:_motivationlist to it + (a:"You are too sexy for your own good! I must have you. Now!"))
+			]
+			(else-if:$character's "masculinity" < 85) [
+				(set:_bardrugchance to it + 1)
+				(set:_motivationlist to it + (a:"You are too sexy for your own good! I must have you. Now!"))
+			]
+
+			(if:$stats's "sex as guy" > 5)[
+				(set:_bardrugchance to it + 4)
+				(set:_motivationlist to it + (a:"Stay away from our girls!"))	
+			]
+			(else-if:$stats's "sex as guy" > 4)[
+				(set:_bardrugchance to it + 3)
+				(set:_motivationlist to it + (a:"Stay away from our girls!"))	
+			]
+			(else-if:$stats's "sex as guy" > 3)[
+				(set:_bardrugchance to it + 1)
+				(set:_motivationlist to it + (a:"Stay away from our girls!"))	
+			]
+
+			(if:$stats's "sex as girl" < 4 )[
+				(set:_bardrugchance to it + (4 - $stats's "sex as girl"))
+				(set:_motivationlist to it + (a:"I love the newbies. So fresh, innocent and tight! And they get so confused."))
+			]
+		]
+
+		(else-if:$next is "bar drug sex exit motivation")[
+			(if:$character's "masculinity" < 65) [
+				(set:_bardrugchance to it + 3)
+				(set:_motivationlist to it + (a:"Don't worry! You'll make a much better girl."))
+			]
+			(if:$boredom > 6)[
+				(set:_bardrugchance to it + 5)
+				(set:_motivationlist to it + (a:"What a boring evening. Fucking you will be entertaining though!"))
+			]
+			(if:$npc's traits contains "feminist")[
+				(set:_bardrugchance to it + 3)
+				(set:_motivationlist to it + (a:"It's your turn to experience the patriarchy!"))
+			]
+			(if:$stats's "sex as girl" < 4 )[
+				(set:_bardrugchance to it + 3)
+				(set:_motivationlist to it + (a:"Time for some new experiences, darling!"))
+			]
+		]
+
+		(else-if:$next is "bar drug check motivation female")[
+			(if:$character's "effective charm" is > 7)[
+				(set:_bardrugchance to it + 4)
+				(set: _drugreason1 to (either:"You are simply irresistible!", "I've been watching you all night.", "I could stare into your pretty " + $character's "eyes" + " eyes all night!"))
+				(set:_motivationlist to it + (a:_drugreason1))
+			]
+			(else-if:$character's "effective charm" is > 6)[
+				(set:_bardrugchance to it + 2)
+				(set: _drugreason1 to (either:"You are simply irresistible!", "I've been watching you all night.", "I could stare into your pretty " + $character's "eyes" + " eyes all night!"))
+				(set:_motivationlist to it + (a:_drugreason1))
+			]
+
+			(if:$character's "effective fitness" is > 7)[
+				(set:_bardrugchance to it + 4)
+				(set: _drugreason2 to (either:"Look at the body on you!", "All those hours in the gym have really paid off.", "I love a woman who takes care of themselves."))
+				(set:_motivationlist to it + (a:_drugreason2))
+			]
+			(else-if:$character's "effective fitness" is > 6)[
+				(set:_bardrugchance to it + 2)
+				(set: _drugreason2 to (either:"Look at the body on you!", "All those hours in the gym have really paid off.", "I love a woman who takes care of themselves."))
+				(set:_motivationlist to it + (a:_drugreason2))
+			]
+
+			(if:($character's "effective fitness" is < 8) and ($character's "effective charm" is < 8))[
+				(set:_bardrugchance to it + 1)
+				(set: _drugreason3 to (either:"Time to have a little fun!", "Aren't you the cute one?", "You should be more careful with your drinks.", "I'm gonna do some fun things to that " + $character's "butt" + " butt you have!"))
+				(set:_motivationlist to it + (a:_drugreason3))
+			]	
+		]
+
+		(if:$easybardrug is "Bardrug: More spikings")[
+			(set:_bardrugchance to it * 2)
+		]
+	]
+
+	(else-if:$easybardrug is "Bardrug: Lots of spikings")[
+		<!-- Very frequent events option -->
+		(set:_bardrugchance to it + 23)
+
+		(set:_motivationlist to it + (a:"Aww fuck. Not my type, but you are the only sucker I could find tonight"))
+
+		(if:$next is "bar drug backroom")[
+			(if:$character's "masculinity" < 75) [
+				(set:_bardrugchance to it + 30)
+				(set:_motivationlist to it + (a:"You are way too sexy for your own good! I must have you. Now!"))
+			]
+			(else-if:$character's "masculinity" < 85) [
+				(set:_bardrugchance to it + 15)
+				(set:_motivationlist to it + (a:"You are too sexy for your own good! I must have you. Now!"))
+			]
+			(if:$character's "masculinity" > 90) [
+				(set:_bardrugchance to it + 20)
+				(set:_motivationlist to it + (a:"Time to take you down a peg!"))
+			]
+
+			(if:$stats's "sex as guy" > 10)[
+				(set:_bardrugchance to it + 35)
+				(set:_motivationlist to it + (a:"Stay away from our girls!"))	
+			]
+			(else-if:$stats's "sex as guy" > 5)[
+				(set:_bardrugchance to it + 25)
+				(set:_motivationlist to it + (a:"Stay away from our girls!"))	
+			]
+			(else-if:$stats's "sex as guy" > 3)[
+				(set:_bardrugchance to it + 15)
+				(set:_motivationlist to it + (a:"Stay away from our girls!"))	
+			]
+
+			(if:$stats's "sex as girl" < 4 )[
+				(set:_bardrugchance to it + (20 - $stats's "sex as girl"))
+				(set:_motivationlist to it + (a:"I love the newbies. So fresh, innocent and tight! And they get so confused."))
+			]
+
+			(if:$stats's "sex as girl" > 10 )[
+				(set:_bardrugchance to it + 20)
+				(set:_motivationlist to it + (a:"You are such a slut. It's my turn tonight."))
+			]
+
+		]
+		(else-if:$next is "bar drug sex exit motivation")[
+			(if:$character's "masculinity" < 75) [
+				(set:_bardrugchance to it + 15)
+				(set:_motivationlist to it + (a:"Don't worry! You'll make a much better girl."))
+			]
+			(else-if:$character's "masculinity" < 85) [
+				(set:_bardrugchance to it + 10)
+				(set:_motivationlist to it + (a:"Don't worry! You'll make a much better girl."))
+			]
+
+			(if:$boredom > 4)[
+				(set:_bardrugchance to it + 20)
+				(set:_motivationlist to it + (a:"What a boring evening. Fucking you will be entertaining though!"))
+			]
+
+			(if:$npc's traits contains "feminist")[
+				(set:_bardrugchance to it + 15)
+				(set:_motivationlist to it + (a:"It's your turn to experience the patriarchy!"))
+			]
+
+			(if:$stats's "sex as girl" < 4 )[
+				(set:_bardrugchance to it + 15)
+				(set:_motivationlist to it + (a:"Time for some new experiences, darling!"))
+			]
+		]
+		(else-if:$next is "bar drug check motivation female")[
+			(if:$character's "effective charm" is > 6)[
+				(set:_bardrugchance to it + 20)
+				(set: _drugreason1 to (either:"You are simply irresistible!", "I've been watching you all night.", "I could stare into your pretty " + $character's "eyes" + " eyes all night!"))
+				(set:_motivationlist to it + (a:_drugreason1))
+			]
+			(else-if:$character's "effective charm" is > 5)[
+				(set:_bardrugchance to it + 10)
+				(set:_motivationlist to it + (a:"You have a little something special to you, don't you?"))
+			]
+
+			(if:$character's "effective fitness" is > 6)[
+				(set:_bardrugchance to it + 20)
+				(set: _drugreason2 to (either:"Look at the body on you!", "All those hours in the gym have really paid off.", "I love a woman who takes care of themselves."))
+				(set:_motivationlist to it + (a:_drugreason2))
+			]
+			(else-if:$character's "effective fitness" is > 5)[
+				(set:_bardrugchance to it + 10)
+				(set:_motivationlist to it + (a:"You have a decent body, don't you, my pretty?"))
+			]
+
+			(if:($character's "effective fitness" is < 7) and ($character's "effective charm" is < 7))[
+				(set:_bardrugchance to it + 10)
+				(set: _drugreason3 to (either:"Time to have a little fun!", "Aren't you the cute one?", "You should be more careful with your drinks.", "I'm gonna do some fun things to that " + $character's "butt" + " butt you have!"))
+				(set:_motivationlist to it + (a:_drugreason3))
+			]	
+		]
+	]
+
+	(else:)[
+		<!-- should not happen. But exits -->
+		Error. Please report this text if you see it. (print:"\n")
+		(set:$today_events to $today_events + (a:"Error in motivation"))
+		(cs: "bar sex exit check") 
+	]
+
+	(if:_bardrugchance > 95)[
+		(set:_bardrugchance to 95)
+	]
+
+	(set:_drugreason to (twirl: ..._motivationlist))
+
+	(set: _randomNumber to (twist: 1, 100))
+
+	<!-- keeping this line in for a release or two for debugging purposes -->
+	(set:$today_events to $today_events + (a:"bd rnd, chance: " + (text:_randomNumber) + ", " + (text: _bardrugchance)))
+
+	(if:_randomNumber > _bardrugchance)[
+
+		(if:$bardrugorigin is "bar_sex_exit")[
+			<!-- is this what messes up? -->
+			(cs: "bar sex exit check") 
+		]
+		(else-if:$bardrugorigin is "bar_options" or $bardrugorigin is "club_options")[
+			<!-- do nothing -->
+		]
+		(else:)[
+			<!-- is this what messes up? -->
+			(cs: "bar drug end") 
+		]	
+	]
+	(else:)[
+		(if:$bardrugstoryline is "Bardrug: Storyline included")[
+			(set:$drugpilled to $drugpilled + 1)
+			(if:$drugpilled is 5)[
+				(cs: "bar drug auction start")(display:"next")
+			]
+			(else-if:$drugpilled > 5 and ((twist:1,3) is 1))[
+				(cs: "bar drug auction start")(display:"next")
+			]
+			(else:)[
+				(display:"next")
+			]
+		]
+		(else:)[
+			(display:"next")
+		]
+	]
+}
+
+:: bar drug sex exit motivation
+{
+	(cs: "bar drug backroom")(display:"next")
+}
+
+:: bar drug backroom
+{
+	(masteraudio: 'stopall')  
+	<!-- (set:$current_location to "The Broken Drum") -->
+  	(set:$ambience to "bar muffled ambience")(display:"play ambience")
+
+	|status>[(display:"character status")]
+	<div class='top_right' data-simplebar>
+    |right_screen>[(display:"location and time")]
+	</div>
+	<div class='center_screen' data-simplebar>
+    |screen>[ 
+		
+		(if:$exit_tag is "bar_sex_exit")[
+			(if:$time_events contains "drink")[
+				As you get up to escort your lady of the night home your mind starts going a little fuzzy and soon your vision gets blurry. You notice a couple of gentle hands guiding you through the haze. (print:"\n\n")
+			]
+			(else:)[
+				As you get up you notice a little pinch at your side and quickly everything starts to get fuzzy. You stumble a bit as you try to escort your lady and soon you instead notice a soft hand guiding you instead. (print:"\n\n") 
+			]	
+			As you come to, you notice that you are in a private room in the back of the bar.(print:"\n")
+
+			(if:$npc's "traits" contains "bitch")[
+				Through the fog of your mind, you see someone exchanging money with what looks like a (lowercase:$npc's "unfamiliar name").
+				(set:$se to "kaching")
+				(display:"play sound")
+			]
+			
+			(print:"<img class='greyborder' src='img/places/bar/private room.jpg' width=100% height=auto>")
+			
+			"(print:_drugreason)". You hear a voice say.
+		]
+		(else:)[
+			(if:$time_events contains "drink")[
+				Your mind is going a little fuzzy as you try to leave the bar, and soon everything gets blurry. You notice a couple of strong hands guiding you through the haze. (print:"\n\n")
+
+				As you come to, you notice that you are in a private room in the back of the bar.(print:"\n")
+				
+				(print:"<img class='greyborder' src='img/places/bar/private room.jpg' width=100% height=auto>")
+				(print:"\n")
+				"(print:_drugreason)". You hear a voice behind you say.
+			]
+			(else:)[
+				You get ready to leave but then feel a pinch in your back. You turn around but there seems to be noone there that you can see. (print:"\n")
+				Your visions starts to blur and soon your mind starts to go hazy, every little action seems to to forever to do. You notice a couple of strong hands guiding you through the haze. (print:"\n")
+				As you come to, you notice that you are in a private room in the back of the bar.(print:"\n")
+				
+				(print:"<img class='greyborder' src='img/places/bar/private room.jpg' width=100% height=auto>")
+				(print:"\n")
+				"(print:_drugreason)". You hear a voice behind you say.
+			]	
+		]
+		(print:"\n\n")
+		<div class='options'>(link:"Whats going on?")[(cs: "bar drug backroom transition") ](display:"safeword button")</div>		
+	]
+	<screen|</div>
+}
+
+:: bar drug backroom female
+{
+	(masteraudio: 'stopall')  
+	<!-- (set:$current_location to "The Broken Drum") -->
+  	(set:$ambience to "bar muffled ambience")(display:"play ambience")
+	|status>[(display:"character status")]
+	<div class='top_right' data-simplebar>
+    |right_screen>[(display:"location and time")]
+	</div>
+	<div class='center_screen' data-simplebar>
+    |screen>[ 
+		
+		Your latest drink seems to affect you a little perculiary. Your mind is going a little fuzzy and soon everything goes blurry. You notice a couple of strong hands guiding you through the haze. (print:"\n\n")
+
+		As you come too, you notice that you are in a private room in the back of the bar.(print:"\n")
+		
+		(print:"<img class='greyborder' src='img/places/bar/private room.jpg' width=100% height=auto>")
+		
+		"(print:_drugreason)". You hear a voice behind you say.
+		(print:"\n\n")
+
+		(set:$scene to (dm:"events",(a:"begin","begin")))
+    	(display:"generate random guy")
+		(display:"npc screen update")
+
+		
+		(set:$scene to (dm:"events",(a:"begin","begin")))
+    	(display:"generate random guy")
+		(display:"npc screen update")
+
+		(if:$npc's "tags" contains "breeder")["I've got this room booked, so we have all the privacy we need, to make sure you are pumped *full* of my cum before I'm done with you.""]
+		(else-if:$npc's "tags" contains "jock") ["Damn. I am gonna fuck you so hard, the walls will echo your squeals in Dolby Surround! Good thing this room is soundproof!" he grins lustfully, before picking you up and carrying you to the sofa]
+		(else-if:$npc's "tags" contains "creepy") ["You can scream if you want to, in fact please do. I like it when they scream. But, no-one will hear you. The room is soundproof" he says with a creepy lurid grin, as he drags you to the couch.]
+		(else:)["Don't worry sweety. No one can hear us in here." he says with a smile before grabbing you and tossing you down on the couch.]
+
+		(print:"\n\n")		
+
+		<div class='options'>
+			(link:"Help!")[(cs: "bar drug backroom insert") ](display:"safeword button")
+		</div>	
+	]
+	<screen|</div>
+}
+
+
+
+:: bar drug backroom female fire event
+{
+	(if:(twist:1,3) is 1)[
+		<!-- extension -->
+		(set:$spikingpassages to (a:))
+		(set:$spikingpassages to (find:_item where _item's tags contains "spikingevent", ...(passages:)))
+		(set:$today_events to $today_events + (a:"Length of spikingpassages: " + (text:$spikingpassages's length)))
+		<!-- fire events -->
+		(if:$spikingpassages's length > 0)[
+			(set:_tempspike to "yes")
+			(set:_random to (twist: 1, $spikingpassages's length))
+			(set:_target to $spikingpassages's (_random)'s name)
+			(set:$next to _target)
+			(display:"change screen")
+		]
+		(else:)[
+			(cs: "bar drug end") 
+		]
+	]
+	(else:)[
+		(cs: "bar drug backroom insert")
+		 
+	]
+}
+
+:: bar drug backroom transition
+{
+	(set:$scene to (dm:"events",(a:"begin","begin")))
+    (display:"generate random guy")
+    (set:$select to "Basic")
+	(if:_drugreason is "I love the newbies. So fresh, innocent and tight! And they get so confused.")[
+		(set:$bardrugbreederchance to 15)
+	]
+	(else:)[
+		(set:$bardrugbreederchance to 10)
+	]
+  	
+	(display:"npc screen update")
+
+	(set: _tempspike to "no")
+
+	(set:$seed to (newseed:))
+
+	(if:($drugpilled > 1))[
+		(if:$everyone_breeds is "Every NPC Mysteriously Wants to Breed You: Enabled" or (twist:1,$bardrugbreederchance) is 1)[  
+			(set:$npc's "tags" to it + (a:"breeder"))
+			(set:$npc's "personality" to (min:it,5))    
+			($use_global: "$cock_database", "window.GE.cock_database", [(set:$npc to it + (either:...(find:_cock where _cock's ballsize is 10 and _cock's cockrating is 10, ...$cock_database)))])
+		]
+		
+		(if:$npc's "tags" contains "breeder")[
+			(if:(twist:1,2) is 1)[
+				(set:$select to "Breeder")
+			]
+			(else:)[
+				<!-- short term xtra-->
+				(set:$select to "X-Tra Strength")
+			]
+		]
+		(else:)[ 
+			<!-- extension -->
+			(set:$spikingpassages to (a:))
+			(set:$spikingpassages to (find:_item where _item's tags contains "spikingevent", ...(passages:)))
+			(set:_newtext to "Length of spikingpassages: " + (text:$spikingpassages's length))
+			(set:$today_events to $today_events + (a:_newtext))
+
+			<!-- fire events -->
+			(if:$spikingpassages's length > 0)[
+				(set: $spikingpassages to (twisted: $spikingpassages))
+				(set:_tempspike to "yes")
+				(set:_random to (twist: 1, $spikingpassages's length))
+				(set:_target to $spikingpassages's (_random)'s name)
+				(set:$next to _target)
+				(display:"change screen")
+			]
+			(else:)[
+				(set:$take_card_disabled to "bar drug backroom take card replacement")
+				Suddenly you feel as if your world is turning upside down, the strange drug runs through your system, changing you at every level. 
+				Your mind goes fuzzy for a bit before everything starts to realign.
+				(display:"spike transform")
+				(set:$take_card_disabled to 0)
+			]
+		]
+	]
+  	
+	(if:_tempspike is "no")[
+		(set:$take_card_disabled to "bar drug backroom take card replacement")
+	
+		Suddenly you feel as if your world is turning upside down, the strange drug runs through your system, changing you at every level.
+		(display:"spike transform")
+		
+		(set:$take_card_disabled to 0)
+	]
+}
+
+:: bar drug normal or daddy
+{
+	(if:(twist:1,4) is 1)[
+		(set:$take_card_disabled to "bar drug daddy start")
+		Suddenly you feel as if your world is turning upside down, the strange drug runs through your system, changing you at every level.
+		(display:"spike transform")
+		(set:$take_card_disabled to 0)
+	]
+	(else:)[
+		(set:$take_card_disabled to "bar drug backroom take card replacement")
+		Suddenly you feel as if your world is turning upside down, the strange drug runs through your system, changing you at every level. 
+		Your mind goes fuzzy for a bit before everything starts to fall back into place.
+		(display:"spike transform")
+		(set:$take_card_disabled to 0)
+	]
+}
+
+
+:: bar drug xtra spiking [spikingevent]
+{
+	(if:$character's "gender" is "female")[
+		(cs: "bar drug backroom insert")
+		 
+	]
+	(else:)[
+		(set:$select to "X-Tra Strength")
+		(set:$take_card_disabled to "bar drug backroom take card replacement")
+		Suddenly you feel as if your world is turning upside down, the strange drug runs through your system, changing you at every level.
+		(display:"spike transform")
+		(set:$take_card_disabled to 0)
+	]
+}
+
+
+:: bar drug resistance spiking [spikingevent]
+{
+	(if:$character's "gender" is "female")[
+		(cs: "bar drug backroom insert")
+		 
+	]
+	(else:)[
+		(if:$character's "masculinity" > 84)[
+			(display:"bar drug normal or daddy")
+		]
+		(else:)[
+			(set:$select to "Resistance")
+			(set:$take_card_disabled to "bar drug backroom take card replacement")
+			Suddenly you feel as if your world is turning upside down, the strange drug runs through your system, changing you at every level.
+			(display:"spike transform")
+			(set:$take_card_disabled to 0)
+		]		
+	]
+}
+
+
+:: bar drug compliant spiking [spikingevent]
+{
+	(if:$character's "gender" is "female")[
+		(cs: "bar drug backroom insert")
+		 
+	]
+	(else:)[
+		(if:$character's "masculinity" > 84)[
+			(display:"bar drug normal or daddy")
+		]
+		(else:)[
+			(set:$select to "Compliant")
+			(set:$take_card_disabled to "bar drug backroom take card replacement")
+			Suddenly you feel as if your world is turning upside down, the strange drug runs through your system, changing you at every level.
+			(display:"spike transform")
+			(set:$take_card_disabled to 0)
+		]			
+	]
+}
+
+
+:: bar drug cumcure spiking [spikingevent]
+{
+	(if:$character's "gender" is "female")[
+		(cs: "bar drug backroom insert")
+		 
+	]
+	(else:)[
+		(if:$character's "masculinity" > 69)[
+			(display:"bar drug normal or daddy")
+		]
+		(else:)[
+			(set:$select to "Cum-Cure")
+			(set:$take_card_disabled to "bar drug backroom take card replacement")
+			Suddenly you feel as if your world is turning upside down, the strange drug runs through your system, changing you at every level and gives you quite the craving.
+			(display:"spike transform")
+			(set:$take_card_disabled to 0)
+		]		
+	]
+}
+
+
+:: bar drug bimbo spiking [spikingevent]
+{
+	(if:$character's "gender" is "female")[
+		(cs: "bar drug backroom insert")
+		 
+	]
+	(else:)[
+		(if:$character's "masculinity" > 69)[
+			(display:"bar drug normal or daddy")
+		]
+		(else:)[
+			(set:$select to "Bimbo")
+			(set:$take_card_disabled to "bar drug backroom take card replacement")
+			Suddenly you feel as if your world is turning upside down, the strange drug runs through your system, changing you at every level, making you feel everything moves so fast, making it hard to keep up.
+			(display:"spike transform")
+			(set:$take_card_disabled to 0)
+		]
+	]	
+}
+
+
+:: bar drug backroom take card replacement
+{
+	(if:$select is "X-Tra Strength")[
+		(set:$pill_timer to (twist:8,18))
+	]
+	
+  	"Don't worry sweety. No one can hear us in here." he says with a smile before grabbing you and tossing you down on the couch. (print:"\n")
+	(if:$npc's "tags" contains "breeder")["I've got this room *booked*, so we've got all the privacy we need to make sure you are fucking *full* of cum before we're done."]
+  	(print:"\n\n")		
+
+	<div class='options'>
+    	(link:"Help!")[(cs: "bar drug backroom insert") ]
+	</div>
+}
+
+
+:: bar drug backroom insert
+{
+	Before you're even sure what's happening, he rips off your pants and slaps your ass. His strong fingers digs into your soft sides before he presses close and forces himself into you, whether you're ready for him or not.(print:"\n\n")
+	
+	(display:"sex doggy transactional")
+	(replace:?portrait)[(print:"<img class='border' src='img/characters/sex/" + (text:$character's "id") + ".jpg' width='100%' height=auto>")]
+	(if:(twist:1,2) is 1)[
+		(if:$character's "race" is "black")[
+		  	(print:"<video src='img/scenes/generic/sex/pre/insert/bwc doggy b.mp4' autoplay='' loop='' muted='' playsinline/>")
+		](else:)
+		[
+			(print:"<video src='img/scenes/generic/sex/pre/insert/bwc doggy w.mp4' autoplay='' loop='' muted='' playsinline/>")
+		]
+	](else:)[
+		(print:"<img class='greyborder' src='img/scenes/characters/" + $character's "id" + "/sex/doggy/transactional insert " + (text:(random:1,4)) + ".jpg' width=100% height=auto>")
+	]
+	(set:$position to "doggy")
+	(display:"sex insertion")
+	(display:"play sound")
+	(print:"\n")
+	($passage_tags:"sex_insert") 
+	(print:"\n")
+	(if:$character's "identity" < 80)[
+		(print:"\n\n")Why is this turning you on?(print:"\n")
+		(set:$gain to 1)
+		(display:"gain arousal")
+	]
+
+	<div class='options'>
+	(if:($npc's "dominance" > 9) and ($npc's "age" >= 38))[
+		(link:"Daddy is going to fuck you now!")[(cs: "bar drug backroom sex wait") ]
+	]
+	(else:)[
+		(link:"This is happening!")[(cs: "bar drug backroom sex wait") ]
+	]
+	</div>
+}
+
+
+:: bar drug backroom sex wait
+{	
+	(set: $waitOptions to 
+		(dm: "img", $img, 
+		"sex loop", $doggy_loop, 
+		"talk1", "bar drug taken talk 1", 
+		"talk2", "bar drug taken talk 2", 
+		"talk3", "bar drug taken talk 3", 
+		"duration", (twist:60,90), 
+		"buttoneffect", 8, 
+		"buttonname", "Beg", 
+		"finish", "bar drug backroom sex wait finished", 
+		"mascpenalty", true, 
+		"buttontalk1", "bar drug taken beg 1", 
+		"buttontalk2", "bar drug taken beg 2", 
+		"buttontalk3", "bar drug taken beg 3",
+		"changescreen", false)
+	)
+	
+	(display:"wait progress begin")
+}
+
+
+:: bar drug taken talk 1
+{
+	(if:($npc's "dominance" > 9) and ($npc's "age" >= 38))[*(either:"Why is his old cock making you feel this way?","Daddy is pounding you hard.","With no concern for your wellbeing, Daddy slams into you.","The sound of Daddy thrusting against you fills the room.","It's so rough.","Your body sways and jiggles each time Daddy strikes deep.","You have to endure daddy's fucking for a while.","Daddy is having his way with you.", "Daddy's cock fills you and violates you.", "Daddy's cock fills your unprepared body.", "It's a strange sensation being taken and used like this.")*
+	]
+	(else:)[*(either:"Why is this even happening?","He's pounding you hard.","With no concern for your wellbeing, he slams into you.","The sound of him thrusting against you fills the room.","It's so rough.","Your body sways and jiggles each time he strikes deep.","You have to endure it for a while.","He is having his way with you.", "His cock fills you and violates you.", "His cock fills your unprepared body.", "It's a strange sensation being taken and used like this.")*
+	]
+}
+
+
+:: bar drug taken talk 2
+{
+	*(either:"He seems to have a lot of endurance.","You can feel him getting you so raw.","His cock is making you feel things.","He is so strong.","Your buns are stinging from the slaps he is giving them.","His girth makes you quiver.","He's using you like a cheap toy.","His fingers dig hard into your sides, holding you tightly.","Your new longer hair flies around your face in rhytmn with his needy thrusts.", "His forceful thrusts feels like it knocks the breath out of you.")*		  	
+}
+
+
+:: bar drug taken talk 3
+{
+	*(either:"Why is this making you feel so weird?","Each thrust makes you whimper.","This is what it's liked being used.","His cock fills you to the very brink.","Each deep thrust makes your mind fuzzy.","How does this make you feel?","How much can he endure. How much can you?","His thick rod sends little tingles up your spine despite yourself.", "You have to close you eyes as the filling sensation just grows and grows.")*
+}
+
+
+:: bar drug taken beg 1
+{
+	"(if:$stats's "sex as girl" is 0)[(either:"Please don't. Not like this.","Stop. I'm a virgin.", "Please. I've never done this before.")](else-if:(twist:1,2) is 1)[(either:"Please don't do this","Fuck","It hurts.","Oh my god","Fuck","Oh god no","Ohhh","Unnnmmmm","This is wrong")(either:"... ","! ")](if:(twist:1,3) is 1)[Your (either:"dick","cock","cock") (either:"is too big","feels so wrong inside me","hurts")," you (either:"groan","whimper","gasp").](else:)[(either:"It's not too late to stop this!","Why are you doing this?","Please have mercy!","This is wrong!","Please it's too big.","Let me go, please!","I'm not your toy!","You're hurting me.","It's too much!")"]    
+}
+
+
+:: bar drug taken beg 2
+{
+	(if:($character's "identity" < 61))[
+		(either:"You try to object but only moan instead.","This is too hot to object!", "Why are you getting so wet from his assaulting cock?", "Why do you enjoy being used?")
+	]
+	(else:)[
+		"(if:(twist:1,2) is 1)[(either:"Please noooo","Not like this","I'm not a slut","Stop","This. isn't. right","Oh fuck. Please. Don't","Umpfff","This doesn't feel good","This is wrong")(either:"... ","! ")](if:(twist:1,3) is 1)[Your (either:"dick","cock","cock") (either:"is too big","doesn't belong inside me","hurts")" you (either:"groan","whimper","gasp").](else:)[(either:"We can work something out!","Why does it feel like this?","Mercy, please!","This isn't right!","Please I can't handle this.","Don't...","I'm not your whore!","You're hurting me.","I beg you!")"]
+	]
+}
+
+
+:: bar drug taken beg 3
+{
+	(if:(twist:1,3) is 1)["(either:"Hnnnggg","Unnnn","FFfffffuuuuuu.","Oh my goooo","Fuck","Ohhh","Nrkkk","Aaaaa")(either:"... ","! ")"]
+	(if:(twist:1,2) is 1)[
+		(either:"It's hard to focus on something to say with a cock buried inside you.","You try to protest but only mewling sounds comes out","Your voice is almost lost in the sound of his cock thrusting into you.")
+	]
+	(else-if:($character's "identity" < 76 and $character's "identity" > 50))[
+		(either:"It is weird that being violated in this way feels so good to you!","Why is this making you moan?", "You feel so violated being used like this but also strangely hot!?")
+	]
+	(else-if:($character's "identity" < 51))[
+		(either:"Being violated in this way makes you feel so good.","Little moaning sounds are all that comes out.", "Why is being forcibly pilled and taken like this turning you on?")
+	]
+	(else:)[
+		(print:"\n")
+		"(either:"Please don't cum in me.","Don't give me a creampie!","Please pull out.",,"I can't...","Noooooo....","It's too much!")"
+	]
+}
+
+
+:: bar drug backroom sex wait finished
+{
+	(masteraudio: 'stopall')
+	(set:$orgasms to 0)
+	(print:"<img class='border' src='img/characters/emotion/surprise/" + (text:$character's "id") + ".jpg' width='100%' height=auto>")
+	Oh wow. This isn't really happening, is it? And why are your body burning with desire? Are you really going to cum on your violator's cock?
+	(print:"\n")
+	(if:$character's "identity" < 45)[
+		Why does it feel so very good being used like this?(print:"\n")
+		(set:$gain to 5)
+		(display:"gain arousal")
+		(print:"\n\n")
+	]
+	(else-if:$character's "identity" < 60)[
+		Why is this making you so wet? (print:"\n")
+		(set:$gain to 3)
+		(display:"gain arousal")
+		(print:"\n\n")
+	]
+	(else-if:$character's "identity" < 80)[
+		Why is this so hot? (print:"\n")
+		(set:$gain to 1)
+		(display:"gain arousal")
+		(print:"\n\n")
+	]
+	
+		
+	(display:"sex doggy transactional")
+
+	<!-- "backdrop","scenes/characters/" + $character's "id" + "/sex/doggy/transactional " + (text:(twist:1,4)) + ".mp4", -->
+	<!--
+	(set:$blackjack_params to (dm:
+		"challenge","resist the pleasure.",
+		"near victory","dynamic",
+		"near defeat","dynamic",
+		"skill check","orgasm control",
+		"skill check difficulty",50,
+		"difficulty","medium",
+		"npc","enabled",
+		"victory","Good job!",
+		"defeat","Shit...",
+		"points to win",20,
+		"type","sale",
+		"points",10,
+		"result passage","bar drug backroom dont cum finished",
+		"backdrop",$select_position's video
+	))
+	(set:$blackjack_params's "skill check difficulty" to ((get_pleasure:) * 5) + ((arousal:) * 5))
+	(set:$blackjack_params's "good action" to (twirl:"resist the pleasure","reduce your pleasure gain"))
+	(set:$blackjack_params's "bad action" to "succumb to the pleasure")
+	($cs:"tower blocks initialize")(display:"play sex loop")
+	(set:$scene's "events" to $scene's "events" + (a:"get fucked"))
+	-->
+
+	
+	<div class='options'>
+	(link:"Try not to cum.")[{
+		(set:$quicktime_params to (dm:
+			"objective","Don't cum!",
+			"skill check","orgasm control",
+			"skill check difficulty",50,
+			"timing message","but not faster than he fucks you.",
+			"result passage","bar drug backroom dont cum finished",
+			"backdrop",$doggy_img,
+			"sex loop",$doggy_loop,
+			"time",35,
+			"rhythm",$doggy_rhythm,
+			"interrupt passage","bar drug backroom sex wait finished interrupt",
+			"type","resist cum",
+			"interrupts", 3)
+		)
+		(cs: "dont cum initialize")
+		 
+	}]
+	</div>
+}
+
+
+
+
+
+:: bar drug backroom sex wait finished interrupt
+{
+	(set:$desc to (either:"he talks","you think"))(if:$position is "doggy" and (twist:1,2) is 1)[(set:$desc to "spank")]
+	(if:$desc is "he talks")[(either:"He taunts you.","He grunts as he goes deep.","He's balls deep inside you.","He laughs at your moans.","He laughs at you.")]
+	(if:$desc is "you think")[*(either:"I'm not sure if I can handle this...","He's going so deep...","I think I'm gonna go crazy...","Shit... it feels way too good...","Must... resist...")*]
+	(if:$desc is "spank")[He gives your (print:$character's "butt") ass a spank.(set:$se to "slap " + (text:(random:1,4)))(display:"play sound")]
+}
+
+
+:: bar drug backroom dont cum finished
+{
+	(if:$result is "fail")[
+		(cs: "bar drug character cums")
+		 
+		<div class='options'>
+			(link:"Cum")[(cs: "bar drug character cums") ]
+		</div>
+	]
+	(else:)[
+		(cs: "bar drug he cums")
+		 
+	]
+}
+
+
+:: bar drug character cums
+{
+	
+	<div class='top_left_pic'>
+		(print:"<img class='border' src='img/" + $doggy_moan_pic + "' width='100%' height=auto>")
+  	</div>
+	(set:$orgasm_type to "sex")
+	(display:"describe pussy")
+	(display:"npc describe cock")
+	(display:"sex transactional orgasm text")
+  	(print:"\n\n")
+	(display:"sex orgasm")	
+	(display:"play sound")
+  	(print:"\n\n")
+  	(display:"npc describe cock")
+	(display:"sex transactional orgasm aftershock text")
+	(print:"\n\n")
+
+	(set:$gain to -1)
+	(display:"gain masculinity")
+	(print:"\n")
+	(set:$gain to -1)
+	(set:$shame to 2)
+	(display:"refresh stats")
+
+	($register_orgasm:)
+
+	($passage_tags:"orgasm_sex") 
+		
+	<div class='options'>
+		(link:"How shameful")[(cs: "bar drug he cums") ]
+	</div>
+}
+
+
+:: bar drug he cums
+{
+	(set:$sex_loop to 0)(display:"play sex loop")
+	(set:$se to "splat " + (text:(random:1,5)))(display:"play sound")
+	(display:"refresh portrait")
+	(if:$result is "pass")[
+		You shake your head, refusing to give in to what you're feeling, riding out the almost there orgasm without ever letting it tip over the edge into more. But just as you're coming down, at last, you hear him grunt behind you, then feel his cock twitch. "Fuck, take it! Take it all!"
+	](else:)[
+		Your violator grunts behind you. "Mmmh fuck, that's so good. I'm going to give you my load. Take it. Take it all."
+	]
+	(print:"\n")
+	(display:"sex creampie effects")
+	(display:"sex creampie image")
+	(nl:1)
+	(print:"<video src='img/"+ $img + "' autoplay='' loop='' muted='' playsinline/>")
+	(nl:1)
+	(if:$pill_taken is "Breeder")[
+		The moment you feel the first pulse of cum your vision goes white. You can't think, can't move, can't even *breathe* for several long moments as your whole body locks up, toes clenching and nipples going so hard they almost *hurt*.<br/><br/>
+		Then there's this aching wave of ecstasy, and your breath comes rushing back in with a gasp as you feel your pussy flutter and squeeze, milking his throbbing length for every last drop.<br/><br/>    
+	]
+	(display:"sex creampie")  
+	<div class='options'>
+		(link:"Next")[(cs: "bar drug after he cums") ]
+	</div>
+}
+
+:: bar drug after he cums
+{
+	(if:$drugpilled is 3)[(cs: "bar drug invitation start") ]
+	(else-if:$drugpilled > 3 and ((twist:1,2) is 1))[(cs: "bar drug invitation start") ]
+	(else:)[(cs: "bar drug first guy finishes up") ]
+}
+
+:: bar drug first guy finishes up
+{ 
+  	(print:"<img class='greyborder' src='img/places/bar/private room.jpg' width=100% height=auto>")   
+  	He pulls out eventually, cum leaking down your legs as he tucks himself away, seeming done with you. Before he leaves, though, he takes the time to rummage through your belongings.
+	(if:$character's "money" < 100)[
+		"Is that all you had? Here's some money. Buy yourself a pill before going to the bar next time."
+		(set:$character's "money" to $character's "money" + 50)
+		(set:$se to "kaching")
+		(display:"play sound")
+		(display:"refresh stats")
+	]
+	(else-if:$character's "money" > 1000)[
+		"Wow. You're loaded. Must be making a lot of money. Guess I'll charge you for the pill then."
+		(set:$character's "money" to $character's "money" - 100)
+		(set:$se to "kaching")
+		(display:"play sound")
+		(display:"refresh stats")
+	]
+	<br/><br/>
+	"See you around, honey buns" he says, his smile showing in his voice, before leaving you alone in the private room.
+
+	(set:$minigame to (dm:
+		"difficulty",6,
+		"babe type","clothed",
+		"cock type","nsfw",
+		"masculinity level",50,
+		"reason 1","You just got pilled and taken.",
+		"reason 2","How did it feel getting creampied?",
+		"reason 3","You look so vulnerable with cum leaking out of you.",
+		"afterwards","bar drug end"
+	))
+	(if:$orgasms is > 0)[
+		(set:$minigame to it + (dm:
+		"difficulty",7,
+		"reason 1","You just got pilled and taken, yet you still came on his cock.",
+		"reason 2","How did it feel cumming on his pill giving cock?",
+		"reason 3","He took you. Creampied you. Yet you still came. What does that make you?",
+		"afterwards","bar drug end"		
+		))
+	]
+
+	<div class='options'>
+		(set:$next to "bar drug end")
+		(display:"masculinity crisis link")
+	</div>
+}
+
+:: bar drug invitation start
+{
+	(print:"<img class='greyborder' src='img/places/bar/private room.jpg' width=100% height=auto>")
+  	He pulls out eventually, cum leaking down your legs as he tucks himself away, seemingly done with you. Or so you thought.(nl:2)
+	(if:$drugpilled is 3)[He goes to the door and opens it, letting in another guy. "This is the bitch everyone's been talking about. She is all ready for you. Although a bit used if you know what I mean." he grins.(nl:2)]
+	(else:)[He goes to the door and opens it, letting in another guy. "Your turn is up he says. She is all primed up and ready to use." he says laughing. (nl:2)]
+	
+	The other man hands him a bunch of bills. "Thanks a lot. I really need this."(nl:2)
+	(set:$se to "kaching")
+	(display:"play sound")
+	The new guy steps up to you and gives you quite a(either:" creepy"," scary", "n odd", " weird") smile. His fingers runs over your exposed reddened cheeks, his strong fingers exploring and teasing your abused behind.
+	He squeezes you, letting you feel his fingertips deeply massaging your buns. "Such an exquisite (print:$character's "butt") ass."(nl:2)
+	"Seeing as you've already had one creampie so far, I'll let you choose where the next one goes."(nl:1)
+
+	<div class='options'>
+		(link:"Ass")["Naughty but no!"]
+		(link:"Boobs")["No!"]
+		(link:"Creampie")[(cs: "bar drug invitation proceed") ]
+		(link:"Face")["Nope!"]
+	</div>
+}
+
+:: bar drug invitation proceed
+{
+	(set:$position to "doggy")
+	(display:"sex insertion")
+	(display:"insertion sounds")
+	(display:"play sound")
+	(set:_orginalnpc to $npc)
+	(display:"generate random guy")
+	"You really are a good girl aren't you?"
+	(replace:?portrait)[(print:"<img class='border' src='img/characters/sex/" + (text:$character's "id") + ".jpg' width='100%' height=auto>")]
+	(if:(twist:1,2) is 1)[
+		(if:$character's "race" is "black")[
+		  	(print:"<video src='img/scenes/generic/sex/pre/insert/bwc doggy b.mp4' autoplay='' loop='' muted='' playsinline/>")
+		](else:)
+		[
+			(print:"<video src='img/scenes/generic/sex/pre/insert/bwc doggy w.mp4' autoplay='' loop='' muted='' playsinline/>")
+		]
+	](else:)[
+		(print:"<img class='greyborder' src='img/scenes/characters/" + $character's "id" + "/sex/doggy/transactional insert " + (text:(twist:1,4)) + ".jpg' width=100% height=auto>")
+	]
+	He slides into you, taking you again, using you like a cheap whore that he paid for, which, incidentially, is what he just did.
+	His thrusts are hard and unrelenting, punishing your small female body with each one. 
+	However after what feels like forever but were probably just a minute or two, he slides out of you again.
+	"Guess he really did wear you down. Guess I'm gonna wreck that pretty face instead!"
+	<div class='options'>
+		(link:"oh no!")[(cs: "bar drug face gag") ]
+	</div>
+}
+
+:: bar drug face gag
+{
+	(set:$position to "bj rough")
+
+	(if:$character's "identity" < 80)[
+		(print:"\n\n")This is strangely arousing!
+		(print:"\n")
+		(set:$gain to 1)
+		(display:"gain arousal")
+	]
+	(display:"blowjob transactional facefuck " + $character's "id")
+	<div class='options'>
+		(link:"Don't gag!")[
+
+			(set:$backdrop to "scenes/characters/" + $img + ".mp4")
+			(set:$quicktime_params to (dm:
+				"objective","Don't gag!",
+				"points to win",35,
+				"points",15,
+				"skill check","gag reflex",
+				"skill check difficulty",80,
+				"timing message","but not faster than you're being face-fucked.",
+				"result passage","bar drug face end",
+				"time",30,
+				"rhythm",600,
+				"backdrop",$backdrop,
+				"sex loop",$sex_loop,
+				"interrupt passage","bar drug backroom sex wait finished interrupt",
+				"interrupts", 3
+				)
+			)
+
+			(cs: "dont cum initialize") 
+		]
+	</div>
+}
+
+:: bar drug face end
+{
+	(masteraudio: 'stopall')  
+  	(set:$ambience to "bar muffled ambience")
+	(display:"play ambience")
+	(if:$result is "fail")[
+		(set:$load to "unwilling")
+	]
+	(display:"sex cum on face")
+	(print:"<video src='img/"+ $img + "' autoplay='' loop='' muted='' playsinline/>")(nl:1)
+	(set:$his_choice to "face")
+	(if:$character's "identity" < 75)[
+		(display:"cum face description")
+	]
+	(else:)[
+		He holds his cock in front of your face and empties his filled balls on you. Ropes of cum hits you and covers your face. Drops of it hits your lip and tongue, filling you with his taste.
+		(print:"\n")
+		You can't help but to feel so very used, the ache in your jaw a constant reminder of what he just did to you.
+		(print:"\n")
+		(set:$gain to -1)
+		(display:"gain masculinity")
+		(print:"\n")
+	]
+	
+	(display:"his cum sounds")
+	(replace:?portrait)[(print:"<img class='border' src='img/characters/cum/" + (text:$character's "id") + ".jpg' width='100%' height=auto>")]
+	(set:$character's "status" to "cum")
+	(set:$npc_cum to $npc's "name")
+
+	(set:$minigame to (dm:
+		"difficulty",6,
+		"babe type","clothed",
+		"cock type","nsfw",
+		"masculinity level",50,
+		"reason 1","You just got pilled and taken.",
+		"reason 2","How did it feel getting creampied?",
+		"reason 3","You look so vulnerable with cum leaking out of you.",
+		"afterwards","bar drug end"
+	))
+	(if:$orgasms is > 0)[
+		(set:$minigame to it + (dm:
+		"difficulty",7,
+		"reason 1","You just got pilled and taken, yet you still came on his cock.",
+		"reason 2","How did it feel cumming on his pill giving cock?",
+		"reason 3","He took you. Creampied you. Yet you still came. What does that make you?",
+		"afterwards","bar drug end"		
+		))
+	]
+	(print:"\n")
+	"Mmmm 'thanks' for that!" He says while having the biggest smirk on his face. "You'll get the pleasure of leaving the bar with my cum all over your face. If you are lucky noone will notice. But don't count on it..."
+	With that he zips up and leaves you in room alone to ponder on what just happened to you.
+	(print:"\n\n")
+	<div class='options'>
+		(set:$next to "bar drug end")
+		(display:"masculinity crisis link")
+	</div>
+}
+
+
+:: bar drug end
+{	<!-- TODO fix for other exit checks rather than bar  -->
+	(if:$today_events does not contain "barstuck")[ 
+		(set:$today_events to $today_events + (a:"barstuck"))
+	]
+	(cs:"bar exit check")
+}

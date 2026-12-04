@@ -1,0 +1,272 @@
+:: corinthian task list
+{
+	<!-- Major todo. Make a good layout... -->
+	(set:$taskforplan to "")
+	(for: each _item, ...$coravailabletasks)[
+		(display: "cor title " + _item's "id")
+		(nl:1)
+		(display: "cor short description " + _item's "id")
+		(nl:1)
+		Skills used: (print: _item's "skills")
+		(nl:1)
+		Positive traits: (print: _item's "positivetags")
+		(nl:1)
+		Base pay: (print: _item's "payout")
+		(nl:1)
+		<div class='options'>
+			(link:"Choose")[
+				(set:$taskforplan to _item)
+				(display: "create task for plan")
+				(set:$next to "cor plan task description")
+				(display:"change screen")
+			]
+		</div>
+		(nl:2)
+	]
+	(nl:2)
+	(link:"Back")[
+		(set:$taskforplan to (dm:))
+		($cs:'corinthian main menu screen')
+	]	
+}
+
+
+:: create task for plan
+{
+	(set:_newtask to (dm:))
+
+	(set:_newtask's "id" to $taskforplan's "id")
+	(set:_newtask's "type" to $taskforplan's "type")
+	(set:_newtask's "success" to $taskforplan's "success")
+	(set:_newtask's "fail" to $taskforplan's "fail")
+	(set:_newtask's "critfail" to $taskforplan's "critfail")
+	(set:_newtask's "critsuccess" to $taskforplan's "critsuccess")
+	(set:_newtask's "participants" to $taskforplan's "participants")
+	(set:_newtask's "length" to $taskforplan's "length")
+	(set:_newtask's "occurrence" to $taskforplan's "occurrence")
+	(set:_newtask's "payout" to $taskforplan's "payout")
+	(set:_newtask's "positivetags" to (a:))
+	(set:_newtask's "negativetags" to (a:))
+	(set:_newtask's "skills" to (a:))
+
+	(for: each _ptag, ...$taskforplan's "positivetags")[
+		(set:_newtask's "positivetags" to it + (a:_ptag))
+	]
+	(for: each _ntag, ...$taskforplan's "negativetags")[
+		(set:_newtask's "negativetags" to it + (a:_ntag))
+	]
+	(for: each _skill, ...$taskforplan's "skills")[
+		(set:_newtask's "skills" to it + (a:_skill))
+	]
+
+	<!-- initialize needed variables -->
+	(set:_newtask's "party" to (a:))
+	(set:_newtask's "currentlength" to $taskforplan's "length")
+	(set:$taskforplan to _newtask)
+}
+
+
+:: cor plan task description
+{
+	(display: "cor title " + $taskforplan's "id")(nl:2)
+	(display: "cor description " + $taskforplan's "id")(nl:2)
+
+	<div class='options'>
+		(link:"Plan")[
+			(set:$next to "cor plan task")
+			(display:"change screen")
+		]
+		(link:"Back")[
+			(set:$next to "corinthian task list")
+			(display:"change screen")
+		]
+	</div>
+}
+
+
+:: cor plan task
+{
+	<!-- Show mission brief. Add employee(s) to the mission -->
+    <!-- show list of girls available for task. With a select button. select button updates mission planning, available tag and mission calculation -->
+	(display: "cor title " + $taskforplan's "id")(nl:1)
+	(display: "cor short description " + $taskforplan's "id")(nl:2)
+
+	|mission_success>[
+	
+	]
+	(display: "update mission success")(nl:1)
+    
+	|mission_girls>[
+		
+	]
+	(display: "update mission girls")(nl:1)
+
+}
+
+
+:: cor reset taskforplan
+{
+	<!--
+	(set:_id to $taskforplan's "id")
+	(set:$coravailabletasks to it - (a:$taskforplan))
+	(display: )
+	-->
+	(for: each _part, ...$currentmission's "party")[
+        (for:  _person where _person's 'name' is _part's 'name', ...$corinthianpersons)[
+            (set:_person's 'active' to false)
+        ]
+    ]
+	(set:$taskforplan to (dm:))
+    (set:$currentmission to (dm:))
+}
+
+
+:: corinthian available task list
+{
+	(set: $cortasks to (a:))
+	(display: "corinthian add missions")
+	(set: $coravailabletasks to (a:))
+	(for: each _task, ...$cortasks)[
+		<!-- do not add to available missions if in active missions.  -->
+		(set: _shouldAdd to true)
+		(for: each _amiss, ...$activemissions)[
+			(if:_amiss's "id" is _task's "id")[
+				(set: _shouldAdd to false)
+			]
+		]
+		(if: _shouldAdd)[
+			(set: _randomvalue to (twist: 1, 100))
+			(for: each _effect, ...$coreffects)[
+				(if:_effect's "id" is "scout")[
+					(set: _randomvalue to it - 10)
+				]
+			]
+			(if: _task's "occurrence" >= _randomvalue )[
+				(set: $coravailabletasks to it + (a: _task))
+			]
+			<!-- purely for debug
+			(else:)[
+				(nl:1)(print: "removing due to occurrence: " + _task's "id")(nl:1)
+				Occurrence: (print: _task's "occurrence")(nl:1)
+			]
+			-->
+		]
+	]
+	<!-- shuffle the array so we can use the first 6 -->
+	<!-- 
+	(if: $coravailabletasks's length > 6 )[
+		(set: $coravailabletasks to (shuffled: $coravailabletasks))
+	]-->
+}
+
+
+:: update mission success
+{
+	(replace:?mission_success)[
+		(set:_playerinmission to false)
+		Participants:(nl:1)
+		(for: each _partymember, ...$taskforplan's "party")[
+			(if:_partymember's "origin" is "player")[
+				(set:_playerinmission to true)
+			]
+			(print: _partymember's "name")(nl:1)
+		]
+		(nl:1)
+		Mission success %: (print: $taskforplan's "success")(nl:1)
+		Mission fail %: (print: $taskforplan's "fail")(nl:1)
+		Mission critical success %: (print: $taskforplan's "critsuccess")(nl:1)
+		Mission critical fail %: (print: $taskforplan's "critfail")(nl:2)
+
+        <div class='options'>
+        (if:(($taskforplan's "party")'s length) is $taskforplan's "participants")[
+            (link:"Accept")[
+                (if:(($taskforplan's "party")'s length) is $taskforplan's "participants")[
+					(if:(_playerinmission) and ($character's "reluctance" > (twist:7,9)))[
+						<mark>You have a change of heart due to your reluctance of (print:" ")(print:$character's "reluctance").</mark>
+						(set:$today_events to it + (a:"correluctant"))
+					]
+					(else:)[
+						(set:$activemissions to it + (a:$taskforplan))
+
+						<!-- remove from available missions --> 
+						(set:_tasktoremove to (find:_item where (_item's id) is ($taskforplan's id), ...($coravailabletasks)))
+						(set:$coravailabletasks to it - _tasktoremove)
+						(set:$next to "corinthian main menu screen")
+						(display:"change screen")
+					]
+                ]
+                (else:)[
+                    <!-- todo handle wrong number of participants here -->
+                ]     
+		    ]
+        ]
+		(link:"Back")[
+			(display:"cor reset taskforplan")
+			(set:$next to "corinthian task list")
+			(display:"change screen")
+		]
+		</div>
+	]
+}
+
+
+
+:: update mission girls
+{
+	(replace:?mission_girls)[	
+		Select whom you want to assign:(nl:1)
+        (for: _girl where _girl's "active" is false, ...$corinthianpersons)[
+			<!-- filter out player if $today_events cotains (a:"correluctant")) -->
+			(if: (_girl's "origin" is "player") and ($corinthiandiff is not "easy") and ($today_events contains "correluctant"))[
+				(continue:)
+			]
+			(unless:(_girl's "traits" contains "assistant") and (_girl's "origin" is "cor"))[
+				<div class='top_left_third'><div class='options'>
+				(print:"<img class='greyborder' src='" + _girl's img + "' width=100% height=auto>")
+				(print: _girl's "name")(nl:1)
+				(if:$taskforplan's "skills" contains "sex")[($highlight:[Sex:])](else:)[Sex:] (print: _girl's "sex")(nl:1)
+				(if:$taskforplan's "skills" contains "charm")[($highlight:[Charm:])](else:)[Charm:] (print: _girl's "charm")(nl:1)
+				(if:$taskforplan's "skills" contains "blowjob")[($highlight:[Blowjob:])](else:)[Blowjob:] (print: _girl's "blowjob")(nl:1)
+				(if:$taskforplan's "skills" contains "dance")[($highlight:[Dancing:])](else:)[Dancing:] (print: _girl's "dance")(nl:1)
+				(set: _firstentry to true)
+				(set:_text to "")
+				(for: each _trait, ..._girl's "traits")[
+					(if:_firstentry is true)[(set: _firstentry to false)]
+					(else:)[(set:_text to it + "\, ")]
+					(if:$taskforplan's "positivetags" contains _trait)[
+						(set:_texttrait to (upperfirst: _trait))
+						(set:_text to it + (text:"<b>" + _texttrait + "</b>"))
+					]
+					(else-if:$taskforplan's "negativetags" contains _trait)[
+						(set:_texttrait to (upperfirst: _trait))
+						(set:_text to it + (text:"<s>" + _texttrait + "</s>"))
+					]
+					(else:)[
+						(set:_text to it + (upperfirst: _trait))
+					]
+				]
+				(if:(_girl's "traits")'s length > 2)[
+					(set:_short to (substring: _text, 1, 19))
+					(set:_short to it + "...")
+					($show_tooltip:[(print:_short)], [(print:_text)])
+				]
+				(else:)[
+					(print:_text)
+				]
+				(nl:1)
+				(unless:(($taskforplan's "party")'s length) >= $taskforplan's "participants")[
+					(print:"(link:'Select')[
+						(set:_girl's 'active' to true)
+						(set:$taskforplan's 'party' to it + (a:_girl))
+						(set: $currentmission to $taskforplan)
+						(display: 'cor calculate percentages')
+						(display: 'update mission success')
+						(display: 'update mission girls')
+						]
+					")
+				]
+				</div></div>
+			]	
+		]
+	]
+}

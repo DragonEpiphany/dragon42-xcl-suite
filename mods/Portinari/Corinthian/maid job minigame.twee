@@ -1,0 +1,375 @@
+:: cor minigame initialize
+{
+    (set:$style to "cor clean")
+    (set:$corcleangame to "playing")
+
+    <style id="cor-clean-inline-style">
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: Arial, sans-serif;
+    }
+    #game-container {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+    }
+    canvas {
+      border: 4px solid #4CAF50;
+      border-radius: 8px;
+      cursor: crosshair;
+      image-rendering: pixelated;
+      display: none;
+    }
+    #score-display {
+      font-size: 24px;
+      color: #FFD700;
+      margin-top: 10px;
+      text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+      display: none;
+    }
+    #timer-display {
+      font-size: 24px;
+      color: #FFD700;
+      margin-top: 5px;
+      text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+      display: none;
+    }
+    #game-over {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background-color: rgba(0, 0, 0, 0.8);
+      padding: 20px;
+      border-radius: 10px;
+      box-shadow: 0 4px 8px rgba(0, 0, 0, 0.5);
+      display: none;
+      color: #FFD700;
+    }
+    h1 {
+      color: #FFD700;
+      margin-bottom: 10px;
+      text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+    }
+    p {
+      color: #FFF;
+      margin-bottom: 20px;
+      text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+    }
+    #loading {
+      color: #FFD700;
+      font-size: 20px;
+      margin-top: 20px;
+    }
+    #instructions {
+      color: #FFD700;
+      font-size: 18px;
+      margin-bottom: 10px;
+      text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+      display: none;
+    }
+    #menu-screen {
+      display: block;
+    }
+    .hidden {
+      display: none !important;
+    }
+  </style>
+
+  <div id="game-container">
+    <div id="menu-screen">
+      <h1>Clean the Trash!</h1>
+      <p>Click on trash items to clean them up!</p>
+      <div id="loading">Loading background...</div>
+      <button id="start-btn">Start Game</button>
+    </div>
+    <p id="instructions">Click on trash items to clean them up!</p>
+    <div id="score-display">Score: 0</div>
+    <div id="timer-display">Time: 10</div>
+    <canvas id="cor-maid-canvas" width="800" height="600"></canvas>
+    <div id="game-over">
+      <h2 id="game-over-title">Game Over!</h2>
+      <p id="game-over-message">You cleaned 0 trash items!</p>
+    </div>
+  </div>
+
+    <script after>
+    console.log('Clean the Trash: Script loaded, initializing game...');
+    // Game setup
+    // Wait a tiny moment to ensure Harlowe renders the DOM
+    setTimeout(function() {
+        console.log('DOM ready, initializing game...');
+        const canvas = document.getElementById('cor-maid-canvas');
+        console.log('initialized canvas');
+        const ctx = canvas.getContext('2d');
+        const scoreDisplay = document.getElementById('score-display');
+        const timerDisplay = document.getElementById('timer-display');
+        const gameOverScreen = document.getElementById('game-over');
+        const gameOverTitle = document.getElementById('game-over-title');
+        const gameOverMessage = document.getElementById('game-over-message');
+        const startBtn = document.getElementById('start-btn');
+        const loadingDisplay = document.getElementById('loading');
+        const instructions = document.getElementById('instructions');
+        const menuScreen = document.getElementById('menu-screen');
+
+        // Background image
+        const bgImage = new Image();
+        bgImage.src = window.XCLMedia?.toUrl("img/corinthian/corinthian room 1.jpg") || "corinthian/corinthian room 1.jpg";
+        console.log('initialize done');
+    
+
+    // Trash icons (emoji)
+    const trashIcons = [
+      { emoji: '🧴', name: 'Bubba Zipple', size: 34 },
+      { emoji: '🍑', name: 'Peach', size: 38 },
+      { emoji: '🩲', name: 'Underwear', size: 38 },
+      { emoji: '💄', name: 'Lipstick', size: 36 },
+      { emoji: '🍭', name: 'Lollipop', size: 36 },
+      { emoji: '💊', name: 'Strange Pill', size: 34 },
+      { emoji: '🍪', name: 'Cookie', size: 32 },
+      { emoji: '🕸️', name: 'Spiderweb', size: 32 },
+      { emoji: '🍌', name: 'Banana Peel', size: 36 },
+      { emoji: '💦', name: 'Unknown Liquid', size: 32 }
+    ];
+
+    // Game state
+    let score = 0;
+    let needed = 0;
+    let timeLeft = 15;
+    let gameRunning = false;
+    let trashItems = [];
+    let timerInterval;
+    let spawnInterval;
+    let animationFrameId;
+    
+    // Game configuration variables (from Twine)
+    let difficulty = 50; // Default difficulty (1-100)
+
+    // Read configuration from Twine variables
+    function readTwineVariables() {
+
+      difficulty = Harlowe.API_ACCESS.STATE.variables.difficulty || 50;
+
+      // Ensure difficulty is between 1-100
+      difficulty = Math.max(1, Math.min(100, parseInt(difficulty)));
+      needed = 8 + ((Math.round(difficulty/10)) * 2)
+      if( difficulty > 75){
+        timeLeft--;
+      }
+      console.log('Clean the Trash: Initialized with difficulty =', difficulty);
+    }
+    
+    // Call to read variables when script loads
+    readTwineVariables();
+
+    // Create initial trash items (difficulty affects starting count)
+    function createTrash() {
+      trashItems = [];
+      // Map difficulty to initial trash: 1=5 items, 50=10 items, 100=20 items
+      let startingObjects = 7;
+      if(difficulty > 65){
+        startingObjects++;
+      }
+      if(difficulty > 75){
+        startingObjects++;
+      }
+      const initialCount = startingObjects;  // + Math.floor(difficulty / 5);
+      for (let i = 0; i < initialCount; i++) {
+        spawnTrash();
+      }
+    }
+
+    // Spawn a single trash item
+    function spawnTrash() {
+      console.log('spawning thrash');
+      const icon = trashIcons[Math.floor(Math.random() * trashIcons.length)];
+      const margin = 50; // Minimum distance from all edges (left, right, top, bottom)
+      trashItems.push({
+        x: Math.random() * (canvas.width - 2 * margin) + margin,
+        y: Math.random() * (canvas.height - 2 * margin) + margin,
+        icon: icon.emoji,
+        size: icon.size,
+        hitSize: icon.size + 10
+      });
+    }
+
+    // Check if click is on trash
+    function checkClickOnTrash(clickX, clickY) {
+      for (let i = trashItems.length - 1; i >= 0; i--) {
+        const trash = trashItems[i];
+        const dx = clickX - trash.x;
+        const dy = clickY - trash.y;
+        const distance = Math.sqrt(dx * dx + dy * dy);
+        if (distance < trash.hitSize / 2) {
+          trashItems.splice(i, 1);
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // Update game state
+    function update() {
+      if (!gameRunning) return;
+    }
+
+    // End game
+    function endGame() {
+      gameRunning = false;
+      clearInterval(timerInterval);
+      clearInterval(spawnInterval);
+      cancelAnimationFrame(animationFrameId);
+           
+      $corcleangame = "gameover";
+      if (score >= needed) {
+        gameOverTitle.textContent = 'You Win!';
+        gameOverTitle.style.color = '#FFD700';
+        $result = "pass";
+        $gain = score - needed;
+      } 
+      else {
+        gameOverTitle.textContent = 'Game Over!';
+        gameOverTitle.style.color = '#F44336';
+        $result = "fail";
+      }
+      gameOverMessage.textContent = `You cleaned ${score} trash items!`;
+      gameOverScreen.style.display = 'block';
+    }
+
+    // Start game
+    function startGame() {
+        console.log("Starting game!");
+      // Re-read variables in case they changed
+      readTwineVariables();
+      
+      // Hide menu
+      menuScreen.style.display = 'none';
+      
+      // Show game elements
+      canvas.style.display = 'block';
+      instructions.style.display = 'block';
+      scoreDisplay.style.display = 'block';
+      timerDisplay.style.display = 'block';
+      
+      gameRunning = true;
+      endrush = false;
+      scoreDisplay.textContent = `Score: ${score} / ${needed}`;
+      timerDisplay.textContent = `Time: ${timeLeft}`;
+      gameOverScreen.style.display = 'none';
+      
+      createTrash();
+      
+      // Start timer
+      timerInterval = setInterval(() => {
+        timeLeft--;
+        timerDisplay.textContent = `Time: ${timeLeft}`;
+        if (!endrush && timeLeft < 5) {
+          endrush = true;
+          for (let i = 0; i < 4; i++) {
+            spawnTrash();
+          }
+        }
+        if (timeLeft <= 0) {
+          endGame();
+        }
+      }, 1000);
+      
+      // Start trash spawning (difficulty affects speed)
+      const baseSpawnInterval = 800 + (difficulty * 10);
+      spawnInterval = setInterval(() => {
+        if (gameRunning) {
+          const spawnCount = 2;
+          for (let i = 0; i < spawnCount; i++) {
+            spawnTrash();
+          }
+        }
+      }, baseSpawnInterval + Math.random() * 100); // Add slight randomness
+      
+      // Start game loop
+      gameLoop();
+    }
+
+    // Draw game
+    function draw() {
+      // Clear canvas
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Draw background image if loaded
+      if (bgImage.complete && bgImage.naturalWidth > 0) {
+        ctx.drawImage(bgImage, 0, 0, canvas.width, canvas.height);
+      } else {
+        // Fallback: solid color background
+        ctx.fillStyle = '#1a1a1a';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+
+      // Draw semi-transparent overlay to make trash visible
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Draw trash items with icons
+      trashItems.forEach(trash => {
+        ctx.font = `${trash.size}px Arial`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        
+        // Shadow for better visibility
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+        ctx.fillText(trash.icon, trash.x + 2, trash.y + 2);
+        
+        // Main icon
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(trash.icon, trash.x, trash.y);
+      });
+    }
+
+    // Game loop
+    function gameLoop() {
+      update();
+      draw();
+      if (gameRunning) {
+        animationFrameId = requestAnimationFrame(gameLoop);
+      }
+    }
+
+
+    // Event listeners
+    canvas.addEventListener('click', (e) => {
+      if (!gameRunning) return;
+      
+      const rect = canvas.getBoundingClientRect();
+      // Account for border width
+      const borderWidth = 4;
+      const clickX = e.clientX - rect.left - borderWidth;
+      const clickY = e.clientY - rect.top - borderWidth;
+      
+      // Check if click hit any trash
+      if (checkClickOnTrash(clickX, clickY)) {
+        score++;
+        scoreDisplay.textContent = `Score: ${score} / ${needed}`;
+      }
+    });
+
+    startBtn.addEventListener('click', () => {
+        console.log("start button clicked");
+        startGame();
+        loadingDisplay.style.display = 'none';
+    });
+
+    // Hide loading once image is ready (loaded or failed)
+    bgImage.onload = function() {
+      loadingDisplay.style.display = 'none';
+    };
+
+    bgImage.onerror = function() {
+      bgImageLoaded = false;
+      loadingDisplay.style.display = 'none';
+      console.log('Clean the Trash: Background image failed to load, using fallback');
+      loadingDisplay.style.display = 'none';
+    };
+  }, 100);
+  </script>
+}

@@ -1,0 +1,545 @@
+:: corinthian initialize [initialize]
+{
+	(set: $activemissions to (a:))
+	(set: $selectedsecondincommand to "")
+	(set: $coravailabletasks to (a:))
+	(set: $corinthianpersons to (a:))
+	(set: $corinthianpreviousemployees to (a:))  
+	(set: $cortotalsuccessdays to 0)
+	(set: $corfailedinarow to 0)
+	(set: $taskforplan to "")
+	(set: $currentmission to "")
+	(set: $corcrewrespect to 6)
+	(set: $currentmissionstate to "")
+	(set: $corfacilities to (a:))
+	(set: $coreffects to (a:))
+	(set: $critfactor to 0.5)
+	(set: $cornpc to (dm:))
+	(set: $maxgirls to 5) 
+	(unless:$corinthianskip is "Normal" or $corinthianskip is "Night unlocked")[
+		(set:$corinthianskip to "Normal")
+	]
+	(set: $corboss to (dm:))
+	(set: $corinthiandiff to "normal")
+
+	<!-- corinthian maid event variables-->
+	(set:$mj_hired_Status to "not hired") <!-- possible values are "not hired", "hired" and "fired" -->
+    (set:$mj_dailypay to 40) <!-- What the PC is paid for doing a days work -->
+    (set:$cor_dog_couple to "not met")
+
+	(set:$corrent to 0)
+	(set:$cestage to 1) 
+}
+
+
+:: corinthian load [init_new]
+{
+	(if:$corboss does not contain "name")[
+		(if:$corinthianpersons's length is 0 )[
+			(display:"corinthian initialize")
+		]
+	]
+
+	(display:"cor boss generator")
+
+	(unless:$corrent > 0)[
+		(set:$corrent to 0)
+	]
+	(if: $corinthiandiff is not defined)[
+		(set: $corinthiandiff to "normal")
+	]
+	(if:$cleaningxp is defined)[
+		(if:$cleaningxp > 0)[
+			(set:$gain to $cleaningxp)
+			(set:$skill_check to "cleaning")
+			(set:$current_skill to $cleaning_talent)
+			(set:$skill_name to "Cleaning")
+			(set:$message to "($gain_base base x " + (text:$score_multiplier) + "x multiplier)")
+			(display:"generic gain xp calc")
+
+			(set:$cleaningxp to 0)
+		]
+	]
+
+	(set:_recruitednames to (a:))
+	(for: _person where _person's "origin" is "bargirl", ...$corinthianpersons)[
+		(set:_recruitednames to it + (a:(_person's "id")))
+		(if:$excluded_npcs_from_bar does not contain (a:(_person's "id")))[
+			(set: $excluded_npcs_from_bar to it + (a:(_person's "id")))
+		]
+	]
+
+	(if:$corinthianpreviousemployees is not defined or $corinthianpreviousemployees is 0)[
+		(set: $corinthianpreviousemployees to (a:))
+	]
+
+	(if:$cestage is not defined)[
+		(set:$cestage to 1)
+	]
+
+	(set:_girl to (find:_person where _person's "id" is "kimmykimm", ...($corinthianpersons)))
+	(if:_girl's length > 0)[
+		(set:$cornpc to _girl's 1st)
+		(if:$cornpc's "traits" does not contain "hypno")[
+			(set:$cornpc's "traits" to it + (a:"hypno"))
+		]
+	]
+
+	(display:"cor static dailies")
+}
+
+
+:: corinthian options [mod_options]
+{
+	Corinthian:
+	(_setting_button:
+		"$corinthianskip",
+		(a:"Normal","Night unlocked"),
+		"Unlocks the second job in the Corinthian immidiately. Not recommended for your first play through."
+	)
+	(_setting_button:
+		"$corinthiandiff",
+		(a:"easy","normal","hard"),
+		"Increases the difficulty of the mod. Mostly applicable to the night part."
+	)
+	(link:"Free stuck player")[
+		(set:_player to (find:_person where _person's "origin" is "player", ...($corinthianpersons)))
+		(if:_player's length > 0)[
+			(set:_player to _player's 1st)
+			(set:_player's 'active' to false)
+		]
+	]
+	(link:"Clean job list")[
+		(set: $activemissions to (a:))
+		(for: each _person, ...$corinthianpersons)[
+			(set:_person's 'active' to false)
+		]
+	]
+}
+
+:: corinthian dailies [daily]
+{
+	(for: each _mission, ...$activemissions)[
+		(if:_mission's "currentlength" > 0)[
+			(set: _mission's "currentlength" to it - 1)
+		]
+		(if:_mission's "currentlength" < 0)[
+			(set: _mission's "currentlength" to 0)
+		]
+	]
+
+	(display:"cor static dailies")
+}
+
+:: cor static dailies
+{
+	<!-- made to prevent additional decreases from loading the game -->
+	(unless:$global_events contains "cor promotion")[
+		(if:$corinthianskip is "Night unlocked")[
+			(set: $global_events to it + (a:"cor promotion"))
+		]
+	]
+
+	(activities: $global_events contains "cor promotion", "Corinthian Nights", "evening", false, "none", "🏨")
+	(activities: $mj_hired_Status is "not hired", "Corinthian Interview", "morning", false, "none", "🏨")
+	(activities: $mj_hired_Status is "hired", "Maid work", "morning", false, "none", "🏨")
+}
+
+:: corinthian any job [any_job_nightset]
+{
+	(if:$mj_hired_Status is "hired")[(set:$any_job to "true")(set:$any_job_list to it + (a:"Corinthian"))]
+}
+
+:: Corinthian Nights
+{
+	($passage_tags:"cor_night_arrival")
+
+	(display: "setup player for cor")
+
+	(if:(mod:"Corinthian AE"))[
+		(newtrack:'cor song 1','aud/corinthian/cor song 1.mp3')
+		(newtrack:'cor song 2','aud/corinthian/cor song 2.mp3')
+		(newtrack:'cor song 3','aud/corinthian/cor song 3.mp3')
+		(newtrack:'cor song 4','aud/corinthian/cor song 4.mp3')
+		(newtrack:'cor song 5','aud/corinthian/cor song 5.mp3')
+		(newtrack:'cor song 6','aud/corinthian/cor song 6.mp3')
+		(newtrack:'cor song 7','aud/corinthian/cor song 7.mp3')
+		(newtrack:'cor song 8','aud/corinthian/cor song 8.mp3')
+		(newtrack:'cor song 9','aud/corinthian/cor song 9.mp3')
+		(newtrack:'cor song 10','aud/corinthian/cor song 10.mp3')
+	]
+
+	(if:$global_events contains "cor first night")[
+		(cs: "corinthian event checker")
+	]
+	(else:)[
+		(cs: "corinthian start management event","next")
+	]
+	<!-- if first time go to "corinthian start management event" otherwise go to "corinthian main menu" -->
+}
+
+
+:: corinthian start management event
+{
+	(masteraudio: 'stopall')
+	(set:$current_location to "The Corinthian")
+	(set:$current_location_icon to "<img src='img/corinthian/corinthian.jpg' width=100% height=auto>")(set:$outfit_button to "show outfit")
+    (set:$location_params to (dm:
+        "name", "The Corinthian",
+        "crowded", "no",
+        "sleaze", 0,
+        "spike chance",0,
+		"spike passage","",
+        "intro passage", "",
+        "options passage", "corinthian options",
+        "ambience", "",
+        "changing location name", "Women's bathroom",
+        "changing location pic","<img class='greyborder' src='img/places/mall/bathroom.jpg' width=100% height=auto>",
+        "location refresh", "location and time and inventory no saving",
+        "tags", (a:),
+        "home", "",
+        "home option", ""
+    ))
+  	<!-- (set:$ambience to "bar muffled ambience")(display:"play ambience") -->
+
+	|status>[(display:"character status")]
+	<div class='top_right' data-simplebar>
+    |right_screen>[(display:"location and time")]
+	</div>
+	<div class='center_screen' data-simplebar>
+    |screen>[ 
+		(set:$global_events to it + (a:"cor first night"))
+		<!-- in short: if first time here: Select assistant. intro to girl. intro to options. Main menu. If second and further: main menu-->
+		(if:$drugging is "Non-con: Disabled")[
+			<!-- if non con is disabled then this part of the mod is probably not a desired part -->
+			//This part of the Corinthian have been disabled because of your content settings//
+
+			(nl:2)
+			<div class='options'>
+				(link:"Continue anyway")[
+					(cs:"corinthian night start screen","next")
+				]
+				(link:"Skip")[
+					(cs:"corinthian night exit")
+				]
+			</div>	
+		]
+		(else:)[
+			(cs:"corinthian night start screen","next")
+		]
+	]
+	<screen|</div>
+
+}
+
+
+:: corinthian event checker
+{
+	<!-- checks for daily events -->
+	<!-- sends player to standard day if no events -->
+	(if:$corfacilities's length > 1)[
+		(if:$global_events does not contain "cor rent")[
+			(display:"corinthian rent start event")
+		]
+		(else:)[
+			(set: _rentActive to false)
+			(for: each _mission, ...$activemissions)[
+				(if:_mission's "id" is "rent")[
+					(if:_mission's "currentlength" is 0)[
+						(set: _rentActive to true)
+						(set:$activemissions to it - (a:_mission))
+					]
+					(break:)
+				]
+			]
+			(if:_rentActive is false)[
+				(cs: "corinthian main menu","next")
+			]
+			(else:)[
+				(display:"cor resolution rent")
+			]
+		]	
+	]
+	(else:)[
+		(cs: "corinthian main menu","next")
+	]
+}
+
+
+
+:: corinthian main menu
+{
+	<!-- normal day after the inital event -->
+	<!-- Standard greetings -->
+	<!-- daily results from missions that ends today -->
+	<!-- options of what to do today. Send people on missions, what to do with yourself, etc. -->
+	
+	<!-- Possible actions:
+	- Tasks (Send victims to work)
+	- Training (Pick skill, victim and trainer)
+	- Recruiting helpers (Recruiting missions)
+	- Recruiting victims (Recruiting)
+	- Do administrative work (?)
+	- Talk to second in command (Keep simple in first release)
+	-->
+
+	(masteraudio: 'stopall')
+	(set:$current_location to "The Corinthian")
+	(set:$current_location_icon to "<img src='img/corinthian/corinthian.jpg' width=100% height=auto>")(set:$outfit_button to "show outfit")
+    (set:$location_params to (dm:
+        "name", "The Corinthian",
+        "crowded", "no",
+        "sleaze", 0,
+        "spike chance",0,
+		"spike passage","",
+        "intro passage", "",
+        "options passage", "corinthian options",
+        "ambience", "",
+        "changing location name", "Women's bathroom",
+        "changing location pic","<img class='greyborder' src='img/places/mall/bathroom.jpg' width=100% height=auto>",
+        "location refresh", "location and time and inventory no saving",
+        "tags", (a:),
+        "home", "",
+        "home option", ""
+    ))
+  	<!-- (set:$ambience to "bar muffled ambience")(display:"play ambience") -->
+
+	|status>[(display:"character status")]
+	<div class='top_right' data-simplebar>
+    |right_screen>[(display:"location and time")]
+	</div>
+	<div class='center_screen' data-simplebar>
+    |screen>[ 
+		<!--($cs:"corinthian main menu screen")-->
+		(display:"corinthian daily rapport")
+	]
+	<screen|</div>
+}
+
+
+<!--- :: corinthian main screen turn on-->
+:: corinthian main menu screen
+{
+	(masteraudio: 'stopall')
+
+	(unless:$today_events contains "corinthian spike check")[
+		(set: $today_events to it + (a:"corinthian spike check"))
+		<!-- workaround until I finish this part and finish the two events.
+		(if:($corfacilities's length > 2) and ($corcrewrespect < 6))[
+			(set:_assistant to (find:_person where _person's "traits" contains "assistant", ...($corinthianpersons)))
+			(set:$cornpc to _assistant's 1st)
+			(set:_rng to (twist:1,10))
+			(if:($cornpc's 'id' is "niamh") and (_rng is 10))[
+				(cs:"cor niamh menu event")
+			]
+			(else-if:$cornpc's 'id' is "freya" and (_rng is 10))[
+				(cs:"cor freya spike event")
+			]
+			(else:)[
+				(cs:"corinthian main menu screen")
+			]
+		]
+		(else:)[
+			(cs:"corinthian main menu screen")
+		]
+		-->
+		(cs:"corinthian main menu screen")
+	]
+	(else:)[
+		<div class='options'>
+			(link:"Jobs")[
+				(cs: "corinthian task list")
+			]
+			(link:"Training")[
+				(cs: "corinthian train start")
+			]
+			(link:"Facilities")[
+				(cs:"corinthian facilities")
+			]
+			(link:"Recruiting")[
+				(cs: "corinthian select recruiter")
+			]
+			(link:"Administrative work")[
+				(cs: "corinthian admin work")
+			]
+			(if:($global_events contains "corauction found"))[
+				(link:"Auction")[
+					(cs: "corinthian auction start")
+				]
+			]
+			(link:"Talk to your assistant")[
+				(cs:"corinthian assistant talk menu")
+			]
+			(link:"Done for the day")[
+				(cs: "corinthian check leave management")
+			]	
+		</div>
+		($passage_tags:"cor_night_menu")
+	]
+	
+	
+}
+
+
+:: cor niamh menu event
+{
+
+}
+
+
+:: cor freya spike event
+{
+	The evening at the Corinthian starts early, long before the brass doors open for the night's business. 
+	The lounge is quiet, the lights still low, and you're the only onein the basement. That's when she finds you.
+	Freya arrives, all silk blouses and warm smiles, belly protuding, and everyone agrees she's the friendliest face in the building.
+	So when she comes gliding across the lounge carrying a sweating glass of something bright and citrus, it doesn't occur to you to wonder why. 
+	"You look wrecked, sweetheart," she says, setting it down in front of you. "Hangover cure. My own recipe. Drink it before it gets cold."
+	She stands there waiting, watching you over the rim of her own coffee cup, her smile patient and warm. 
+	The glass sits on the bar in front of you, condensation pooling on the wood, the citrus smell sharp and sweet.
+	Take the drink, or leave it?
+
+	
+}
+
+
+:: corinthian options
+{
+	<div class='options'>
+		(link:"Corinthian main menu")[
+			(cs: "corinthian main menu screen")
+		]
+	</div>	
+}
+
+
+:: corinthian mc daily options
+{
+	<div class='options'>
+		(link:"Administration")[
+			(cs: "corinthian task list")
+		]
+		<!-- not yet implemented
+		(if:$character's "identity" < 60)[
+			(link:"Entertain clients")[
+				(set:$next to "corinthian mc entertain client")
+				(display:"change screen")
+			]
+		]	
+		-->
+	</div>
+}
+
+
+:: corinthian train select trainer
+{
+	Whom will train 
+	(print:"\n\n")
+	<div class='options'>
+		(link:"Cancel")[
+			(cs: "corinthian main menu screen")
+		]
+	</div>
+}
+
+
+:: corinthian check leave management
+{
+	<!-- make some checks here to see if mc have made an action and make a relevant event for the second in command if not? -->
+	(set: $iterator to 1)
+	|leavetext>[]
+	(nl:2)
+	|leavebutton>[]
+	(nl:1)
+	<!-- resolve end of day tasks here -->
+	(set: $missionstodisplay to (a:))
+	(for: _mission where _mission's "type" is "train", ...$activemissions)[
+		(set:$missionstodisplay to it + (a:_mission))
+	]
+	(for: _mission where _mission's "type" is "admin", ...$activemissions)[
+		(set:$missionstodisplay to it + (a:_mission))
+	]
+	(set:$activemissions to it - $missionstodisplay)
+
+	(if:$missionstodisplay's length > 0)[
+		(display:"cor play song")
+		(replace:?leavetext)[
+			(set:$currentmission to $missionstodisplay's ($iterator))
+			(display: "cor resolution " + ($missionstodisplay's ($iterator)'s 'type')) 
+		]
+		(display:"corinthian night leave events")
+	]
+	(else:)[
+		(display:"corinthian effect duration")
+		(display:"corinthian night exit")
+	]
+}
+
+
+
+
+:: corinthian night leave events
+{
+	(if: $iterator >= $missionstodisplay's length)[
+		(replace:?leavebutton)[
+			<div class='options'>
+			(link:"Leave for the night")[
+				(display:"song fade out")
+				(cs:'corinthian night exit')
+			]
+			</div>
+		]
+	]
+	(else:)[
+		(replace:?leavebutton)[
+			<div class='options'>
+			(link-repeat:"Next")[
+				(set: $iterator to it + 1)
+				(replace:?leavetext)[
+					(set:$currentmission to $missionstodisplay's ($iterator))
+					(display: "cor resolution " + ($missionstodisplay's ($iterator)'s 'type')) 
+				]
+                (if: $iterator >= $missionstodisplay's length)[
+                    (replace:?leavebutton)[
+                        <div class='options'>
+                        (link:"Leave for the night")[
+							(display:"song fade out")
+                            (cs:'corinthian night exit')
+                        ]
+                        </div>
+                    ]
+			    ]
+			</div>
+		    ]
+	    ]
+    ]
+}
+
+
+:: corinthian effect duration
+{
+	(set:_effectstoremove to (a:""))
+	(for: each _effect, ...$coreffects)[
+		(if:(_effect's "duration") > 0)[
+			(set:_effect's "duration" to it - 1)
+		]
+		(if:_effect's "duration" is 0)[
+			(set:_effectstoremove to it + (a:_effect))
+		]
+	]
+	(if:(_effectstoremove's length) > 0)[
+		(set:$coreffects to it - _effectstoremove)
+	]
+}
+
+:: corinthian night exit
+{
+	($passage_tags:"cor_night_exit")
+	(display:"advance time")
+}
+
+
+:: corinthian mc entertain client
+{
+	<!-- todo -->
+	<!-- mc takes a client of their own.-->
+}

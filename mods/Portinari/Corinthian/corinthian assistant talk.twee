@@ -1,0 +1,992 @@
+:: corinthian assistant talk menu
+{
+	(set:_assistant to (find:_person where _person's "traits" contains "assistant", ...($corinthianpersons)))
+	(set:$cornpc to _assistant's 1st)
+	(set:$select to $cornpc's "id")
+
+	(if:$cornpc's "origin" is "bargirl")[
+		(display:"load npc")
+		(set:$her_name to $npc's "name")
+		(set:$select to "normal")
+		(replace:?right_screen)[{
+			(display:"npc screen pic")
+			(display:"girl update npc image")
+			(display:"npc screen name")
+			|npc_meters>[]
+		}]
+	]
+	(else:)[
+		(replace:?right_screen)[{
+			(print:"<img class='greyborder' src='" + (text:$cornpc's "img") + "' width='100%' height=auto>")
+			<div class='shadow options'>
+				(print:$cornpc's "name")
+			</div>
+		}]
+	]
+
+    "How can I help you tonight?"(nl:1)
+
+    <div class='options'>
+		(link:"Active jobs")[
+			(cs:"corinthian mission list")
+		]
+		(link:"Girls")[
+			(cs:"corinthian girl list")
+		]
+		(unless:$today_events contains "corinthian assistant talk")[
+			(link:"Small talk")[
+				(cs:"corinthian assistant talk")
+			]
+		]
+		(unless:$today_events contains "corinthian assistant sex")[
+			(link:"Sex")[
+				(cs:'corinthian assistant sex')
+			]
+		]
+        (link:"Back")[
+			(replace:?status)[{
+				(display:"character status")
+			}]
+			(replace:?right_screen)[{
+				(display:"location and time")
+			}]
+			(cs:'corinthian main menu screen')
+			<!-- 
+			|status>[(display:"character status")]
+			<div class='top_right' data-simplebar>
+			|right_screen>[(display:"location and time")]
+			</div>
+			<div class='center_screen' data-simplebar>
+			|screen>[ 
+				(display:'corinthian main menu screen')
+			]
+			<screen|</div>
+			-->	
+		]
+	</div>
+}
+
+
+:: corinthian mission list
+{
+	(set: $iterator to 1)
+	|jobtext>[]
+	(nl:2)
+	|jobbutton>[]
+	(nl:1)
+	(set: $missionstodisplay to (a:))
+	(for: _mission where _mission's "type" is "mission", ...$activemissions)[
+		(set:$missionstodisplay to it + (a:_mission))
+	]
+
+    (if:($missionstodisplay's length) > 0)[
+        <!-- display missions here -->
+		(display:"corinthian display active job")
+    ]
+	(else-if:($activemissions's length) is 0)[
+		"There's currently no-one on any jobs. Maybe you should get on that?" she says.(nl:2)
+        <div class='options'>
+			(link:"Back")[
+				(cs:'corinthian assistant talk menu')
+			]
+		</div>
+	]
+    (else:)[
+		"There is no-one on a money making job.(if:$correspect < 5)[ Do you hate money?]"
+		(nl:2)
+		<div class='options'>
+			(link:"Back")[
+				(cs:'corinthian assistant talk menu')
+			]
+		</div>
+    ]
+
+	(display:"corinthian active job list button")
+}
+
+
+:: corinthian display active job
+{
+	<!-- todo decide whether success and tags are needed here? -->
+	(replace:?jobtext)[
+		"The currently active jobs are these:"(nl:2)
+        (set:$currentmission to $missionstodisplay's ($iterator))
+        (display: "cor title " + $currentmission's "id")(nl:1)
+		(display: "cor short description " + $currentmission's "id")(nl:2)
+
+		Participants:(nl:1)
+		(for: each _partymember, ...$currentmission's "party")[
+			(print: _partymember's "name")(nl:1)
+		]
+		(nl:1)
+		Base pay: (print: $currentmission's "payout")(nl:1)
+		Remaining days: (print: $currentmission's "currentlength")(nl:1)
+    ]
+
+}
+
+
+:: corinthian active job list button
+{
+	(if: $iterator >= $missionstodisplay's length)[
+		(replace:?jobbutton)[
+			<div class='options'>
+			(link:"Done")[
+				(cs:'corinthian assistant talk menu')
+			]
+			</div>
+		]
+	]
+	(else:)[
+		(replace:?jobbutton)[
+			<div class='options'>
+			(link-repeat:"Next")[
+				(set: $iterator to it + 1)
+				(display:"corinthian display active job")
+                (if: $iterator >= $missionstodisplay's length)[
+                    (replace:?jobbutton)[
+                        <div class='options'>
+                        (link:"Done")[
+                            (cs:'corinthian assistant talk menu')
+                        ]
+                        </div>
+                    ]
+			    ]
+			</div>
+		    ]
+	    ]
+    ]
+}
+
+
+:: corinthian girl list
+{
+	(set:$cornpc to "")
+	(set: $iterator to 1)
+	|girltext>[]
+	(nl:2)
+	|girlbutton>[]
+	(nl:1)
+    (if:($corinthianpersons's length) > 0)[
+		(display:"cor girl list sidenav")
+        <!-- display missions here -->
+		(display:"corinthian display girl")
+    ]
+    (else:)[
+        There's currently no girls. If you are reading this then please report this a bug!(nl:2)
+        <div class='options'>
+        (link:"Back")[
+			(cs:'corinthian assistant talk menu')
+		]
+		</div>
+    ]
+	(display:"corinthian girl list button")
+}
+
+:: cor girl list sidenav
+{
+	(replace:?right_screen)[
+		(set: _sidenaviterator to 1)
+		(for: each _npc, ...$corinthianpersons)[
+			(print:"(link: _npc's 'name')[
+				(set: _npc's 'number' to _sidenaviterator)
+				(set: $cornpc to _npc)
+				(display:'corinthian display girl')	
+			]")
+			(set: _sidenaviterator to it + 1)
+			(nl:1)
+		]
+	]
+}
+
+
+:: corinthian display girl
+{
+	(display:"cor girl list sidenav")
+	(replace:?girltext)[
+		(if:$cornpc is not "")[
+			<!-- handles sidenav calls-->
+			(set: _sidenaviterator to 1)
+			(set:_continue to true)
+			(for: each _npc, ...$corinthianpersons)[
+				(if:_continue)[
+					(if:_npc's "id" is $cornpc's "id")[
+						(set:$iterator to _sidenaviterator)
+						(set:_continue to false)
+						(display:"corinthian girl list button")
+					]
+					(else:)[
+						(set: _sidenaviterator to it + 1)
+					]
+				]
+			]		
+		]
+        (set:_currentgirl to $corinthianpersons's ($iterator))
+
+		(print:"<img class='greyborder' src='" + _currentgirl's img + "' width=50% height=auto>")(nl:1)
+		Name: (print: _currentgirl's "name")(nl:2)
+		
+		Skills:(nl:1)
+		Sex: (print: _currentgirl's "sex")(nl:1)
+		Blowjob: (print: _currentgirl's "blowjob")(nl:1)
+		Dancing: (print: _currentgirl's "dance")(nl:1)
+		Stamina: (print: _currentgirl's "stamina")(nl:1)
+		Charm: (print: _currentgirl's "charm")(nl:1)
+		Domination: (print: _currentgirl's "domination")(nl:2)
+		(set: _firstentry to true)
+		Traits: (for: each _trait, ..._currentgirl's "traits")[(if:_firstentry is true)[(set:_firstentry to false)](else:)[(print:"\, ")](print:(upperfirst:_trait))]
+		(nl:2)
+		(if: _currentgirl's "active")[
+			Is currently away on a job.
+		]
+		(else:)[
+			Is currently available for work.
+			(nl:2)
+			(unless:_currentgirl's "origin" is "player" or (_currentgirl's "traits" contains "assistant"))[
+				<div class='options'>
+					(link:"Release her")[
+						(set: $cornpc to _currentgirl)
+						(cs:'corinthian release girl')
+					]
+				</div>
+			]
+		]
+		
+    ]
+}
+
+
+:: corinthian release girl
+{
+	(print:"<img class='greyborder' src='" + $cornpc's img + "' width=50% height=auto>")(nl:2)
+	Are you sure you want to let (print:$cornpc's "name") go? (nl:2)
+	<div class='options'>
+		(link:"Release her")[
+			(set: $cornpc to _currentgirl)
+			(cs:'corinthian release girl result')
+		]
+		(link:"Return")[
+			(cs:'corinthian assistant talk menu')
+		]
+	</div>
+}
+
+
+:: corinthian release girl result
+{
+	(set: $corinthianpersons to it - (a:$cornpc))
+	(set: $corinthianpreviousemployees to it + (a:$cornpc's "id"))
+	You let (print:$cornpc's "name") go and she thanks you. (nl:2)
+	(if:$corcrewrespect < 10)[
+		(set:$corcrewrespect to it + 1 )
+		You gain a little respect from your crew. (nl:1)
+	]
+	(if:$excluded_npcs_from_bar contains (a:$cornpc's "id"))[
+        (set: $excluded_npcs_from_bar to it - (a:$cornpc's "id"))
+    ]
+	<div class='options'>
+		(link:"Continue")[
+			(cs:'corinthian assistant talk menu')
+		]
+	</div>
+}
+
+:: corinthian girl list button
+{
+	(if: $iterator >= $corinthianpersons's length)[
+		(replace:?girlbutton)[
+			<div class='options'>
+			(link:"Done")[
+				<div class='top_right' data-simplebar>
+				|right_screen>[(display:"location and time")]
+				</div>
+				(cs:'corinthian assistant talk menu')
+			]
+			</div>
+		]
+	]
+	(else:)[
+		(replace:?girlbutton)[
+			<div class='options'>
+			(link:"Done")[
+				<div class='top_right' data-simplebar>
+				|right_screen>[(display:"location and time")]
+				</div>
+				(cs:'corinthian assistant talk menu')
+			]
+			(link-repeat:"Next")[
+				(set:$cornpc to "")
+				(set: $iterator to it + 1)
+				(display:"corinthian display girl")
+                (if: $iterator >= $corinthianpersons's length)[
+                    (replace:?girlbutton)[
+                        <div class='options'>
+                        (link:"Done")[
+							<div class='top_right' data-simplebar>
+							|right_screen>[(display:"location and time")]
+							</div>
+                            (cs:'corinthian assistant talk menu')
+                        ]
+                        </div>
+                    ]
+			    ]
+			</div>
+		    ]
+	    ]
+    ]
+}
+
+
+:: corinthian assistant talk
+{
+	(set:$today_events to it + (a:"corinthian assistant talk"))
+	"Hi boss."(nl:2)
+	(if:$cornpc's "id" is "freya")[
+		(set:_rng to (twist:1,2))
+		(pic:"img/corinthian/freya " + (text:_rng) + ".jpg","","small")(nl:2)
+	]
+	(set:_talklist to (a:))
+	(if:($corinthianpersons's length) < 4)[
+		(set:_talklist to it + (a:"If you hire more people to work for you, then you will have a way to make more money."))
+	]
+	(if:($activemissions's length) is 0)[
+		(set:_talklist to it + (a:"There is currently noone on a job. If you don't send anyone to work, you wont make any money."))
+	]
+	(if:($character's "money" is < 250))[
+		(set:_talklist to it + (a:"You look quite poor. Find ways to make more money."))
+	]
+	(if:($character's "money" is > 10000))[
+		(set:_talklist to it + (a:"Look at moneybags over here. Maybe share some of that wealth with the rest of us?"))
+	]
+	(if:(is_fem:))[
+		(set:_talklist to it + (a:"Love the way you look today. You should put yourself to work as well. You'd do well."))
+	]
+	(else:)[
+		(if:$character's "masculinity" < 90) [
+			(set:_talklist to it + (a:"You should try taking a pill or two? Who knows, maybe you could be our highest earner."))
+		]
+		(else:)[
+			(set:_talklist to it + (a:"Looking good stud. But maybe try taking a pill or two? Who knows you could even be our highest earner. Or is the pimp life more for you?"))
+		]	
+	]
+	(if:($corfacilities's length < 2) or ($corfacilities does not contain "room"))[
+		(set:_talklist to it + (a:"You should expand with some facilities. If you build some rooms, you can recruit more people to work for you."))
+
+	]
+	(if:$character's "masculinity" < 65) [
+		(set:_talklist to it + (a:"You are really taking to the pill life aren't you? It suits you."))
+	]
+	<!-- todo add some texts based on each assistant as well? -->
+	(if:$cornpc's "id" is "freya")[
+		(if:$character's "masculinity" < 90) [
+			(set:_talklist to it + (a:"You should have a baby. You will love it."))
+		]
+		(set:_talklist to it + (a:"We should work on getting everyone pregnant."))
+	]
+
+	(set:_recruitednames to (a:))
+	(for: _person where _person's "origin" is "bargirl", ...$corinthianpersons)[
+		(set:_recruitednames to it + (a:(_person's "id")))
+	]
+	(set:_npc to (subarray:(twisted: ...(datanames:$npcs)) - $excluded_npcs_from_bar - _recruitednames - (a:"mariselle","alexia","stepsis","hailey"), 1, 1))
+	
+	(if:_npc's length is 0)[
+		(set:_talklist to it + (a:"There aren't lot of recruit subjects left, maybe you should find some. I heard that the lovers lab are a good place to find some."))
+	]
+
+
+	(set:_talk to ((twisted: _talklist)'s 1st))
+	"(print:_talk)"(nl:2)
+
+	<div class='options'>
+	(link:"Back")[
+		(cs:'corinthian assistant talk menu')
+	]
+	</div>
+}
+
+
+:: corinthian assistant sex
+{
+	(set:$today_events to it + (a:"corinthian assistant sex"))
+	<!-- will ofc vary a lot depending on which assistant is chosen -->
+	
+	(set:_assistant to (find:_person where _person's "traits" contains "assistant", ...($corinthianpersons)))
+	(set: $cornpc to _assistant's 1st)
+	
+	(set:$events to (a:"", ""))
+
+	(if:$cornpc's "traits" contains "hypno")[
+		(cs:"cor hypno sex")
+	]
+	(else-if:$cornpc's "traits" contains "breeder")[
+		(cs:"cor pregnant sex")
+	]
+	(else:)[
+		(cs:"cor standard sex")
+	]
+}
+
+:: cor standard sex
+{
+	<!-- only if male -->
+	(if:(isMale:))[
+		<!-- if bargirl check normal relationship scores. relationship attractiveness > 5. Or charm/fitness > 6  (and/or?). In all case relationship respect >= 0? -->
+		(if:$cornpc's "origin" is "bargirl")[
+			<!-- load relationship-->
+			(set:$npc_select to $cornpc's "id")
+			(display:"load relationship")
+			
+			(if:($relationship's "attraction" > 5) and ($corcrewrespect > 4))[
+				(display:"cor standard sex accept")
+			]
+			(else:)[
+				(display:"cor standard sex reject")
+			]
+		]
+		(else-if:(("effective level" of $charm_talent) > 6) or (("effective level" of $fitness_talent) > 6))[
+			(if:$corcrewrespect > 5)[
+				(display:"cor standard sex todo")
+			]
+			(else:)[
+				<!-- todo (display:"cor standard sex respect fail") -->
+				(display:"cor standard sex todo")
+			]
+		]
+		(else:)[
+			(if:$corcrewrespect > 7)[
+				(display:"cor standard sex todo")
+			]
+			(else:)[
+				<!-- (display:"cor standard sex respect fail") -->
+				(display:"cor standard sex todo")
+			]
+		]
+		<!-- crew respect check as well? -->
+		<!-- else check respect -->
+		<!-- sexscene -->
+	]
+	(else:)[
+		She takes a look over your feminine body. "I'm flattered but not really my thing. Sorry."(nl:2)
+		<div class='options'>
+		(link:"Back")[
+			(cs:'corinthian assistant talk menu')
+		]
+		</div>
+	]
+}
+
+
+:: cor standard sex respect fail
+{
+
+}
+
+:: cor standard sex todo
+{
+	You shouldn't be here. Please report this as a bug. (nl:2)
+
+	<div class='options'>
+	(link:"Back")[
+		(cs:'corinthian assistant talk menu')
+	]
+	</div>
+}
+
+
+:: cor standard sex reject
+{
+	"Unfortunately, for you, I don't think that's going to happen." she says.(nl:2)
+
+	(if:$cornpc's "traits" contains "bitch")[
+		"And I don't think it will ever happen in a million years." she adds with a sneer, before turning back to her work. (nl:2)
+	]
+
+	<div class='options'>
+		(link:"Back")[
+			(cs:'corinthian assistant talk menu')
+		]
+	</div>
+}
+
+
+:: cor standard sex accept
+{
+	
+	<!-- start sex scene -->
+	<!-- player gets points equal to round: stamina / 2 -->
+	<!-- each point is a chance to make npc cum -->
+	<!-- 
+	(set:$energy to (round:((get_fitness:)/2)))
+	(set:$max_energy to 5)
+	-->
+	(set:$your_pleasure_max to 10)
+	(set_npc_pleasure: 0)
+
+	(if:$character's "race" is "black")[(set:$img to "bbc")](else:)[(set:$img to "bwc")]
+	(set:$pc_race to (cond: $character's "race" is "black", "bbc", "bwc"))
+
+	(set:$select to "sex")
+	(set:$sex_events to (a:))
+
+	(set:$girl_select to $npc's "id")
+	(display:"girl sex tracks")
+
+	(display:"cor standard update sidebar")
+
+	(init_meters: "your", "stamina")
+	(init_meters: "npc", "npc_pleasure")
+	(insert_meters: "your", "stamina")
+	(insert_meters: "npc", "npc_pleasure")
+	
+	<!-- 
+	(insert_meters: "your", "energy", "first")
+	(insert_meters: "npc", "pleasure", "first")
+	-->
+	<!--  she strips. -->
+	<!-- show strip vid-->
+	(cs:'cor standard strip')
+
+
+	<!-- Loop-->
+	<!-- 1: player chooses what to do. BJ, missionary, riding, doggy. 2: each point is a scene where the player tries to please her. -->
+	
+	<!-- player choice -->
+
+	<!-- pleasure minigame depending on choice -->
+
+	<!-- if successfull and not bj. If likes + 10 pleasure/cum. If not like  +5 pleasure. $npc's "likes" or "dislikes"-->
+	<!-- if bj and successfull  + 1 pleasure -->
+
+	<!-- repeat until no more energy -->
+
+	<!-- 4: evaluate at the end according to below -->
+	<!-- she will gain 1 attraction if she comes once -->
+	<!-- player will gain 1 crew respect if she came more than once -->
+}
+
+
+:: cor standard strip
+{
+	(print:"<img class='greyborder' src='img/npc/girls/" + (text:"id" of $npc) + "/strip/1 2.jpg' width=30% height=auto>")
+	(nl:2)
+	(set:$npc's "events" to it + (a:"seen cock"))
+	(set:$position to "")
+	(display:'cor standard choice')
+}
+
+:: cor standard choice
+{
+
+	<!-- 1: player chooses what to do. BJ, missionary, riding, doggy, her choice (if femin or bitch + pleasure, if sub - pleasure) -->
+	(unless:($position is "") or ($events's last is "orgasm"))[
+		(print:"<img class='greyborder' src='img/npc/girls/" + (text:"id" of $npc) + "/strip/1 3.jpg' width=30% height=auto>")
+	]
+	(masteraudio: 'stopall')
+	<div class='options'>
+		(link:"Blow job ⚡⚡")[
+			(if:(checkdm: $cornpc, "traits", "contains", "likes assertive"))[
+				(if:(get_npc_pleasure:) < 9)[
+					(gain_npc_pleasure: 1)
+				]	
+			]
+			(cs:"cor standard bj")
+		]
+		(link:"Missionary ⚡⚡")[
+			(if:(checkdm: $cornpc, "likes", "contains", "missionary"))[
+				(gain_npc_pleasure: 1)
+			]
+			(cs:"cor standard missionary")
+		]
+		(link:"Riding ⚡⚡")[
+			(if:(checkdm: $cornpc, "likes", "contains", "riding"))[
+				(gain_npc_pleasure: 1)
+			]
+			(cs:"cor standard riding")
+		]
+		(link:"Doggy ⚡⚡")[
+			(if:(checkdm: $cornpc, "likes", "contains", "doggystyle"))[
+				(gain_npc_pleasure: 1)
+			]
+			(cs:'cor standard doggy')
+		]
+		(link:"Her choice ⚡⚡")[
+			(cs:'cor standard herchoice')
+		]
+	</div>
+}
+
+:: cor standard bj
+{
+	<!-- Show bj picture. Then go to "end of choice" . -->
+	(set:$position to "bj")
+	(set: $current_img to "npc/girls/" + $npc's "id" + "/sex/" + (text: $img) + "/bj " + (text:(twist: 1, 2)) + ".mp4")
+	(set: $sex_loop to "bj loop " + $npc's "id" + " " + (text: $img))
+	(display:"play sex loop")
+	(print: "<video disableRemotePlayback src='img/" + (text: $current_img) + "' autoplay='' loop='' muted='' playsinline/>")
+	(nl:1)
+	<div class='options'>
+		(link:"Enjoy")[
+			(cs:"cor standard result")
+		]
+	</div>
+}
+
+
+:: cor standard missionary
+{
+	<!-- start mini game. Then go to "end of choice" . see "girl sex" passage -->
+	(set:$position to "missionary")
+	(print:"<video disableRemotePlayback src='img/npc/girls/" + $cornpc's "id" + "/sex/" + (text:$img) + "/insert " + (text:$position) + ".mp4' autoplay='' loop='' muted='' playsinline/>")
+	(nl:1)
+	(display:"describe your cock")
+	(nl:1)
+	<!-- TODO - make better descriptions -->
+	(twirl:"you slide $your_cock into her pussy","you slowly insert yourself into her folds","you insert $your_cock","you finally insert $your_cock","you put $your_cock inside her","$your_cock enters her","$your_cock enters her pussy"). 
+	(set:$sex_loop to (text:$position) + " loop " + $cornpc's "id" + " " + (text:$img))
+	
+	(display:"play sex loop")
+	(nl:1)
+	<div class='options'>
+		(link:"Start")[
+			(cs:"cor standard missionary start")
+		]
+	</div>
+}
+
+
+:: cor standard missionary start
+{
+	(set: $current_img to "npc/girls/" + $npc's "id" + "/sex/" + (text: $img) + "/missionary " + (text:(twist: 1, 2)) + ".mp4")
+	(set:$sex_loop to (text:$position) + " loop " + $npc's "id" + " " + (text:$img))
+	(display:"play sex loop")
+	(set:$quicktime_params to (dm:
+		"difficulty","medium",
+		"skill check","active sex",
+		"skill check difficulty",(twist:50,80),
+		"victory","She liked that!",
+		"defeat","Too hard...",
+		"points to win",30,
+		"points",10,
+		"sequence",(a:"up","down","up","down","left","right"),
+		"quicktime timer",1,
+		"result passage","cor standard result",
+		"backdrop",$current_img
+	))
+	(cs:"quicktime initialize")
+}
+
+
+:: cor standard result
+{
+	<!-- redo this to use type so its generic -->
+	(if:$double_time is "true")[
+		(gain_npc_pleasure: 8)
+		(if:(checkdm: $cornpc, "likes", "contains", $position))[
+			(gain_npc_pleasure: 1)
+		]
+	]
+	(else-if:$result is "pass")[
+		(gain_npc_pleasure: 6)
+	]
+	(else:)[
+		(gain_npc_pleasure: 3)
+	]
+	(display:"cor standard end of choice")
+}
+
+
+:: cor standard riding
+{
+	<!-- start mini game. Then go to "end of choice" . -->
+	(set:$position to "riding")
+	(print:"<video disableRemotePlayback src='img/npc/girls/" + $cornpc's "id" + "/sex/" + (text:$img) + "/insert " + (text:$position) + ".mp4' autoplay='' loop='' muted='' playsinline/>")
+	(display:"describe your cock")
+	(nl:1)
+	(twirl:"she lowers herself onto","she sits down on","she impales herself on","she lowers her pussy onto","she starts riding") (twirl:"your dick","your cock","your cock"). 
+	(display:"play sex loop")
+	(nl:1)
+	<div class='options'>
+		(link:"Start")[
+			(cs:"cor standard riding start")
+		]
+	</div>	
+}
+
+
+:: cor standard riding start 
+{
+	(set: $current_img to "npc/girls/" + $npc's "id" + "/sex/" + (text: $img) + "/riding " + (text:(twist: 1, 2)) + ".mp4")
+	(set:$sex_loop to (text:$position) + " loop " + $npc's "id" + " " + (text:$img))
+	(display:"play sex loop")
+	(set:$quicktime_params to (dm:
+		"difficulty","medium",
+		"skill check","active sex",
+		"skill check difficulty",(twist:50,80),
+		"victory","She liked that!",
+		"defeat","Too hard...",
+		"points to win",30,
+		"points",10,
+		"sequence",(a:"up","down","up","down","left","right"),
+		"quicktime timer",1,
+		"result passage","cor standard result",
+		"backdrop",$current_img
+	))
+	(cs:"quicktime initialize")
+}
+
+
+:: cor standard doggy
+{
+	<!-- start mini game. Then go to "end of choice" . -->
+	(set:$position to "doggy")
+
+	(print:"<video disableRemotePlayback src='img/npc/girls/" + $cornpc's "id" + "/sex/" + (text:$img) + "/insert " + (text:$position) + ".mp4' autoplay='' loop='' muted='' playsinline/>")
+	(nl:1)
+	(display:"describe your cock")
+	(nl:1)
+	(twirl:"you slide $your_cock into her pussy","you slowly insert yourself into her folds","you insert $your_cock","you finally insert $your_cock","you put $your_cock inside her","$your_cock enters her","$your_cock enters her pussy"). 
+	(set:$sex_loop to (text:$position) + " loop " + $cornpc's "id" + " " + (text:$img))
+	(display:"play sex loop")
+	(nl:1)
+	<div class='options'>
+		(link:"Start")[
+			(cs:"cor standard doggy start")
+		]
+	</div>
+}
+
+
+:: cor standard doggy start
+{
+	(set: $current_img to "npc/girls/" + $npc's "id" + "/sex/" + (text: $img) + "/doggy " + (text:(twist: 1, 2)) + ".mp4")
+	(set:$sex_loop to (text:$position) + " loop " + $npc's "id" + " " + (text:$img))
+	(display:"play sex loop")
+	(set:$quicktime_params to (dm:
+		"difficulty","medium",
+		"skill check","active sex",
+		"skill check difficulty",(twist:50,80),
+		"victory","She liked that!",
+		"defeat","Too hard...",
+		"points to win",30,
+		"points",10,
+		"sequence",(a:"up","down","up","down","left","right"),
+		"quicktime timer",1,
+		"result passage","cor standard result",
+		"backdrop",$current_img
+	))
+	(cs:"quicktime initialize")
+}
+
+
+:: cor standard herchoice
+{
+	(set:_choicelist to (a:"bj","missionary","riding","doggy"))
+	
+	(if:(checkdm: $cornpc, "traits", "contains", "feminist"))[
+		(gain_npc_pleasure: 1)
+	]
+	(if:(checkdm: $cornpc, "traits", "contains", "bitch"))[
+		(gain_npc_pleasure: 1)
+	]
+	(if:(checkdm: $cornpc, "traits", "contains", "likes assertive"))[
+		(gain_npc_pleasure: -1)
+	]
+
+	(if:(checkdm: $cornpc, "likes", "contains", "doggystyle"))[
+		(set:_choicelist to it + (a:"doggystyle", "doggystyle"))
+	]
+	(if:(checkdm: $cornpc, "likes", "contains", "riding"))[
+		(set:_choicelist to it + (a:"riding", "riding"))
+	]
+	(if:(checkdm: $cornpc, "likes", "contains", "missionary"))[
+		(set:_choicelist to it + (a:"missionary", "missionary"))
+	]
+	
+	(set: _choice to (twirl:_choicelist))
+	(if:_choice is "bj")[
+		(cs:"cor standard bj")
+	]
+	(else-if:_choice is "missionary")[
+		(cs:"cor standard missionary")
+	]
+	(else-if:_choice is "riding")[
+		(cs:"cor standard riding")
+	]
+	(else-if:_choice is "doggy")[
+		(cs:'cor standard doggy')
+	]
+	(else:)[
+		(cs:'cor standard doggy')
+	]
+}
+
+:: cor standard end of choice
+{
+	<!-- (set:$energy to it - 1) -->
+	(gain_stamina: - 2)
+	(set:$select to "sex")
+	(if:((get_npc_pleasure:) > 9) and $position is not "bj")[
+		(display:"cor standard she cums")
+	]
+
+	(nl:2)
+
+	(if:(get_stamina:) < 2)[
+		(display:"cor standard player cum")
+	]
+	(else:)[
+		(display:"cor standard update sidebar")
+		(display:"cor standard choice")
+	]
+}
+
+
+:: cor standard update sidebar
+{
+	<!-- right sidebar needs $her_pleasure counter. -->
+	<!--(set:$her_pleasure to ($clamp:$her_pleasure,0,$her_pleasure_max))-->
+
+	(display:"npc screen update")
+	(insert_meters: "your", "stamina")
+	(insert_meters: "npc", "npc_pleasure")
+	<!-- 
+	(replace:?right_screen)[{
+		(display:"npc screen pic")
+		(display:"npc screen name")
+		(insert_meters: "npc", "pleasure", "last")
+		
+		(color:$palette_colors's 3rd)[
+			(display:"her pleasure meter")
+			(nl:1)
+		]
+		|right_options>[]
+		
+	}]
+	-->
+
+	<!-- left side bar needs energy counter -->
+	(display:"clamp masculinity")(display:"show portrait")(set:$stats_refresh to "refresh stats sex")(if:(is_male:))[(set:$character's "name" to $character's "male name")](else:)[(set:$character's "name" to $character's "female name")]
+	(display:"check buffs")(display:"refresh name")(replace:?stats)[(color:$palette_colors's 3rd)[
+		(nl:1)
+		(set:$energy to (clamp:$energy,0,$max_energy))
+		<!--
+		($show_tooltip_wide:[(print:'<div class="dual-bg-meter meter-stamina" style="--meter-percentage:' + (text:(round:($energy/$max_energy)*100)) +'%">' + (text:$energy) +' ⚡</div>')],[Stamina: $energy/$max_energy Your max stamina is defined by your fitness.])
+		-->
+	]
+	(nl:1)
+	(display: "stats table view")
+	](display:"update action points instantly")
+}
+
+:: cor standard she cums
+{
+	(set:$sex_loop to 0)
+	(display:"play sex loop")
+
+	(set:$se to "cum moan " + $npc's "id" + " " + (text:$img))
+	(display:"play sound")(if:$events's "last" is "breasts")[
+		(set:$position to "missionary")
+	]
+	(set:$events to $events + (a:"orgasm"))
+	(pic:"npc/girls/" + (text:"id" of $npc) + "/sex/orgasm/" + (text:(cond:$position is "lick","missionary",$position)) + ".jpg")
+	(if:(count:$events, "orgasm") is 1)[
+		(set_npc_pleasure: (twist:2,3))
+		<!--(set:$her_pleasure to (floor:$her_pleasure_max/(twist:2,3)))-->
+	]
+	(else:)[
+		(set_npc_pleasure: (twist:3,4))
+		<!-- (set:$her_pleasure to (floor:$her_pleasure_max/(twist:3,4))) -->
+	]
+	<!--  TODO (display:"npc screen update sex girl") updates right panel -->
+
+	($passage_tags:"girl_she_cums")
+
+	(if:(count:$events,"orgasm") is 1)[
+		(if:(twist:1,2) is 1)[
+			(if:(twist:1,2) is 1)[
+				(upperfirst:$her_name)'s](else:)[Her] (twirl:"legs shake","body convulses","eyes cross","eyes roll back","legs quiver and spasm","head rolls back") (twirl:"as she has a mind-blowing orgasm","as she cums, hard","as she has a powerful orgasm","as she cums").](else:)[(if:(twist:1,2) is 1)[(upperfirst:$her_name)](else:)[She] (twirl:"moans loudly as she cums","whimpers as she cums","cums, hard","has a powerful orgasm","moans and clutches you as she cums","moans, cumming").]](else-if:(count:$events,"orgasm") is 2)[(if:(twist:1,2) is 1)[(twirl:"And just like that,","She can't take it -","It's too much for her...","Wow...") (twirl:$her_name,"she") (twirl:"cums again","has another passionate orgasm","experiences another soul-shaking orgasm","shudders with a second breathtaking orgasm","orgasms again","cums again","cums a second time","just came again","just had her second orgasm").](else:)[(twirl:"She",(upperfirst:$her_name)) (twirl:"moans","squeals","whimpers") (twirl:"amidst her second orgasm","in the throes of her second orgasm","as she orgasms again","as she cums again","as she cums a second time").]](else-if:(count:$events,"orgasm") is 3)[(twirl:"She cums a 3rd time.","That was her third orgasm!","She came THREE times! Nice.","She has her third orgasm.","She experiences her blissful 3rd orgasm.")](else-if:(count:$events,"orgasm") > 3)[(set:_orgasms to (count:$events,"orgasm"))(twirl:"She has cum ","She has orgasmed ") (print:_orgasms) (twirl:"times now!","times.") (twirl:"Someone needs to hand you a prize.","You are a god!","She's not gonna be able to think straight later...","Your dick is her whole world now.")]
+}
+
+:: cor standard player cum
+{
+	<div class='options'>
+		(link:"Face")[
+			(set:$type to "facial")
+			(cs:"cor standard show cumshot")
+		]
+		(unless:$cornpc's "id" is "harley")[
+			(link:"Tits")[
+				(set:$type to "cum tits")
+				(cs:"cor standard show cumshot")
+			]
+		]
+		(unless:$position is "bj")[
+			(link:"Inside")[
+				(set:$type to "creampie")
+				(cs:"cor standard show cumshot")
+			]	
+		]	
+	</div>
+}
+
+
+
+:: cor standard show cumshot
+{
+	(remove_meters:)
+	(display:"girl cum corinthian")
+
+	[(set:$new_mood to (dm:
+		"mood","confident",
+		"emoji","😏",
+		"strength",10,
+		"length",4,
+		"cause","since you banged your hot assistant!",
+		"charm buff",1,
+		"intellect buff",0
+	))]
+
+	(nl:1)
+	<div class='options'>
+		(link:"Continue")[
+			(cs:"cor standard evaluate")
+		]
+	</div>
+}
+
+:: cor standard evaluate
+{
+	($register_orgasm:)
+	(if:(count:$events, "orgasm") is 1)[
+		(if:($relationship's "attraction" < 10))[
+			(set:$relationship's "attraction" to it + 1)
+		]
+		<!-- she will gain 1 attraction if she cum once -->
+	]
+	(else-if:(count:$events, "orgasm") > 1)[
+		<!-- player will gain 1 crew respect if she came more than once -->
+		(if:$corcrewrespect < 8)[
+			(if:($relationship's "attraction" < 10))[
+				(set:$relationship's "attraction" to it + 1)
+			]
+			(set:$corcrewrespect to it + 1 )
+			You gain a little respect from your crew. (nl:1)
+		]
+	]
+	(else:)[
+		<!-- player will lose 1 crew respect if she didnt cum -->
+		(set:$relationship's "attraction" to it - 1)
+		(if:$corcrewrespect > 2)[
+			(set:$corcrewrespect to it - 1)
+			You lose a little respect from your crew. (nl:1)
+		]
+	]
+	(nl:2)
+	<div class='options'>
+		(link:"Back to work")[
+			(cs:"corinthian assistant talk menu")
+		]
+	</div>
+}
+

@@ -1,0 +1,211 @@
+:: corinthian choose assistant
+{
+	(if:$corboss contains "name")[
+		(set:$npc to $corboss)
+	]
+	(else:)[
+		(display:"cor boss generator")
+	]
+	(display:"npc screen update")
+	
+	<!-- find npc in list --> 	
+	<!-- sorry no purple assistant. at least not as standard --> 
+	(set:_purplenames to (a:"")) 
+	(for: each _npc, ...(dmnames:$npcs))[
+		(unless: (a:"stepsis","alexia","mariselle") contains _npc)[
+			(if:(checkdm:$npcs,_npc,"contains", "purpled"))[
+				(if:"purpled" of _npc of $npcs is "true")[
+					(set:_purplenames to it + (a:("name" of _npc of $npcs)))
+				]
+			]
+		]
+	]
+	
+	(set:_select to (subarray:(twisted: ...(datanames:$npcs)) - $excluded_npcs_from_bar - _purplenames - (a:"mariselle","alexia","stepsis","hailey"), 1, 1))
+	(set:$select to _select's 1st)
+	<!-- Not already recruited shouldnt be an issue here since its the first one.  -->
+	(display:"load npc")
+	<!-- setup selection screen hooks -->
+	|assistant_text>[
+		<!-- TODO write short greeting welcoming the player to the night shift. -->
+		"Your first task is choosing your assistant. Or second in command as it may be."(nl:1)
+		"I have selected three persons for you that might both be an excellent choice in their own unique ways."(nl:2)
+		"First we have (print:($npc's "name")). An excellent choice that you won't regret even if she's a bit average as an assistant. But sometimes you want that. Nothing to rock the boat and all that."(nl:2)
+		"Next up we have Niamh. Another great choice even if she might not be as skilled as other choices, she has a certain captivating presence that will serve you well, if you know how to employ it properly."(nl:2)
+		"Lastly there is Freya. As you can see she is quite pregnant but don't let that scare you away. She is very dedicated to her job and not afraid of various... complications along the way."(nl:2)
+		"The choice is all yours but it is very much final as I find another job in my organisation for other candidates. Such talent would be a waste to not use, right?"(nl:1)
+		(nl:1)
+	]
+
+	|assistant_selection>[
+		<div class='top_left_third'><div class='options'>
+			(print:"<img class='greyborder' src='" + $npc's img + "' width=100% height=auto>")
+			(print: $npc's "name")(nl:1)
+			(link:"Select")[
+				(cs:"corinthian assistant selected standard")
+			]
+		</div></div>
+		<div class='top_left_third'><div class='options'>
+			(print:"<img class='greyborder' src='img/corinthian/niamh face 2.jpg' width=100% height=auto>")
+			(print: "Niamh")(nl:1)
+			(link:"Select")[
+				(cs:"corinthian assistant selected hypno")
+			]
+		</div></div>
+		
+		(if:(mod:"Corinthian AE"))[
+			<div class='top_left_third'><div class='options'>
+			(print:"<img class='greyborder' src='img/corinthian/freya face 1.jpg' width=100% height=auto>")
+			(print: "Freya")(nl:1)
+			(link:"Select")[
+				(cs:"corinthian assistant selected breeder")
+			]
+		</div></div>
+		]
+		
+	]
+
+	<!-- TODO: add passage tag here for expansion pack? -->
+
+	(if:$pregnancy_enabled is "Pregnancy Enabled: False")[
+		<!-- disabled option but pregnant women who likes giving out breeder or similar pills -->
+	]
+}
+
+
+:: corinthian night start intro
+{
+	(masteraudio: 'stopall')
+	|status>[(display:"character status")]
+	<div class='top_right' data-simplebar>
+    |right_screen>[(display:"location and time")]
+	</div>
+	<div class='center_screen' data-simplebar>
+    |screen>[
+		(display:"corinthian choose assistant")
+	]
+	<screen|</div>
+}
+
+:: corinthian night start screen 
+{
+	You go down into the stairs as you arrive at the Corinthian. Your manager meets you down in the rather, compared to upstairs at least, rundown basement. (nl:1)
+	
+	(pic:"img/corinthian/cor-basement 1.jpg","","small")
+	(nl:2)
+	<div class='options'>
+		(link:"Continue")[
+			(cs:"corinthian night start intro","next")
+		]
+	</div>	
+}
+
+
+:: corinthian assistant selected standard
+{
+    (display:"cor create assistant standard")
+    <!-- todo write short? introduction -->
+	"I'm sure we will work great together."(nl:1)
+
+	(nl:1)
+    <div class='options'>
+		(link:"Continue")[
+			(cs:"corinthian meet first girl")
+		]
+	</div>	
+}
+
+
+:: corinthian assistant selected hypno
+{
+    (display:"cor create assistant hypno")
+    <!-- todo write short? introduction -->
+	"I'm sure we will have a splendid partnership."(nl:1)
+
+	(nl:1)
+	<div class='options'>
+		(link:"Continue")[
+			(cs:"corinthian meet first girl")
+		]
+	</div>	
+}
+
+:: corinthian assistant selected breeder
+{
+    (display:"cor create assistant breeder")
+    <!-- todo write short? introduction -->
+	"I look forward to seeing our partnership grow. I'm sure many good things will spawn from this."(nl:2)
+
+	<div class='options'>
+		(link:"Continue")[
+			(cs:"corinthian meet first girl")
+		]
+	</div>	
+}
+
+
+:: corinthian meet first girl
+{
+	(set:_recruitednames to (a:))
+	
+	(for: _person where _person's "origin" is "bargirl", ...$corinthianpersons)[
+		(set:_recruitednames to it + (a:(_person's "id")))
+	]
+
+	(set:_purplenames to (a:""))
+	(set:_mods to (split: newline, (passage:"__mods__")'s source))
+    (if:_mods contains "PURPLED")[
+		(for: each _npc, ...(dmnames:$npcs))[
+			(unless: (a:"stepsis","alexia","mariselle") contains _npc)[
+				(if:(checkdm:_npc, "purpled", "is", "true"))[
+					(set:_purplenames to it + (a:("name" of _npc of $npcs)))
+				]
+			]
+		]
+	]
+	
+	(set:_npc to (subarray:(twisted: ...(datanames:$npcs)) - $excluded_npcs_from_bar - _recruitednames - _purplenames - (a:"cory chase", "mariselle", "alexia","stepsis","hailey", "kimmykimm"), 1, 1))
+	(set:$select to _npc's 1st)
+	(display:"load npc")
+	(set:$currentmissionstate to "success")
+	(display:"convert to cor girl")
+	(set:$her_name to $npc's "unfamiliar name")
+	(set:$select to "normal")
+	(replace:?right_screen)[{
+		(display:"npc screen pic")
+		(display:"npc screen name")
+	}]
+
+	"Now that that's been settled it's time to meet your first 'employee'. So to speak."(nl:1)
+	He brings you to another room down in the basement. In there sits a (print:$npc's "unfamiliar name").(nl:2)
+	"And here we have her. Say hello darling." he says in a tone that's all too sweet. (nl:2)
+	"Hello." she obidiently replies yet there is a tone of annoyance in there as well. (nl:2)
+	"Excellent. Now that's out of the way it's time to introduce you to the work. I'm sure you will have time to get really acquainted soon."(nl:1)
+	(nl:1)
+	<div class='options'>
+		(link:"Continue")[
+			(cs:"corinthian night explainer")
+		]
+	</div>
+}
+
+
+:: corinthian night explainer
+{
+	(set:$npc to (dm:"name","Mr. Sterling","sex name","Lance","gender","male","img","img/corinthian/lance face.jpg"))(display:"npc screen update")
+	
+	"So here we have your workstation. We don't really have any computers or stuff for you to use, so if you need to look at any files or anything like that you'll have to talk to your assistant."(nl:1)
+	"But it is here you can plan the jobs you can send your girls to work. We have a little selection for you to get started and there's probably going to be different options every day you come to work." (nl:2)
+	"You can also train the girls here. Or rather assign them to training. You'll probably need to go somewhere more private for the actual training. You can also assign your trainers instead of yourself to do the training."(nl:2)
+	"If you aren't needed anywhere else and you are in need of money, you can do some of the hotels reports and accounts. That way I don't have to send them to an accountant."(nl:2)
+	"If you decide that you need to have more girls to work for you, you can recruit more here. That's probably going to be difficult but anyway that happens here."(nl:2)
+	"Finally, as I mentioned before it's here you can talk to your assistant here. Among other things she can give you details about the girls you have working for you and the jobs they are on."(nl:2)
+	"I am working on various to expand the operation and such, until then you don't need to worry about rent or anything. But while you are making the hotel a bigger name, make no mistake I will have a cut eventually."(nl:2)
+	"I guess that's it for now. It's time for me to get back to my own work and I'll see you real soon. Good luck."(nl:1)
+	(nl:1)
+	<div class='options'>
+		(link:"Start working")[
+			(cs:"corinthian main menu","next")
+		]
+	</div>
+}

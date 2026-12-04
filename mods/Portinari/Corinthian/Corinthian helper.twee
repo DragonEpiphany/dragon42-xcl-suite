@@ -1,0 +1,1180 @@
+:: cor calculate mission success
+{
+	<!-- roll d100-->
+	<!-- if roll below or equal to crit succ result is crit succ -->
+	<!-- else if roll below or equal to crit succ + succ result is succ -->
+	<!-- else if roll below or equal to crit succ + succ + fail result is fail -->
+	<!-- else crit fail -->
+	(set: _missionroll to (twist: 1, 100))
+	(if: _missionroll <= $currentmission's "critsuccess")[
+		(set: $currentmissionstate to "critsuccess")
+	]
+	(else-if: _missionroll <= ($currentmission's "critsuccess" + $currentmission's "success"))[
+		(set: $currentmissionstate to "success")
+	]
+	(else-if: _missionroll <= ($currentmission's "critsuccess" + $currentmission's "success" + $currentmission's "fail"))[
+		(set: $currentmissionstate to "fail")
+	]
+	(else:)[
+		(set: $currentmissionstate to "critfail")
+	]	
+}
+
+
+:: cor calculate percentages
+{
+	<!-- Run through the tags and skills of the mission and adjust success chances. -->
+	(for: each _part, ...$currentmission's "party")[
+		(for: each _ptag, ...$currentmission's "positivetags")[
+			(if:_part's "traits" contains _ptag)[
+				(set: $currentmission's "success" to it + 10)
+				(set: $currentmission's "fail" to it - 10)
+			]
+		]
+
+		(for: each _ntag, ...$currentmission's "negativetags")[
+			(if:_part's "traits" contains _ntag)[
+				(set: $currentmission's "success" to it - 10)
+				(set: $currentmission's "fail" to it + 10)
+			]
+		]
+
+		(for: each _skill, ...$currentmission's "skills")[
+			(set: $currentmission's "success" to it + (_part's (_skill) * 2))
+			(set: $currentmission's "fail" to it - (_part's (_skill) * 2)) 
+			(if: _part's (_skill) is 10)[
+				(set: $currentmission's "critsuccess" to it + 2)
+				(set: $currentmission's "fail" to it - 2)
+			]
+			(if: _part's (_skill) is 1)[
+				(set: $currentmission's "critfail" to it + 2)
+				(set: $currentmission's "success" to it - 2)
+			]
+		]	
+	]
+
+	(for: each _facility, ...$corfacilities)[
+		
+	]
+	
+	(for: each _effect, ...$coreffects)[
+		
+		(if:_effect's "id" is "scout")[
+			(set: $currentmission's "success" to it + 2)
+			(set: $currentmission's "critsuccess" to it + 2)
+			(set: $currentmission's "fail" to it - 4)
+		]
+	]
+
+	(if: $currentmission's "fail" < 0)[
+		(set: $currentmission's "fail" to 0)
+		(set: $currentmission's "success" to (100 - $currentmission's "critsuccess" - $currentmission's "critfail"))
+	]
+	(if: $currentmission's "success" < 0)[
+		(set: $currentmission's "success" to 0)
+		(set: $currentmission's "fail" to (100 - $currentmission's "critsuccess" - $currentmission's "critfail"))
+	]
+}
+
+
+:: cor crew respect change
+{
+	(set: $corcrewrespect to it + $gain)
+	(nl:1)
+	(if:$gain > 0)[
+		//You gained (print:$gain) respect from your crew.//(nl:2)
+	]
+	(else-if:$gain < 0)[
+		//You lost (print:$gain) respect from your crew.//(nl:2)
+	]
+}
+
+:: cor number2 dom change
+{
+    
+}
+
+:: corinthian add missions
+{
+    <!-- Make a datamap with each (mission id, initial success %, initial fail %, initial crit fail, initial crit success, a: positive tags, a: negative tags, a: skills used, number of participants, length) -->
+	(set: _task to 
+		(dm: 
+			"id", "escort",
+			"type", "mission", 
+			"success", 50, 
+			"fail", 40, 
+			"critfail", 5, 
+			"critsuccess", 5, 
+			"positivetags", (a: "seductive","slut"), 
+			"negativetags", (a: "bitch", "religious"),
+			"skills", (a: "sex", "blowjob"),  
+			"participants", 1, 
+			"length", 1,
+			"occurrence", 100,
+			"payout", 50,
+		)
+	)
+	(set: $cortasks to it + (a: _task))
+}
+
+
+:: cor play song
+{
+	(if:(mod:"Corinthian AE"))[
+		(set:$song to "cor song " + (str:(twist:1,10)))
+		($play:"song",$song)
+	]
+}
+
+
+:: cor create assistant standard
+{
+	<!-- this is basically a bar girl converted to assistant -->
+
+	<!-- convert npc to assistant -->
+	(set: _assistant to (dm:))
+	(set: _assistant's "name" to $npc's "name")
+	(set: _assistant's "unfamiliar name" to $npc's "unfamiliar name")
+	(set: _assistant's "img" to $npc's "img")
+	(set: _assistant's "blowjob" to (twist: 3, 7))
+	(set: _assistant's "sex" to (twist: 3, 7))
+	(set: _assistant's "dance" to (twist: 3, 7))
+	(set: _assistant's "stamina" to (twist: 3, 7))
+	(set: _assistant's "charm" to (twist: 3, 7))
+	(set: _assistant's "domination" to 2)
+	(set: _assistant's "active" to false)
+	(set: _assistant's "id" to $npc's "id")
+	(set: _assistant's "traits" to (a:"trainer","recruiter","assistant"))
+	(set: _assistant's "blowjob xp" to 0)
+	(set: _assistant's "sex xp" to 0)
+	(set: _assistant's "dance xp" to 0)
+	(set: _assistant's "stamina xp" to 0)
+	(set: _assistant's "charm xp" to 0)
+
+	(if:(_assistant's "blowjob" + _assistant's "sex" + _assistant's "dance" + _assistant's "stamina" + _assistant's "charm") < 25 )[
+		(unless:($npc's "traits" contains "nerdy") and ($npc's "traits" contains "bimbo"))[
+			(set: _assistant's "traits" to it + (a:"nerdy"))
+		]
+		(set: _assistant's "sex" to it + (twist: 0, 2))
+		(set: _assistant's "blowjob" to it + (twist: 0, 2))
+		(set: _assistant's "dance" to it + (twist: 0, 2))
+		(set: _assistant's "stamina" to it + (twist: 0, 1))
+		(set: _assistant's "charm" to it + (twist: 0, 1))
+	]
+
+	<!-- handle traits -->
+	(for: each _trait, ...$npc's "traits")[
+		(if:_trait is "likes assertive")[
+			(set: _assistant's "domination" to it - 1)
+		]
+		(if:_trait is "feminist")[
+			(set: _assistant's "domination" to it + 1)
+			(set: _assistant's "traits" to it + (a:"feminist"))
+		]
+		(if:_trait is "rich")[
+			(set: _assistant's "dance" to it + 1)
+			(set: _assistant's "traits" to it + (a:"rich"))
+		]
+		(if:_trait is "sporty")[
+			(set: _assistant's "dance" to it + 1)
+			(set: _assistant's "stamina" to it + 2)
+			(set: _assistant's "traits" to it + (a:"sporty"))
+		]
+		(if:_trait is "nerdy")[
+			(set: _assistant's "charm" to it - 1)
+			(set: _assistant's "traits" to it + (a:"nerdy"))
+		]
+		(if:_trait is "feminine")[
+			(set: _assistant's "charm" to it + 1)
+			(set: _assistant's "traits" to it + (a:"feminine"))
+		]
+		(if:_trait is "bimbo")[
+			(set: _assistant's "sex" to it + 1)
+			(set: _assistant's "blowjob" to it + 1)
+			(set: _assistant's "traits" to it + (a:"bimbo"))
+		]
+		(if:_trait is "bitch")[
+			(set: _assistant's "charm" to it - 1)
+			(set: _assistant's "traits" to it + (a:"bitch"))
+		]
+		(if:_trait is "slut")[
+			(set: _assistant's "sex" to it + 1)
+			(set: _assistant's "blowjob" to it + 1)
+			(set: _assistant's "traits" to it + (a:"slut"))
+		]
+		(if:_trait is "kind")[
+			(set: _assistant's "domination" to it - 1)
+			(set: _assistant's "traits" to it + (a:"kind"))
+		]
+		(if:_trait is "religious")[
+			(set: _assistant's "sex" to it - 1)
+			(set: _assistant's "blowjob" to it + 1)
+			(set: _assistant's "traits" to it + (a:"religious"))
+		]
+		(if:_trait is "pill")[
+			(set: _assistant's "sex" to it + 1)
+			(set: _assistant's "traits" to it + (a:"pill"))
+		]
+		(if:_trait is "no pill")[
+			(set: _assistant's "blowjob" to it + 1)
+			(set: _assistant's "traits" to it + (a:"no pill"))
+		]
+	]
+	
+	(if:_assistant's "blowjob" > 10)[
+		(set: _assistant's "blowjob" to 10)
+	]
+	(else-if:_assistant's "blowjob" < 1)[
+		(set: _assistant's "blowjob" to 1)
+	]
+	(if:_assistant's "sex" > 10)[
+		(set: _assistant's "sex" to 10)
+	]
+	(else-if:_assistant's "sex" < 1)[
+		(set: _assistant's "sex" to 1)
+	]
+	(if:_assistant's "dance" > 10)[
+		(set: _assistant's "dance" to 10)
+	]
+	(else-if:_assistant's "dance" < 1)[
+		(set: _assistant's "dance" to 1)
+	]
+	(if:_assistant's "stamina" > 10)[
+		(set: _assistant's "stamina" to 10)
+	]
+	(else-if:_assistant's "stamina" < 1)[
+		(set: _assistant's "stamina" to 1)
+	]
+	(if:_assistant's "charm" > 10)[
+		(set: _assistant's "charm" to 10)
+	]
+	(else-if:_assistant's "charm" < 1)[
+		(set: _assistant's "charm" to 1)
+	]
+
+	(set: _assistant's "purpled" to "false")
+	(set: _assistant's "origin" to "bargirl")
+	(set: $corinthianpersons to it + (a:_assistant))
+}
+
+
+:: cor create assistant hypno
+{
+	(set: _assistant to (dm:))
+	(set: _assistant's "name" to "Niamh")
+	(set: _assistant's "unfamiliar name" to "Girl with alluring eyes")
+	(set: _assistant's "img" to "img/corinthian/niamh face 2.jpg")
+	(set: _assistant's "blowjob" to (twist: 3, 5))
+	(set: _assistant's "sex" to (twist: 3, 5))
+	(set: _assistant's "dance" to (twist: 3, 7))
+	(set: _assistant's "stamina" to (twist: 3, 7))
+	(set: _assistant's "charm" to (twist: 4, 8))
+	(set: _assistant's "domination" to 2)
+	(set: _assistant's "active" to false)
+	(set: _assistant's "id" to "niamh")
+	(set: _assistant's "traits" to (a:"trainer","recruiter","assistant","hypno","feminine"))
+	(set: _assistant's "purpled" to "false")
+	(set: _assistant's "origin" to "cor")
+	(set: _assistant's "blowjob xp" to 0)
+	(set: _assistant's "sex xp" to 0)
+	(set: _assistant's "dance xp" to 0)
+	(set: _assistant's "stamina xp" to 0)
+	(set: _assistant's "charm xp" to 0)
+	(set: $corinthianpersons to it + (a:_assistant))	
+}
+
+
+:: cor create assistant breeder
+{
+	<!-- todo. Not in initial release. -->
+	(set: _assistant to (dm:))
+	(set: _assistant's "name" to "Freya")
+	(set: _assistant's "unfamiliar name" to "Pregnant girl")
+	(set: _assistant's "img" to "img/corinthian/freya face 1.jpg")
+	(set: _assistant's "blowjob" to (twist: 2, 4))
+	(set: _assistant's "sex" to (twist: 5, 8))
+	(set: _assistant's "dance" to (twist: 1, 3))
+	(set: _assistant's "stamina" to (twist: 3, 7))
+	(set: _assistant's "charm" to (twist: 4, 6))
+	(set: _assistant's "domination" to 2)
+	(set: _assistant's "active" to false)
+	(set: _assistant's "id" to "freya")
+	(set: _assistant's "traits" to (a:"trainer","recruiter","assistant","breeder","feminine"))
+	(set: _assistant's "purpled" to "false")
+	(set: _assistant's "origin" to "cor")
+	(set: _assistant's "blowjob xp" to 0)
+	(set: _assistant's "sex xp" to 0)
+	(set: _assistant's "dance xp" to 0)
+	(set: _assistant's "stamina xp" to 0)
+	(set: _assistant's "charm xp" to 0)
+	(set: $corinthianpersons to it + (a:_assistant))
+}
+
+
+:: convert to cor girl
+{
+	<!-- handle basic values-->
+	(set: _newgirl to (dm:))
+	(set: _newgirl's "name" to $npc's "name")
+	(set: _newgirl's "unfamiliar name" to $npc's "unfamiliar name")
+	(set: _newgirl's "img" to $npc's "img")
+	(set: _newgirl's "blowjob" to (twist: 1, 3))
+	(set: _newgirl's "sex" to (twist: 1, 3))
+	(set: _newgirl's "dance" to (twist: 1, 3))
+	(set: _newgirl's "stamina" to (twist: 1, 4))
+	(set: _newgirl's "charm" to (twist: 1, 4))
+	(set: _newgirl's "domination" to 0)
+	(set: _newgirl's "active" to false)
+	(set: _newgirl's "id" to $npc's "id")
+	(set: _newgirl's "traits" to (a:))
+
+	(set: _newgirl's "blowjob xp" to 0)
+	(set: _newgirl's "sex xp" to 0)
+	(set: _newgirl's "dance xp" to 0)
+	(set: _newgirl's "stamina xp" to 0)
+	(set: _newgirl's "charm xp" to 0)
+
+	<!-- handle crit success here? -->
+	(if: $currentmissionstate is "critsuccess")[
+		(if:(twist: 1, 2) is 1)[
+			<!-- add random good trait instead of stats -->
+			(set:_newtrait to (twirl:"switch","seductive","trainer","recruiter","sneaky","graceful","observant","curious"))
+			(set: _newgirl's "traits" to it + (a:_newtrait))
+		]
+		(else:)[
+			(set: _newgirl's "blowjob" to it + 1)
+			(set: _newgirl's "sex" to it + 1)
+			(set: _newgirl's "dance" to it + 1)
+			(set: _newgirl's "stamina" to it + 1)
+			(set: _newgirl's "charm" to it + 1)
+		]
+	]
+
+	<!-- handle traits -->
+	(for: each _trait, ...$npc's "traits")[
+		(if:_trait is "likes assertive")[
+			(set: _newgirl's "domination" to it - 2)
+		]
+		(if:_trait is "feminist")[
+			(set: _newgirl's "domination" to it + 1)
+			(set: _newgirl's "traits" to it + (a:"feminist"))
+		]
+		(if:_trait is "rich")[
+			(set: _newgirl's "dance" to it + 1)
+			(set: _newgirl's "traits" to it + (a:"rich"))
+		]
+		(if:_trait is "sporty")[
+			(set: _newgirl's "dance" to it + 1)
+			(set: _newgirl's "stamina" to it + 2)
+			(set: _newgirl's "traits" to it + (a:"sporty"))
+		]
+		(if:_trait is "nerdy")[
+			(set: _newgirl's "charm" to it - 1)
+			(set: _newgirl's "traits" to it + (a:"nerdy"))
+		]
+		(if:_trait is "feminine")[
+			(set: _newgirl's "charm" to it + 1)
+			(set: _newgirl's "traits" to it + (a:"feminine"))
+		]
+		(if:_trait is "bimbo")[
+			(set: _newgirl's "sex" to it + 1)
+			(set: _newgirl's "blowjob" to it + 1)
+			(set: _newgirl's "traits" to it + (a:"bimbo"))
+		]
+		(if:_trait is "bitch")[
+			(set: _newgirl's "charm" to it - 1)
+			(set: _newgirl's "traits" to it + (a:"bitch"))
+		]
+		(if:_trait is "slut")[
+			(set: _newgirl's "sex" to it + 1)
+			(set: _newgirl's "blowjob" to it + 1)
+			(set: _newgirl's "traits" to it + (a:"slut"))
+		]
+		(if:_trait is "kind")[
+			(set: _newgirl's "domination" to it - 1)
+			(set: _newgirl's "traits" to it + (a:"kind"))
+		]
+		(if:_trait is "religious")[
+			(set: _newgirl's "sex" to it - 1)
+			(set: _newgirl's "blowjob" to it + 1)
+			(set: _newgirl's "traits" to it + (a:"religious"))
+		]
+		<!-- this will get reworked in next version. So need a rework.  -->
+		<!-- 
+		(if:_trait is "pill")[
+			(set: _newgirl's "sex" to it + 1)
+			(set: _newgirl's "traits" to it + (a:"pill"))
+		]
+		(if:_trait is "no pill")[
+			(set: _newgirl's "blowjob" to it + 1)
+			(set: _newgirl's "traits" to it + (a:"no pill"))
+		]-->
+	]
+	
+	(if:_newgirl's "blowjob" > 10)[
+		(set: _newgirl's "blowjob" to 10)
+	]
+	(else-if:_newgirl's "blowjob" < 1)[
+		(set: _newgirl's "blowjob" to 1)
+	]
+	(if:_newgirl's "sex" > 10)[
+		(set: _newgirl's "sex" to 10)
+	]
+	(else-if:_newgirl's "sex" < 1)[
+		(set: _newgirl's "sex" to 1)
+	]
+	(if:_newgirl's "dance" > 10)[
+		(set: _newgirl's "dance" to 10)
+	]
+	(else-if:_newgirl's "dance" < 1)[
+		(set: _newgirl's "dance" to 1)
+	]
+	(if:_newgirl's "stamina" > 10)[
+		(set: _newgirl's "stamina" to 10)
+	]
+	(else-if:_newgirl's "stamina" < 1)[
+		(set: _newgirl's "stamina" to 1)
+	]
+	(if:_newgirl's "charm" > 10)[
+		(set: _newgirl's "charm" to 10)
+	]
+	(else-if:_newgirl's "charm" < 1)[
+		(set: _newgirl's "charm" to 1)
+	]
+
+	<!-- making sure that we can support purple bar girls in the future -->
+	(if:(mod:"PURPLED"))[
+		<!--(if:(checkdm:$npc, "purpled", "is not", "true"))[-->
+		(if:$npc contains "purpled")[
+			(set: _newgirl's "purpled" to $npc's "purpled")
+		]
+		(else:)[
+			(set: _newgirl's "purpled" to "false")
+		]
+	]
+	(else:)[
+		(set: _newgirl's "purpled" to "false")
+	]
+
+	(set: _newgirl's "origin" to "bargirl")
+
+	<!-- add to active list -->
+	(set: $corinthianpersons to it + (a:_newgirl))
+}
+
+
+:: cor night mission reward
+{
+	(if:($currentmission's "type" is "train") or ($currentmission's "type" is "recruit") or ($currentmission's "payout" is 0))[
+		<!-- no payout in these circumstances -->
+	]
+	(else:)[
+		<!-- payout -->
+		(set:_paymultiplier to 0.5)
+		(if:$currentmissionstate is "success")[
+			(set:_paymultiplier to 1)
+		]
+		(else-if:$currentmissionstate is "critsuccess")[
+			(set:_paymultiplier to (1 + $critfactor))
+		]
+		(else:)[
+			(set:_paymultiplier to 0.5)
+		]
+
+		(set:_payout to (round:($currentmission's "payout" + (twist: -5, 5)) * _paymultiplier )) 
+		The payout were (currency:(_payout)) for this job.(nl:1)
+		($gain_money:_payout)
+		(replace:?status)[(display:"character status")]
+	]
+}
+
+
+:: cor pronoun helper
+{
+	(if:$cornpc's "origin" is "player")[you](else:)[(print:(upperfirst:$cornpc's "name"))]
+}
+
+
+:: cor pronoun helper upperfirst
+{
+	(if:$cornpc's "origin" is "player")[You](else:)[(print:(upperfirst:$cornpc's "name"))]
+}
+
+:: cor pronoun helper sheyou
+{
+	(if:$cornpc's "origin" is "player")[you](else:)[she]
+}
+
+:: cor pronoun helper sheyou upperfirst
+{
+	(if:$cornpc's "origin" is "player")[You](else:)[She]
+}
+
+:: cor pronoun helper theiryour
+{
+	(if:$cornpc's "origin" is "player")[your](else:)[their]
+}
+
+:: cor pronoun helper theiryour upperfirst
+{
+	(if:$cornpc's "origin" is "player")[Your](else:)[Their]
+}
+
+
+:: cor pronoun helper yourorname
+{
+	(if:$cornpc's "origin" is "player")[your](else:)[(print:(upperfirst:$cornpc's "name"))'s]
+}
+
+:: cor pronoun helper yourorname upperfirst
+{
+	(if:$cornpc's "origin" is "player")[Your](else:)[(print:(upperfirst:$cornpc's "name"))'s]
+}
+
+
+:: cor night gain xp
+{
+	(if: $corinthiandiff is "easy")[
+		(set:$gain to (round:($gain * (1.3))))
+	]
+	(else-if: $corinthiandiff is "normal")[
+		(set:$gain to (round:($gain * (1.1))))
+	]
+	(if:$currentmission's "type" is "train")[
+		<!-- training xp -->
+		(print: (upperfirst: $cornpc's "name")) gained (print: $gain) (print:$currentmission's "trainskill") xp.(nl:1)
+		(if:$currentmission's "trainskill" is "blowjob")[
+			(set:$cornpc's "blowjob xp" to it + $gain)
+			(if:$cornpc's "blowjob xp" >= (100 + ($cornpc's "blowjob" * 20)))[
+				(set:$cornpc's "blowjob xp" to 0)
+				(if:$cornpc's "blowjob" < 10)[
+					(set:$cornpc's "blowjob" to it + 1)
+					(print: (upperfirst: $cornpc's "name")) is now level (print:$cornpc's "blowjob") in (print:$currentmission's "trainskill").(nl:1)
+				]
+			]
+		]
+		(if:$currentmission's "trainskill" is "sex")[
+			(set:$cornpc's "sex xp" to it + $gain)
+			(if:$cornpc's "sex xp" >= (100 + ($cornpc's "sex" * 20)))[
+				(set:$cornpc's "sex xp" to 0)
+				(if:$cornpc's "sex" < 10)[
+					(set:$cornpc's "sex" to it + 1)
+					(print: (upperfirst: $cornpc's "name")) is now level (print:$cornpc's "sex") in (print:$currentmission's "trainskill").(nl:1)
+				]
+			]
+		]
+		(if:$currentmission's "trainskill" is "dance")[
+			(set:$cornpc's "dance xp" to it + $gain)
+			(if:$cornpc's "dance xp" >= (100 + ($cornpc's "dance" * 20)))[
+				(set:$cornpc's "dance xp" to 0)
+				(if:$cornpc's "dance" < 10)[
+					(set:$cornpc's "dance" to it + 1)
+					(print: (upperfirst: $cornpc's "name")) is now level (print:$cornpc's "dance") in (print:$currentmission's "trainskill").(nl:1)
+				]
+			]
+		]
+		(if:$currentmission's "trainskill" is "charm")[
+			(set:$cornpc's "charm xp" to it + $gain)
+			(if:$cornpc's "charm xp" >= (100 + ($cornpc's "charm" * 20)))[
+				(set:$cornpc's "charm xp" to 0)
+				(if:$cornpc's "charm" < 10)[
+					(set:$cornpc's "charm" to it + 1)
+					(print: (upperfirst: $cornpc's "name")) is now level (print:$cornpc's "charm") in (print:$currentmission's "trainskill").(nl:1)
+				]
+			]
+		]
+		(if:$currentmission's "trainskill" is "stamina")[
+			(set:$cornpc's "stamina xp" to it + $gain)
+			(if:$cornpc's "stamina xp" >= (100 + ($cornpc's "stamina" * 20)))[
+				(set:$cornpc's "stamina xp" to 0)
+				(if:$cornpc's "stamina" < 10)[
+					(set:$cornpc's "stamina" to it + 1)
+					(print:(upperfirst: $cornpc's "name")) is now level (print:$cornpc's "stamina") in (print:$currentmission's "trainskill").(nl:1)
+				]
+			]
+		]
+	]
+	(else-if:$currentmission's "type" is "recruit")[
+		<!-- todo: should there be any xp here? Charisma? -->
+	]
+	(else-if:$currentmission's "type" is "build")[
+		<!-- no xp for this type of mission. -->
+	]
+	(else-if:$currentmission's "type" is "status")[
+		<!-- no xp for this type of mission -->
+	]
+	(else-if:$currentmission's "type" is "rent")[
+		<!-- no xp for this type of mission -->
+	]
+	(else-if:$currentmission's "id" is "removetrait")[
+		<!-- no xp for this type of mission -->
+	]
+	(else:)[
+		<!-- mission xp -->
+		(if: $corinthiandiff is "easy")[
+			(set:_defaultxp to 15)
+		]
+		(else-if:$corinthiandiff is "hard")[
+			(set:_defaultxp to 4)
+		]
+		(else:)[
+			(set:_defaultxp to 10)
+		]
+		
+		(if:$currentmissionstate is "critsuccess")[
+			(set:$gain to (round:(_defaultxp * (1 + $critfactor))))
+		]
+		(else-if:$currentmissionstate is "success")[
+			(set:$gain to _defaultxp)
+		]
+		(else-if:$currentmissionstate is "fail")[
+			(if: $corinthiandiff is "easy")[
+				(set:$gain to 4)
+			]
+			(else-if:$corinthiandiff is "hard")[
+				(set:$gain to 2)
+			]
+			(else:)[
+				(set:$gain to 3)
+			]
+		]
+		(else:)[
+			(set:$gain to 0)
+		]
+		(if:$gain > 0)[
+			(set:$gain to (round:($gain / ($currentmission's "skills")'s length)))
+		]
+		<!-- todo gain based on facilities here -->
+		<!-- todo this could probably be shortened by a lot -->
+		(for: each _person, ...$currentmission's "party")[
+			(if:_person's "origin" is not "player")[
+				(for: each _skill, ...$currentmission's "skills")[
+					(if:_skill is "blowjob")[
+						(print: (upperfirst: _person's "name")) gained (print: $gain) (print:_skill) xp.(nl:1)
+						(set:_person's "blowjob xp" to it + $gain)
+						(if:_person's "blowjob xp" >= (100 + (_person's "blowjob" * 20)))[
+							(set:_person's "blowjob xp" to 0)
+							(if:_person's "blowjob" < 10)[
+								(set:_person's "blowjob" to it + 1)
+								(print: (upperfirst: _person's "name")) is now level (print:_person's "blowjob") in (print:_skill).(nl:1)
+							]
+						]
+					]
+					(if:_skill is "sex")[
+						(print: (upperfirst: _person's "name")) gained (print: $gain) (print:_skill) xp.(nl:1)
+						(set:_person's "sex xp" to it + $gain)
+						(if:_person's "sex xp" >= (100 + (_person's "sex" * 20)))[
+							(set:_person's "sex xp" to 0)
+							(if:_person's "sex" < 10)[
+								(set:_person's "sex" to it + 1)
+								(print: (upperfirst: _person's "name")) is now level (print:_person's "sex") in (print:_skill).(nl:1)
+							]
+						]
+					]
+					(if:_skill is "dance")[
+						(print: (upperfirst: _person's "name")) gained (print: $gain) (print:_skill) xp.(nl:1)
+						(set:_person's "dance xp" to it + $gain)
+						(if:_person's "dance xp" >= (100 + (_person's "dance" * 20)))[
+							(set:_person's "dance xp" to 0)
+							(if:_person's "dance" < 10)[
+								(set:_person's "dance" to it + 1)
+								(print: (upperfirst: _person's "name")) is now level (print:_person's "dance") in (print:_skill).(nl:1)
+							]
+						]
+					]
+					(if:_skill is "charm")[
+						(print: (upperfirst: _person's "name")) gained (print: $gain) (print:_skill) xp.(nl:1)
+						(set:_person's "charm xp" to it + $gain)
+						(if:_person's "charm xp" >= (100 + (_person's "charm" * 20)))[
+							(set:_person's "charm xp" to 0)
+							(if:_person's "charm" < 10)[
+								(set:_person's "charm" to it + 1)
+								(print: (upperfirst: _person's "name")) is now level (print:_person's "charm") in (print:_skill).(nl:1)
+							]
+						]
+					]
+					(if:_skill is "stamina")[
+						(print: (upperfirst: _person's "name")) gained (print: $gain) (print:_skill) xp.(nl:1)
+						(set:_person's "stamina xp" to it + $gain)
+						(if:_person's "stamina xp" >= (100 + (_person's "stamina" * 20)))[
+							(set:_person's "stamina xp" to 0)
+							(if:_person's "stamina" < 10)[
+								(set:_person's "stamina" to it + 1)
+								(print: (upperfirst: _person's "name")) is now level (print:_person's "stamina") in (print:_skill).(nl:1)
+							]
+						]
+					]
+				]
+			]
+			(else:)[
+				<!--  player xp here -->
+				(set:$gain_base to ($gain * 2))
+				(for: each _skill, ...$currentmission's "skills")[
+					(if:_skill is "blowjob")[
+						(set:$skill_check to "blowjob")
+						(set:$current_skill to $blowjob_talent)
+						(set:$skill_name to "BJ skill")
+						(set:$message to "($gain_base base x " + (text:$score_multiplier) + "x multiplier)")
+						(display:"generic gain xp calc")
+					]
+					(if:_skill is "sex")[
+						(set:$skill_check to "passive sex")
+						(set:$current_skill to $sub_sex_talent)
+						(set:$skill_name to "Passive sex skill")
+						(set:$message to "($gain_base base x " + (text:$score_multiplier) + "x multiplier)")
+						(display:"generic gain xp calc")
+						(set:$skill_check to "active sex")
+						(set:$current_skill to $dom_sex_talent)
+						(set:$skill_name to "Active sex skill")
+						(set:$message to "($gain_base base x " + (text:$score_multiplier) + "x multiplier)")
+						(display:"generic gain xp calc")
+					]
+					(if:_skill is "dance")[
+						(display:"stripper gain xp")
+					]
+					(if:_skill is "charm")[
+						(display:"charm gain xp")
+					]
+					(if:_skill is "stamina")[
+						(display:"fitness gain xp")
+					]
+				]
+				(set:$gain to (round:($gain_base / 2)))
+			]
+		]
+	]
+}
+
+
+:: setup player for cor
+{
+	(set:_player to (find:_person where (_person's "origin") is "player", ...($corinthianpersons)))
+	(if:_player's length is 0)[
+		(set:_player to (dm:))
+	]
+	(else:)[
+		(set:_player to _player's 1st)
+		(set:$corinthianpersons to it - (a:_player))
+	]
+	(if:(is_fem:))[
+		(set: _player's "name" to $character's "female name")
+	]
+	(else:)[
+		(set: _player's "name" to $character's "male name")
+	]
+	
+	(set: _player's "unfamiliar name" to $character's "name")
+	(set: _player's "img" to "img/" + $your_portrait)
+	(set: _player's "blowjob" to $blowjob_talent's "level")
+	(set: _player's "sex" to (round:(($dom_sex_talent's "level" + $sub_sex_talent's "level")/2)))
+	(set: _player's "dance" to $stripper_talent's "level")
+	(set: _player's "stamina" to ("effective level" of $fitness_talent))
+	(set: _player's "charm" to ("effective level" of $charm_talent))
+	(set: _player's "domination" to 0)
+
+	<!-- this is exactly a pretty solution but a decent workaround -->
+	(set:_player's "active" to false)
+	(for:each _mission, ...$activemissions)[
+		(for: each _partymember, ..._mission's "party")[
+			(if:_partymember's "origin" is "player")
+			[
+				(set:_player's "active" to true)
+			]
+		]
+	]
+	
+	(set: _player's "id" to $character's "id")
+	(set: _player's "purpled" to "false")
+	(set: _player's "origin" to "player")
+
+	(unless:_player contains "traits")[
+		(set: _player's "traits" to (a:"recruiter","trainer"))
+	]
+
+
+	(if:$character's "side effects" contains "maid")[
+		(unless:_player's "traits" contains "maid")[
+			(set: _player's "traits" to it + (a:"maid"))
+		]
+	]
+	(else:)[
+		(if:_player's "traits" contains "maid")[
+			(set: _player's "traits" to it - (a:"maid"))
+		]
+	]
+	(if:$character's "side effects" contains "Exhibitionist")[
+		(unless:_player's "traits" contains "exhibitionist")[
+			(set: _player's "traits" to it + (a:"exhibitionist"))
+		]
+	]
+	(else:)[
+		(if:_player's "traits" contains "exhibitionist")[
+			(set: _player's "traits" to it - (a:"exhibitionist"))
+		]
+	]
+
+	(if:$character's "side effects" contains "people pleaser")[
+		(unless:_player's "traits" contains "kind")[
+			(set: _player's "traits" to it + (a:"kind"))
+		]
+	]
+	(else:)[
+		(if:_player's "traits" contains "kind")[
+			(set: _player's "traits" to it - (a:"kind"))
+		]
+	]
+	(if:$character's "side effects" contains "bimbo")[
+		(unless:_player's "traits" contains "bimbo")[
+			(set: _player's "traits" to it + (a:"bimbo"))
+		]
+	]
+	(else:)[
+		(if:_player's "traits" contains "bimbo")[
+			(set: _player's "traits" to it - (a:"bimbo"))
+		]
+	]
+	(if:$character's "side effects" contains "Libido overdrive")[
+		(unless:_player's "traits" contains "slut")[
+			(set: _player's "traits" to it + (a:"slut"))
+		]
+	]
+	(else:)[
+		(if:_player's "traits" contains "slut")[
+			(set: _player's "traits" to it - (a:"slut"))
+		]
+	]
+	(if:$character_archetype is "Jock")[
+		(unless:_player's "traits" contains "sporty")[
+			(set: _player's "traits" to it + (a:"sporty"))
+		]
+	]
+	(if:$character_archetype is "Nerd")[
+		(unless:_player's "traits" contains "nerdy")[
+			(set: _player's "traits" to it + (a:"nerdy"))
+		]
+		(else:)[
+			<!-- TODO temp fix for an old error. Can delete for next minor update. -->
+			(set: _player's "traits" to it - (a:"nerdy"))
+			(set: _player's "traits" to it + (a:"nerdy"))
+		]
+	]
+
+	(set: $corinthianpersons to it + (a:_player))
+}
+
+:: sex cor creampie
+{
+	(set:$position to "doggy")(display:"sex creampie image")(vid:$img){(set:$his_choice to "creampie")
+	(display:"npc describe cock")(display:"describe butt")(set:$fuck to (twirl:"Nggh-","Nngggghh-","Nnnnngghhh-","Mnnnghh...","UNNNghhh- aaahhh...","Mmmnghhh-","NNnggh-","MMmmMMmmm-") + " " + (twirl:"FUCK YES","UNNGHHh YES","YEAH","FUCKKKKK","GODDDD YES","FUCK YEAH","MMMMM","FUCK","MMMnnnAAAHhhh","AaaHhhHH","NnghhAAAahhhh","FUCkkkkk") + (twirl:"!","!!","!!!"))
+	"(print:$fuck)" (if:(twist:1,2) is 1)[(display:"npc pronoun") (twirl:"groans heavily","grunts","moans heavily","grunts heavily","groans","is lost in pleasure")](else:)[(display:"npc possessive pronoun") (twirl:"head rolls back","eyes roll back","grunts are wild and cut-off")] (twirl:"as he climaxes","as he begins to climax","as he hits his orgasm","as he hits what appears to be a delightful orgasm","as he reaches his limit").  (if:$npc's "tags" contains "breeder")["(twirl:"Get pregnant,","Get fucking pregnant,","I'm fucking breeding you,","Time to get pregnant,") (twirl:"whore","slut","slut","bitch")!"]
+
+	(if:(twist:1,2) is 1)[(set:$case to "upper")(display:"npc possessive pronoun") $cock (twirl:"twitches","throbs","pulsates and pushes forward") inside you(if:(twist:1,2) is 1)[ (twirl:"as he goes balls-deep","as he hilts himself deep within you")].](else:)[(set:$case to "upper")(display:"npc possessive pronoun") (if:(cock:"balls","npc") > 8 and (twist:1,2) is 1)[(twirl:"massive","hefty","fully-loaded","giant","big ol' extremely large","large","big")](else:)[(print:$npc's "ballsdesc")] (if:(twist:1,2) is 1)[(twirl:"sack","ballsack","ballsack") (twirl:"tightens and shifts","tightens and twitches","twitches","shifts") (twirl:"against your $butt","against you","against your legs","up against you")(if:(twist:1,2) is 1)[ (twirl:"as it prepares to eject its payload","as it prepares to empty itself inside you","as it prepares to unload its potent contents","as it prepares to unload","as it unloads")].](else:)[(twirl:"balls","testicles","sperm spheres","balls","balls","nuts","juevos","testicles","balls","testes") (twirl:"tighten and shift","tighten and twitch","twitch","shift","tighten") (twirl:"against your $butt","against you","against your legs","up against you")(if:(twist:1,2) is 1)[ (twirl:"as it prepares to eject its payload","as as they eject their contents","as they unload their contents","as they prepare to inseminate your insides")].]]
+	(display:"describe pussy")(nl:2)
+	(if:$text contains "runny")[(set:$cum_desc to (twirl:"runny","warm, runny","hot, runny","wet, runny") + " " + (twirl:"cum","cum","jizz","ball snot","spunk","cum","kiddie kretor","sextoplasm","love juice","cum","dick sneeze","spunk","baby gravy"))](else:)[(set:$cum_desc to (twirl:"thick","warm","hot","wet, sticky","hot, gooey","warm, sticky","hot, gooey","scalding hot","blisteringly hot","wriggling","hot","hot, thick","hot, sticky") + " " + (twirl:"cum","cum","jizz","ball snot","cum","semen","population paste","brogurt","cum","cum","dick-snot","ball-snot","cum","sperm","semen","cum","sperm"))](display:"npc describe cock")
+	(if:(masc:) > 80 and (twist:1,2) is 1)[(set:$cum_desc to (twirl:"hot, sticky","thick, wet","sticky, masculinity-destroying","gross and gooey","gross","wet, sticky","masculinity-erasing","musky","masculinity-erasing") + " " + (twirl:"ball-snot","baby batter","sperm","semen","baby gravy"))]
+	(if:$npc's "age" < 20)[(set:$cum_desc to (twirl:"thick Gen-Z","hot, teenage","hot, sticky, teenage","teenage","sticky teenage") + " " + (twirl:"ball-snot","cum","sperm","dick-sneeze","cum","cum"))]
+	(if:$npc's "age" > 39 and (twist:1,2) is 1)[(set:$cum_desc to (twirl:"old man","old guy","hot, sticky, old-guy") + " " + (twirl:"ball-snot","baby batter","sperm","semen","baby gravy","semen","semen"))]
+	(if:$npc's "tags" contains "fuckboy")[(set:$cum_desc to (twirl:"thick fuckboy","hot, fuckboy","hot, sticky, fuckboy","fuckboy-generated","sticky fuckboy") + " " + (twirl:"ball-snot","cum","sperm","dick-sneeze","cum","cum"))]
+	(if:$npc's "tags" contains "nerd")[(set:$cum_desc to (twirl:"thick nerd","hot, nerd","hot, sticky, nerd","nerd-generated","nerd fuckboy","unpasteurized nerd") + " " + (twirl:"ball-snot","cum","sperm","dick-sneeze","cum","cum"))]
+	(if:$npc's "tags" contains "smelly")[(set:$cum_desc to (twirl:"disgusting","gross","hot, sticky, and probably gross","probably-gross","probably-smelly","hot (and probably gross)") + " " + (twirl:"ball-snot","cum","sperm","dick-sneeze","dick-snot","population paste"))]
+	(set:$ropes_desc to (twirl:"rope after rope","heavy spurts","thick strands","fat spurts","thick ropes","thick jets","ropes","spurt after spurt","squirt after squirt","thick squirts","thick torrents","spurts"))
+	(twirl:"You *feel* them, $ropes_desc of $cum_desc injected inside you.","You moan as you feel $ropes_desc of $cum_desc fill you up.","You whimper as you feel $ropes_desc of $cum_desc fill your $pussy.",(upperfirst:$ropes_desc) + " of $cum_desc fill your $pussy.","You moan as you feel your insides shot full of $ropes_desc of $cum_desc.","You feel him fill you up with $ropes_desc of $cum_desc.","You whimper as you feel his $cock pressure-inject you with $ropes_desc of $cum_desc.","Your innermost place gets totally power-washed with $ropes_desc of $cum_desc." )}(nl:1)
+	(display:"sex creampie")(display:"his cum sounds")
+}
+
+:: sex cor creampie generic
+{
+	(set:$position to "doggy")
+	(set:$img to "/generic/sex/cum/creampie/w/bwc/doggy " + (text:(twist:1,17)))
+	(set:$creampie_image to "img/scenes" + $img + ".mp4")
+	(set:$img to "scenes" + $img + ".mp4")(vid:$img){(set:$his_choice to "creampie")
+	(display:"npc describe cock")(display:"describe butt")(set:$fuck to (twirl:"Nggh-","Nngggghh-","Nnnnngghhh-","Mnnnghh...","UNNNghhh- aaahhh...","Mmmnghhh-","NNnggh-","MMmmMMmmm-") + " " + (twirl:"FUCK YES","UNNGHHh YES","YEAH","FUCKKKKK","GODDDD YES","FUCK YEAH","MMMMM","FUCK","MMMnnnAAAHhhh","AaaHhhHH","NnghhAAAahhhh","FUCkkkkk") + (twirl:"!","!!","!!!"))
+	"(print:$fuck)" (if:(twist:1,2) is 1)[(display:"npc pronoun") (twirl:"groans heavily","grunts","moans heavily","grunts heavily","groans","is lost in pleasure")](else:)[(display:"npc possessive pronoun") (twirl:"head rolls back","eyes roll back","grunts are wild and cut-off")] (twirl:"as he climaxes","as he begins to climax","as he hits his orgasm","as he hits what appears to be a delightful orgasm","as he reaches his limit").  (if:$npc's "tags" contains "breeder")["(twirl:"Get pregnant,","Get fucking pregnant,","I'm fucking breeding you,","Time to get pregnant,") (twirl:"whore","slut","slut","bitch")!"]
+
+	(if:(twist:1,2) is 1)[(set:$case to "upper")(display:"npc possessive pronoun") $cock (twirl:"twitches","throbs","pulsates and pushes forward") inside you(if:(twist:1,2) is 1)[ (twirl:"as he goes balls-deep","as he hilts himself deep within you")].](else:)[(set:$case to "upper")(display:"npc possessive pronoun") (if:(cock:"balls","npc") > 8 and (twist:1,2) is 1)[(twirl:"massive","hefty","fully-loaded","giant","big ol' extremely large","large","big")](else:)[(print:$npc's "ballsdesc")] (if:(twist:1,2) is 1)[(twirl:"sack","ballsack","ballsack") (twirl:"tightens and shifts","tightens and twitches","twitches","shifts") (twirl:"against your $butt","against you","against your legs","up against you")(if:(twist:1,2) is 1)[ (twirl:"as it prepares to eject its payload","as it prepares to empty itself inside you","as it prepares to unload its potent contents","as it prepares to unload","as it unloads")].](else:)[(twirl:"balls","testicles","sperm spheres","balls","balls","nuts","juevos","testicles","balls","testes") (twirl:"tighten and shift","tighten and twitch","twitch","shift","tighten") (twirl:"against your $butt","against you","against your legs","up against you")(if:(twist:1,2) is 1)[ (twirl:"as it prepares to eject its payload","as as they eject their contents","as they unload their contents","as they prepare to inseminate your insides")].]]
+	(display:"describe pussy")(nl:2)
+	(if:$text contains "runny")[(set:$cum_desc to (twirl:"runny","warm, runny","hot, runny","wet, runny") + " " + (twirl:"cum","cum","jizz","ball snot","spunk","cum","kiddie kretor","sextoplasm","love juice","cum","dick sneeze","spunk","baby gravy"))](else:)[(set:$cum_desc to (twirl:"thick","warm","hot","wet, sticky","hot, gooey","warm, sticky","hot, gooey","scalding hot","blisteringly hot","wriggling","hot","hot, thick","hot, sticky") + " " + (twirl:"cum","cum","jizz","ball snot","cum","semen","population paste","brogurt","cum","cum","dick-snot","ball-snot","cum","sperm","semen","cum","sperm"))](display:"npc describe cock")
+	(if:(masc:) > 80 and (twist:1,2) is 1)[(set:$cum_desc to (twirl:"hot, sticky","thick, wet","sticky, masculinity-destroying","gross and gooey","gross","wet, sticky","masculinity-erasing","musky","masculinity-erasing") + " " + (twirl:"ball-snot","baby batter","sperm","semen","baby gravy"))]
+	(if:$npc's "age" < 20)[(set:$cum_desc to (twirl:"thick Gen-Z","hot, teenage","hot, sticky, teenage","teenage","sticky teenage") + " " + (twirl:"ball-snot","cum","sperm","dick-sneeze","cum","cum"))]
+	(if:$npc's "age" > 39 and (twist:1,2) is 1)[(set:$cum_desc to (twirl:"old man","old guy","hot, sticky, old-guy") + " " + (twirl:"ball-snot","baby batter","sperm","semen","baby gravy","semen","semen"))]
+	(if:$npc's "tags" contains "fuckboy")[(set:$cum_desc to (twirl:"thick fuckboy","hot, fuckboy","hot, sticky, fuckboy","fuckboy-generated","sticky fuckboy") + " " + (twirl:"ball-snot","cum","sperm","dick-sneeze","cum","cum"))]
+	(if:$npc's "tags" contains "nerd")[(set:$cum_desc to (twirl:"thick nerd","hot, nerd","hot, sticky, nerd","nerd-generated","nerd fuckboy","unpasteurized nerd") + " " + (twirl:"ball-snot","cum","sperm","dick-sneeze","cum","cum"))]
+	(if:$npc's "tags" contains "smelly")[(set:$cum_desc to (twirl:"disgusting","gross","hot, sticky, and probably gross","probably-gross","probably-smelly","hot (and probably gross)") + " " + (twirl:"ball-snot","cum","sperm","dick-sneeze","dick-snot","population paste"))]
+	(set:$ropes_desc to (twirl:"rope after rope","heavy spurts","thick strands","fat spurts","thick ropes","thick jets","ropes","spurt after spurt","squirt after squirt","thick squirts","thick torrents","spurts"))
+	(twirl:"You *feel* them, $ropes_desc of $cum_desc injected inside you.","You moan as you feel $ropes_desc of $cum_desc fill you up.","You whimper as you feel $ropes_desc of $cum_desc fill your $pussy.",(upperfirst:$ropes_desc) + " of $cum_desc fill your $pussy.","You moan as you feel your insides shot full of $ropes_desc of $cum_desc.","You feel him fill you up with $ropes_desc of $cum_desc.","You whimper as you feel his $cock pressure-inject you with $ropes_desc of $cum_desc.","Your innermost place gets totally power-washed with $ropes_desc of $cum_desc." )}(nl:1)
+	(display:"sex creampie")(display:"his cum sounds")
+}
+
+
+:: girl cum corinthian
+{
+	<!-- shamelessly stolen from main xcl code because it is needed to not have a next button. -->
+	<!-- it would be a lot better for mods if the button here just called next which calling passages then could set before calling -->
+	(unless:(dm-names:$npc) contains "sex times")[(set:$npc's "sex times" to 0)]
+	(unless:(dm-names:$npc) contains "max orgasms")[(set:$npc's "max orgasms" to 0)]
+	(unless:(dm-names:$npc) contains "orgasm total")[(set:$npc's "orgasm total" to 0)]
+	(set:$npc's "sex times" to it + 1)
+	(set:$npc's "orgasm total" to it + (count:$events,"orgasm"))
+	(unless:(dm-names:$npc) contains "orgasm average")[
+		(set:$npc's "orgasm average" to (count:$events,"orgasm"))
+	](else:)[
+		(set:$npc's "orgasm average" to (($npc's "orgasm average")*(($npc's "sex times")-1)+(count:$events,"orgasm"))/($npc's "sex times"))
+	]
+	(if:(count:$events,"orgasm") > $npc's "max orgasms")[
+		(set:$npc's "max orgasms" to (count:$events,"orgasm"))
+	]
+	(display:"save npc")
+	(set:$se to "cum moan " + $npc's "id" + " " + (text:$img))
+	
+	(set:$sex_loop to 0)
+	(display:"play sex loop")
+
+	(if:$type is "pull out")[
+		(set:$select to "cum")(display:"girl update portrait")
+
+		($bargirl_passage:"girl cum pull out",[{(set:$cum_img to "npc/girls/" + $npc's "id" + "/sex/pull out.mp4")}],
+		[{(set:$cum_img to "npc/girls/" + $npc's "id" + (text:$img) + "/sex/pull out.mp4")}])
+		(vid:$cum_img)(nl:1)
+
+		(unless:(a:"mariselle","alexia") contains $npc's "id")[
+			(twirl:"You nut","You blow your load","You unload your balls","Groaning loudly, you cum","You cum","You shoot your load","You finally empty your balls","You drain your balls") (twirl:"all over her","all over her beautiful body","all over her tits and stomach","all over her body")
+		]
+	]
+	(else-if:$type is "facial")[
+		(set:$curiosity_check to "give facial")(display:"curiosity check")
+		(set:$select to "cum")(display:"girl update portrait")
+		(set:$subtype to "cum face")
+
+		(if:(checkdm:$npc,"id","is","alexia") and (checkdm:$character,"race","is not","black"))[
+			(set:$subtype to (twirl:"cum jerk","cum face messy","cum face ropes","cum face"))
+			(set:$cum_img to "npc/girls/alexia/sex/bwc/" + $subtype + ".mp4")
+		]
+		(else:)[
+			($bargirl_passage:"girl cum face",[{(set:$cum_img to "npc/girls/" + $npc's "id" + "/sex/" + (text:$img) + "/cum face.mp4")}],
+			[{(set:$cum_img to "npc/girls/" + $npc's "id" + "/sex/" + (text:$img) + "/cum face.mp4")}])
+		]
+		(vid:$cum_img)(nl:1)
+
+		(unless:(a:"mariselle","alexia") contains $npc's "id")[
+			(if:(twist:1,2) is 1)[
+				(twirl:"You nut","You blow your load","You unload your balls","Groaning loudly, you cum","You cum","You shoot your load","You finally empty your balls","You drain your balls") (twirl:"all over her face","all across her pretty features","all over her pretty face").
+			]
+			(else:)[
+				(twirl:"You spray her down with","You paint her face with","You cover her face in") (twirl:"a wet, heavy load of cum","a big load of cum","a big, messy load of cum").
+			]
+		]
+	]
+	(else-if:$type is "mouth")[
+		(set:$subtype to "cum mouth")
+
+		($bargirl_passage:"girl cum mouth",[{(set:$cum_img to "npc/girls/" + $npc's "id" + "/sex/" + (text:$img) + "/cum mouth.mp4")}],
+		[{(set:$cum_img to "npc/girls/" + $npc's "id" + "/sex/" + (text:$img) + "/cum mouth.mp4")}])
+		(vid:$cum_img)(nl:1)
+
+		(unless:$npc's id is "alexia")[
+			(if:(twist:1,2) is 1)[
+				(twirl:"You nut","You blow your load","You unload your balls","Groaning loudly, you cum","You cum","You shoot your load","You finally empty your balls","You drain your balls") (twirl:"into her mouth","into her pretty mouth").
+			]
+			(else:)[
+				(twirl:"You fill her mouth with","You paint her tongue with") (twirl:"a wet, heavy load of cum","a big load of cum","a big, messy load of cum").
+			]
+		]
+	]
+	(else-if:$type is "cum tits")[
+		(set:$select to "sex")(display:"girl update portrait")
+
+		($bargirl_passage:"girl cum tits",[{(set:$cum_img to "npc/girls/" + $npc's "id" + "/sex/" + (text:$img) + "/cum tits.mp4")}]
+		,[{(set:$cum_img to "npc/girls/" + $npc's "id" + "/sex/" + (text:$img) + "/cum tits.mp4")}])
+		(vid:$cum_img)(nl:1)
+
+		(unless:(a:"mariselle","alexia") contains $npc's "id")[
+			(if:(twist:1,2) is 1)[
+				(twirl:"You nut","You blow your load","You unload your balls","Groaning loudly, you cum","You cum","You shoot your load","You finally empty your balls","You drain your balls") (twirl:"all over her tits","all over her tits").
+			]
+			(else:)[
+				(twirl:"You spray her down with","You paint her tits with","You cover her tits in") (twirl:"a wet, heavy load of cum","a big load of cum","a big, messy load of cum").
+			]
+		]
+	]
+	(else-if:$type is "creampie")[
+		(set:$sex_events to $sex_events + (a:"creampies given"))
+
+		(if:(checkdm:$npc,"id","is","mariselle"))[
+			(set:$cum_img to "npc/girls/mariselle/sex/" + (text:$img) + "/creampie.mp4")
+		]
+		(else:)[
+			($bargirl_passage:"girl cum creampie",[{
+				(set:$cum_img to "scenes/generic/sex/cum/creampie/" + (cond:
+				(checkdm:$npc,"race","is","black"),"c/" + (text:$img) + "/" + $position + " " + (cond:$position is "doggy",(text:(twist:1,2)),"1"),
+				$img is "bwc" and $position is "doggy","w/" + (text:$img) + "/" + $position + " " + (text:(twist:1,17)),
+				"w/" + $img + "/" + $position + " 1"
+				) + ".mp4")
+				}],[{
+				(set:$cum_img to "scenes/generic/sex/cum/creampie/" + (cond:
+				(checkdm:$npc,"race","is","black"),"c/" + (text:$img) + "/" + $position + " " + (cond:$position is "doggy",(text:(twist:1,2)),"1"),
+				$img is "bwc" and $position is "doggy","w/" + (text:$img) + "/" + $position + " " + (text:(twist:1,17)),
+				"w/" + (text:$img) + "/" + $position + " 1"
+				) + ".mp4")
+			}])
+		]
+		(vid:$cum_img)(nl:1)
+		
+		(unless:(a:"mariselle","alexia") contains $npc's "id")[
+			(twirl:"You nut","You blow your load","You unload your balls","Groaning loudly, you cum","You cum","You shoot your load","You finally empty your balls","You drain your balls","With a final thrust, you cum") (twirl:"deep inside her","deep in her pussy","inside her","deep inside her pussy").
+			(if:$npc's "traits" does not contain "pill")[
+				(nl:2)
+				"(twirl:"N- no...","Oh god, no! I could get pregnant...","Oh fuck! You really just came inside???","You did not really just do that!")" (twirl:"she whimpers","she moans","she says, upset","she squeals").
+			]
+		]
+	]
+
+	(display:"play sound")
+
+	(if:(checkdm:$npc,"id","is","mariselle") and not($type is "mouth"))[(display:"girl cum mariselle")]
+	(else-if:(checkdm:$npc,"id","is","alexia"))[(display:"girl cum alexia")]
+
+	(display:"register fuck girl")
+
+	(set:$today_events to $today_events + (a:"orgasm"))
+	(dec:'action_points')(display:"update action points orgasm")
+	(if:$status's "status" is "sexually frustrated" or $status's "status" is "very sexually frustrated" and $character's "arousal" is 0 or $today_events contains "orgasm")[(display:"reset status")]
+	(remember:"cum girl",14,$npc's name,$cum_img,$type,(cond:$type is "creampie" and $npc's "traits" does not contain "pill","unhappy creampie","normal"),...$npc's "traits")
+}
+
+
+:: cor generate random female name
+{
+	(set: _first_letter to (uppercase:(twirl:"a","b","c","d","e","f","g","h","i","j","k","l","m","n","o","p","q","r","s","t","u","v","w",...((repeated:5,"a") + (repeated:4,"m") + (repeated:4,"j") + (repeated:3,"s") + (repeated:3,"l") + (repeated:3,"k") + (repeated:3,"c") + (repeated:2,"b") + (repeated:2,"e") + (repeated:2,"t")))))
+    (set: $corfemalename to (cond:
+        _first_letter is "A", (twirl: "Abella", "Alina", "Ava", "Amelia", "Abigail", "Avery", "Aria", "Aubrey", "Aurora", "Ariana", "Allison", "Autumn", "Aubree", "Athena", "Alexandria", "Andrea", "Anastasia", "Alina", "Ariel", "Arabella", "Ayla", "Alana", "Ana", "Adelyn", "Adaline", "Adriana", "Aspen", "Adelaide", "Amira", "Ava", "Ariah", "Addilyn", "Angel", "Aviana", "Alicia", "Averie", "Annalise", "Amber", "Adele", "April", "Amy", "Ashley", "Alexa", "Aubree", "Abigail", "Anna", "Anna"),
+        _first_letter is "B", (twirl: "Brooklyn", "Brianna", "Bella", "Bailey", "Brielle", "Brittany", "Bristol", "Brynn", "Briana", "Bianca", "Bella", "Brooklyn", "Brooklynn"),
+        _first_letter is "C", (twirl: "Chloe", "Charlotte", "Claire", "Camila", "Caroline", "Clara", "Cecilia", "Carly", "Cadence", "Carmen", "Cora", "Catherine", "Crystal", "Chanel"),
+        _first_letter is "D", (twirl: "Destiny", "Delilah", "Daniela", "Danielle", "Delaney", "Dakota", "Danica", "Dana", "Denise"),
+        _first_letter is "E", (twirl: "Emily", "Emma", "Elizabeth", "Evelyn", "Ella", "Elise", "Erin", "Esther", "Eva", "Emery", "Eden", "Eliza", "Evangeline"),
+        _first_letter is "F", (twirl: "Faith", "Fiona", "Finley", "Faye", "Farah", "Felicia", "Flora"),
+        _first_letter is "G", (twirl: "Grace", "Gabriella", "Gianna", "Genesis", "Genevieve", "Giuliana", "Gemma", "Gia", "Gloria", "Greta", "Georgia"),
+        _first_letter is "H", (twirl: "Hannah", "Harper", "Hadley", "Harmony", "Heidi", "Hanna", "Hallie", "Helena", "Haylee", "Hope"),
+        _first_letter is "I", (twirl: "Isabella", "Isabelle", "Isabel", "Izabella", "Ivy", "Isla", "Irene", "Ivanna", "Ingrid", "Ivory", "Iyanna"),
+        _first_letter is "J", (twirl: "Julia", "Jasmine", "Jocelyn", "Jade", "Jordyn", "Jennifer", "Jayla", "Jenna", "Juliet", "Josie", "Jillian", "Juliette", "Joanna"),
+        _first_letter is "K", (twirl: "Kaylee", "Khole", "Kim", "Katherine", "Kayla", "Kendall", "Kaitlyn", "Kylee", "Kate", "Katie", "Kelsey", "Kenzie"),
+        _first_letter is "L", (twirl: "Lana", "Liya", "Lily", "Lydia", "Lila", "Luna", "Leilani", "Lola", "Leila", "Lucia", "Lily", "Leah", "Lea", "Leah"),
+        _first_letter is "M", (twirl: "Mia", "Madison", "Maya", "Madelyn", "Maddie", "Morgan", "Maria", "Mary", "Michelle", "Melody", "Melissa", "Mandy"),
+        _first_letter is "N", (twirl: "Natalie", "Nevaeh", "Naomi", "Nichole", "Natalia", "Norah", "Nyla", "Nia", "Natasha", "Nancy", "Natalie"),
+        _first_letter is "O", (twirl: "Olivia", "Olive", "Opal", "Ophelia", "Oaklee", "October", "Orianna", "Odette"),
+        _first_letter is "P", (twirl: "Peyton", "Piper", "Paisley", "Payton", "Paris", "Phoebe", "Perla", "Paola", "Priscilla", "Patricia", "Pearl", "Paloma"),
+        _first_letter is "Q", (twirl: "Quinn", "Quincy", "Quin", "Quiana", "Queenie", "Queen"),
+        _first_letter is "R", (twirl: "Riley", "Reagan", "Ruby", "Rylee", "Reese", "Rachel", "Rose", "Ruth", "Raven", "Regina", "Rosemary", "Rowan"),
+        _first_letter is "S", (twirl: "Sophia", "Sofia", "Samantha", "Savannah", "Sarah", "Sophie", "Stella", "Scarlett", "Scarlit", "Stephanie", "Steph", "Sara", "Sarah", "Sadie", "Sienna", "Shelby", "Sierra", "Selena", "Sophia", "Sofia"),
+        _first_letter is "T", (twirl: "Taylor", "Trinity", "Tessa", "Teagan", "Talia", "Tiffany", "Tiff", "Tara", "Tori", "Temperance", "Tamia", "Thalia", "Taylor", "Taylor", "Tessa"),
+        _first_letter is "U", (twirl: "Uma", "Ursula", "Uriel", "Ulyssa", "Unique"),
+        _first_letter is "V", (twirl: "Victoria", "Violet", "Vanessa", "Vivian", "Valentina", "Veronica", "Valerie", "Vivienne", "Viviana", "Vera", "Viola"),
+        _first_letter is "W", (twirl: "Willow", "Whitney", "Willa", "Wendy", "Winter", "Wynn", "Winona", "Wednesday", "Wanda"),
+        _first_letter is "X", (twirl: "Ximena", "Xyla", "Xia", "Xiomara", "Xena"),
+        _first_letter is "Y", (twirl: "Yasmin", "Yvette", "Yahaira", "Yuliana", "Yuna"),
+        _first_letter is "Z", (twirl: "Zoe", "Zoey", "Zara", "Zelda", "Zia"),
+        (twirl: "Abella", "Adriana", "Alina", "Autumn", "Ava", "Brooklyn", "Ella", "Gabbie", "Elena", "Lily", "Mandy", "Noelle", "Rae", "Remy", "Scarlit", "Sirena", "Savannah")
+    ))
+}
+
+
+:: cor gain cleaning xp
+{	
+	(set:$skill_check to "cleaning")
+	(set:$current_skill to $cleaning_talent)
+	(set:$skill_name to "Cleaning")
+	(set:$message to "($gain_base base x " + (text:$score_multiplier) + "x multiplier)")
+	(display:"generic gain xp calc")
+}
+
+:: cor crit fail handler
+{
+	(set:_assistant to (find:_person where _person's "traits" contains "assistant", ...($corinthianpersons)))
+	(set:_assistant to _assistant's 1st)
+	(nl:1)
+	(if:_assistant's "id" is "freya")[
+		(unless:$cornpc's origin is "player")[
+			(if:((twist:1,3) is 1))[
+				(if:$cornpc's purple is "true")[
+					(display:"cor crit fail handler nocreampie")
+				]
+				(else:)[
+					(pic:"scenes/generic/pregnancy/fertilized/" + (text:(twist:1,5)) + ".jpg")
+					(upperfirst:$cornpc's "name") had a little accident and got herself pregnant. She will be gone for a while.(nl:2)
+					(set:$taskforplan to (dm:))
+					(set:$taskforplan's "id" to "pregnancy")
+					(set:$taskforplan's "type" to "mission")
+					(set:$taskforplan's "success" to 100)
+					(set:$taskforplan's "fail" to 0)
+					(set:$taskforplan's "critfail" to 0)
+					(set:$taskforplan's "critsuccess" to 0)
+					(set:$taskforplan's "currentlength" to 30)
+					(set:$taskforplan's "payout" to 0)
+					(set:$cornpc's 'active' to true)
+					(set:$taskforplan's 'party' to (a:$cornpc))
+					(set:$activemissions to it + (a:$taskforplan))
+				]
+			]
+			(else:)[
+				(display:"cor crit fail handler nocreampie")
+			]
+		]
+		(else:)[
+			(display:"cor crit fail handler nocreampie")
+		]
+	]
+	(else:)[
+		(display:"cor crit fail handler nocreampie")
+	]
+}
+
+
+:: cor crit fail handler nocreampie
+{
+	It got a little rough and (display:"cor pronoun helper") have to take a little break from going on missions.(nl:2)
+
+	(set:$taskforplan to (dm:))
+	(set:$taskforplan's "id" to "injury")
+	(set:$taskforplan's "type" to "status")
+	(set:$taskforplan's "success" to 100)
+	(set:$taskforplan's "fail" to 0)
+	(set:$taskforplan's "critfail" to 0)
+	(set:$taskforplan's "critsuccess" to 0)
+	(set:$taskforplan's "currentlength" to (twist:1,3))
+	(set:$taskforplan's "payout" to 0)
+
+	(set:$cornpc's 'active' to true)
+	(set:$taskforplan's 'party' to (a:$cornpc))
+	(set:$activemissions to it + (a:$taskforplan))
+}
+
+
+:: cor left menu restore
+{
+	(if:$character's "gender" is "male")[
+        (replace:?portrait)[(print:"<img class='greyborder' src='img/characters/male/" + (text:$character's "id") + ".jpg' width='100%' height=auto>")]
+        (replace:?name)[(text-style:"shudder")[<span class='shadow'>(print:$character's "female name")</span>]]
+        (after:time + 2s)[
+            (replace:?name)[{(t8n:"dissolve")[<span class='shadow'>(print:$character's "male name")</span>(display:"mood status")]}]
+        ]
+    ]
+    (else:)[
+        (replace:?portrait)[(print:"<img class='greyborder' src='img/characters/female/" + (text:$character's "id") + ".jpg' width='100%' height=auto>")]
+        (replace:?name)[(text-style:"shudder")[<span class='shadow'>(print:$character's "male name")</span>]]
+        (after:time + 2s)[
+            (replace:?name)[{(t8n:"dissolve")[<span class='shadow'>(print:$character's "female name")</span>(display:"mood status")]}]
+        ]
+    ]
+}
+
+
+:: cor boss generator
+{
+	(set:$npc to (dm:"name","Mr. Sterling","sex name","Lance","gender","male","img","img/corinthian/lance face.jpg"))
+	(set:$npc's "age" to 45)
+	(set:$npc's "id" to "lance")
+	(set:$npc's "first name" to "Lance")
+	(set:$npc's "last name" to "Sterling")
+	(set:$npc to (npc_backfill:$npc))
+	(set:$npc's "unfamiliar name" to "Corinthian Manager")
+	(set:$corboss to $npc)
+}
