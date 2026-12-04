@@ -31,12 +31,14 @@
 :: bar buy drink [around]
 {
 <!-- BTG's Broken Drum menu never calls through; show C&L's menu there instead. -->
-(if:$current_location is "The Broken Drum" and (mod:"Bar Tabs and Gloryholes"))[(display:"cl bar buy drink menu")](else:)[(display:_around)]
+(display:"cpatch microd ready")(if:_cp_md and $drink is "girl")[(display:"bar girl microd check")](else:)[(set:_cp_md to false)]
+(if:_cp_md and $bargirl_microd_triggered is true)[(display:"cpatch microd temps")(display:"cpatch microd self-buy offer")](else-if:$current_location is "The Broken Drum" and (mod:"Bar Tabs and Gloryholes"))[(display:"cl bar buy drink menu")](else:)[(display:_around)]
 }
 
 :: bar buy girl drink [around]
 {
-(if:$current_location is "The Broken Drum" and (mod:"Bar Tabs and Gloryholes"))[(display:"cl bar buy girl drink menu")](else:)[(display:_around)]
+(display:"cpatch microd ready")(if:_cp_md)[(display:"bar girl microd check")]
+(if:_cp_md and $bargirl_microd_triggered is true)[(display:"cpatch microd temps")(display:"bar girl microd drink offered")(display:"cpatch microd pic")](else-if:$current_location is "The Broken Drum" and (mod:"Bar Tabs and Gloryholes"))[(display:"cl bar buy girl drink menu")](else:)[(display:_around)]
 }
 
 :: bartender tip menu [around]
@@ -465,3 +467,64 @@
   "open passage","corinthian drive open",
   "closed message",(cond:$mj_hired_Status is "fired","The Corinthian doesn't want you back.","The Corinthian has nothing for you right now.")
 )))]}
+
+:: cpatch microd ready
+{(set:_cp_md to (mod:"Bar Girl MicroD") and (passage_exists:"bar girl microd check") and not ((mod:"Alexia Revenge Nights") and $ALXREV_MD_FIX is not false) and not ((passage:"bar buy girl drink")'s tags contains "override_bar_buy_girl_drink"))}
+
+:: cpatch microd temps
+{(set:_npc to (text:(npc:"id")))(set:_bargirl_var_path to "")}
+
+:: cpatch microd pic
+{(if:$any_location_normal is a string and $any_location_normal is not "")[(replace:?center_image)[(media:$any_location_normal)]]}
+
+:: cpatch microd self-buy offer
+{
+|center_image>[(media:$any_location_normal)]
+|center_text>[
+(replace:?center_text)[
+(set:$bargirl_microd_stats's "times offered drink" to (safeget:$bargirl_microd_stats,"times offered drink",0) + 1)
+(set:$bargirl_microd_daily_stats's "times offered drink" to (safeget:$bargirl_microd_daily_stats,"times offered drink",0) + 1)
+(twirl:"Hey, let me get that for you.","Can I buy you a drink?","My treat - what'll you have?","You look like you could use a drink.","Let me get you one this time.","How about I buy you a drink?","You look thirsty, let me get you something.")
+<div class='options'>
+(link:"Accept")[(cs:"bar girl microd drink accept")]
+(link:"Refuse")[(cs:"bar girl microd drink refuse self-buy")]
+</div>
+]
+]
+}
+
+:: bar girl microd drink offered [around]
+{(display:"cpatch microd temps")}(display:_around)(display:"cpatch microd pic")
+
+:: bar girl microd drink accept [around]
+{(display:"cpatch microd temps")}(display:_around)(display:"cpatch microd pic")
+
+:: bar girl microd drink refuse [around]
+{(display:"cpatch microd temps")}(display:_around)(display:"cpatch microd pic")
+
+:: bar girl microd drink refuse self-buy [around]
+{(display:"cpatch microd temps")}(display:_around)(display:"cpatch microd pic")
+
+:: cpatch ww bulk bar girls [initialize init_new]
+{(if:(mod:"WW Bulk Bar Girls Handling"))[(display:"cpatch ww bulk bar girls lists")]}
+
+:: girl fuck [around]
+{(if:(mod:"WW Bulk Bar Girls Handling"))[(display:"cpatch ww bulk bar girls lists")]}(display:_around)
+
+:: girl cum [around]
+{(if:(mod:"WW Bulk Bar Girls Handling"))[(display:"cpatch ww bulk bar girls lists")]}(display:_around)
+
+:: cpatch ww bulk bar girls lists
+{(if:$bbgs_creampie is an array)[(set:$bbgs_creampie to it - (a:"adriana"))](if:$bbgs_pull_out is an array)[(set:$bbgs_pull_out to it - (a:"alex","christy","Jewelz Blu","rileyreid"))]}
+
+:: cpatch palais royale main pier [day_wharf_main_pier morning_wharf_main_pier night_wharf_main_pier]
+{(if:(passage_exists:"Casino Leave Passage") and $wharf_date is not "true" and $time < 4)[(show_tooltip:[(link:"Palais Royale Casino")[(set:$wharf_date_loc to "Palais Royale Casino")(cs:"Casino")]],[(pic:"dragonmods/wharf/places/palaisroyale.jpg")(nl:1)The Palais Royale. Chandeliers, velvet and the soft clatter of chips at the end of the pier.])]}
+
+:: county counter options [around]
+{(display:_around)(if:(passage_exists:"doinc office"))[<div class='options'>(link:"Ask about the Identity Change Office")[(set:$zdragon_doinc_wharf to "true")(if:$doinc_office_visits is 0)[(cs:"doinc office intro")](else-if:(random:0,100) > 89)[(cs:"doinc office rare")](else:)[(cs:"doinc office")]]</div>]}
+
+:: Go shopping [around]
+{(if:$zdragon_doinc_wharf is "true")[(set:$zdragon_doinc_wharf to "false")(display:"county exit")](else:)[(display:_around)]}
+
+:: cpatch doinc wharf reset [advance_day_post]
+{(set:$zdragon_doinc_wharf to "false")}
