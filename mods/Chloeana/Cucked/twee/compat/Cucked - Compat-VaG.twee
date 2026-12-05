@@ -1,0 +1,194 @@
+:: cucked vag visit candidates [vag_visit_candidates]
+{
+    (if:(mod:"Visit-a-Girl") and (is_male:) and $vag_candidate is not "")[
+        <!-- A girl Dredd is sleeping with is someone the player has a reason to turn up
+             at, which VaG's male gate otherwise insists he has slept with himself. Only
+             ever widens. -->
+        (set:_cv_npc to $vag_candidate of $npcs)
+        <!-- Core's exclusions are repeated deliberately: widening a gate means restating
+             everything it was right about, or the widening quietly repeals it. -->
+        <!-- Two ways in: the ladder covers a girl one of the men is working on,
+             (npc:"cucked times") covers a girl who has actually done it. The bar route
+             never writes a rung, only the counter. -->
+        (if:((cuck_stage:$vag_candidate) is "fucking" or (cuck_stage:$vag_candidate) is "conquering"
+        or (safeget:_cv_npc,"cucked times","num",0) > 0)
+        and (_cv_npc's "events") contains "got number"
+        and not ($excluded_npcs_from_bar contains $vag_candidate)
+        and not ($today_events contains (text:"called girl over " + $vag_candidate))
+        and not ((_cv_npc's "events") contains "hates cock")
+        and not ((_cv_npc's "events") contains "hates dick")
+        and not ((_cv_npc's "events") contains "no more sex")
+        )[
+            (set:$vag_eligible to true)
+        ]
+    ]
+}
+
+:: cucked vag call precheck [vag_call_precheck]
+{
+    (if:(mod:"Visit-a-Girl") and (is_male:))[
+        (set:$cucked_vag_busy to false)
+        <!-- She has someone there, so she must not be made to sit a check. A precheck
+             and not a [vag_call_result] override, because base's `check relationship`
+             prints its verdict as it decides - overriding afterward leaves a green pass
+             banner directly above her not picking up. -->
+        (if:((cuck_stage:) is "fucking" or (cuck_stage:) is "conquering") and (cuck_alpha_status:) is not "none")[
+            (set:$cucked_vag_busy to true)
+            (set:$vag_auto_fail to "fail attraction")
+        ]
+    ]
+}
+
+:: cucked vag call fail [vag_call_fail]
+{
+    (if:(mod:"Visit-a-Girl") and (is_male:) and $cucked_vag_busy is true)[
+        <!-- Male only, because the trip this offers ends in scenes written for a male
+             player. Stands core's mood ladder down, which would otherwise follow with a
+             vague "not tonight" that has nothing to do with why. -->
+        (set:$vag_handled to true)
+        (set:$cucked_vag_busy to false)
+        (replacetrack:"phone sex","aud/se/sex/phone/phone sex.mp3")
+        (play:"sex loop","phone sex")
+        (set:$today_events to it + (a:"phonesexheard"))
+        <!-- This continues Visit-a-Girl's lead-in, it does not open the call:
+             `vag call girl` has already printed that she picked up and that you asked to
+             come over. Every line here starts from a connected call and an asked
+             question. -->
+        (twirl:
+        "There's no answer. The phone gets put down somewhere and never hung up, and what you can hear after that isn't conversation.",
+        "She doesn't answer the question. There's a rhythm to what you can hear behind her, and it isn't hers alone.",
+        "The reply, when it comes, isn't addressed to you. Neither is the breath after it."
+        )
+        (nl:2)
+
+        (gain_arousal:(cond:
+        $character's "masculinity" > 90,0,
+        $character's "masculinity" > 80,2,
+        $character's "masculinity" > 75,3,
+        $character's "masculinity" > 50,4,
+        5
+        ))
+        (if:(npc:"cucked times") > 0)[
+            It sounds like someone's over again. You could take that as an invitation.
+        ]
+        (else:)[
+            You could go over and see for yourself.
+        ]
+        (nl:1)
+
+        <div class='options'>
+        (link:"Go to hers")[
+            (cs:"cucked go to her house")
+        ]
+        </div>
+    ]
+}
+
+:: cucked vag visit card [vag_visit_card]
+{
+    (if:(mod:"Visit-a-Girl") and (is_male:))[
+        <!-- Core's card prints a threshold reading, which is false for these girls - the
+             call is settled in `cucked vag call precheck` before any threshold is
+             consulted. Her id comes off $npc and not $vag_candidate, which still holds
+             whatever the candidates pass left in it. -->
+        (set:_rung to (cuck_stage:))
+        (if:_rung is "conquering")[
+            (set:$vag_card_status to "His")
+        ]
+        (else-if:_rung is "fucking")[
+            (set:$vag_card_status to "Busy")
+        ]
+    ]
+}
+
+:: cucked vag arrival [vag_arrival]
+{
+    (if:(mod:"Visit-a-Girl"))[
+        <!-- If she is at the stage where he is there, the player is walking in on it.
+             $vag_divert hands the whole night to this mod and the firing site clears it
+             before acting. -->
+        <!-- Male only, and a content rule rather than a technical one: the scenes this
+             diverts into are written for a male player. -->
+        (set:_rung to (cuck_stage:))
+        (if:(is_male:) and (_rung is "fucking" or _rung is "conquering"))[
+            <!-- Says why he is there and hands to `cucked house arrival`, which sets her
+                 house up the same way on every route in. -->
+            (set:$cucked_house_visit to "walkin")
+            (set:$vag_divert to "cucked house arrival")
+        ]
+        (else-if:_rung is "dating")[
+            (print:" ")(twirl:
+            "There's a jacket over the back of the chair by her door that is not hers and not yours.",
+            "She checks her phone on the way through, and turns it face down on the counter.")
+        ]
+    ]
+}
+
+:: cucked vag activities [vag_activities]
+{
+    (if:(mod:"Visit-a-Girl") and (is_male:))[
+        <!-- Gated on her having done it before; asking cold is what the bar's
+             `bar girl ask to cuck` is for. -->
+        (if:(npc:"cucked times") > 0)[
+            ($vag_activity: (dm:
+            "label","Ask her to call him",
+            "passage","cucked vag ask to cuck",
+            "order",80,
+            "emoji","📞"
+            ))
+        ]
+
+        <!-- Earning the key from her own living room. `cucked service offer` would send
+             you on a car journey to the house you are standing in, so this goes straight
+             into the session. -->
+        (display:"cucked service available")
+        (if:$cucked_service_ok)[
+            <!-- No trip, so no arrival prose, but the route is set anyway so a stale "bar"
+                 cannot be read later in the session. -->
+            (set:$cucked_service_route to "home")
+            ($vag_activity: (dm:
+            "label",(cond:(is_mistress:),"Go down on her","Earn the key"),
+            "passage","cucked service begin",
+            "order",81,
+            "emoji","🔑"
+            ))
+        ]
+    ]
+}
+
+:: cucked vag ask to cuck
+{
+    <!-- Visit-a-Girl's living room never writes $events's "ask to fuck", which
+         `cucked house ask to cuck` branches on. She was never asked down this route,
+         so the flat version is the honest one. -->
+    (set:$events to it + (a:"agree to fuck"))
+    (cs:"cucked house ask to cuck")
+}
+
+<!--
+    There is deliberately no [vag_bedroom] divert. Letting Visit-a-Girl's own
+    (cs:"girl fuck") run puts the player into base's `girl fuck`, where this
+    mod's male-side rules already live - a divert would skip the cock-reaction
+    trigger on the one route where it is most deserved.
+-->
+
+:: cucked vag go home [vag_go_home]
+{
+    (if:(mod:"Visit-a-Girl"))[
+        <!-- While she is still loaded; the last chance before the evening tears down. -->
+        (if:(cuck_stage:) is "dating")[
+            (print:" ")(twirl:
+            "She's already reaching for her phone as she shuts the door.",
+            "She says goodnight warmly enough, and she's typing before you're off the step."
+            )
+        ]
+    ]
+}
+
+:: cucked compat vag initialize [initialize init_new]
+{
+    <!-- Carries the refusal from [vag_call_precheck] to [vag_call_fail]. -->
+    (if:$cucked_vag_busy is not defined)[
+        (set:$cucked_vag_busy to false)
+    ]
+}

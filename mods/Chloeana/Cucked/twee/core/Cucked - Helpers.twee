@@ -1,0 +1,300 @@
+:: cucked blacked check
+{
+    <!-- BLACKED owns this passage and $blacked_compatible, so every call routes
+         through here. -->
+    (if:(mod:"BLACKED"))[
+        (display:"blacked compatibility check")
+    ]
+    (else:)[
+        (set:$blacked_compatible to 0)
+    ]
+}
+
+:: cucked partner fine
+{
+    (set:_fine to (min:$gain,(money:)))
+    (pay_money:_fine)
+    ($notification_still:"🔒 " + $reason + ", you pay " + (npc:"name") + " " + (currency:_fine) + (cond:_fine < $gain," - everything you had on you.",".") + " 🔒")
+}
+
+:: cucked attachment kind
+{
+    <!-- _attachment_kind is asked at three points in the beat, so it comes from
+         the macro that picks the file. -->
+    (set:_stayed to $today_events contains "cucked stayed")
+    (set:_kind_file to (cucked_attachment:(cond:_stayed,"stayed","left")))
+    (if:_kind_file is "")[
+        (set:_attachment_kind to (cond:_stayed,"video","picture"))
+    ]
+    (else:)[
+        (set:_attachment_kind to (cond:(safeget:$cucked_media,"ext","str","jpg") is "mp4","video","picture"))
+    ]
+}
+
+:: cucked bull race on
+{
+    <!-- Lend the Beta the Alpha's race for one ($cucked_bargirl_passage:) call.
+         Modded bar girls' media hooks branch on the Beta's race and never look
+         at $img. -->
+    (set:_want to (cond:$img is "bbc","black","white"))
+    (set:_have to (cond:$character's "race" is "black","black","white"))
+    (if:_want is not _have)[
+        (set:$cucked_real_race to $character's "race")
+        (set:$character's "race" to _want)
+    ]
+}
+
+:: cucked bull race off
+{
+    (if:$cucked_real_race is not "")[
+        (set:$character's "race" to $cucked_real_race)
+        (set:$cucked_real_race to "")
+    ]
+}
+
+:: cucked her bj clip
+{
+    <!-- The `girl bj` hook is used so a girl's own mod can override it. $img is
+         recomputed because the global survives from the last scene. -->
+    (set:$img to (cucked_img:))
+    (set:$stage to 1)
+    ($cucked_bargirl_passage:"girl bj",[
+        {
+            (set:$current_img to "npc/girls/" + (npc:"id") + "/sex/" + (text:$img) + "/bj 1.mp4")
+    }
+    ],[
+        {
+            (set:$current_img to "npc/girls/" + (npc:"id") + "/sex/" + (text:$img) + "/bj 1.mp4")
+    }
+    ])
+}
+
+:: cucked show media
+{
+    <!-- This prints, so call it from inside a hook. Base reserves 16/9 for a
+         "center" media without an explicit aspect-ratio, which reflows the
+         passage as a portrait shot loads. -->
+    (set:_show_name to "")
+    (set:_show_folder to "")
+    (set:_show_who to "")
+    (if:_media is defined)[
+        (set:_show_name to _media)
+    ]
+    (if:_folder is defined)[
+        (set:_show_folder to _folder)
+    ]
+    (if:_who is defined)[
+        (set:_show_who to _who)
+    ]
+    (set:_show_file to (cucked_media:_show_name,_show_folder,_show_who))
+    (set:_show_width to (safeget:$cucked_media,"width","str","50%"))
+    (if:_width is defined)[
+        (set:_show_width to _width)
+    ]
+    (if:_show_file is not "")[
+        (media:_show_file,"center","greyborder",(dm:
+        "width",_show_width,
+        "aspect-ratio",(safeget:$cucked_media,"aspect","str","9 / 16")
+        ))
+    ]
+}
+
+:: cucked clip audio
+{
+    <!-- Sound for a clip that has none. Loops go through $sex_loop so the rest
+         of the mod can stop them. -->
+    (set:_route to (safeget:$cucked_clip,"audio route","str",""))
+    (set:_track to (safeget:$cucked_clip,"audio track","str",""))
+    (set:_path to (safeget:$cucked_clip,"audio path","str",""))
+    (if:_route is not "" and _track is not "" and _path is not "")[
+        (newtrack:_track,_path)
+        (if:_route is "sex loop")[
+            (set:$sex_loop to _track)
+            (display:"play sex loop")
+        ]
+        (else:)[
+            (play:"sound",_track)
+        ]
+    ]
+}
+
+:: cucked resume sex loop
+{
+    <!-- Restart the couple's loop after a beat that interrupted them. The
+         position comes from $events because $position still holds whatever
+         happened last. -->
+    (set:_positions to (find: _e where (a:"missionary","doggy","riding") contains _e, ...$events))
+    (if:_positions's length > 0)[
+        <!-- Base's track name for a position loop. -->
+        (set:$sex_loop to (text:_positions's last) + " loop " + (npc:"id") + " " + (text:$img))
+    ]
+    (else:)[
+        (set:$sex_loop to 0)
+    ]
+    (display:"play sex loop")
+}
+
+:: cucked watch pay credit
+{
+    <!-- $cucked_watch_credit is night-scoped. The persistent per-girl pot is a
+         separate meter, written by `cucked service pay credit`. -->
+    (if:_gain is not defined)[
+        (set:_gain to 0)
+    ]
+    <!-- servitude has minValue 0, so a negative total would show as an empty
+         meter while the gates read a number nobody can see. -->
+    (set:$cucked_watch_credit to (max:0,it + _gain))
+    (set:_gain to 0)
+    (display:"cucked watch meter")
+}
+
+:: cucked watch meter
+{
+    (set_servitude:$cucked_watch_credit)
+}
+
+:: cucked his name
+{
+    <!-- $his_name outside a watching scene, where `cuck scene stats init` has
+         not run and the variable still holds the last evening's man. -->
+    (set:_m to (cuck_bull:))
+    <!-- Until `cucked alpha call` plays, she still thinks she's getting the man on the
+         pill, whose saved record may already say "Bree". -->
+    (if:(cuck_alpha_status:) is not "" and not ($time_events contains "cucked alpha call"))[
+        (set:$his_name to (upperfirst:(cuck_man_wanted:)))
+    ]
+    (else:)[
+        (set:$his_name to (cond:
+        (dm-names:$npcs_men) contains _m,(safeget:$npcs_men's _m,"name","str","he"),
+        "he"
+        ))
+    ]
+}
+
+:: cuck scene stats init
+{
+    <!-- Every scene starts here. _start picks the shape: "fresh" she has not
+         started, "midscene" you walked in on it, "service" he is not in the
+         building. -->
+    <!-- $cucked_registry is saved state and the media macros read it directly,
+         so a save in flight carries a stale one until this rebuilds it. -->
+    (display:"cucked build girl registry")
+    (unless:_start is "midscene" or _start is "service")[
+        (set:_start to "fresh")
+    ]
+    <!-- $cuck_scene_mode is a global because _start is a temp and the screen
+         update reads the mode on every step. -->
+    (set:$cuck_scene_mode to _start)
+    <!-- $npc2 gets cleared because of the $npc2 guards downstream. -->
+    (if:_start is "service")[
+        (set:$npc2 to 0)
+        (set:$his_name to "")
+    ]
+    (else:)[
+        <!-- Dredd and Bruce both resolve in $npcs_men at runtime. Bruce is
+             written by base's `initialize bruce npc traits`, so he is not in
+             `initialize npcs guy` by eye. -->
+        (set:$npc2 to $npcs_men's (cuck_man:))
+        (set:$his_name to $npc2's "name")
+    ]
+    (display:"npc screen update")
+    <!-- What the evening already did carries across the reset. The values are
+         read before (remove_meters:), which reseeds each stat from its
+         initialValue. -->
+    (set:_carry to _start is "fresh" and (datatype:$events) is array and $events's length > 0)
+    (set:_carry_her to (get_npc_pleasure:))
+    (set:_carry_arousal to (get_npc_arousal:))
+    (set:_carry_stamina to (get_stamina:))
+    <!-- $cucked_watch_credit is zeroed here and not with the per-scene state at
+         the bottom, because the meter underneath paints from it. Keyed to the
+         girl so it cannot cross into another girl's night. -->
+    (unless:_carry and $cucked_watch_girl is (npc:"id"))[
+        (set:$cucked_watch_credit to 0)
+        (set:$cucked_edge_credit to 0)
+    ]
+    (set:$cucked_watch_girl to (npc:"id"))
+    <!-- The meter hooks only exist after the screen update. -->
+    (remove_meters:)
+    (insert_meters:"your","pleasure","stamina")
+    (if:_start is "service")[
+        <!-- The servitude meter mirrors (npc:"cucked service credit"), which is
+             what the thresholds in twee/service/ actually read. -->
+        (insert_meters:"your","servitude")
+        (set_servitude:"max base",(cucked_service_target:))
+        (display:"cucked service meter")
+        <!-- Satisfaction is base's own pairing for a scene where the player does
+             the work, and 5 of 10 is base's opening value. -->
+        (insert_meters:"npc","npc_pleasure","npc_satisfaction")
+        (set_npc_satisfaction:5)
+    ]
+    (else:)[
+        (insert_meters:"npc","npc_pleasure","npc_arousal")
+        (insert_meters:"npc2","npc2_pleasure")
+        <!-- Servitude is reused for the night's watching total and must not feed
+             the key economy. -->
+        (insert_meters:"your","servitude")
+        (set_servitude:"max base",(cucked_watch_target:))
+        (display:"cucked watch meter")
+    ]
+    (set_npc_pleasure:"max base",(cond:(npc:"traits") contains "size queen",10,7))
+    (set:$her_pleasure_edge to (get_npc_pleasure:"max base") - 2)
+    (set:$her_pleasure_close to (get_npc_pleasure:"max base") - 4)
+    (set_pleasure:"max base",15 + (round:(get_masculinity:) / 20))
+    (set:$your_pleasure_close to (get_pleasure:"max base") - 9)
+    (set:$your_pleasure_edge to (get_pleasure:"max base") - 5)
+    (unless:_start is "service")[
+        (set_npc2_pleasure:"max base",$npc2's "stamina" + 10)
+    ]
+    (set_pleasure:0)
+    (if:_start is "service")[
+        (set_npc_pleasure:0)
+        (set_npc_arousal:(cond:
+        (npc:"traits") contains "slut",(twist:6,9),
+        (npc:"traits") contains "bimbo",(twist:5,8),
+        (npc:"traits") contains "religious",(twist:3,6),
+        (twist:4,7)
+        ))
+        (gain_npc_arousal:(floor:((get_charm:) - 5) / 2))
+    ]
+    (else-if:_start is "midscene")[
+        (set_npc_pleasure:(twist:1,(max:2,(round:(get_npc_pleasure:"max base") / 3))))
+        (set_npc2_pleasure:(twist:1,(max:2,(round:(get_npc2_pleasure:"max base") / 3))))
+        (set_npc_arousal:10)
+    ]
+    (else:)[
+        (set_npc_pleasure:0)
+        (set_npc2_pleasure:0)
+        (set_npc_arousal:(cond:
+        (npc:"traits") contains "slut",(twist:4,7),
+        (npc:"traits") contains "bimbo",(twist:3,6),
+        (npc:"traits") contains "religious",(twist:1,4),
+        (twist:2,5)
+        ))
+        (gain_npc_arousal:(floor:((get_charm:) - 5) / 2))
+        (gain_npc_arousal:(floor:((get_fitness:) - 5) / 2))
+    ]
+    (if:_carry)[
+        (set_npc_pleasure:_carry_her)
+        (set_npc_arousal:(max:(get_npc_arousal:),_carry_arousal))
+        (set_stamina:_carry_stamina)
+    ]
+    (set:$stage to (cond:_start is "midscene",3,0))
+    <!-- $your_pleasure_pending false is how a wrapper that owns its own number
+         opts out of `cucked your pleasure from hers`. -->
+    (set:$your_pleasure_pending to false)
+    (set:$your_pleasure_shift to 0)
+    (set:$your_pleasure_base to 0)
+    (set:$your_pleasure_factors to (a:))
+    <!-- The folder is named after whose cock is in the clip, so with no man in
+         the house it is the player's. -->
+    (set:$img to (cond:
+    _start is "service","bwc",
+    $npc2's "race" is "black","bbc",
+    "bwc"
+    ))
+    (set:$variant to 1)
+    (set:$girl_select to (npc:"id"))
+    (set:$sex_events to (a:))
+    (set:$sex_loop_continue to "true")
+    (display:"girl sex tracks cuck")
+}

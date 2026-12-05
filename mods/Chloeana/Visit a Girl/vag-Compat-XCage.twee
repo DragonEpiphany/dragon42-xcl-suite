@@ -1,0 +1,177 @@
+<!--
+    Visit-a-Girl x Get Caged: Redux
+    ================================
+
+    Almost all of this already worked before a line of it was written, and that
+    is deliberate. `vag bedroom` ends on (cs:"girl fuck"), and XCage advises
+    base `girl fuck`, `girl bj begin`, `girl check give blowjob`,
+    `girl cock reaction` and `girl sex aftermath`. So a girl noticing the cage,
+    a girl deciding to cage you, the serial xcager, the small-cock bargain -
+    all of it fires at her house on its own. None of it is re-implemented here
+    and none of it should be.
+
+    What is here is only the three things XCage cannot reach from its own side,
+    because it has never heard of this mod:
+
+      1. The phone. XCage advises base `invite girl over call` so the woman who
+         caged you will not have you over for sex. `vag invite self over call`
+         is a different passage and got no such treatment.
+      2. The list. Her backfill gives past captors a phone number, but VaG's
+         male gate also wants a "sex" event, so a captor you never actually
+         slept with was invisible.
+      3. A way in. XCage's eat-her-out loop is its answer to "you are caged and
+         still here" and it publishes a documented entry point for it, but
+         nothing at a girl's house was calling it.
+
+    Every passage below is inert without the mod: (mod:"Get Caged: Redux") is
+    the outermost guard on all of them, and the cage state itself is read
+    through (safeget:) because XCage initialises "xcaged" to the boolean false
+    and then compares it to the string "true" everywhere.
+-->
+
+:: vag xcage visit candidates [vag_visit_candidates]
+{
+    (if:(mod:"Get Caged: Redux") and (is_male:) and $vag_candidate is not "")[
+        <!--
+        A woman who locked you up is someone you have a reason to see, whether
+        or not you ever slept with her - which VaG's male gate otherwise
+        insists on. Her number is guaranteed: `X Cage Backfill Captor Numbers`
+        grants "got number" to anyone with "caged you before".
+
+        Only ever widens the list. The refusal further down is what decides
+        whether calling her is a good idea.
+        -->
+        (set:_xc_npc to $vag_candidate of $npcs)
+        <!--
+        The blacklist checks are core's, repeated deliberately. Widening a gate
+        means re-stating everything the gate was right about, or the widening
+        quietly repeals it.
+
+        "hates cock" is the base game's permanent no - the one XCage treats as
+        the difference between a girl who will sleep with you again and one who
+        never will, and which its own eat-her-out sendoff clears as a reward.
+        Caging you does NOT set it: a cage is a state-gated refusal ("call me
+        when it's off"), not a breakup, and her number survives it. So the two
+        facts are independent, and a girl can easily be both a captor and
+        genuinely done with you. Without these she would be forced back onto
+        the grid by the clause above.
+        -->
+        (if:(_xc_npc's "events") contains "caged you before"
+            and (_xc_npc's "events") contains "got number"
+            and not ($excluded_npcs_from_bar contains $vag_candidate)
+            and not ($today_events contains (text:"called girl over " + $vag_candidate))
+            and not ((_xc_npc's "events") contains "hates cock")
+            and not ((_xc_npc's "events") contains "hates dick")
+            and not ((_xc_npc's "events") contains "no more sex")
+        )[
+            (set:$vag_eligible to true)
+        ]
+    ]
+}
+
+:: vag xcage call precheck [vag_call_precheck]
+{   
+    (if:(mod:"Get Caged: Redux") and (is_male:))[
+        (set:$vag_xcage_refusal to false)
+        <!--
+        XCage's own rule, from `invite girl over call [around]`: the woman who
+        caged you knows exactly what she left you with, so inviting yourself
+        over for sex is a non-starter. The serial xcager is the exception -
+        being caged is the point with her, and turning up is what she wants.
+
+        A precheck rather than a requirement bump because it is not a question
+        of degree. No amount of attraction gets you around it.
+
+        And a precheck rather than a [vag_call_result] override because base's
+        `check relationship` prints on SUCCESS too - "💘 Attraction check
+        passed." at relationships.twee:331. Overriding after the fact left the
+        player looking at a green pass notification directly above her refusing
+        him over the cage. Settling it here means the check never runs, so
+        there is no verdict to contradict.
+
+        Note there is deliberately no `$result is "pass"` guard any more. That
+        made sense when this fired after the ladder; at precheck time $result
+        has not been decided yet and still holds whatever the LAST call left in
+        it, so reading it here would be reacting to a stale answer.
+        -->
+        (if:(safeget:$character,"xcaged") is "true"
+            and (npc:"events") contains "caged you before"
+            and not ($xcage_serial_enabled is "true" and (npc:"traits") contains "xcager")
+        )[
+            (set:$vag_xcage_refusal to true)
+            (set:$vag_auto_fail to "fail attraction")
+        ]
+    ]
+}
+
+:: vag xcage call requirements [vag_call_requirements]
+{
+    <!--
+    The serial xcager, and only her, and only while he is actually locked.
+
+    She is exempt from the refusal above because being caged is the point with
+    her rather than an objection - but XCage does not hand her an automatic
+    yes, and neither does this. Its own carve-out branch ends on
+    (display:_around), which drops the player back into base's ordinary
+    requirement check. She still has to want him over.
+
+    What is wrong is the BAR, not the check. VaG's guy ladder asks for the
+    attraction a booty call needs, and that is not the transaction on offer
+    here: he turns up locked, and what he is good for is his mouth. A man in
+    her cage is a man she has plans for, so she needs less convincing than
+    someone she would actually be sleeping with.
+
+    Hence [vag_call_requirements] rather than a forced pass. Moving the bar
+    says "she is easier for you specifically", which is true. Forcing the
+    result would say "no check applies", which is not.
+
+    -3 against a base of (twist:7,11) is roughly a third off. Tune here.
+    -->
+    (if:(mod:"Get Caged: Redux") and (is_male:)
+        and (safeget:$character,"xcaged") is "true"
+        and $xcage_serial_enabled is "true"
+        and (npc:"traits") contains "xcager"
+    )[
+        (set:$required's "attraction" to it - 3)
+    ]
+}
+
+:: vag xcage call fail [vag_call_fail]
+{
+    (if:(mod:"Get Caged: Redux") and $vag_xcage_refusal is true)[
+        <!-- Stands core's mood ladder down: it would follow this with a vague
+             "not tonight" that has nothing to do with why. -->
+        (set:$vag_handled to true)
+        (set:$vag_xcage_refusal to false)
+        (print:(upperfirst:$her_name) + " " + (twirl:
+            "hears you out, and then laughs. \"You want to come to mine? Sweetheart, I know exactly what's in your trousers. I put it there.\"",
+            "does not let you finish. \"No. Not while you're still wearing my present.\"",
+            "sighs down the line. \"Come on. You know what you'd be turning up with. Get it off first, then ask me again.\"",
+            "makes a noise that might be sympathy. \"That's sweet. It's also pointless, and we both know it. Pink pill, then call.\"",
+            "sounds almost fond about it. \"You're really asking? Locked? Bless you. No.\""
+        ))
+        (nl:2)
+        <!-- Nothing changes hands. She has not rejected HIM, only the state he
+             is in, so core's attraction and friendship adjustments would both
+             misread the moment. -->
+        *She's not angry. That's somehow worse.*
+    ]
+}
+
+:: vag xcage arrival [vag_arrival]
+{
+    (if:(mod:"Get Caged: Redux") and (safeget:$character,"xcaged") is "true" and (is_male:))[
+        <!--
+        flavor only, and deliberately: this never sets $vag_divert. The cage
+        is a fact about the evening, not a reason to take it away from the
+        player. Split by whether she is the one who put it on him, because
+        those are completely different doorsteps.
+        -->
+        (if:(npc:"events") contains "caged you before")[
+            (print:" ")(twerk:[Her eyes go to your waistband before they go to your face, and she doesn't pretend otherwise.],[She lets you past, and the look she gives you on the way is pure ownership.])
+        ]
+        (else-if:(npc:"events") contains "seen xcaged cock")[
+            (print:" ")(twerk:["Still?" she says, and it is not really a question.],[She glances down, remembers, and decides not to say anything about it yet.])
+        ]
+    ]
+}

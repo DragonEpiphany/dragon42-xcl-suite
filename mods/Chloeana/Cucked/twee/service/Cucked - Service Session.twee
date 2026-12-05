@@ -1,0 +1,1005 @@
+<!--
+    The evening at her house. A bar girl is working toward the key; a mistress
+    toward an orgasm, because the key was never on the table.
+
+      TEASE   free, fills your meter fastest; passing its check halves the cost
+              and hands back a stamina, the evening's only source of one
+      PLEASE  costs 1 stamina, drains your meter, feeds hers
+      TRAIN   best credit, safe, and nothing for her pleasure
+      LICK    the oral skill check, and the biggest single payout
+
+    Every family is gated on its own skill, and failing pays no credit and costs
+    her patience. Her satisfaction is the clock and she stops a point above zero.
+    Filling your own meter is not an ending, it is `cucked service brink`.
+
+      (npc:"cucked service credit")  the total, the unlock, reset on payout
+      $cucked_service_credit         this session's share, for the sign-off
+      $cucked_service_target         the base (cucked_service_target:) bends
+      $cucked_service_rates          the session tuning knobs
+      $cucked_service_offer          what she is offering this round, per family
+      $cucked_service_family/_last   which you took, and which you took before
+      $cucked_service_route          how you got here
+
+    Every number a round applies is read off $cucked_clip, so adding an act is a
+    row in scripts/Cucked - Clips.js and not an edit here.
+-->
+:: cucked service initialize [initialize init_new]
+{
+    <!-- Field-level backfills: a whole-datamap guard would never run for a save that
+         already has one of them. -->
+    (if:$cucked_service_credit is not defined)[
+        (set:$cucked_service_credit to 0)
+    ]
+    <!-- The base the threshold is built from, not the threshold;
+         (cucked_service_target:) bends it per girl. A story variable so the debug
+         harness can move it. -->
+    (if:$cucked_service_target is not defined)[
+        (set:$cucked_service_target to 20)
+    ]
+    <!-- The four numbers that belong to the session rather than to any one act:
+           orgasm credit  making her cum, the biggest single payout
+           ask window     how close to your ceiling before asking is on the table
+           lick credit    the quicktime win
+           lick relief    what going down on her takes off your own meter -->
+    (if:$cucked_service_rates is not defined)[
+        (set:$cucked_service_rates to (dm:
+        "orgasm credit",3,
+        "ask window",2,
+        "lick credit",1,
+        "lick relief",1,
+        <!-- Asking for the same kind of thing twice running. She is bored rather than
+             offended, so it is small, and it is every family. -->
+        "repeat penalty",1,
+        <!-- Fumbling any family's check, one number so none is quietly harsher than
+             another. It has to cost more than the best pass pays, or the bar only ever
+             goes up. -->
+        "fumble penalty",2,
+        <!-- She stops above zero: a meter hitting the floor reads as arithmetic running
+             out rather than a person deciding something. -->
+        "quit floor",1
+        ))
+    ]
+    <!-- How you got to her house. -->
+    (if:$cucked_service_route is not defined)[
+        (set:$cucked_service_route to "phone")
+    ]
+    <!-- What she is offering this round, family name to clip datamap. Rebuilt at the
+         top of every round; only needs to exist. -->
+    (if:$cucked_service_offer is not defined)[
+        (set:$cucked_service_offer to (dm:))
+    ]
+    (if:$cucked_service_family is not defined)[
+        (set:$cucked_service_family to "")
+    ]
+    <!-- Which family you took last round, for the repeat penalty. "" is "nothing
+         yet", so the first act of an evening is never a repeat. -->
+    (if:$cucked_service_last is not defined)[
+        (set:$cucked_service_last to "")
+    ]
+    <!-- Retuned numbers have to be migrated, not just edited above: every guard
+         there is `is not defined`, so an existing save keeps whatever the version it
+         installed first wrote. Bump the stamp and list what moved.
+           1 -> 2  (2026-08-21) target base 12 -> 20, fumble penalty 1 -> 2. -->
+    (if:$cucked_tuning_version is not defined)[
+        (set:$cucked_tuning_version to 1)
+    ]
+    (if:$cucked_tuning_version < 2)[
+        (set:$cucked_service_target to 20)
+        (dm-add:$cucked_service_rates,"fumble penalty",2)
+        (set:$cucked_tuning_version to 2)
+    ]
+}
+
+:: cucked service offer
+{
+    <!-- The trip, shared by the two routes that involve one. How you got there is
+         not why, which is $cucked_house_visit, and the arrival prose needs both.
+           "bar"    you left the Broken Drum together
+           "phone"  you called and drove over
+           "home"   you were already in her living room, no trip at all
+         Defaults to "phone", which reads correctly for a man who simply turned up. -->
+    (if:$cucked_service_route is not defined)[
+        (set:$cucked_service_route to "phone")
+    ]
+    (set:$cucked_house_visit to "service")
+    (cs:"cucked house travel")
+}
+
+:: cucked service available
+{
+    <!-- Leaves the answer in $cucked_service_ok, because three different (if:)s ask.
+         The gate is the cage and who holds it: there is no point earning a key that
+         is broken, lost, given away or already yours, and (can_unlock:"npc") answers
+         all four. Once a day, or the whole total could be ground out in one evening. -->
+    (set:$cucked_service_ok to (is_caged:)
+    and (can_unlock:"npc")
+    and (is_male:)
+    and (npc:"cucked times") > 0
+    and not ($today_events contains "cucked service"))
+}
+
+:: cucked service begin [fullscreen]
+{
+    <!-- The only passage here that builds a screen. None of the steps below are
+         tagged [fullscreen]: the tag forces the full-rebuild path even for a plain
+         (cs:), which would tear down the meters this passage inserts. -->
+    (set:$her_name to (npc:"name"))
+    (set:$npc_select to (npc:"id"))
+    (display:"load relationship")
+    (set:$girl_select to (npc:"id"))
+    (set:$events to (a:))
+    (set:$today_events to it + (a:"cucked service"))
+    (set:$cucked_service_credit to 0)
+    (set:$cucked_service_family to "")
+    (set:$cucked_service_last to "")
+    (set:$position to "lick")
+    (screen:"npc screen update",[
+        {
+    }
+    ])
+    <!-- Her two meters and your two, in the "service" mode. -->
+    (set:_start to "service")
+    (display:"cuck scene stats init")
+    <!-- The reveal is gated on the act being rollable rather than on the prop:
+         a man not yet in the flat cage waits instead of reaching a dead clip. -->
+    (if:(is_mistress:) and (is_caged:) and not ((safeget:$character,"cucked props","array",(a:)) contains "chastidick"))[
+        (cs:"cucked service mold")
+    ]
+    (else-if:(is_mistress:) and (cucked_clip_has:"tease","chastidick") and not ((npc:"events") contains "cucked chastidick shown"))[
+        (cs:"cucked service chastidick reveal")
+    ]
+    (else:)[
+        (cs:"cucked service round")
+    ]
+}
+
+:: cucked service round
+{
+    <!-- Arriving is the one moment in the evening with no clip to leave up, so it
+         wants the room. Every other beat displays `cucked service menu` underneath
+         itself instead. -->
+    (pic:"places/cucked/girls house/bedroom/bedroom " + (npc:"cucked bedroom") + ".jpg","center","greyborder")
+    (nl:1)
+    (display:"cucked service round text")
+    (nl:2)
+
+    (display:"cucked service menu")
+}
+
+:: cucked service menu
+{
+    <!-- (display:)ed rather than navigated to, so the clip the player just watched
+         stays on screen under the next decision. The exits come first, so an evening
+         turns before the menu is drawn and no option appears that cannot be taken:
+           her pleasure at the ceiling     she got there first
+           her satisfaction at the floor   she has had enough
+           your pleasure at your max       the brink, which is not an ending -->
+    (if:(get_npc_pleasure:) >= (get_npc_pleasure:"max"))[
+        <div class='options'>
+        (show_tooltip:
+        [
+            (link:(twirl:"She cums","She orgasms"))[
+                (cs:"cucked service orgasm")
+            ]
+        ],
+        [
+            She is there. The biggest single payment of the evening, and the only one you cannot pick off this menu.
+        ])
+        </div>
+    ]
+    (else-if:(get_npc_satisfaction:) <= $cucked_service_rates's "quit floor")[
+        (display:"cucked service had enough")
+    ]
+    (else-if:(get_pleasure:) >= (get_pleasure:"max"))[
+        (display:"cucked service brink")
+    ]
+    (else:)[
+        <!-- A global rather than a temp, because `cucked service take` reads it after a
+             (cs:): the roll shown on the button has to be the roll that happens when it
+             is pressed. -->
+        (set:$cucked_service_offer to (dm:))
+        (for: each _family, ...(a:"tease","train","please"))[
+            (if:(cucked_clip_has:_family))[
+                (set:_path to (cucked_clip:_family))
+                (if:_path is not "")[
+                    (dm-add:$cucked_service_offer,_family,$cucked_clip)
+                ]
+            ]
+        ]
+
+        <div class='options'>
+        <!-- Its own branch, because it is the only option that runs a quicktime and
+             navigates away to it. -->
+        (if:(get_stamina:) >= 1)[
+            (show_tooltip:
+            [
+                (link:(twirl:"Go down on her ⚡","Use your mouth ⚡","Put your back into it ⚡"))[
+                    (cs:"cucked service lick")
+                ]
+            ],
+            [
+                Costs 1⚡- Tests your oral skill. The best thing on this menu for her pleasure, it takes the edge off you, and it pays... but fumbling it costs her patience.
+            ])
+        ]
+        (if:(dm-names:$cucked_service_offer) contains "please")[
+            (if:(get_stamina:) >= 1)[
+                (show_tooltip:
+                [
+                    (link:(twirl:"Do something for her ⚡","Make her feel good ⚡","See to her ⚡"))[
+                        (set:$cucked_service_family to "please")
+                        (cs:"cucked service take")
+                    ]
+                ],
+                [
+                    Costs 1⚡- She picks what you do and your skill at pleasing a woman is what is tested.
+                ])
+            ]
+        ]
+        <!-- No stamina gate because there is no stamina cost; the cost is on the other
+             meter. -->
+        (if:(dm-names:$cucked_service_offer) contains "tease")[
+            (show_tooltip:
+            [
+                (link:(twirl:"Let her have her fun","Lie back and take it","Let her play"))[
+                    (set:$cucked_service_family to "tease")
+                    (cs:"cucked service take")
+                ]
+            ],
+            [
+                Free - She teases you. Your orgasm control is what is tested. Hold on and it does half as much to you and you get a breath back (Regain 1⚡)
+            ])
+        ]
+        <!-- The label carries the cost only when this round's roll has one: `train suck`
+             is the one training act you perform rather than receive. -->
+        (if:(dm-names:$cucked_service_offer) contains "train")[
+            (set:_train to (safeget:$cucked_service_offer,"train","datamap",(dm:)))
+            (if:(not:(checkdm:_train,"effort","is","active")) or (get_stamina:) >= 1)[
+                <!-- A string and not a code hook: (show_tooltip:) re-parses a hook's source as
+                     wikitext, so a macro inside it would evaluate there rather than here. -->
+                (set:_traintip to "She teaches you something and you do as you are told. The best payment per round on this menu, and it does nothing at all for her pleasure - a night of only this never reaches her orgasm. " + (cond:
+                (checkdm:_train,"effort","is","active"),"Tonight's lesson is one you perform: 1 stamina, and your mouth is what is tested.",
+                "Tonight's lesson is one you receive: free, and it tests whether you can take it."
+                ))
+                (show_tooltip:
+                [
+                    (link:(twirl:"Do as you're told","Behave","Take your lesson") + (cond:(checkdm:_train,"effort","is","active")," ⚡",""))[
+                        (set:$cucked_service_family to "train")
+                        (cs:"cucked service take")
+                    ]
+                ],_traintip)
+            ]
+        ]
+        <!-- Asking early is allowed and rarely works. At the ceiling this menu is gone
+             entirely and `cucked service brink` takes over. -->
+        (if:(get_pleasure:) >= (get_pleasure:"max") - ($cucked_service_rates's "ask window"))[
+            (show_tooltip:
+            [
+                (link:(twirl:"Ask her if you can cum","Beg her to let you finish","Ask permission"))[
+                    (cs:"cucked service ask")
+                ]
+            ],
+            [
+                Asking before you have to. She rarely says yes this early, and a no may come with a condition attached.
+            ])
+        ]
+        (show_tooltip:
+        [
+            (link:(twirl:"Stop there","That's enough","Sit back"))[
+                (cs:"cucked service done")
+            ]
+        ],
+        [
+            End the night here and keep everything you have banked. She settles up on the doorstep.
+        ])
+        </div>
+    ]
+}
+
+:: cucked service round text
+{
+    <!-- Deliberately not a state reader: the menu displays underneath whatever just
+         happened, so a line narrating the meters would read as the evening resetting
+         between acts. -->
+    (twirl:
+    "She goes up ahead of you and is out of most of her clothes by the time you get to the doorway. The bed hasn't been made and she doesn't appear to have considered making it.",
+    "The bedroom is darker than the rest of the house and smells of her. She drops onto the end of the bed and works her jeans off without getting up, which takes a while and which she doesn't hurry.",
+    "She takes the stairs two at a time and you follow at the speed of a man in a cage. By the time you're through the door she has arranged herself and is waiting.")
+    (nl:2)
+
+    (twirl:
+    "There's a moment where neither of you is quite sure who is supposed to start.",
+    "She looks at you the way you look at a job that needs doing, and waits.",
+    "It takes a bit of rearranging before it works. She's patient about it in a way that isn't entirely flattering.")
+}
+
+:: cucked service take
+{
+    <!-- Stamina comes off here rather than at the link, so the menu's label can
+         never disagree with the charge, and it is spent whether you pass or fail.
+         The repeat penalty is decided before the check and is family level, not act
+         level. An act with no skill skips to the result as an automatic pass. -->
+    (set:$cucked_clip to (safeget:$cucked_service_offer,$cucked_service_family,"datamap",(dm:)))
+    (if:(checkdm:$cucked_clip,"effort","is","active"))[
+        (gain_stamina:-1)
+    ]
+    <!-- Recorded before it is overwritten, so `cucked service act result` only has
+         to deal with the outcome of the check. -->
+    (set:_repeat to $cucked_service_last is $cucked_service_family)
+    (set:$cucked_service_last to $cucked_service_family)
+    (if:_repeat)[
+        (gain_npc_satisfaction:0 - ($cucked_service_rates's "repeat penalty"))
+    ]
+    (set:$current_img to (safeget:$cucked_clip,"file","str",""))
+    (set:_skill to (safeget:$cucked_clip,"skill","str",""))
+    (if:_skill is "")[
+        (set:$result to "pass")
+        (cs:"cucked service act result")
+    ]
+    (else:)[
+        (set:_result to "cucked service act result")
+        (display:"cucked service quicktime")
+    ]
+}
+
+:: cucked service quicktime
+{
+    <!-- The minigame every non-lick family runs, set up once so three copies cannot
+         drift apart. The same difficulty as the lick check, so the only thing
+         separating families is which skill the player levelled. -->
+    (set:$quicktime_params to (dm:
+    "difficulty","medium",
+    "skill check",_skill,
+    "skill check difficulty",50,
+    "victory","Good.",
+    "defeat","Not good enough...",
+    "points to win",30,
+    "points",10,
+    "sequence",(a:"left","right","left","right","up","down"),
+    "quicktime timer",1,
+    "result passage",_result,
+    "backdrop",$current_img
+    ))
+    (if:(twist:1,2) is 1)[
+        (set:$quicktime_params's "sequence" to it + (a:"none","left","none","right","none"))
+    ]
+    (if:(twist:1,2) is 1)[
+        (set:$quicktime_params's "sequence" to it + (a:"none","up","none","down","none"))
+    ]
+    (if:(twist:1,2) is 1)[
+        (set:$quicktime_params's "sequence" to it + (a:"up","up","down","down","none"))
+    ]
+    (cs:"quicktime initialize")
+}
+
+:: cucked service act result
+{
+    <!-- Nothing here is a literal: `her`, `sat`, `you` and `credit` are the act's
+         own, which is what makes a new act a data row. A fail pays no credit, does
+         the act's full pleasure to you and costs her patience. The stamina back is
+         on the pass and not on the option, or tease would answer every round. -->
+    (display:"npc screen update sex cuck partner girl")
+    <!-- A menu round is not a navigation, so last round's loop keeps playing under
+         every act after it unless it is stopped here. `please` has the opposite
+         problem: its acts declare no audio because the licking loop is already
+         running, which is only true on the `cucked service lick` route. -->
+    (set:$sex_loop to 0)(display:"play sex loop")
+    (masteraudio:"stopall","sound")
+    (if:$cucked_service_family is "please")[
+        (set:$sex_loop to "licking loop " + (npc:"id") + " bwc")
+        (display:"play sex loop")
+    ]
+    (vid:(safeget:$cucked_clip,"file","str",""))
+    (display:"cucked clip audio")
+    (nl:1)
+    (set:_you to (safeget:$cucked_clip,"you","num",0))
+    (if:$result is "pass")[
+        (gain_npc_pleasure:(safeget:$cucked_clip,"her","num",0))
+        (gain_npc_satisfaction:(safeget:$cucked_clip,"sat","num",0))
+        <!-- Halved and rounded up, so an act worth 1 still costs that 1: passing should
+             slow the clock, not stop it. -->
+        (if:$cucked_service_family is "tease")[
+            (gain_pleasure:(ceil:_you / 2))
+            <!-- The one way to get stamina back. (gain_stamina:) clamps at your ceiling, so
+                 a full man simply gets nothing. -->
+            (if:(get_stamina:) < (get_stamina:"max"))[
+                (gain_stamina:1)
+                ($notification_still:"You get your breath back. +1 ⚡")
+            ]
+        ]
+        (else:)[
+            (gain_pleasure:_you)
+        ]
+        (display:"cucked service pay credit")
+    ]
+    (else:)[
+        (gain_npc_satisfaction:0 - ($cucked_service_rates's "fumble penalty"))
+        (gain_pleasure:_you)
+    ]
+    (nl:1)
+    <!-- Her prose, through the four-tier dispatcher in (cucked_prose_passage:). -->
+    (set:_bank to (cucked_prose_passage:))
+    (if:_bank is not "")[
+        (display:_bank)
+        (nl:2)
+    ]
+    (display:"cucked service act reaction")
+    (nl:2)
+
+    (display:"girl sex her pleasure text cuck")
+    (nl:1)
+
+    <!-- The menu, underneath the clip that is still playing. `cucked service menu`
+         owns the exits too, so there is nothing left for this passage to decide. -->
+    (display:"cucked service menu")
+}
+
+:: cucked service act reaction
+{
+    <!-- Split on the check and then on the family, because "you fumbled" reads
+         differently depending on whether you were doing something to her or having
+         something done to you. Kept short: the act's own bank has already described
+         what happened. -->
+    (if:$result is "pass")[
+        (if:$cucked_service_family is "tease")[
+            (twirl:
+            "You hold on. It takes everything you have and she can see exactly how much.",
+            "You ride it out. She looks almost impressed, and then puts her face back the way it was.",
+            "You get through it. Your hands are shaking and she has noticed that too.")
+        ]
+        (else-if:$cucked_service_family is "train")[
+            (twirl:
+            "You do it exactly the way she showed you, and she doesn't have to correct you once.",
+            "It goes the way she wanted it to go. She says so, briefly, and moves on.",
+            "You get it right. She files that away somewhere.")
+        ]
+        (else:)[
+            (twirl:
+            "You find the thing that works and stay on it, and she stops talking for a while.",
+            "It lands. Her hand tightens and doesn't let go.",
+            "You get it exactly right, and for a moment she forgets to be unimpressed about it.")
+        ]
+    ]
+    (else:)[
+        (if:$cucked_service_family is "tease")[
+            (twirl:
+            "You very nearly don't survive it, and the noise you make isn't one you meant to make.",
+            "It's too much almost immediately, and she watches you fail to handle it with real enjoyment.",
+            "You lose the thread of it completely. She doesn't slow down to help.")
+        ]
+        (else-if:$cucked_service_family is "train")[
+            (twirl:
+            "You get it wrong twice and she stops bothering to correct you the second time.",
+            "It doesn't go well. She sighs somewhere above you and says nothing at all.",
+            "You're clumsy about it, and she lets the silence do the criticizing.")
+        ]
+        (else:)[
+            (twirl:
+            "You lose the rhythm and can't find it again, and she shifts away from your hand.",
+            "Whatever you were doing stops working, and it takes you a moment too long to notice.",
+            "It isn't working. She waits a while before saying so.")
+        ]
+    ]
+}
+
+:: cucked service pay credit
+{
+    <!-- Both totals together, so the two cannot drift. Called either with the amount
+         on $cucked_clip or with _gain set first, by the two callers with no clip to
+         read it off. -->
+    (if:_gain is not defined)[
+        (set:_gain to 0)
+    ]
+    (if:_gain is 0)[
+        (set:_gain to (safeget:$cucked_clip,"credit","num",0))
+    ]
+    (set:$cucked_service_credit to it + _gain)
+    (npc_set:"cucked service credit",(safeget:$npc,"cucked service credit","num",0) + _gain)
+    (set:_gain to 0)
+    (display:"cucked service meter")
+}
+
+:: cucked service meter
+{
+    <!-- `servitude` is a display mirror and nothing else; every threshold tests
+         (npc:"cucked service credit") directly. Call this after anything that moves
+         the running total while the meters are up. -->
+    (set_servitude:(safeget:$npc,"cucked service credit","num",0))
+}
+
+:: cucked service lick
+{
+    <!-- Stamina comes off here because this branch never reaches
+         `cucked service take` - the quicktime takes over and returns at
+         `cucked service result`. The clip is her licking clip, not a `please lick`
+         act. -->
+    (gain_stamina:-1)
+    (set:$cucked_service_family to "lick")
+    (set:$sex_loop to "licking loop " + (npc:"id") + " " + "bwc")
+    (display:"play sex loop")
+    (set:$events to it + (a:"lick"))
+    (set:$cucked_portrait to "sex")
+    (display:"cuck partner girl update npc image")
+    <!-- Base's hook and not ($cucked_bargirl_passage:), deliberately: the mouth on
+         her is the Beta's, so the clip is about his body and the fallbacks below say
+         "bwc" outright. -->
+    (if:(dm-names:$npc) contains "purpled")[
+        (set:$current_img to "npc/girls/" + (npc:"id") + "/sex/bwc/lick fellatio.mp4")
+    ]
+    (else:)[
+        ($bargirl_passage:"girl lick",[
+            {
+                (set:$current_img to "npc/girls/" + (npc:"id") + "/sex/bwc/licking.mp4")
+    }
+        ],[
+            {
+                (set:$current_img to "npc/girls/" + (npc:"id") + "/sex/bwc/licking.mp4")
+    }
+        ])
+    ]
+    (set:_result to "cucked service result")
+    (display:"girl lick cuck quicktime")
+}
+
+:: cucked service result
+{
+    <!-- Center-only, reached by the quicktime's own result-passage jump, so the
+         sidebar and meters survive. A win takes something off your own meter, which
+         is the half that makes the session a loop rather than a slope. -->
+    (display:"npc screen update sex cuck partner girl")
+    (vid:$current_img)
+    (nl:1)
+    (if:$result is "pass")[
+        (gain_npc_satisfaction:2)
+        (display:"girl cuck her pleasure gain extra")
+        (gain_pleasure:0 - ($cucked_service_rates's "lick relief"))
+        (set:_gain to $cucked_service_rates's "lick credit")
+        (display:"cucked service pay credit")
+    ]
+    (else:)[
+        <!-- The rate, not a literal: both fail routes have to read the same
+             `fumble penalty`. -->
+        (gain_npc_satisfaction:0 - ($cucked_service_rates's "fumble penalty"))
+        (display:"girl lick cuck fumble")
+        (display:"girl cuck her pleasure gain oral fumble")
+    ]
+    (nl:2)
+
+    (display:"girl sex her pleasure text cuck")
+    (nl:2)
+
+    <!-- `girl she cums cuck` is not displayed here: its last line is
+         (display:"girl cuck options"), the watching menu, which would put Dredd's
+         positions on screen in a house he is not in. -->
+    (display:"cucked service menu")
+}
+
+:: cucked service orgasm
+{
+    <!-- The biggest single payout in the session and the only one you cannot pick
+         off a menu, which is what stops training being the whole game. -->
+    (set:_gain to $cucked_service_rates's "orgasm credit")
+    (display:"cucked service pay credit")
+    (npc_set:"cucked mouth orgasms",(safeget:$npc,"cucked mouth orgasms","num",0) + 1)
+    (npc_add_unique:"events","sex")
+    (play:"sound","orgasm " + (npc:"id") + " " + (text:(twist:1,2)))
+    (set:$sex_loop to 0)(display:"play sex loop")
+    (display:"npc screen update sex cuck partner girl")
+    <!-- Reset off her max rather than to zero: she is not starting from nothing the
+         second time. -->
+    (set_npc_pleasure:(floor:(get_npc_pleasure:"max") / (twist:2,3)))
+    (gain_npc_arousal:-1)
+    <!-- Base's own passage, which fires ($bargirl_passage:"girl she cums image"), so
+         a girl who overrode that for the ordinary scene is honored here too. -->
+    (display:"girl she cums image")
+    (nl:1)
+    (set:_count to (count:$events,"orgasm"))
+    (set:$events to it + (a:"orgasm"))
+    (if:_count is 0)[
+        (twirl:
+        "Her thighs close on the sides of your head and stay there, and for a few seconds you can't hear the room at all.",
+        "She goes rigid, then loud, then boneless, in about that order, and her hand stays knotted in your hair through all three.",
+        "It arrives all at once. She swears at the ceiling and grips the back of the bed hard enough to change color.")
+    ]
+    (else-if:_count is 1)[
+        (twirl:
+        "The second one takes longer and hits harder, and she isn't quiet about either.",
+        "She comes again, and this time she doesn't let go of your head afterward.",
+        "Twice. The second is slower coming and she seems almost annoyed about how much it takes out of her.")
+    ]
+    (else:)[
+        (twirl:
+        "She comes again. At this point she has stopped being surprised about it and started making demands.",
+        "Another one, and she's well past caring what she sounds like.",
+        "That's more than either of you is counting now. She has gone somewhere she isn't coming back from quickly.")
+    ]
+    (nl:2)
+
+    (display:"cucked service her line")
+    (nl:2)
+
+    <!-- Straight back to the menu; stopping is already one of its own options. Her
+         meter has been reset above, so the menu's first test cannot fire again. -->
+    (display:"cucked service menu")
+}
+
+:: cucked service brink
+{
+    <!-- At your ceiling and still not allowed. Not an ending: ask, hold on, or stop
+         and bank what you have. The act menu is deliberately absent - a man on the
+         edge does not get to choose to be pegged. No (pic:) here, because
+         `girl cum edge`'s minigame uses $current_img as its backdrop. -->
+    (display:"npc screen update sex cuck partner girl")
+    (nl:1)
+    (set:_holds to (count:$events,"cucked service hold"))
+    (if:_holds is 0)[
+        (twirl:
+        "You're all the way at the edge of it and she hasn't said a word about letting you over.",
+        "Everything has gone tight and useless. One more anything and it's out of your hands.",
+        "You're right there. She can see you're right there, and she hasn't stopped.")
+    ]
+    (else:)[
+        (twirl:
+        "You're back at the edge and it took almost nothing to get there this time.",
+        "Whatever ground you clawed back is gone again, faster than it went the first time.",
+        "You're at it again, and holding on isn't getting any easier.")
+    ]
+    (nl:2)
+
+    (display:"cucked service brink line")
+    (nl:1)
+
+    <div class='options'>
+    (link:(twirl:"Ask her if you can cum","Beg her to let you finish","Ask permission"))[
+        (cs:"cucked service ask")
+    ]
+    (link:(twirl:"Hold it in!","Resist it","Try not to cum"))[
+        (cs:"cucked service edge")
+    ]
+    (link:(twirl:"Stop there","That's enough","Sit back"))[
+        (cs:"cucked service done")
+    ]
+    </div>
+}
+
+:: cucked service brink line
+{
+    <!-- She has noticed and she is not helping. The mistress arm sits above the
+         trait ladder as it does everywhere else in this mod. -->
+    (if:(is_mistress:))[
+        "(twirl:
+        "Don't you dare. Not without asking.",
+        "I know exactly where you are. Hold it.",
+        "You'll wait until I say. That's the whole arrangement.",
+        "Breathe. And don't."
+        )"
+    ]
+    (else-if:(npc:"traits") contains "bitch")[
+        "(twirl:
+        "Aww. Struggling?",
+        "Go ahead. Ruin it. See what happens.",
+        "You look like you're about to cry. Hold it.",
+        "Not yet. I'm enjoying this bit."
+        )"
+    ]
+    (else-if:(npc:"traits") contains "slut")[
+        "(twirl:
+        "God, look at you. You're so close it's adorable.",
+        "Don't you dare finish before I say, babe.",
+        "Hold on for me. Just a bit longer.",
+        "You're shaking. That's so hot."
+        )"
+    ]
+    (else-if:(npc:"traits") contains "kind")[
+        "(twirl:
+        "Hey. Breathe. You're alright.",
+        "Not yet, sweetheart. Hold on for me.",
+        "I know. I know. Just a little longer.",
+        "You're doing so well. Don't stop now."
+        )"
+    ]
+    (else-if:(npc:"traits") contains "religious")[
+        "(twirl:
+        "Look at me. Not down there, at me. Hold it.",
+        "You can beat this. I've watched you beat it. Beat it now.",
+        "Not yet. Wanting a thing has never once made it time for it.",
+        "Hold on. This is the part that's worth anything."
+        )"
+    ]
+    (else:)[
+        "(twirl:
+        "Not yet.",
+        "Hold it.",
+        "Don't. Not until I say.",
+        "You'll wait."
+        )"
+    ]
+}
+
+:: cucked service edge
+{
+    <!-- Base's `girl cum edge` with our result passage on the end, because base's
+         version routes failure into the watching scene's endings, which belong to a
+         man who is allowed to finish. Lights-out rather than the quicktime, which is
+         base's own choice for this check, so the params are $blackjack_params. -->
+    (set:$blackjack_params to (dm:
+    "challenge","Try not to cum!",
+    "skill check","orgasm control",
+    "skill check difficulty",($clamp:35 + (20 * (count:$events,"cucked service hold")),10,100),
+    "near victory","dynamic",
+    "near defeat","dynamic",
+    "difficulty","medium",
+    "npc","enabled",
+    "victory","Not yet!",
+    "defeat","Shit...",
+    "points to win",10,
+    "points",5,
+    "type","dont cum",
+    "result passage","cucked service edge result",
+    "backdrop",$current_img
+    ))
+    (set:$blackjack_params's "bad icon" to "🍾")
+    (set:$blackjack_params's "good icon" to "😐")
+    (set:$blackjack_params's "good action" to (twirl:"resist the urge to cum","hold off your orgasm"))
+    (set:$blackjack_params's "bad action" to (twirl:"blow your load","cum","lose it completely"))
+    (set:$events to it + (a:"cucked service hold"))
+    (cs:"lights out initialize")
+}
+
+:: cucked service edge result
+{
+    <!-- Base's `girl cum edge result` does not drop the meter on a win, because in
+         that scene the cum options are right there. Here you are not allowed, so a
+         win that left you pinned would be an unbreakable loop of asking and
+         holding. -->
+    (display:"npc screen update sex cuck partner girl")
+    (vid:(safeget:$cucked_clip,"file","str",""))
+    (nl:1)
+    (if:(win:))[
+        (set:_holds to (count:$events,"cucked service hold"))
+        (set:_drop to (twist:1,(max:1,10 - _holds)))
+        (gain_pleasure:0 - _drop)
+        ($notification_still:"You hold on! " + (str-repeated:(max:1,(round:_drop / 2)),"🧊"))
+        (twirl:
+        "You get it back. Barely, and not for long, but you get it back.",
+        "Something in you clamps down at the last possible second and the wave goes past without taking you with it.",
+        "You hold. Your whole body is shaking with it and she watches every bit of that, but you hold.")
+        (nl:2)
+
+        (if:(is_mistress:))[
+            "(twirl:
+            "Good. That's what I keep you for.",
+            "Better. Again.",
+            "Mm. You can control yourself when you want to.",
+            "There. Was that so hard?"
+            )"
+        ]
+        (else-if:(npc:"traits") contains "bitch")[
+            "(twirl:
+            "Huh. Didn't think you had it in you.",
+            "Oh, well done. Do you want a medal?",
+            "Impressive. Let's see how long that lasts.",
+            "Fine. You get to keep going."
+            )"
+        ]
+        (else-if:(npc:"traits") contains "kind")[
+            "(twirl:
+            "Good boy. That was really good.",
+            "See? I knew you could.",
+            "Well done. Take a second.",
+            "There we go. You're alright."
+            )"
+        ]
+        (else-if:(npc:"traits") contains "religious")[
+            "(twirl:
+            "There. That was you doing that, not the lock. Remember what it felt like.",
+            "Good boy. That's the muscle. It gets stronger.",
+            "You had every reason to let go and you didn't. Don't let anyone tell you that's a small thing.",
+            "See? You've had it in you the whole time."
+            )"
+        ]
+        (else:)[
+            "(twirl:
+            "Good. Keep it there.",
+            "That's better.",
+            "Alright. Carry on.",
+            "Mm. Noted."
+            )"
+        ]
+        (nl:2)
+
+        <!-- Held on because she told you to, so passing buys the orgasm rather than just
+             more rounds. Consumed here so a later self-directed hold cannot cash the same
+             promise twice. -->
+        (if:$events contains "cucked service permitted")[
+            (set:$events to it - (a:"cucked service permitted"))
+            (nl:1)
+            (display:"cucked service kept her word")
+            (nl:1)
+
+            <div class='options'>
+            (link:(twirl:"Let her","Finally","Don't argue"))[
+                (cs:"cucked service cum")
+            ]
+            </div>
+        ]
+        (else:)[
+            <!-- Your meter has just come down, so the menu's brink test cannot fire straight
+                 back at you. -->
+            (display:"cucked service menu")
+        ]
+    ]
+    (else:)[
+        <!-- You lost it, and that is the ending. `cucked service overdone` owns the
+             whole beat including the clip and the price. -->
+        (display:"cucked service overdone")
+    ]
+}
+
+:: cucked service kept her word
+{
+    <!-- She said hold on and you held on, so she pays up. -->
+    (if:(is_mistress:))[
+        "(twirl:
+        "Good. You may.",
+        "There. That's what I wanted to see. Go on.",
+        "Well held. You've earned it - this once.",
+        "Yes. Now, before I change my mind."
+        )"
+    ]
+    (else-if:(npc:"traits") contains "bitch")[
+        "(twirl:
+        "Ugh. Fine. You actually did it. Go on.",
+        "I didn't think you'd manage that. Alright.",
+        "You've earned it, which is annoying. Go ahead.",
+        "Fine! Yes. God."
+        )"
+    ]
+    (else-if:(npc:"traits") contains "kind")[
+        "(twirl:
+        "You did it! Okay. Come here.",
+        "That was so good. Yes. Yes, you can.",
+        "See? I said you could. Go on, sweetheart.",
+        "You held on for me. Of course you can."
+        )"
+    ]
+    (else-if:(npc:"traits") contains "religious")[
+        "(twirl:
+        "You held on. So now it's a gift and not a slip, and you can have it.",
+        "Yes. Come here. This is how it's supposed to go.",
+        "I said if you held on. You held on. I don't say things I don't mean.",
+        "Go on. And you're going to feel completely fine about it in the morning. That's the point of doing it this way."
+        )"
+    ]
+    (else:)[
+        "(twirl:
+        "Alright. You held on. Go on.",
+        "Fair's fair. Yes.",
+        "You did what I asked. So.",
+        "Go on. You've earned that."
+        )"
+    ]
+}
+
+:: cucked service her line
+{
+    <!-- A mood ladder, one trait group. The trait is her manner and not an
+         objection: she is several orgasms into an evening she agreed to. -->
+    (if:(is_mistress:))[
+        "(twirl:
+        "Good. Again.",
+        "Mm. Don't get above yourself, but that was good.",
+        "That's what you're for. Carry on.",
+        "Better. You've been practicing."
+        )"
+    ]
+    (else-if:(npc:"traits") contains "bitch")[
+        "(twirl:
+        "Huh. Okay. You're better at that than you are at anything else, aren't you.",
+        "Well. Look who found the one thing he's good for.",
+        "Don't look so pleased with yourself. Although. Fine. That was fine.",
+        "God. Right. Do that again and I might stop being rude to you."
+        )"
+    ]
+    (else-if:(npc:"traits") contains "slut")[
+        "(twirl:
+        "Oh, that's what you've been sitting on all this time?",
+        "Okay, we're doing this for real now. Don't you dare stop.",
+        "Mm. Mm. Yes. Where has this been.",
+        "You've been holding out on me and I'm going to be annoyed about that later."
+        )"
+    ]
+    (else-if:(npc:"traits") contains "religious")[
+        "(twirl:
+        "Oh. Oh, that's. I wasn't expecting that at all.",
+        "I'm going to need a moment, and I'd rather you didn't say anything about it.",
+        "That was. Right. Yes. Goodness.",
+        "There is nothing wrong with what just happened and I am still going to be thinking about it all week."
+        )"
+    ]
+    (else-if:(npc:"traits") contains "kind")[
+        "(twirl:
+        "Oh my god. Okay. Hi. Wow.",
+        "That was so good. I'm not just saying that, I'd tell you.",
+        "Come here for a second. No, stay there. Both. I don't know.",
+        "You're very good at that and I don't think you know it."
+        )"
+    ]
+    (else:)[
+        "(twirl:
+        "Okay. That was not what I was expecting from tonight.",
+        "Huh. Well. Noted.",
+        "Mm. Give me a second.",
+        "That'll do. That'll definitely do."
+        )"
+    ]
+}
+
+:: cucked service had enough
+{
+    <!-- She ends it, not the stamina bar: satisfaction has bottomed out. Not written
+         as a failure - a night that tailed off, and whatever credit you banked still
+         counts. -->
+    (pic:"places/cucked/girls house/bedroom/bedroom " + (npc:"cucked bedroom") + ".jpg","center","greyborder")
+    (nl:1)
+    (twirl:
+    "She puts a hand flat on your forehead and moves you off her, without any unkindness in it at all.",
+    "She closes her legs and reaches past you for her phone.",
+    "She sits up on her elbows and looks down at you, and you already know what the next sentence is.")
+    (nl:2)
+
+    (if:(is_mistress:))[
+        "(twirl:
+        "That'll do. You're not going to get anywhere from here.",
+        "Stop. You've gone past the useful part.",
+        "Enough. Go and get me a glass of water.",
+        "Mm. No. We're done with that for tonight."
+        )"
+    ]
+    (else-if:(npc:"traits") contains "bitch")[
+        "(twirl:
+        "Yeah, okay. That's enough of that.",
+        "We're done. Don't look like that, you had a good run at it.",
+        "Stop. Genuinely, stop.",
+        "That's gone as far as it's going. Up."
+        )"
+    ]
+    (else-if:(npc:"traits") contains "slut")[
+        "(twirl:
+        "Okay, babe, you're out of gas. It happens.",
+        "Mm. That's about the end of that, isn't it.",
+        "Alright, stop, you'll hurt yourself.",
+        "That's done. Don't sulk, it was good for a while."
+        )"
+    ]
+    (else-if:(npc:"traits") contains "religious")[
+        "(twirl:
+        "That's enough. Thank you. I mean that.",
+        "Stop there. Come up where I can see your face, that's the part I wanted.",
+        "That's plenty. This isn't a chore you're working off.",
+        "Come up here. Your jaw is going to hate you tomorrow as it is."
+        )"
+    ]
+    (else-if:(npc:"traits") contains "kind")[
+        "(twirl:
+        "Okay, sweetheart, come up. You've been down there ages.",
+        "That's enough! Your poor jaw. Come here.",
+        "Stop, stop. You're allowed to stop. Come on.",
+        "Hey. Come up. That was lovely and it's finished."
+        )"
+    ]
+    (else:)[
+        "(twirl:
+        "That's about it, I think.",
+        "Okay. Come up.",
+        "We'll leave it there.",
+        "That's enough for tonight."
+        )"
+    ]
+    (nl:1)
+
+    <div class='options'>
+    (link:"Sit back")[
+        (cs:"cucked service done")
+    ]
+    </div>
+}

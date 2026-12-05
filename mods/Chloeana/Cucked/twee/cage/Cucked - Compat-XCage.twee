@@ -1,0 +1,172 @@
+<!--
+    Cucked x Get Caged: Redux. Where that mod is installed the cage is handed to
+    it; where it is not, $character's "caged" stands in.
+    Calls `Apply X Cage To Self` and not `Bar Girl Sex Apply X Cage`, which is
+    the whole caging scene and ends by showing the player the door.
+-->
+:: cucked apply cage
+{
+    <!-- Guarded on (is_caged:) as a whole: the cage state is idempotent but
+         "cage keyholder", "cage key" and "cage vibe" are not, so a man in another
+         girl's cage would silently get a new keyholder. $cucked_cage_first is
+         captured before the increment, for scenes that run after the cage is on. -->
+    (unless:(is_caged:))[
+        (set:_prior_cagings to (safeget:$character,"cucked cagings","num",0))
+        (set:$cucked_cage_first to _prior_cagings is 0)
+        (set:$character's "cucked cagings" to _prior_cagings + 1)
+        <!-- "hers" unless told otherwise, so installing XCage does not silently remove a
+             real decision. -->
+        (if:(mod:"Get Caged: Redux") and $cucked_cage_choice is "xcage")[
+            (display:"Apply X Cage To Self")
+            <!-- Bookkeeping lifted from `Bar Girl Sex Apply X Cage`, true whoever did the
+                 caging. `girl_number` is deliberately not fired, matching XCage: that tag
+                 drives base's got-a-number achievements. -->
+            (set:$gain_dom to 5)
+            (display:"change relationship")
+            (set:$gain_dom to 0)
+            (npc_add_unique:"events","caged you before")
+            (npc_add_unique:"events","got number")
+        ]
+        (else:)[
+            (set:$character's "caged" to "true")
+            <!-- Which cage she put on him, kept so every later beat describes the same
+                 object, and guarded on being empty so a re-application cannot change it
+                 mid-evening. The style ladder reads "cucked cagings", so this roll has to
+                 stay below the increment above. -->
+            (if:(safeget:$character,"cucked cage style","str","") is "")[
+                <!-- The flat cage is the one the chastidick screws into, so she keeps him in
+                     it. It sits behind minCagings, so an early arrangement falls through. -->
+                (if:(is_mistress:) and (safeget:$character,"cucked props","array",(a:)) contains "chastidick")[
+                    (set:_locking to (cucked_clip:"cage","put on flat"))
+                    (if:_locking is "")[
+                        (set:_locking to (cucked_clip:"cage"))
+                    ]
+                ]
+                <!-- A bitch has a cage written for her in the bank, asked for by name on her
+                     first one only. Every cage after this is an ordinary roll. -->
+                (else-if:_prior_cagings is 0 and (npc:"traits") contains "bitch")[
+                    (set:_locking to (cucked_clip:"cage","put on black bitch"))
+                ]
+                (else:)[
+                    (set:_locking to (cucked_clip:"cage"))
+                ]
+                (set:$character's "cucked cage style" to (safeget:$cucked_clip,"style","str",""))
+            ]
+        ]
+        <!-- Who has the key. She keeps it by default. -->
+        (if:(mod:"Get Caged: Redux") and $cucked_cage_choice is "xcage")[
+            <!-- An X-Cage has no keyhole, so "hers" would be a lie. This is for the prose,
+                 which has to tell "she will not" apart from "there is nothing to open". -->
+            (set:$character's "cage keyholder" to "")
+            (set:$character's "cage key" to "none")
+            (set:$character's "cage vibe" to "eggs")
+        ]
+        (else:)[
+            (set:$character's "cage keyholder" to (npc:"id"))
+            (set:$character's "cage key" to "hers")
+            (set:$character's "cage vibe" to "cage")
+        ]
+        <!-- Inside the guard, so a re-application mid-evening cannot fire it twice. -->
+        ($passage_tags:"cucked_caged")
+    ]
+    <!-- $cucked_cage_choice is consumed whether or not a cage went on, so a stale
+         "xcage" cannot hand the next caging a choice the player never made. -->
+    (set:$cucked_cage_choice to "hers")
+    <!-- `refresh stats` and not (rerun:?status): `character status` declares
+         |your_meters> as an empty hook that (insert_meters:) fills, so re-running
+         the pane rebuilds it empty. -->
+    (display:"refresh stats")
+}
+
+:: cucked show cage clip
+{
+    <!-- The locking clip, called immediately after `cucked apply cage` with nothing
+         in between touching $cucked_clip. It shows the clip already rolled, never a
+         fresh one. The audio is not optional: five of the caging clips are silent. -->
+    (if:(checkdm:$cucked_clip,"category","is","cage"))[
+        (vid:(safeget:$cucked_clip,"file","str",""))
+        (display:"cucked clip audio")
+        <!-- A passage that can render nothing owns its own spacing; the caller cannot
+             ask whether it did without duplicating the guard. -->
+        (nl:1)
+    ]
+}
+
+:: cucked release cage
+{
+    <!-- Only ever removes hers. An X-Cage is never removed, not even one this mod
+         applied, because that mod's economy is days locked. Whether she will open it
+         is the caller's question, asked with (can_unlock:"npc"). -->
+    (set:$character's "caged" to "false")
+    (set:$character's "cage keyholder" to "")
+    (set:$character's "cage key" to "")
+    (set:$character's "cage vibe" to "")
+    <!-- Redraw, or the badge outlives the cage: `cucked cage status` is a condition
+         rather than a flag, and nothing redraws the sidebar on its own. -->
+    (display:"refresh stats")
+    <!-- Cleared so the next cage rolls a new style; `cucked apply cage` only rolls
+         into an empty field. -->
+    (set:$character's "cucked cage style" to "")
+}
+
+:: cucked caged streak [advance_day_pre]
+{
+    <!-- One night of the streak, counted as the day ends: a streak is measured in
+         nights and not cagings, and a man who arrives already caged passes through
+         neither apply nor release. [advance_day_pre], so the Seven Nights trigger
+         reads a streak that has already been advanced tonight. -->
+    (if:(is_caged:))[
+        (set:$cucked_caged_streak to it + 1)
+    ]
+    (else:)[
+        (set:$cucked_caged_streak to 0)
+    ]
+}
+
+:: cucked compat xcage initialize [initialize init_new]
+{
+    <!-- The flag is $character's "caged", a string "true"/"false" to match XCage.
+         Read it with (is_caged:), which covers both fields. -->
+    (unless:(dm-names:$character) contains "caged")[
+        (set:$character's "caged" to "false")
+    ]
+    <!-- "cage keyholder" is an npc id or "". "cage key" is one of:
+             ""       no cage, or no lock worth speaking of
+             "yours"  you can take it off whenever you like
+             "hers"   she kept it
+             "broken" it snapped off in the lock
+             "lost"   she mislaid it
+             "gone"   she gave it away and cannot remember to whom
+         The last three have the same practical result, which is why (can_unlock:)
+         collapses them. -->
+    (unless:(dm-names:$character) contains "cage keyholder")[
+        (set:$character's "cage keyholder" to "")
+    ]
+    (unless:(dm-names:$character) contains "cage key")[
+        (set:$character's "cage key" to "")
+    ]
+    <!-- "cage vibe" is "cage" (hers, which vibrates), "eggs" (an X-Cage she taped a
+         pair to) or "" (a cage nobody set up for watching). The empty case matters:
+         the scenes have to stop offering a link about enjoying it. -->
+    (unless:(dm-names:$character) contains "cage vibe")[
+        (set:$character's "cage vibe" to "")
+    ]
+    (if:$cucked_cage_choice is not defined)[
+        (set:$cucked_cage_choice to "hers")
+    ]
+}
+
+:: cucked xcage offer [xcage_small_cock_offer]
+{
+    <!-- Our half of his bargain: Get Caged: Redux offers a rejected player a cage
+         instead of the door, and this adds the other kind. Not for a man already in
+         one - his gate reads `xcaged` and cannot see ours. The guard should never
+         fire, but two of his routes in do not pass through the advice we wrap. -->
+    (unless:(is_caged:))[
+        (link:"Use a traditional cage instead")[
+            (display:"cucked commit trigger")
+            (set:$cucked_cage_choice to "hers")
+            (cs:"cucked watch 2 reject")
+        ]
+    ]
+}

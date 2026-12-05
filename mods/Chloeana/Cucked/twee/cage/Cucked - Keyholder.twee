@@ -1,0 +1,633 @@
+:: cucked keyholder line
+{
+    <!-- One line of prose for "you are locked and cannot do anything about it",
+         branching on why. Callers do their own (is_caged:) guard. _present defaults
+         to her being away, because the older callers are all a man on his own at
+         home. -->
+    (set:_here to false)
+    (if:_present is defined)[
+        (set:_here to _present is true)
+    ]
+    (set:_key to (safeget:$character,"cage key","str",""))
+    (set:_who to (safeget:$character,"cage keyholder","str",""))
+    (set:_name to "she")
+    (if:_who is not "" and (dm-names:$npcs) contains _who)[
+        (set:_name to $npcs's _who's "name")
+    ]
+    (if:_key is "broken")[
+        (twirl:
+        "You sit on the edge of the bed with the snapped-off stub of the key between your fingers, turning it over as if it might grow the rest of itself back.",
+        "The cage isn't coming off. Half a key is worse than no key at all, because half a key feels like it should still work.",
+        "You spend a while with the broken end pinched between two fingers, trying to wish the rest of would grow back.")
+    ]
+    (else-if:_key is "lost")[
+        (twirl:
+        "Somewhere in _name's house there is a small key that decides your freedom. Or was, at least...",
+        "You think about the key being under a couch cushion, or in a coat pocket, or gone down a drain, and you stop thinking about it.",
+        "It's out there somewhere. That's the most anyone can say about it.")
+    ]
+    (else-if:_key is "gone")[
+        (twirl:
+        "Somebody has your key. _name gave it to them and can't remember who they were, or at least won't say.",
+        "You keep coming back to the fact that she wouldn't even name them. Or couldn't. One of the two.",
+        "There is a person out there holding a key to unlock YOUR dick... and you don't even know their name!")
+    ]
+    (else-if:_key is "hers" and _here)[
+        (twirl:
+        "_name has the key on her somewhere, and she isn't getting it out.",
+        "The key is in this house. She just has to go get it and let you out.",
+        "You know the key is somewhere but she assures you that the cage is staying exactly where it is.")
+    ]
+    (else-if:_key is "hers")[
+        (twirl:
+        "_name has the key, and _name isn't here.",
+        "You reach for your cock out of habit before remembering there is nothing to grab. _name has the key.",
+        "The lock sits there, small and smug. _name has the only thing that opens it.")
+    ]
+    (else-if:_key is "yours")[
+        <!-- The only arm where the lock is not the obstacle, so it gets no line about her at all. -->
+        (twirl:
+        "The key is yours... but what will you do with it?",
+        "Nobody is holding this shut but you. You have known that the whole way home.",
+        "You have the key on you. The cage is on you as well. This is a solveable puzzle.")
+    ]
+    (else:)[
+        <!-- A Get Caged: Redux cage, or a state this mod did not create. Say the least possible; that mod's own scenes own this player. -->
+        (twirl:
+        "The cage stays on. That much was never in question.",
+        "You leave the cage where it is. There's nothing else to do with it.")
+    ]
+}
+
+:: cucked hand over key
+{
+    <!-- State only, the caller owns the words. "cage keyholder" is cleared because
+         (can_unlock:"npc") has to stop answering yes for her; "cucked cage style" is
+         deliberately not cleared, because the cage is still on him. -->
+    (set:$character's "cage key" to "yours")
+    (set:$character's "cage keyholder" to "")
+    <!-- A real object, so there is something to reach for later. -->
+    (unless:$items contains "cage key")[
+        (set:$items to it + (a:"cage key"))
+    ]
+    <!-- The cage stays, but everything the badge tooltip says just changed. -->
+    (display:"refresh stats")
+}
+
+:: inventory separate buttons [around]
+{
+    <!-- An [around] and not an [inventory_items] passage, because base gates the
+         Items button itself on a hardcoded list of base items - a modded item alone
+         leaves that button undrawn and the tag never fires. -->
+    (display:_around)
+    (if:$items contains "cage key" and (is_caged:) and (can_unlock:))[
+        (display:"cucked key inventory")
+    ]
+}
+
+:: cucked key inventory
+{
+    <!-- Not in public: the same test Get Caged: Redux uses for putting a cage on.
+         $location_params is 0 on plenty of screens, so it is reached through a
+         guarded copy rather than from inside a (cond:). -->
+    (set:_params to (cond:(datatype:$location_params) is datamap,$location_params,(dm:)))
+    (set:_private to
+    ($current_activity is "Night" and $current_location is "Your Bedroom")
+    or (safeget:_params,"change clothes","str","false") is "true"
+    )
+    (if:_private)[
+        <!-- Base's forward/back stack, so the unlocking gets a screen of its own and
+             the player lands back where he was. -->
+        (link:"Cage Key 🔑")[
+            (display:"go forward")
+            (cs:"cucked unlock cage")
+        ]
+    ]
+    (else:)[
+        *(twirl:
+        "The key is in your pocket and there is nowhere here to use it that isn't in front of people.",
+        "You have the key on you. Getting your pants far enough down to use it is the part that has to wait.",
+        "Not here. Whatever this is going to be, it isn't going to be public.")*
+    ]
+}
+
+:: cucked unlock cage
+{
+    <!-- Every condition is re-tested: two routes reach this and both can be opened
+         again after it has run, so it has to be safe to arrive at with nothing to
+         do. -->
+    (if:(is_caged:) and (can_unlock:) and $items contains "cage key")[
+        You get your pants down and take the weight of the cage in one hand with the key held between two fingers of the other, and it takes a moment to find the lock by feel instead of by looking at it.
+        (nl:2)
+
+        (twirl:
+        "The small key goes in crooked twice before it actually turns. You're suddenly aware how little effort she needed to put this on you.",
+        "It starts to turn, and you have to back it out and start again with the cage held still in your other hand. She made it look like closing a drawer.",
+        "You work at it for longer than seems reasonable for something this small. The lock finally stops fighting you then all at once it gives.")
+        (nl:2)
+
+        It opens with the same small click it closed with.
+        (nl:2)
+
+        (display:"cucked release cage")
+        <!-- The key goes with the cage; there is no lock left for it to open. -->
+        (set:$items to it - (a:"cage key"))
+        ($notification:"🔓 The cage is off.")
+        (twirl:
+        "You stand there a while afterwards with your hand on your cock. The skin under it is a different temperature from the rest of you.",
+        "The first thing you notice is the weight, or rather the lack of weight. It almost feels wrong.",
+        "Your hand lingers for a moment before rebuttoning your pants. The way your pants fit feel kind of weird now.")
+        (nl:1)
+    ]
+    (else:)[
+        <!-- Nothing to open. Reachable by going back to a stale screen, or by a pill having taken the cage off between the two clicks. -->
+        (twirl:
+        "You go looking for the key and remember that there is nothing left to unlock.",
+        "There's no lock and nothing for a key to do.")
+        (nl:1)
+    ]
+
+    <div class='options'>
+    (link:"Back")[
+        (display:"go back")
+    ]
+    </div>
+}
+
+:: cucked keyholder snap invite
+{
+    <!--
+    She has to be a bitch: a kind girl snapping your key off reads as a
+    different character rather than a crueler one.
+    -->
+    (set:$today_events to it + (a:"key snap invite"))
+    "(twirl:
+    "Ugh, fine. Fine! Come over and I'll take the stupid thing off. You're giving me a migraine.",
+    "Fine, alright, come over. I'll unlock you. Happy?",
+    "Come over. I'll deal with it. Stop calling me about it.")"
+    (nl:2)
+
+    (twirl:
+    "She hangs up before you can thank her. You're already reaching for your car keys.",
+    "The line goes dead. It takes you a second to realize you are grinning.",
+    "You stand there holding a phone to a dead line, and a grin on your face.")
+    (nl:1)
+
+    <div class='options'>
+    (link:"Go to hers")[
+        (cs:"cucked keyholder snap scene")
+    ]
+    </div>
+}
+
+:: cucked keyholder snap scene
+{
+    (display:"npc screen update sex cuck partner girl")
+    (set:$today_events to it + (a:"visited girl"))
+    (twerk:
+    [
+        She lets you in without much ceremony and points at the couch. "Pants. Come on, I'm not doing this all night."
+    ],
+    [
+        She answers the door already holding the key. "Okay. Sit."
+    ],
+    [
+        There is no small talk. She waves you in, drops onto the arm of the couch, and holds out a hand. "Let's see it."
+    ])
+    (nl:2)
+
+    (twirl:
+    "You do as you're told. She takes hold of the cage without any particular gentleness, lines the key up, and you feel the little scrape of it going home.",
+    "Whipping it out in front of her like this should be humiliating and isn't, because for once she's doing something for you. The key slides in.")
+    (nl:2)
+
+    "Hold still, it's stuck," she jiggles the key for a moment, trying to unstick it.
+
+    (nl:1)
+
+    <div class='options'>
+    [
+        (link:"Hold still")[
+            (replace:?snap)[
+                (display:"cucked keyholder snap moment")
+            ]
+        ]
+    ]<snap|
+    </div>
+}
+
+:: cucked keyholder snap moment
+{
+    <!-- Whether it was an accident is left open in the prose and closed in the state: "broken" is permanent and there is no repair path. -->
+    (set:$character's "cage key" to "broken")
+    (set:$today_events to it + (a:"key snapped"))
+    (npc_add_unique:"events","snapped your key")
+    (set:$gain_dom to 3)(display:"change relationship")
+    (pic:"scenes/generic/cucked/cage/snapped.jpg")
+    (nl:1)
+
+    (twirl:
+    "There's a small, bright snap, not much louder than a fingernail against a glass, and then she's holding about a third of a key.",
+    "Something gives with a tiny metallic crack. She sits back and examines the stub between her finger and thumb with mild interest.",
+    "You feel it go before you hear it. A short, clean break, and the rest of the key is still in there.")
+    (nl:2)
+
+    "(twirl:
+    "Oops.",
+    "Oops!",
+    "...oops.")"
+    (nl:2)
+
+    (twirl:
+    "She says it exactly the way you'd say it about dropping a fork.",
+    "She doesn't look sorry. She doesn't look surprised either.",
+    "There's a pause while she decides the next part.")
+    (nl:2)
+
+    "(twirl:
+    "Well, that's that then. Guess it's staying on.",
+    "Huh. That's not coming out. Oh well!",
+    "Whoops. That's really in there now, isn't it.")"
+    ($passage_tags:"cucked_key_dead")
+    (nl:1)
+
+    <div class='options'>
+    [
+        (link:"No fucking way...")[
+            (replace:?aftersnap)[
+                (display:"cucked keyholder snap service")
+            ]
+        ]
+    ]<aftersnap|
+    </div>
+}
+
+:: cucked keyholder snap service
+{
+    (pic:"scenes/generic/cucked/cage/broken.jpg")
+    (nl:1)
+    She hands you the broken key.
+    (nl:2)
+
+    Well,
+    (twirl:
+    "I guess I don't need this anymore, do I?",
+    "you said you wanted the key so... here ya go!",
+    "you can finally have it back, aren't you happy?")
+    (nl:2)
+
+    (twirl:
+    "She stretches out along the couch and hooks one leg over the arm, and the conversation about the key is apparently over.",
+    "She lies back and looks at you the way you look at a chore list.",
+    "She shifts down the cushions until she is comfortable, and raises an eyebrow at you still there.")
+    (nl:2)
+
+    "(twirl:
+    "Anyway. I've gotta head out so. Which means you do too.",
+    "Well, I've got things to do. You can go now.",
+    "Alright, well, off you go.")"
+    (nl:1)
+
+    <div class='options'>
+    [
+        (link:"Leave")[
+            (display:"advance time")
+        ]
+    ]<service|
+    </div>
+}
+
+:: cucked keyholder pill escape [take_pill]
+{
+    <!-- The only way out once no working key exists. Three routes reach it - a
+         temporary pill and a New-U transform both skip `take pill register core` -
+         so every condition is re-tested and it is safe to call more than once.
+         Scoped to this mod's cage only. -->
+    (if:(safeget:$character,"caged","str","false") is "true" and (is_fem:))[
+        (set:$character's "caged" to "false")
+        <!-- "cage keyholder" and "cage key" are deliberately not cleared on this arm:
+             she never stopped being the keyholder, there was just nothing to be
+             keyholder of. -->
+        (if:(is_mistress:(safeget:$character,"cage keyholder","str","")))[
+            (set:$character's "cucked recage" to "true")
+        ]
+        (else:)[
+            (set:$character's "cage keyholder" to "")
+            (set:$character's "cage key" to "")
+        ]
+        (nl:2)
+
+        There is a moment, somewhere in the middle of the change, where the cage simply has nothing left to hold onto and slides off onto the floor.
+        (nl:1)
+        ($notification:"Your cock is no longer caged... because you don't have one.")
+    ]
+}
+
+:: take temporary pill [around]
+{
+    <!-- A temporary pill sets the gender itself and returns, so the [take_pill] tag
+         never fires. After _around, because the escape passage asks (is_fem:). -->
+    (display:_around)
+    (display:"cucked keyholder pill escape")
+}
+
+:: New-U transform [around]
+{
+    <!-- New-U writes the new body directly and never touches the pill system.
+         (prepend:?exit) because New-U runs a timed sequence painted with (replace:),
+         so prose printed at the moment of the swap lands mid-animation or nowhere. -->
+    (display:_around)
+    (if:(is_fem:) and (safeget:$character,"caged","str","false") is "true")[
+        (prepend:?exit)[
+            (display:"cucked keyholder pill escape")
+        ]
+    ]
+}
+
+:: cuck caged cum in it
+{
+    <!-- She kept it on, or it was never hers to open. Either way it happens inside
+         the cage or not at all. -->
+    (display:"cuck cage cum sound")
+    <div class='top_left_pic'>(vid:(cucked_clip:"cum","cage hands free"),"center",(dm:"width","50%"))</div>
+    (display:"cuck cage cum count")
+    (set_pleasure:0)(display:"refresh stats")
+    (twirl:
+    "There's nothing to stroke and nowhere for it to go. It happens anyway, in slow useless pulses, and most of it just runs down the outside of the cage.",
+    "You just leak everywhere. Thin, watery milky strands works its way out through the bars while she watches.",
+    "You cum without doing anything at all, and it dribbles out of the cage onto the floor while you sit there with your hands on your knees.")
+    (nl:2)
+
+    (if:(npc:"traits") contains "bitch")[
+        "(twirl:
+        "Oh. Look at that. Like a tap someone left running.",
+        "That's the saddest thing I've ever seen and I've seen you naked.",
+        "You're going to clean that up before you leave.")"
+    ]
+    (else-if:(npc:"traits") contains "religious")[
+        "(twirl:
+        "See, that's what happens when it isn't for anything. It just goes to waste.",
+        "That wasn't for me and it wasn't for you either. It was just... spilled.",
+        "That's between you and God. I'd rather not know about it.")"
+    ]
+    (else-if:(npc:"traits") contains "slut")[
+        "(twirl:
+        "Aww. All dressed up and nowhere to go.",
+        "That is so hot and so pathetic and I can't decide which one is doing it for me.",
+        "Look at it just... coming out on its own. God.")"
+    ]
+    (else:)[
+        "(twirl:
+        "Oh. Wow. It just sort of... happened, didn't it.",
+        "Did you even feel that? You look like you barely felt that.",
+        "Well. At least you got something out of tonight.")"
+    ]
+    (nl:2)
+
+    (display:"cucked you came options")
+}
+
+:: cucked after cleanup
+{
+    <!-- Two ways in, and only one leaves a scene to go back to: if he has finished,
+         "Keep watching" would drop the player into the position menu with the scene
+         already resolved. -->
+    (if:$events contains "bull came")[
+        <div class='options'>
+        (link:"Leave")[
+            (cs:"cucked after he came")
+        ]
+        </div>
+    ]
+    (else:)[
+        <div class='options'>
+        [
+            (link:"Keep watching")[
+                (replace:?aftercleanup)[
+                    (display:"girl cuck options")
+                ]
+            ]
+            (link:"Leave")[
+                (replace:?aftercleanup)[
+                    (display:"cucked leave ask key")
+                ]
+            ]
+        ]<aftercleanup|
+        </div>
+    ]
+}
+
+:: cucked leave ask key
+{
+    <!-- Nothing here changes "cage key" - it stays "hers" - so (can_unlock:) reports
+         the consequence everywhere else on its own. -->
+    (if:(is_caged:) and (can_unlock:"npc"))[
+        (twirl:
+        "You get as far as the door before it occurs to you that you are leaving in the same state you arrived in.",
+        "You're half dressed and most of the way out when you stop.",
+        "It takes until you have your coat on for the obvious question to catch up with you.")
+        (nl:2)
+
+        (color:"bisque")[
+            "But... what about the key?"
+        ]
+        (nl:2)
+
+        <!-- Above the mood ladder: every arm below is a woman deciding on the night, and
+             a mistress decided a while ago. -->
+        (if:(is_mistress:))[
+            (twirl:
+            "She gives you the look a colleague gets for asking what day it is.",
+            "She doesn't stop what she's doing. She does answer, eventually, without looking up.",
+            "There's a short silence that's entirely about giving you time to hear yourself.")
+            (nl:2)
+
+            "(twirl:
+            "The key's mine. That's not a thing that changes at the end of an evening.",
+            "You know the answer. You asked anyway, which is sweet.",
+            "Sweetheart. That was settled. Go home.",
+            "No. And you're not going to ask me that again, are you."
+            )"
+        ]
+        (else-if:(npc:"traits") contains "bitch")[
+            (twirl:
+            "She doesn't even turn around.",
+            "$his_name laughs. She doesn't.",
+            "Something in her shoulders changes before she says a word.")
+            (nl:2)
+
+            "(twirl:
+            "GET OUT. Out! We're busy!",
+            "Are you still HERE? Out. Now.",
+            "Oh my GOD. Get out of my house.")"
+        ]
+        (else-if:(npc:"traits") contains "slut")[
+            (twirl:
+            "She props herself up on one elbow and grins at you.",
+            "She looks delighted to have been asked.",
+            "She lets the question sit there for a while before she answers it.")
+            (nl:2)
+
+            "(twirl:
+            "Mmm. Maybe next time. If you're good.",
+            "Oh, the key! I forgot all about that. How about you ask me again next time?",
+            "Next time, baby. Probably. Ask nicely.")"
+        ]
+        (else-if:(npc:"traits") contains "kind")[
+            (twirl:
+            "She actually looks a bit guilty about it.",
+            "Her face falls, and she means it.",
+            "She sits all the way up for this one, and puts her drink down first.")
+            (nl:2)
+
+            "(twirl:
+            "Oh! Oh, I'm sorry, I completely... come back tomorrow, okay? I'll take it off you, I promise.",
+            "Gosh, I didn't even think. Come by tomorrow and we'll figure it out. I promise.",
+            "I'm sorry. Tomorrow. Come find me tomorrow and it's off.")"
+        ]
+        (else-if:(npc:"traits") contains "religious")[
+            (twirl:
+            "She says it gently.",
+            "She has already thought about this.",
+            "She answers like someone who has decided she's doing you a kindness.")
+            (nl:2)
+
+            "(twirl:
+            "No. What you were doing with it on your own isn't natural, and it isn't right. It's a sin, and you know it is.",
+            "I'll hold onto it. What I did tonight was between me and him, and it was natural. What you do on your own isn't.",
+            "You can have it back when you can be trusted with it. Until then it stays with me, and that's for your sake, not mine.")"
+        ]
+        (else:)[
+            (twirl:
+            "She shrugs, already turning back to him.",
+            "She waves a hand at you without looking.",
+            "She barely registers the question.")
+            (nl:2)
+
+            "(twirl:
+            "Some other time. I'm in the middle of something.",
+            "It's around here somewhere. Ask me another night.",
+            "Later. Lock the door on your way out.")"
+        ]
+        (nl:2)
+    ]
+
+    <!-- She has just answered the question and sent you off, so the aftermath must not play its own send-off on top of this one. -->
+
+    <div class='options'>(link:"Go")[
+        (set:$cucked_goodbye_said to true)
+        (cs:"girl cuck aftermath")
+    ]</div>
+}
+
+:: cucked cage status [mod_status]
+{
+    <!-- A condition rather than a flag: drawn while the cage is on and not drawn
+         once `cucked release cage` clears the field, so there is no add/remove pair
+         to keep in sync. -->
+    (if:(safeget:$character,"caged","str","false") is "true")[
+        (set:_key to (safeget:$character,"cage key","str",""))
+        (set:_who to (safeget:$character,"cage keyholder","str",""))
+        (set:_name to "She")
+        (if:_who is not "" and (dm-names:$npcs) contains _who)[
+            (set:_name to (upperfirst:$npcs's _who's "name"))
+        ]
+        (set:_vibe to (cage_vibe:))
+        (show_tooltip:[
+            🔒
+        ], [
+            🔒 Locked in a chastisty cage.(nl:1)
+            (if:_key is "hers")[
+                🔑 _name has the key.
+            ]
+            (else-if:_key is "broken")[
+                🔑 The key snapped off in the lock.
+            ]
+            (else-if:_key is "lost")[
+                🔑 _name lost the key.
+            ]
+            (else-if:_key is "gone")[
+                🔑 _name gave the key away and cannot remember who to.
+            ]
+            (else-if:_key is "yours")[
+                🔑 You have the key.
+            ]
+            (else:)[
+                🔑 You don't know where the key is.
+            ]
+            (nl:1)
+            (if:(can_unlock:))[
+                🔓 You could take it off whenever you like.
+            ]
+        ])
+    ]
+}
+
+:: masturbate [around]
+{
+    <!-- A full-screen navigation, so printing flavor here would replace the screen
+         with one sentence and no way out of it. -->
+    (if:(safeget:$character,"caged","str","false") is "true")[
+        (display:"cucked caged masturbation blocked")
+    ]
+    (else:)[
+        (display:_around)
+    ]
+}
+
+:: computer masturbate [around]
+{
+    <!-- The other entry point: watching porn at the computer. -->
+    (if:(safeget:$character,"caged","str","false") is "true")[
+        (display:"cucked caged masturbation blocked")
+    ]
+    (else:)[
+        (display:_around)
+    ]
+}
+
+:: cucked caged masturbation blocked
+{
+    <!-- $masturbation_type routing, the same as base's own "Give up" option, so
+         night, morning and the office stall all land somewhere valid. -->
+    <!-- The one caged clip with nobody else in it. Not a `cucked_clip` category:
+         every clip in that tree has her in it, and he is alone in his own bed. -->
+    <div class='top_left_pic'>(vid:"scenes/generic/masturbate/male/caged.mp4","center",(dm:"width","50%"))</div>
+    (twirl:
+    "You get a hand down there out of habit and find the cage instead. Nothing about it has changed since she put it on.",
+    "There's nothing to take hold of. You knew that before your hand got there.",
+    "You reach for it, remember, and stop. The cage doesn't care either way.",
+    "Your fingers close on smooth metal. You aren't going to be able to do anything about tonight.")
+    (nl:2)
+
+    <!-- Why not, branching on whose key it is. -->
+    (display:"cucked keyholder line")
+    (nl:1)
+
+    <div class='options'>
+    <!-- `masturbate [around]` tests the raw "caged" field and not (can_unlock:),
+         because a cage stops you whoever holds the key - so this is where a man who
+         has one reaches for it. -->
+    (if:(can_unlock:) and $items contains "cage key")[
+        (link:"Use your key")[
+            (display:"go forward")
+            (cs:"cucked unlock cage")
+        ]
+    ]
+    (link:"Give up")[
+        (if:$masturbation_type is "office bathroom")[
+            (set:$gain to 5)
+            (display:"secretary time passes")
+            (set:$masturbation_type to 0)
+            (cs:"work break")
+        ]
+        (else-if:$masturbation_type is "morning")[
+            (display:"morning masturbation return no cost")
+        ]
+        (else:)[
+            (set:$masturbation_type to 0)
+            (cs:"Night")
+        ]
+    ]
+    </div>
+}

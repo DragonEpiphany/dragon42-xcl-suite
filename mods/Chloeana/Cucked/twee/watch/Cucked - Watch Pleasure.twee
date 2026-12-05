@@ -1,0 +1,570 @@
+<!-- Whose pleasure moves and by how much, plus the sidebar that shows it. -->
+
+:: npc screen update sex cuck partner girl
+{
+    (replace:?right_screen)[
+        {
+            (pic:(text:(npc:"img")),"center","greyborder")
+
+            <div class='options'>
+            (if:(dm-names:$npc) contains "unfamiliar name")[
+                (if: not ((npc:"events") contains "name"))[
+                    <span class='shadow'>
+                    (print:(npc:"unfamiliar name"))
+                    </span>
+                ]
+                (else:)[
+                    <span class='shadow'>
+                    (print:(npc:"name"))
+                    </span>
+                ]
+            ]
+            (else:)[
+                <span class='shadow'>
+                (print:(npc:"name"))
+                </span>
+            ]
+            </div>
+            |npcmeters>[
+            ]
+            <!-- A watching scene meters her arousal, the service session her satisfaction,
+                 and this repaint is the one place that has to know. $npc2 is not the test:
+                 the watching scenes clear that slot at their finale. -->
+            (if:$cuck_scene_mode is "service")[
+                (insert_meters:"npc","npc_pleasure","npc_satisfaction")
+            ]
+            (else:)[
+                (insert_meters:"npc","npc_pleasure","npc_arousal")
+            ]
+            (nl:2)
+
+            <!-- Portrait, name and meter describe the same person, so the whole
+                 second-partner block is one guard and the slot going to 0 is the removal. -->
+            (if:(datatype:$npc2) is datamap)[
+                (if:$npc2 contains "img")[
+                    (pic:$npc2's "img","center","greyborder")
+                ]
+
+                <div class='options'>
+                <span class='shadow'>
+                (print:"$his_name")
+                </span>
+                </div>(color:$palette_colors's 3rd)[
+                    |npc2meters>[
+                    ]
+                    (insert_meters:"npc2","npc2_pleasure")
+                ]
+                (nl:1)
+            ]
+
+            <div class='options'>
+            |right_options>[
+            ]
+            </div>
+
+            <div class='options'>
+            |outfit_button>[
+            ]
+            </div>
+            (display:"refresh portrait")
+    }
+    ]
+}
+
+:: cuck partner girl update npc image
+{
+    (if:$cucked_portrait is 0)[
+        (set:$cucked_portrait to "normal")
+    ]
+    <!-- (npcportrait:) is the only supported way to move a portrait: setting "img"
+         by hand leaves "portrait" behind, and that is the field the macro reads
+         first next time. The return value is captured, not printed. -->
+    (set:_repaint to (npcportrait:(text:$cucked_portrait)))
+    (display:"npc screen update sex cuck partner girl")
+}
+
+:: girl cuck register her pleasure
+{
+    <!-- Hers resolves first because yours is derived from it, and this is the last
+         point where $her_pleasure_gain is still live. -->
+    (display:"cucked your pleasure from hers")
+    <!-- One <div class='options'> per notification, not one around both:
+         (show_tooltip:) puts its content in an inline span, and a notification block
+         inside that stops resolving width against the passage, so each shrink-wraps
+         side by side instead of taking a line. -->
+    (if:$her_pleasure_gain > 0)[
+        <div class='options'>
+        (show_tooltip:
+        [
+            ($notification_still:(upperfirst:$her_name) + "'s pleasure increases! " + (str-repeated:(round:$her_pleasure_gain),"💦"))
+        ],
+        [
+            {
+                (if:$pleasure_factors contains "lick")[
+                    Oral skill modifier: (print:(ceil:$cock_factor * 100))% 👅 (Skill level: (print:$pleasuring_girls_talent's level)/10)<br/>
+                ]
+                (if:$pleasure_factors contains "cock")[
+                    Cock modifier: (print:(ceil:$cock_factor * 100))% 🍆<br/>
+                ]
+                (if:$pleasure_factors contains "likes position")[
+                    She likes this position!<br/>
+                ]
+                (if:$pleasure_factors contains "rough sex")[
+                    She likes rough sex!<br/>
+                ]
+                (if:$pleasure_factors contains "no rough sex")[
+                    She doesn't seem to enjoy rough sex...<br/>
+                ]
+                (if:$pleasure_factors contains "arousal")[
+                    High arousal bonus!<br/>
+                ]
+    }
+        ]
+        )(gain_npc_pleasure:$her_pleasure_gain)(set:$her_pleasure_gain to 0)</div>
+    ]
+    (if:$your_pleasure_gain > 0)[
+        <!-- $your_pleasure_base is captured during the resolve, because her gain is
+             zeroed by the arm above before this one renders. -->
+
+        <div class='options'>
+        (show_tooltip:
+        [
+            ($notification_still:"Your pleasure increases! " + (str-repeated:(round:$your_pleasure_gain),"🍾"))
+        ],
+        [
+            {
+                (if:$your_pleasure_factors contains "remote")[
+                    Her pleasure, through the remote: +(print:$your_pleasure_base) 💦<br/>
+                ]
+                (if:$your_pleasure_factors contains "watching")[
+                    Nothing to do but watch: +(print:$your_pleasure_base) 👀<br/>
+                ]
+                (if:$your_pleasure_factors contains "cage")[
+                    The cage is buzzing: +1 🔒<br/>
+                ]
+                (if:$your_pleasure_factors contains "lost grip")[
+                    You lost your grip: +1<br/>
+                ]
+    }
+        ]
+        )(gain_pleasure:$your_pleasure_gain)(set:$your_pleasure_gain to 0)
+        (display:"refresh stats")</div>
+    ]
+}
+
+:: cucked her arousal from his work
+{
+    <!-- He is good at this and it only goes one way: every thrusting beat adds one,
+         and a second while she is still cold. No penalty for staying in one position
+         - base has one, but $position here is sticky, so it would fire on every beat
+         after the fourth. The only thing that takes arousal off her is your fumbled
+         lick. -->
+    <!-- Not on a lick: that is your mouth, not his work, and it has its own two
+         passages, which move her arousal themselves. -->
+    (unless:$position is "lick")[
+        (gain_npc_arousal:1)
+        (if:(get_npc_arousal:) < 6)[
+            (gain_npc_arousal:1)
+        ]
+    ]
+}
+
+:: girl cuck her pleasure core calc
+{
+    (display:"cucked her arousal from his work")
+    (set:$her_pleasure_gain to 1)
+    (unless:$position is "lick")[
+        (set:$pleasure_factors to (a:"cock"))
+    ]
+    (else:)[
+        (set:$pleasure_factors to (a:"lick"))
+    ]
+    (if:(npc:"likes") contains $position)[
+        (inc:"her_pleasure_gain")
+        (set:$pleasure_factors to it + (a:"likes position"))
+    ]
+    (if:(get_npc_arousal:) > 7)[
+        (set:$pleasure_factors to it + (a:"arousal"))
+        (inc:"her_pleasure_gain")
+    ]
+    ($passage_tags:"girl_cuck_her_pleasure")
+}
+
+:: girl cuck her pleasure finish calc
+{
+    <!-- Round, not ceil: (ceil:) collapses this against his /3 at a shared base of 1
+         or 2, which are the common cases. The (max:1,) keeps a beat from being
+         free. -->
+    (display:"calculate cock pleasure multiplier")
+    (set:$her_pleasure_gain to (max:1,(round:$her_pleasure_gain * $cock_factor / 2)))
+    (display:"npc screen update sex cuck partner girl")(display:"girl cuck register her pleasure")
+}
+
+
+:: girl cuck her pleasure gain
+{
+    (display:"girl cuck her pleasure core calc")
+    (display:"girl cuck her pleasure finish calc")
+}
+
+
+:: girl cuck her pleasure gain extra
+{
+    <!-- No credit paid here, because both the mid-scene lick and the creampie
+         cleanup resolve through this passage and the cleanup is already paid by
+         `girl lick cuck creampie`. The arousal stays: it is about her, not about the
+         key. -->
+    (gain_npc_arousal:1)
+    <!-- One, not zero: at 0 every arm below could cancel out, so a won minigame at
+         low arousal moved nothing and printed nothing. -->
+    (set: $her_pleasure_gain to 1)
+    (set: $pleasure_factors to (a: "lick"))
+    (if: (npc:"likes") contains $position)[
+        (set: $her_pleasure_gain to it + 1)
+    ]
+    (if:(get_npc_arousal:) > 7)[
+        (set:$pleasure_factors to it + (a:"arousal"))(inc:'her_pleasure_gain',2)
+    ]
+    (set: $her_pleasure_gain to (cond:
+    (get_npc_arousal:) > 7, $her_pleasure_gain + 3,
+    (get_npc_arousal:) > 4, $her_pleasure_gain + 2,
+    (get_npc_arousal:) > 2, $her_pleasure_gain + 1,
+    $her_pleasure_gain))
+    (display:"cucked her oral factor")
+    <!-- No /2 here: the halving everywhere else in this file scales a scene the
+         player is watching, and this is the one gain he earns with his own mouth. -->
+    (set: $her_pleasure_gain to (ceil: $her_pleasure_gain * $cock_factor))
+    (display:"girl cuck register her pleasure")
+    (display: "npc screen update sex cuck partner girl")
+}
+
+:: cucked her oral factor
+{
+    <!-- His tongue, not anybody's cock. Base reuses the name $cock_factor for this
+         and so does this file, because the tooltip reads it back as the oral skill
+         modifier. -->
+    (set:$cock_factor to (0.5 + (($pleasuring_girls_talent's level - 1) * 0.167)))
+}
+
+:: girl cuck her pleasure gain oral fumble
+{
+    <!-- The only thing in the scene that costs her arousal, and it is yours. He does
+         not fumble; that is the premise. -->
+    (gain_npc_arousal:-1)
+    (set:_gain to -1)(display:"cucked watch pay credit")
+    <!-- Its own calc: routing a fumble through `girl cuck her pleasure gain` scales
+         it by the Alpha's cock, so a fumble comes out worth about the same as a win
+         and the minigame decides nothing. -->
+    (set:$her_pleasure_gain to 1)
+    (set:$pleasure_factors to (a:"lick"))
+    (display:"cucked her oral factor")
+    (set:$her_pleasure_gain to (ceil:$her_pleasure_gain * $cock_factor))
+    (display:"girl cuck register her pleasure")
+    (display:"npc screen update sex cuck partner girl")
+}
+
+:: girl cuck her pleasure gain rough
+{
+    (display:"girl cuck her pleasure core calc")
+    (if: (npc:"likes") contains "rough sex")[
+        (set:$pleasure_factors to it + (a:"rough sex"))
+        (inc:"her_pleasure_gain", 2)
+        <!-- The arousal bonus lives on this wrapper rather than in the calc, because
+             only the pass arm of the Rough minigame reaches it. -->
+        (gain_npc_arousal:1)
+    ]
+    (else:)[
+        (set:$pleasure_factors to it + (a:"no rough sex"))
+        (dec:"her_pleasure_gain", 1)
+    ]
+    (display:"girl cuck her pleasure finish calc")
+}
+
+
+:: girl cuck her pleasure gain slow
+{
+    (display:"girl cuck her pleasure core calc")
+    (if:(npc:"likes") contains "gentle sex")[
+        (inc:"her_pleasure_gain")
+    ]
+    (else-if:(npc:"dislikes") contains "gentle sex")[
+        (dec:"her_pleasure_gain", 1)
+    ]
+    (display:"girl cuck her pleasure finish calc")
+}
+
+:: cuck partner he cums
+{
+    <!-- His round is over, and so is your night; `cucked kicked out` follows. -->
+    (set_npc2_pleasure:1)
+    <!-- Read by `cucked after cleanup`, which has two ways in. $events is
+         scene-scoped and rebuilt by `cuck scene stats init`, so it cannot leak into
+         a later night. -->
+    (set:$events to it + (a:"bull came"))
+}
+
+:: cuck partner register his pleasure
+{
+    (if:$his_pleasure_gain > 0)[
+        <div class='options'>
+        (show_tooltip:
+        [
+            ($notification_still:"$his_name's pleasure increases! " + (str-repeated:(round:$his_pleasure_gain),"🍆"))
+        ],
+        [
+            {
+                (if:$pleasure_factors contains "lick")[
+                    Oral skill modifier: (print:(ceil:$cock_factor * 100))% 👅 (Skill level: (print:$pleasuring_girls_talent's level)/10)<br/>
+                ]
+                (if:$pleasure_factors contains "cock")[
+                    Cock modifier: (print:(ceil:$cock_factor * 100))% 🍆<br/>
+                ]
+                (if:$pleasure_factors contains "likes position")[
+                    She likes this position $his_name's got her in!<br/>
+                ]
+                (if:$pleasure_factors contains "rough sex")[
+                    $his_name loves that she's into rough sex!<br/>
+                ]
+                (if:$pleasure_factors contains "no rough sex")[
+                    She doesn't seem to enjoy rough sex...<br/>
+                ]
+                (if:$pleasure_factors contains "arousal")[
+                    He's getting off by how turned on she is!<br/>
+                ]
+    }
+        ]
+        )(gain_npc2_pleasure:$his_pleasure_gain)(set:$his_pleasure_gain to 0)</div>
+    ]
+}
+
+:: cuck partner his pleasure core calc
+{
+    (set:$his_pleasure_gain to 1)
+    (unless:$position is "lick")[
+        (set:$pleasure_factors to (a:"cock"))
+    ]
+    (else:)[
+        (set:$pleasure_factors to (a:"lick"))
+    ]
+    (if:(npc:"likes") contains $position)[
+        (inc:"his_pleasure_gain")
+        (set:$pleasure_factors to it + (a:"likes position"))
+    ]
+    (if:(get_npc_arousal:) > 7)[
+        (set:$pleasure_factors to it + (a:"arousal"))
+        (inc:"his_pleasure_gain")
+    ]
+    ($passage_tags:"dredd_cuck_his_pleasure")
+}
+
+:: cuck partner his pleasure finish calc
+{
+    <!-- He divides by three and she by two: he is the clock the evening runs on, so
+         he is the one that has to be slow. -->
+    <!-- Round, not ceil. -->
+    (display:"calculate cock pleasure multiplier")
+    (set:$his_pleasure_gain to (max:1,(round:$his_pleasure_gain * $cock_factor / 3)))
+    (display:"npc screen update sex cuck partner girl")(display:"cuck partner register his pleasure")
+}
+
+
+:: cuck partner his pleasure gain
+{
+    (display:"cuck partner his pleasure core calc")
+    (display:"cuck partner his pleasure finish calc")
+}
+
+
+:: cuck partner his pleasure gain rough
+{
+    (display:"cuck partner his pleasure core calc")
+    (if: (npc:"likes") contains "rough sex")[
+        (set:$pleasure_factors to it + (a:"rough sex"))
+        (inc:"his_pleasure_gain", 2)
+    ]
+    (else:)[
+        (set:$pleasure_factors to it + (a:"no rough sex"))
+        (dec:"his_pleasure_gain", 1)
+    ]
+    (display:"cuck partner his pleasure finish calc")
+}
+
+
+:: cuck partner his pleasure gain slow
+{
+    (display:"cuck partner his pleasure core calc")
+    (if:(npc:"likes") contains "gentle sex")[
+        (inc:"his_pleasure_gain")
+    ]
+    (else-if:(npc:"dislikes") contains "gentle sex")[
+        (dec:"his_pleasure_gain", 1)
+    ]
+    (display:"cuck partner his pleasure finish calc")
+}
+
+:: cuck partner his pleasure gain bj
+{
+    (display:"cuck partner his pleasure core calc")
+    (if:(win:))[
+        (inc:"his_pleasure_gain",2)(set: $your_pleasure_gain to it + 1)
+    ]
+    (else:)[
+        (dec:"his_pleasure_gain", 1)
+    ]
+    (display:"cuck partner his pleasure finish calc")
+}
+
+:: calculate cock pleasure multiplier [around]
+{
+    (if:$events contains "bull cucking")[
+        (set:$cock_factor to (cond:
+        (npc:"traits") contains "size queen",
+        2 * (log2: (10 + 10)) / (log2: 20),
+        (npc:"traits") contains "tight",
+        -0.00556 * (pow: (10 + 10 - 12), 2) + 1.6,
+        1.65 - (pow: (10 + 10 - 16), 2) * 0.005)
+        )
+    ]
+    (else:)[
+        (display:_around)
+    ]
+}
+
+:: cucked girl sex you pleasure gain
+{
+    <!-- Your number is her number: she is holding the remote for the cage, so a beat
+         that is good for her is good for you. Sets no number, only a flag - her gain
+         is not known yet at most of the call sites, and
+         `cucked your pleasure from hers` resolves it later from inside the register. -->
+    (set:$your_pleasure_pending to true)
+    (set:$your_pleasure_shift to 0)
+    (set:$your_pleasure_factors to (a:))
+}
+
+:: cucked your pleasure from hers
+{
+    <!-- Called as the first line of `girl cuck register her pleasure`, the last
+         point where $her_pleasure_gain is still live. The floor of 2 is for the
+         blowjob beats, where her gain is 0. Pending defaults to false, so a wrapper
+         that owns its own number - the edge ladder - opts out by saying nothing. -->
+    <!-- Once you have come your bar stops moving, which closes the loop at the
+         source rather than policing `cucked beg to stay`: Edge stops being offered,
+         the close prose cannot fire, and _you_are_over never comes true again.
+         Silent by design. -->
+    (if:$events contains "you came")[
+        (set:$your_pleasure_gain to 0)
+        (set:$your_pleasure_pending to false)
+    ]
+    (else-if:$your_pleasure_pending is true)[
+        (set:$your_pleasure_base to (cond:$her_pleasure_gain > 0,$her_pleasure_gain,2))
+        (set:$your_pleasure_gain to $your_pleasure_base)
+        (set:$your_pleasure_factors to it + (a:(cond:$her_pleasure_gain > 0,"remote","watching")))
+        <!-- A cage nobody set up for watching has nothing in it to buzz. -->
+        (if:(is_caged:) and (cage_vibe:) is not "")[
+            (inc:"your_pleasure_gain")
+            (set:$your_pleasure_factors to it + (a:"cage"))
+        ]
+        <!-- No affection shift, and not an oversight: willingness already sets how long
+             he lasts and how much she wants for the key. -->
+        (set:$your_pleasure_gain to it + $your_pleasure_shift)
+        <!-- The band is 2 to 5: below 2 the edge ladder has nothing to push against,
+             above 5 one good beat for her ends your night. -->
+        (set:$your_pleasure_gain to (max:2,(min:5,it)))
+        (set:$your_pleasure_pending to false)
+    ]
+}
+
+:: girl sex you pleasure gain [around]
+{
+    (if:$events contains "bull cucking")[
+        (display:"cucked girl sex you pleasure gain")
+    ]
+    (else:)[
+        (display:_around)
+    ]
+}
+
+:: girl sex you pleasure gain rough [around]
+{
+    <!-- The lost-minigame wrapper: losing adds, winning simply prevents the add.
+         Every caller of this is a fail arm; the pass arms take the plain wrapper
+         above. -->
+    (if:$events contains "bull cucking")[
+        (display:"cucked girl sex you pleasure gain")
+        (set:$your_pleasure_shift to it + 1)
+        (set:$your_pleasure_factors to it + (a:"lost grip"))
+    ]
+    (else:)[
+        (display:_around)
+    ]
+}
+
+:: girl sex you pleasure gain she rough [around]
+{
+    <!-- No shift: "she rough" is a beat type, not a minigame you lost, and her rough
+         bonus is already inside the number this derives from. -->
+    (if:$events contains "bull cucking")[
+        (display:"cucked girl sex you pleasure gain")
+    ]
+    (else:)[
+        (display:_around)
+    ]
+}
+
+:: girl sex you pleasure gain slow [around]
+{
+    (if:$events contains "bull cucking")[
+        (display:"cucked girl sex you pleasure gain")
+    ]
+    (else:)[
+        (display:_around)
+    ]
+}
+
+:: girl sex her pleasure text cuck
+{
+    (if:(npc:"id") is "mariselle")[
+        (display:"girl sex her pleasure text mariselle")
+    ]
+    (else:)[
+        (if:(twist:1,2) is 1)[
+            (if:(get_npc_pleasure:) > $her_pleasure_edge)[
+                "(if:(npc:"traits") contains "religious")[
+                    (twirl:"Oh gosshhh!!! I think I'm gonna...","Oh shooot... I feel so... OH MY GOODNESS!","Oh shootttt!!!","OHHHH LORDY!!!","OH MY GOODNESS!!! I'm gonna... gonna... do it...","Oh my WORD!!! OH! OHHH!")
+                ]
+                (else:)[
+                    (twirl:"OH FUCK, OH FUCK! OH FUCK!!!!","Oh god oh god oh god oh godddd...","Nnnnghh... I think I'm gonna...","Oh shittttttt oh yess... I'm gonna...","Oh fuckkkk I'm gonna....","Oh fuckkkkk!!! Oh my goddd- dd-")
+                ]"
+            ]
+            (else-if:(get_npc_pleasure:) > $her_pleasure_close)[
+                "(twirl:"I'm... getting... close!","I think I'm getting close...","Fuckkkk... I'm getting close!","Oh yes...","Ohhhnnnn nnghh...","MMMMmmm!","MMmnnn...","Unnnhh...")"
+            ]
+            (if:(twist:1,2) is 1)[
+                She (twirl:"whimpers","moans","murmurs","gasps").
+            ]
+        ]
+        (else:)[
+            (if:(get_npc_pleasure:) > $her_pleasure_edge)[
+                (if:(npc:"traits") contains "religious")[
+                    (twirl:"Oh heavens...I'm...I'm about to...","Oh mercy...mercy!","Oh sweet Lord...I'm going to...to...","Oh Lord forgive me...I'm...","Oh my God...oh my God, I'm...","Oh holy... OH! OHHH!")
+                ]
+                (else-if:(npc:"traits") contains "slut")[
+                    (twirl:"Hell yeah...I'm gonna...","Oh fuck yeah...I'm close...","Daaamn...I'm gonna...","Oh that's it...I'm gonna...","Oh fuck I'm gonna...","Ah shit...I'm gonna...")
+                ]
+                (else-if:(npc:"traits") contains "bitch")[
+                    (twirl:"Oh fuck...I'm gonna...","Damn it...I'm gonna...","Shit...I'm close...","Fuck...I'm so close...","Oh $his_name, you're actually making me...","Oh $his_name, you're so good at this...")
+                ]
+                (else-if:(npc:"traits") contains "nerdy")[
+                    (twirl:"Oh my gosh...I'm gonna...","Oh geez...I'm close...","Oh wow...I'm gonna...","Oh my...I'm so close...","Oh boy...I'm gonna...","Gosh...I'm gonna...")
+                ]
+                (else:)[
+                    (twirl:"OH FUCK, OH FUCK! OH FUCK!!!!","Oh god oh god oh god oh godddd...","Nnnnghh... I think I'm gonna...","Oh shittttttt oh yess... I'm gonna...","Oh fuckkkk I'm gonna....","Oh fuckkkkk!!! Oh my goddd- dd-")
+                ]
+            ]
+            (else-if:(get_npc_pleasure:) > $her_pleasure_close)[
+                "(twirl:"I'm... getting... close!","I think I'm getting close...","Fuckkkk... I'm getting close!","Oh yes...","Ohhhnnnn nnghh...","MMMMmmm!","MMmnnn...","Unnnhh...")"
+            ] She lets out a (twirl:"breathy moan that fills the room","high-pitched whimper","long gasp that fades to a soft moan","loud grunt she doesn't manage to shape into a word","sharp inhale, followed by a soft groan","soft, shaky moan","long breath out that turns into a moan halfway through").
+        ]
+    ]
+}
+

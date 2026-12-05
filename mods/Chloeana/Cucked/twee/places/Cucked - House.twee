@@ -1,0 +1,495 @@
+<!--
+    Her house. The venue is this mod's, and this file owns all of it: which house
+    she has, the trip there, arriving, and the way the evening ends. Everything
+    that sends the player to her place sets $cucked_house_visit and hands over.
+
+        "cuck"    she has arranged it and he is coming
+                  -> the arrival intro -> `cucked watch 2 wait`
+        "walkin"  she is already with him and did not answer the phone
+                  -> "nowhere to be found" -> `girl visit cuck 2`
+        "sex"     an ordinary night with her -> base's `girl fuck`
+        "service" nobody else is coming -> `cucked service begin`
+
+    "service" is the one scenario with a second axis: $cucked_service_route says
+    how you got there, and both the travel and the arrival prose branch on it.
+    She cannot open her own front door to a man she rode home with.
+-->
+:: cucked house initialize [initialize init_new]
+{
+    <!-- Recomputed by `cucked house bucket` before every use, so this only needs to
+         exist. "6" is the unremarkable suburban set. -->
+    (if:$cucked_bucket is not defined)[
+        (set:$cucked_bucket to "6")
+    ]
+    <!-- "sex" is the mildest default: a save that somehow arrives with nothing set
+         gets an ordinary night rather than a cuck she never agreed to. -->
+    (if:$cucked_house_visit is not defined)[
+        (set:$cucked_house_visit to "sex")
+    ]
+
+    <!-- Who tonight's evening was with, parked by `cucked evening cleanup` so the
+         night screen can load her back for the thought and the phone call. -->
+    (if:$cucked_last_girl is not defined)[
+        (set:$cucked_last_girl to "")
+    ]
+
+    <!-- Who owns you, and there is only ever one: a single id, or "" for nobody, so
+         the uniqueness is a property of the variable rather than a rule somebody has
+         to remember. -->
+    (if:$cucked_mistress is not defined)[
+        (set:$cucked_mistress to "")
+    ]
+
+    <!-- Field-level backfill, not a datamap guard: $character always exists, so a new
+         key added in a new version is never created for a player on an existing save
+         unless something like this runs on load. -->
+    (unless:(dm-names:$character) contains "cucked recage")[
+        (set:$character's "cucked recage" to "false")
+    ]
+
+    <!-- How many times he has ever been locked up, by anyone, so a man on his fifth
+         cage does not react to it like his first. -->
+    (unless:(dm-names:$character) contains "cucked cagings")[
+        (set:$character's "cucked cagings" to 0)
+    ]
+    (if:$cucked_cage_first is not defined)[
+        (set:$cucked_cage_first to true)
+    ]
+}
+
+:: pre girl cuck
+{
+    (set:$cucked_house_visit to "cuck")
+    (cs:"cucked house travel")
+}
+
+:: pre girl fuck
+{
+    (set:$cucked_house_visit to "sex")
+    (cs:"cucked house travel")
+}
+
+:: cucked go to her house
+{
+    (set:$cucked_house_visit to "walkin")
+    (cs:"cucked house travel")
+}
+
+:: cucked house bucket
+{
+    <!--
+        Which of the seven sets is hers, as a string "1".."7". Persona picks it, and
+        base's `ensureFemaleDetails` guarantees a bar girl exactly one, so the first
+        ladder always hits. Tags are the fallback because generated girls from other
+        mods may have no traits at all - `generate random girl` only ever sets "tags".
+        -->
+
+    (set:_traits to (npc:"traits"))
+    (set:_tags to (npc:"tags"))
+
+    <!-- -1 is "she has no wealth score", which is not the same as being broke:
+         reading a missing number as zero would file every bar girl into the cheapest
+         apartment in the game. -->
+    (set:_wealth to (safeget:$npc,"wealth","num",-1))
+
+    (if:_traits contains "rich")[
+        (set:$cucked_bucket to "1")
+    ]
+    (else-if:_traits contains "sporty")[
+        (set:$cucked_bucket to "2")
+    ]
+    (else-if:_traits contains "nerdy")[
+        (set:$cucked_bucket to "3")
+    ]
+    (else-if:_traits contains "feminine")[
+        (set:$cucked_bucket to "4")
+    ]
+    (else-if:_traits contains "bimbo")[
+        (set:$cucked_bucket to "5")
+    ]
+    (else-if:_tags contains "tomboy")[
+        (set:$cucked_bucket to "2")
+    ]
+    (else-if:_tags contains "party girl")[
+        (set:$cucked_bucket to "5")
+    ]
+    (else-if:_tags contains "shy")[
+        (set:$cucked_bucket to "3")
+    ]
+    (else-if:_tags contains "flirty")[
+        (set:$cucked_bucket to "4")
+    ]
+    (else-if:_wealth >= 8)[
+        (set:$cucked_bucket to "1")
+    ]
+    (else-if:_wealth >= 1 and _wealth <= 3)[
+        (set:$cucked_bucket to "7")
+    ]
+    (else:)[
+        (set:$cucked_bucket to (twirl:"4","6"))
+    ]
+
+    ($passage_tags:"cucked_house_bucket")
+}
+
+:: cucked roll her house
+{
+    (set:_vag to (mod:"Visit-a-Girl"))
+    (set:_bucket to "")
+    (set:_smell to "")
+    (if:_vag)[
+        (display:"vag roll her house")
+        (set:_bucket to (npc:"vag living room"))
+        (set:_smell to (npc:"vag smell"))
+    ]
+    (else:)[
+        (display:"cucked house bucket")
+        (set:_bucket to $cucked_bucket)
+        (set:_smell to (text:(twist:1,5)))
+    ]
+
+    (unless:(dm-names:$npc) contains "cucked exterior")[
+        (npc_set:"cucked exterior", _bucket)
+    ]
+    (unless:(dm-names:$npc) contains "cucked living room")[
+        (npc_set:"cucked living room", _bucket)
+    ]
+    (unless:(dm-names:$npc) contains "cucked bedroom")[
+        (npc_set:"cucked bedroom", _bucket)
+    ]
+    (unless:(dm-names:$npc) contains "cucked smell")[
+        (npc_set:"cucked smell", _smell)
+    ]
+
+    (if:(npc:"cucked exterior") is "")[
+        (npc_set:"cucked exterior",_bucket)
+    ]
+    (if:(npc:"cucked living room") is "")[
+        (npc_set:"cucked living room",_bucket)
+    ]
+    (if:(npc:"cucked bedroom") is "")[
+        (npc_set:"cucked bedroom",_bucket)
+    ]
+    (if:(npc:"cucked smell") is "")[
+        (npc_set:"cucked smell",_smell)
+    ]
+}
+
+:: cucked house travel
+{
+    (set:$her_name to (npc:"name"))
+    (set:$npc_select to (npc:"id"))
+    (display:"load relationship")
+    (display:"cucked roll her house")
+
+    (masteraudio:"stopall")
+    (set:$ambience to "car ambience")
+    (display:"play ambience")
+
+    (pic:"places/cucked/girls house/exterior/exterior " + (npc:"cucked exterior") + ".jpg","center","greyborder")
+    (nl:1)
+
+    (if:$cucked_house_visit is "cuck")[
+        You leave and head to her place.
+        (nl:2)
+
+        Before you arrive, think about this. How much are you looking forward to this?
+        (nl:1)
+
+        <div class='options'>
+        (link:"It might be okay...")[
+            (cuck_affection_set:"low")(cs:"cucked house arrival", "next")
+        ]
+        (link:"This should be fun...")[
+            (cuck_affection_set:"medium")(cs:"cucked house arrival", "next")
+        ]
+        (link:"I can't wait...")[
+            (cuck_affection_set:"high")(cs:"cucked house arrival", "next")
+        ]
+        </div>
+    ]
+    (else-if:$cucked_house_visit is "walkin")[
+        You head over to $her_name's place.
+        (nl:1)
+
+        <div class='options'>
+        (link:"Next")[
+            (cs:"cucked house arrival", "next")
+        ]
+        </div>
+    ]
+    (else-if:$cucked_house_visit is "service")[
+        <!-- From the bar she is in the passenger seat; off the phone you are driving
+             across town on your own. -->
+        (if:$cucked_service_route is "bar")[
+            (twirl:
+            "She gives you directions she doesn't need to give you, and spends the rest of the drive going through her phone with her feet up on the dash.",
+            "Neither of you says much on the way over. She puts the radio on about halfway and turns it down again two streets later.",
+            "She talks the whole way about somebody at her work, and you follow about a third of it, and she doesn't appear to mind.")
+        ]
+        (else:)[
+            (twirl:
+            "You drive across town with the windows down and get there faster than the app said you would.",
+            "The lights are with you the whole way, and you get there faster than you wanted to.",
+            "You have made this drive enough times now that you stop paying attention to it somewhere around the halfway point.")
+        ]
+        (nl:2)
+
+        <!-- No third man on his way, which is the whole difference between this trip and
+             the other three, and it is left for the player to notice. -->
+        Her street is quiet and there is nobody parked outside.
+        (nl:1)
+
+        <div class='options'>
+        (link:"Next")[
+            (cs:"cucked house arrival", "next")
+        ]
+        </div>
+    ]
+    (else:)[
+        You leave your home and head to her place.
+        (nl:1)
+
+        <div class='options'>
+        (link:"Next")[
+            (cs:"girl fuck")
+        ]
+        </div>
+    ]
+}
+
+:: cucked house location params
+{
+    (set:$current_location to (npc:"name") + "'s House")
+
+    <!-- $current_location prints as text only when $current_location_icon is 0, and
+         the bar sets the icon and never clears it. -->
+    (set:$current_location_icon to 0)
+
+    (set:$location_params to (dm:
+    "name", (npc:"name") + "'s House",
+    "crowded", "no",
+    "sleaze", 0,
+    "ambience", "bedroom",
+    "change clothes","false",
+    "changing location name","her bathroom",
+    "changing location pic","places/cucked/girls house/bedroom/bedroom " + (npc:"cucked bedroom") + ".jpg",
+    <!-- Nothing on a male-player evening currently reads this key, but a key that
+         disagrees with the screen is worse than one that is merely unused. -->
+    "location refresh", (cond:$cucked_house_visit is "walkin","location and time","npc screen update location"),
+    "tags", (a:"indoors","home")
+    ))
+}
+
+:: cucked house arrival [fullscreen]
+{
+    (set:$her_name to (npc:"name"))
+    (set:$npc_select to (npc:"id"))
+    (display:"load relationship")
+    (set:$events to (a:))
+
+    <!-- Her audio tracks are keyed off this; without it a repeat visit plays
+         whichever girl the last scene left behind. -->
+    (set:$girl_select to (npc:"id"))
+
+    (display:"cucked roll her house")
+    ($passage_tags:"girl_custom_rooms")
+    (display:"cucked house location params")
+
+    <!-- Which right-hand panel depends on whether she is in the room. "walkin" is
+         the one route where she is not, so the panel is just the place and the time;
+         every other route gets her portrait and name too. -->
+    (set:_panel to (cond:$cucked_house_visit is "walkin","location and time","npc screen update location"))
+
+    (screen:_panel,[
+        {
+            [
+                (pic:"places/cucked/girls house/living room/living room " + (npc:"cucked living room") + ".jpg","center","greyborder")
+            ]<image|(nl:1)
+            [
+                (display:"cucked house arrival text")
+            ]<text|(nl:1)
+
+            <div class='options'>[
+                (display:"cucked house arrival options")
+            ]<options|</div>
+    }
+    ])
+
+    (set:$ambience to (cond:$cucked_house_visit is "walkin","0","bedroom"))
+    (display:"play ambience")
+}
+
+:: cucked house arrival text
+{
+    (if:$cucked_house_visit is "walkin")[
+        (replacetrack:"house muffled","aud/se/sex/phone/house muffled.mp3")
+        (play:"sex loop","house muffled")
+
+        $her_name is nowhere to be found...
+        (nl:2)
+
+        But you hear some noises coming from upstairs...
+    ]
+    (else-if:$cucked_house_visit is "service")[
+        <!--
+                Deliberately flat and domestic: the other two arrivals are charged
+                because somebody else is on his way, and this one is a Tuesday.
+                Two banks, not one, because the routes put her in different places when
+                the door opens - off the phone she has been home for hours and you are
+                the interruption, out of the bar you came in together and neither of you
+                has been home yet.
+                -->
+        (if:$cucked_service_route is "bar")[
+            You get her front door open between you, and the air conditioning inside is a wall you both walk into gratefully.
+            (nl:2)
+
+            (twirl:
+            "Her heels are off before the door is shut and she leaves them where they land. The bar came home with the pair of you, in her perfume and in somebody else's smoke.",
+            "She drops her bag on the counter, pulls the band out of her hair, and becomes about forty percent less put together in under four seconds.",
+            "She goes through the kitchen without turning a light on, gets a glass of water, drinks most of it standing at the sink, and does not offer you one.")
+            (nl:2)
+        ]
+        (else:)[
+            She lets you in and goes back to what she was doing, and the door swings itself shut behind you.
+            (nl:2)
+
+            (twirl:
+            "There's a plate in the sink and the television is on with the sound off. Nobody has dressed up for this.",
+            "She has the air conditioning up high enough that the windows are sweating, and she's barefoot, and she doesn't seem to have given your arrival much thought between the call and the door.",
+            "She was halfway through something on her phone when you knocked, and she takes it back to the couch with her.")
+            (nl:2)
+        ]
+
+        (if:(is_mistress:))[
+            "(twirl:
+            "Shoes off. You know where you're going.",
+            "Down. Good boy.",
+            "Good. Come here.",
+            "Don't stand there. You know what you came for."
+            )"
+        ]
+        (else-if:$cucked_service_route is "bar")[
+            "(twirl:
+            "Well. You were very sure of yourself back there.",
+            "Okay. Say it again, now we're standing in my living room.",
+            "So. Here we are. That was a lot of confidence for a man in a cage.",
+            "Go ahead. You had plenty to say in the bar."
+            )"
+        ]
+        (else:)[
+            "(twirl:
+            "Okay, so. You said you'd make it worth my while.",
+            "Go on. You were very confident about this on the phone.",
+            "So. Prove the phone call.",
+            "You'd better be as good as you sounded, because I've had a long day."
+            )"
+        ]
+    ]
+    (else:)[
+        (set:_smell to (cond:
+        (npc:"cucked smell") is "1","lemons",
+        (npc:"cucked smell") is "2","the candle she lights when she gets in",
+        (npc:"cucked smell") is "3","clean laundry",
+        (npc:"cucked smell") is "4","whatever she cooked earlier",
+        "cheap vanilla air freshener"
+        ))
+
+        You arrive at $her_name's house, as she invites you inside. (nl:1)
+        (upperfirst:$her_name)'s house smells of _smell and a hint of (twirl:"feminine perfume","vanilla","musk"). It's a (twirl:"tidy","neat","pristine") place, and it looks like she takes pride in her home.
+        Her living room is (twirl:"cozy","homey","welcoming"), and you settle into it without meaning to. You wonder if her bedroom will be just as inviting.
+    ]
+}
+
+:: cucked house arrival options
+{
+    (if:$cucked_house_visit is "walkin")[
+        (link:(twirl:"Investigate","What's that noise?",(upperfirst:$her_name) + "?"))[
+            (cs:"cucked girl cheat")
+        ]
+        (link:(twirl:"Just go home","She sounds... busy","Another night maybe?"))[
+            (display:"advance time")
+        ]
+    ]
+    (else-if:$cucked_house_visit is "service")[
+        <!-- "To the bedroom", matching the cuck arm above, because that is where the
+             session actually happens: `cucked service round` opens on the bedroom set. -->
+        (link:"To the bedroom")[
+            (cs:"cucked service begin")
+        ]
+        <!-- An out that costs the trip and nothing else. There is no scene to walk out
+             of yet, so this is just leaving. -->
+        (link:(twirl:"Change your mind","Actually, not tonight"))[
+            (display:"advance time")
+        ]
+    ]
+    (else:)[
+        (link:"To the bedroom")[
+            (replace:?image)[
+                (pic:"places/cucked/girls house/bedroom/bedroom " + (npc:"cucked bedroom") + ".jpg","center","greyborder")
+            ]
+            (display:"cucked his name")
+            (replace:?text)[
+                You're wound tight enough that you have stopped sorting out which part is which. She takes you up to her bedroom, where the bed has been made and the room smells of her, and she did both of those on purpose.
+                (nl:2)
+
+                As you look around you find yourself wondering how often $his_name has been here.
+                (nl:2)
+
+                She looks better than you have ever seen her look, and none of it is for you.
+                (nl:1)
+            ]
+            (link:"Next")[
+                (cs:"cucked watch 2 wait")
+            ]
+        ]
+    ]
+}
+
+<!--
+    $location_params is not a router. "home", "home option", "sex location
+    passage" and "bj location passage" are return addresses that base subsystems
+    read once they are already running, every one behind an (is_fem:) gate or a
+    base sex loop this mod never enters. Putting a passage name in one registers
+    nothing, and no menu anywhere enumerates it.
+-->
+
+:: cucked house ask to cuck
+{
+    (display:"cucked his name")
+    <!--
+        The fact is on the scene's own event list rather than in a Visit-a-Girl
+        variable written by that mod alone: she was asked, and did not agree.
+        -->
+    (pic:"npc/girls/" + (text:"id" of $npc) + "/bar_happy.jpg")
+    "You want me to call $his_name? Okay, sure!" She chimes. "I'll give him a call, get you a drink, then go get ready!"
+    (nl:2)
+
+    <!-- The contrast only lands if she actually turned him down first, and coming in
+         from Visit-a-Girl she was never asked. -->
+    (if:$events contains "ask to fuck" and not ($events contains "agree to fuck"))[
+        The difference in enthusiasm from when you asked to fuck is quite significant.
+        (nl:2)
+
+        And $his_name didn't even ask her; you did.
+        (nl:2)
+    ]
+
+    (if:$relationship's "friendship" < 0 or (npc:"traits") contains "bitch" or (twist:1,4) is 1)[
+        (if:$relationship's "respect" > -15)[
+            (set:$gain_respect to -1)
+        ]
+        (display:"change relationship")
+    ]
+    (else-if:$relationship's "friendship" > 0)[
+        (set:$gain_dom to 1)(display:"change relationship")
+    ]
+    (nl:1)
+
+    <div class='options'>
+    (link:"Wait")[
+        (cs:"cucked watch 2 wait")
+    ]
+    </div>
+}
+

@@ -1,0 +1,623 @@
+<!--
+    Debug harness. Not reachable from the game; open the console and go to the
+    "cucked debug" passage.
+
+    A state editor, not a scene launcher: put the player and the girls into a
+    state, then leave through the front door and play it. A jump into the middle
+    of a chain skips whatever the real route sets on the way in.
+
+    Every button re-renders ?debugbody with (replace:) rather than navigating.
+    (cs:) back into this passage would take the [fullscreen] rebuild path, which
+    forces the scroll position back to the top on every click.
+-->
+:: cucked debug [fullscreen]
+{
+    (display:"cucked debug refresh")
+    (screen:"location and time", [
+        {
+            |debugbody>[
+                (display:"cucked debug body")
+            ]
+    }
+    ])
+}
+
+:: cucked debug body
+{
+    <h3>Cucked debug</h3>
+    (if:$cucked_debug_note is not "")[
+        <div class='options'><mark>(print:$cucked_debug_note)</mark></div>
+        (set:$cucked_debug_note to "")
+    ]
+    (display:"cucked debug you")
+    (display:"cucked debug girls")
+    (display:"cucked debug her")
+}
+
+:: cucked debug refresh
+{
+    <!-- Story variables rather than temps: a temp set inside a (link:) hook does
+         not reliably reach a passage that hook then displays. -->
+    (if:$cucked_debug_girl is not defined)[
+        (set:$cucked_debug_girl to "")
+    ]
+    (if:$cucked_debug_note is not defined)[
+        (set:$cucked_debug_note to "")
+    ]
+    (if:$cucked_debug_n is not defined)[
+        (set:$cucked_debug_n to 1)
+    ]
+    (if:$cucked_debug_event is not defined)[
+        (set:$cucked_debug_event to "")
+    ]
+    (if:$cucked_force_man is not defined)[
+        (set:$cucked_force_man to "")
+    ]
+    (display:"cucked build girl registry")
+    (display:"cucked refresh target pools")
+    (if:$cucked_debug_girl is "" and $dredd's "target" is not "none")[
+        (set:$cucked_debug_girl to (text:$dredd's "target"))
+    ]
+}
+
+:: cucked debug you
+{
+    <h4>You</h4>
+    <div>
+    Cock <b>(print:(text:(cock:"length")))</b>",
+    masculinity <b>(print:(text:(safeget:$character,"masculinity","num",0)))</b>,
+    (print:(cond:(is_fem:),"<b>female</b> - this mod is male-only","male")),
+    willing <b>(print:(cuck_affection:))</b>(nl:1)
+    Cage <b>(print:(cond:(is_caged:),"ON","off"))</b>,
+    key <b>(print:(text:(safeget:$character,"cage key","str","(none)")))</b>,
+    holder <b>(print:(cond:(safeget:$character,"cage keyholder","str","") is "","(nobody)",(safeget:$character,"cage keyholder","str","")))</b>,
+    style <b>(print:(cond:(safeget:$character,"cucked cage style","str","") is "","(unrolled)",(safeget:$character,"cucked cage style","str","")))</b>,
+    cagings <b>(print:(text:(safeget:$character,"cucked cagings","num",0)))</b>(nl:1)
+    Props <b>(print:(cond:(safeget:$character,"cucked props","array",(a:)) is (a:),"(none)",(text:(safeget:$character,"cucked props","array",(a:)))))</b>(nl:1)
+    </div>
+
+    <div class='options'>
+    (link:"Cock 1")[
+        (set:$character's "cocklength" to 1)(set:$character's "cockfatness" to 1)
+        (set:$character's "ballsize" to 1)(set:$character's "cockrating" to 1)
+        (replace:?debugbody)[
+            (display:"cucked debug body")
+        ]
+    ]
+    (link:"Cock 5")[
+        (set:$character's "cocklength" to 5)(set:$character's "cockfatness" to 5)
+        (set:$character's "ballsize" to 5)(set:$character's "cockrating" to 5)
+        (replace:?debugbody)[
+            (display:"cucked debug body")
+        ]
+    ]
+    (link:"Masc 40")[
+        (set:$character's "masculinity" to 40)
+        (replace:?debugbody)[
+            (display:"cucked debug body")
+        ]
+    ]
+    (link:"Masc 95")[
+        (set:$character's "masculinity" to 95)
+        (replace:?debugbody)[
+            (display:"cucked debug body")
+        ]
+    ]
+    (link:"Willing: low")[
+        (cuck_affection_set:"low")
+        (replace:?debugbody)[
+            (display:"cucked debug body")
+        ]
+    ]
+    (link:"Willing: high")[
+        (cuck_affection_set:"high")
+        (replace:?debugbody)[
+            (display:"cucked debug body")
+        ]
+    ]
+    </div>
+
+    <div class='options'>
+    (link:"Lock me in HER cage")[
+        (load_npc:$cucked_debug_girl,false,"female")
+        (set:$cucked_cage_choice to "hers")
+        (display:"cucked apply cage")
+        (set:$cucked_debug_note to "Her cage on, keyholder " + $cucked_debug_girl + ".")
+        (replace:?debugbody)[
+            (display:"cucked debug body")
+        ]
+    ]
+    (link:"Lock me in an X-Cage")[
+        (load_npc:$cucked_debug_girl,false,"female")
+        (set:$cucked_cage_choice to "xcage")
+        (display:"cucked apply cage")
+        (set:$cucked_debug_note to (cond:(mod:"Get Caged: Redux"),
+        "X-Cage on.",
+        "Get Caged: Redux is not installed, so this fell back to a plain cage."))
+        (replace:?debugbody)[
+            (display:"cucked debug body")
+        ]
+    ]
+    (link:"Unlock me")[
+        (display:"cucked release cage")
+        (set:$cucked_debug_note to "Her cage cleared. An X-Cage is left alone on purpose.")
+        (replace:?debugbody)[
+            (display:"cucked debug body")
+        ]
+    ]
+    <!-- The flat cage is behind minCagings, so the chastidick acts are otherwise
+         unreachable until a fourth caging rolls one. -->
+    (link:"Cage style: flat")[
+        (set:$character's "cucked cage style" to "flat")
+        (replace:?debugbody)[
+            (display:"cucked debug body")
+        ]
+    ]
+    (link:"Toggle chastidick")[
+        (if:(safeget:$character,"cucked props","array",(a:)) contains "chastidick")[
+            (set:$character's "cucked props" to (find: _p where _p is not "chastidick", ...(safeget:$character,"cucked props","array",(a:))))
+        ]
+        (else:)[
+            (set:$character's "cucked props" to (safeget:$character,"cucked props","array",(a:)) + (a:"chastidick"))
+        ]
+        (replace:?debugbody)[
+            (display:"cucked debug body")
+        ]
+    ]
+    </div>
+}
+
+:: cucked debug girls
+{
+    <h4>Girls</h4>
+    <!-- The link is built as a string and printed, which is base's own idiom: a
+         (link:) written inline would close over the loop temp and every one of
+         them would fire with whatever _id held when the loop finished. -->
+
+    <div class='options'>
+    (for: each _id, ...(dm-names:$npcs))[
+        (print:"(link:'"
+        + (cond:_id is $cucked_debug_girl,"> ","")
+        + _id + " [" + (cuck_stage:_id) + "]"
+        + "')[(set:$cucked_debug_girl to '" + _id + "')(replace:?debugbody)[(display:'cucked debug body')]]")
+    ]
+    </div>
+}
+
+:: cucked debug her
+{
+    (if:$cucked_debug_girl is "")[
+        <div>Pick a girl above.</div>
+    ]
+    (else:)[
+        (set:_id to $cucked_debug_girl)
+        (set:_g to $npcs's _id)
+        (set:$npc_select to _id)
+        (display:"load relationship")
+        <h4>(print:(upperfirst:_id))</h4>
+        <div>
+        Traits <b>(print:(text:_g's "traits"))</b>,
+        rung <b>(print:(cuck_stage:_id))</b>,
+        cucked you <b>(print:(text:(safeget:_g,"cucked times","num",0)))</b>x(nl:1)
+        Attraction <b>(print:(text:(safeget:$relationship,"attraction","num",0)))</b>,
+        friendship <b>(print:(text:(safeget:$relationship,"friendship","num",0)))</b>,
+        respect <b>(print:(text:(safeget:$relationship,"respect","num",0)))</b>,
+        dom <b>(print:(text:(safeget:$relationship,"dom","num",0)))</b>(nl:1)
+        Service credit <b>(print:(text:(safeget:_g,"cucked service credit","num",0)))</b> of <b>(print:(text:(cucked_service_target:_id)))</b>,
+        your Mistress <b>(print:(cond:$cucked_mistress is "","(nobody)",$cucked_mistress))</b>(nl:1)
+        </div>
+
+        <div class='options'>
+        (link:"Attraction +5")[
+            (set:$relationship's "attraction" to it + 5)
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        (link:"Friendship +5")[
+            (set:$relationship's "friendship" to it + 5)
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        (link:"Respect -15")[
+            (set:$relationship's "respect" to it - 15)
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        (link:"Likes you (8/5)")[
+            (set:$relationship's "attraction" to 8)
+            (set:$relationship's "friendship" to 5)
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        </div>
+        (set:_ev to (safeget:_g,"events","array",(a:)))
+        <div>
+        (print:(cond:_ev contains "got number","[x]","[ ]")) got number &nbsp;
+        (print:(cond:_ev contains "sex","[x]","[ ]")) sex &nbsp;
+        (print:(cond:_ev contains "name","[x]","[ ]")) name &nbsp;
+        (print:(cond:_ev contains "seen cock","[x]","[ ]")) seen cock &nbsp;
+        (print:(cond:_ev contains "hates cock","[x]","[ ]")) hates cock &nbsp;
+        (print:(cond:_ev contains "no more sex","[x]","[ ]")) no more sex(nl:1)
+        </div>
+
+        <div class='options'>
+        (link:"got number")[
+            (set:$cucked_debug_event to "got number")(display:"cucked debug toggle event")
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        (link:"sex")[
+            (set:$cucked_debug_event to "sex")(display:"cucked debug toggle event")
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        (link:"name")[
+            (set:$cucked_debug_event to "name")(display:"cucked debug toggle event")
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        (link:"seen cock")[
+            (set:$cucked_debug_event to "seen cock")(display:"cucked debug toggle event")
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        (link:"hates cock")[
+            (set:$cucked_debug_event to "hates cock")(display:"cucked debug toggle event")
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        (link:"no more sex")[
+            (set:$cucked_debug_event to "no more sex")(display:"cucked debug toggle event")
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        </div>
+        <h4>Do things to her</h4>
+
+        <div class='options'>
+        (link:"Make her cuck-ready")[
+            (set:$cucked_stage_id to $cucked_debug_girl)
+            (set:$cucked_stage_set to "fucking")
+            (display:"cucked set girl stage")
+            (display:"cucked debug give number")
+            (display:"cucked debug roll house")
+            (set:$cucked_debug_note to "Rung fucking, has your number, house rolled. Call her.")
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        (link:"+1 rung")[
+            (set:_cur to (cuck_stage:$cucked_debug_girl))
+            (set:$cucked_stage_set to (cond:
+            _cur is "none","seducing",
+            _cur is "seducing","dating",
+            _cur is "dating","fucking",
+            "conquering"
+            ))
+            (set:$cucked_stage_id to $cucked_debug_girl)
+            (display:"cucked set girl stage")
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        (link:"+1 cuck tally")[
+            (set:$npcs's $cucked_debug_girl's "cucked times" to (safeget:$npcs's $cucked_debug_girl,"cucked times","num",0) + 1)
+            (set:_man to (cuck_man:$cucked_debug_girl))
+            (set:$npcs's $cucked_debug_girl's ("cucked " + _man + " times") to (safeget:$npcs's $cucked_debug_girl,"cucked " + _man + " times","num",0) + 1)
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        (link:"Fill the service credit 🔑")[
+            (set:$npcs's $cucked_debug_girl's "cucked service credit" to (cucked_service_target:$cucked_debug_girl))
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        (link:"Mark her as having refused the key once")[
+            (load_npc:$cucked_debug_girl,false,"female")
+            (npc_add_unique:"events","cucked refused the key")
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        <!-- Sets the two numbers the gate reads rather than firing the turn, so the
+             approach at the bar is still the thing being tested. -->
+        (link:"Push her to the mistress gate")[
+            (set:$relationship's "dom" to 15)
+            (set:$relationship's "friendship" to (max:3,$relationship's "friendship"))
+            (display:"save npc")
+            (set:$npc_select of $relationships to $relationship)
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        (if:$cucked_mistress is $cucked_debug_girl)[
+            (link:"End the arrangement")[
+                (set:$cucked_mistress to "")
+                (set:$npcs's $cucked_debug_girl's "mistress refusals" to 0)
+                (set:$character's "cucked recage" to "false")
+                (replace:?debugbody)[
+                    (display:"cucked debug body")
+                ]
+            ]
+            (link:"Owe her a re-caging")[
+                (set:$character's "cucked recage" to "true")
+                (set:$character's "caged" to "false")
+                (replace:?debugbody)[
+                    (display:"cucked debug body")
+                ]
+            ]
+        ]
+        (else:)[
+            (link:"Make her your Mistress")[
+                (set:$cucked_mistress to $cucked_debug_girl)
+                (set:$npcs's $cucked_debug_girl's "mistress refusals" to 0)
+                (replace:?debugbody)[
+                    (display:"cucked debug body")
+                ]
+            ]
+        ]
+        (link:"Roll her house")[
+            (display:"cucked debug roll house")
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        (link:"Give her your number")[
+            (display:"cucked debug give number")
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        (link:"Wipe her Cucked state")[
+            (display:"cucked debug wipe")
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        </div>
+        <h4>Cheating</h4>
+        (display:"cucked dredd get current target")
+        <div>
+        Dredd's target <b>(print:(text:$dredd's "target"))</b>,
+        working on <b>(print:$dredd_stage)</b>,
+        progress <b>(print:(text:$dredd's "progress"))</b>/100(nl:1)
+        <!-- Base's `bruce get current target` writes $stage, which the sex engine also
+             uses, so his rung is worked out locally. -->
+        (set:_bruce_target to (safeget:$bruce,"target","str","none"))
+        (set:_bruce_rungs to (safeget:$bruce,_bruce_target,"array",(a:)))
+        (set:_bruce_stage to (cond:
+        _bruce_target is "none","change target",
+        _bruce_rungs contains "conquering","change target",
+        _bruce_rungs contains "fucking","conquering",
+        _bruce_rungs contains "dating","fucking",
+        _bruce_rungs contains "seducing","dating",
+        "seducing"
+        ))
+        Bruce's target <b>(print:_bruce_target)</b>,
+        working on <b>(print:_bruce_stage)</b>,
+        progress <b>(print:(text:(safeget:$bruce,"progress","num",0)))</b>/100(nl:1)
+
+        She gets <b>(print:(cuck_man:$cucked_debug_girl))</b>(print:(cond:$cucked_force_man is not "", " (forced)","")),
+        her rungs Dredd <b>(print:(cuck_stage:$cucked_debug_girl,"dredd"))</b>,
+        Bruce <b>(print:(cuck_stage:$cucked_debug_girl,"bruce"))</b>(nl:1)
+        Bruce's pill <b>(print:(safeget:$bruce,"pill taken","str","none"))</b>,
+        she wanted <b>(print:(cuck_man_wanted:$cucked_debug_girl))</b>,
+        stand-in <b>(print:(cond:(cuck_alpha_status:$cucked_debug_girl) is "","not needed",(cuck_alpha_status:$cucked_debug_girl)))</b>(nl:1)
+        Beta Blockers <b>(print:(cond:$beta_blockers_treatment is true,"on","off"))</b>, dose roll <b>(print:(cond:$cucked_force_beta is true,"forced","50%"))</b>(nl:1)
+        </div>
+
+        <div class='options'>
+        (link:"Make her Dredd's target")[
+            (set:$dredd's "target" to $cucked_debug_girl)
+            (set:$dredd's "progress" to 0)
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        (link:"Make her Bruce's target")[
+            (set:$bruce's "target" to $cucked_debug_girl)
+            (set:$bruce's "progress" to 0)
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        <!-- The override applies to every girl at once and survives a save. -->
+        (link:"Force dredd")[
+            (set:$cucked_force_man to "dredd")
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        (link:"Force bruce")[
+            (set:$cucked_force_man to "bruce")
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        (link:"Force off")[
+            (set:$cucked_force_man to "")
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        (link:"Bruce takes Bimbo")[
+            (dm-add:$bruce,"pill taken","Bimbo")
+            (dm-add:$bruce,"pill timer",56)
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        (link:"Bruce takes Breeder")[
+            (dm-add:$bruce,"pill taken","Breeder")
+            (dm-add:$bruce,"pill timer",28)
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        (link:"Bree is pregnant")[
+            (dm-add:$bruce,"pregnancy","yours")
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        (link:"Bruce is Bruce")[
+            (dm-add:$bruce,"pill taken","none")
+            (dm-add:$bruce,"pill timer",0)
+            (dm-add:$bruce,"pregnancy","none")
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        (link:"Remove Beta Blockers")[
+            (set:$beta_blockers_treatment to false)
+            (set:$beta_blockers_active to false)
+            (set:$censorship_on to false)
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        (link:"Toggle forced dose")[
+            (set:$cucked_force_beta to not ($cucked_force_beta is true))
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        (link:"1 night")[
+            (set:$cucked_debug_n to 1)(display:"cucked debug nights")
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        (link:"5 nights")[
+            (set:$cucked_debug_n to 5)(display:"cucked debug nights")
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        (link:"30 nights")[
+            (set:$cucked_debug_n to 30)(display:"cucked debug nights")
+            (replace:?debugbody)[
+                (display:"cucked debug body")
+            ]
+        ]
+        </div>
+        <h4>Leave by the front door</h4>
+
+        <div class='options'>
+        (link:"The phone")[
+            (cs:"Call a girl")
+        ]
+        (link:"Back to the day")[
+            (display:"advance time")
+        ]
+        </div>
+    ]
+}
+
+<!--
+    The workers, kept as passages rather than inlined into the links so the
+    one-click setup and the individual buttons cannot drift apart.
+-->
+
+:: cucked debug give number
+{
+    <!-- Both stores. The bar's two pickup routes write to different ones, and every
+         "does he have her number" check reads $npcs, including base's own phone book,
+         which is what `Call a girl` iterates. -->
+    (set:$npcs's $cucked_debug_girl's "events" to ($npcs's $cucked_debug_girl's "events") + (a:"got number","introduce","sex","name"))
+    (set:$npcs's $cucked_debug_girl's "events" to (unique: ...$npcs's $cucked_debug_girl's "events"))
+    (display:"npc find girls numbers")
+}
+
+:: cucked debug toggle event
+{
+    <!-- The remove has to run on $npcs rather than on a copy, or the screen redraws
+         from the store and the change appears not to have happened. -->
+    (set:_id to $cucked_debug_girl)
+    (set:_e to $cucked_debug_event)
+    (if:($npcs's _id's "events") contains _e)[
+        (set:$npcs's _id's "events" to (find: _x where _x is not _e, ...$npcs's _id's "events"))
+        (set:$cucked_debug_note to "Removed '" + _e + "' from " + _id + ".")
+    ]
+    (else:)[
+        (set:$npcs's _id's "events" to ($npcs's _id's "events") + (a:_e))
+        (set:$cucked_debug_note to "Added '" + _e + "' to " + _id + ".")
+    ]
+    <!-- Base's phone book is rebuilt from "got number", so the girl appears on or
+         disappears from `Call a girl` immediately rather than next day. -->
+    (if:_e is "got number")[
+        (display:"npc find girls numbers")
+    ]
+}
+
+:: cucked debug roll house
+{
+    (load_npc:$cucked_debug_girl,false,"female")
+    (display:"cucked roll her house")
+    (display:"save npc")
+}
+
+:: cucked debug wipe
+{
+    <!-- The house fields are cleared too, or a re-roll would be a no-op against the
+         (unless:) guards. -->
+    (set:_id to $cucked_debug_girl)
+    (set:$npcs's _id's "cucked times" to 0)
+    (set:$npcs's _id's "cucked dredd times" to 0)
+    (set:$npcs's _id's "cucked bruce times" to 0)
+    (set:$npcs's _id's "cucked mouth orgasms" to 0)
+    (set:$npcs's _id's "cucked service credit" to 0)
+    (set:$npcs's _id's "mistress refusals" to 0)
+    (set:$npcs's _id's "mistress last call" to -1)
+    (set:$npcs's _id's "mistress last bedtime" to -1)
+    <!-- The arrangement is global, so wiping HER has to release it, or she stays the
+         mistress of a girl the mod has otherwise never met. -->
+    (if:$cucked_mistress is _id)[
+        (set:$cucked_mistress to "")
+        (set:$character's "cucked recage" to "false")
+    ]
+    (set:$npcs's _id's "cucked exterior" to "")
+    (set:$npcs's _id's "cucked living room" to "")
+    (set:$npcs's _id's "cucked bedroom" to "")
+    <!-- Both ladders: `cucked set girl stage` files her under whichever man was in the
+         room, so wiping $dredd alone leaves a girl Bruce had taken reading as his. -->
+    (set:_id of $dredd to (a:))
+    (if:$dredd's "target" is _id)[
+        (set:$dredd's "target" to "none")
+        (set:$dredd's "progress" to 0)
+    ]
+    (set:_id of $bruce to (a:))
+    (if:$bruce's "target" is _id)[
+        (set:$bruce's "target" to "none")
+        (set:$bruce's "progress" to 0)
+    ]
+    (set:$npcs's _id's "events" to (find: _e where not (_e contains "cucked trigger"), ...$npcs's _id's "events"))
+    (set:$cucked_debug_note to "Wiped " + _id + ".")
+}
+
+:: cucked debug nights
+{
+    <!-- The real nightly pass, N times, with base's Bruce advance included so the two
+         men interleave exactly as they do in play. The day guard is cleared each time,
+         because stopping a double advance within one day is precisely what this is
+         doing on purpose. -->
+    (set:_count to $cucked_debug_n)
+    (for: each _i, ...(range:1,_count))[
+        (set:$today_events to it - (a:"dredd advance","bruce advance"))
+        (display:"cucked publish dredd tuning")
+        (display:"bruce advance evil plans")
+    ]
+    (set:$cucked_debug_note to (text:_count) + " nights run.")
+}

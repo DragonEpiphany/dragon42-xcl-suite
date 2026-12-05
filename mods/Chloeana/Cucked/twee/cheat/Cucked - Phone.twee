@@ -1,0 +1,376 @@
+:: Call a girl [fullscreen]
+{
+    (set:$ambience to "bedroom")(display:"play ambience")[
+        (display:"character status")
+    ]<status|<div class='center_screen' data-simplebar>[
+        (set:$current_location to "Your Bedroom")
+        <!-- One phone book, not two: this mod is male-only, so the gate is the mood check and there is no gender fork wrapping the grid below. -->
+        Do you want to call a girl? (link:"Actually, nevermind...")[
+            (display:"advance time")
+        ]
+        (nl:2)
+
+        (if:$mood's mood is "ashamed")[
+            ($notification_still:"You don't feel like it tonight.")
+        ]
+        (else:)[
+            (for: each _girl, ...$girls_numbers)[
+                (set:$select to _girl)(set:$npc to _girl of $npcs)
+                <div class='top_left_third'>
+
+                <div class='options'>
+                (pic:(npc:"img"),"center","greyborder")(nl:1)
+                (print:(upperfirst:(npc:"name")))(nl:1)
+                Attraction: (print:(_girl of $relationships)'s attraction)(nl:1)
+                Friendship: (print:(_girl of $relationships)'s friendship)(nl:1)
+                Had sex: (print:(cond:(npc:"events") contains "sex","Yes","No"))(nl:1)
+                (if:(npc:"cucked times") > 0)[
+                    Been cucked: (print:(npc:"cucked times")) times
+                ]
+                (print:"(link:'Select')[(set:$select to '" + _girl +"')(display:'load npc')(set:$next to 'call girl')(display:'change screen')]")
+                </div>
+                </div>
+            ]
+        ]
+        </div>(live:1s)[
+            (set:$ambience to "bedroom")(display:"play ambience")(stop:)
+        ]
+    ]<screen|</div><div class='top_right' data-simplebar>[
+        (css:"font-size:3.5vmin")[
+            <span class='shadow'>$day_of_week, Day $day</span>
+        ][
+        ]<right_options|
+    ]<right_screen|</div>(display:"location and time")
+}
+
+:: call girl
+{
+    (phonecall:"places/home/phone/phone outgoing.jpg",(twirl:"Calling","Dialing"),(npc:"name"))
+    You dial her number. (play:"sound","phone call")
+    (set:$her_name to (npc:"name"))(set:$npc_select to $select)(display:"load relationship")
+    <!-- (cs:) only ever replaces ?screen, so whatever is in the right panel when the
+         call starts stays there through "Chat", "Proposition her" and the rest.
+         `npc screen update location` and not `npc screen update`, because this screen
+         has a date on it and the plain one drops it. -->
+    (display:"npc screen update location")
+    <!--
+        What she is doing, not a dice roll. This only reads where
+        `cucked dredd progress rate` has reached; a per-call roll would have no
+        memory, so the same girl on the same evening could be faithful and then not
+        be.
+        -->
+    (set:_rung to (cuck_stage:))
+    <!-- A coin flip rather than a certainty: always mid-fuck at the `fucking` rung
+         would delete the rest of the phone for exactly the girls you most want to
+         offer the key to. The roll is inside the gate and keyed to her, so a player
+         cannot re-dial until he gets what he wants. -->
+    (set:_gate to (is_male:) and (_rung is "fucking" or _rung is "conquering") and (cuck_alpha_status:) is not "none")
+    (set:_mark to "cucked call rolled " + (npc:"id"))
+    (set:_token to "cucked busy " + (npc:"id"))
+    (if:_gate and not ($today_events contains _mark))[
+        (set:$today_events to it + (a:_mark))
+        (if:(twist:1,2) is 1)[
+            (set:$today_events to it + (a:_token))
+        ]
+    ]
+    (set:_busy to _gate and $today_events contains _token)
+
+    <div class='options'>
+    <!-- Male only: this leads to the trip to her house and the scenes there, all
+         written for a male player. A female player gets the ordinary call below. -->
+    (if:_busy)[
+        (link:"She answers")[
+            (cs:"girl call cuck")
+        ]
+    ]
+    (else:)[
+        <!--
+                He has her attention but not much else yet. The call still works
+                normally; she is just somewhere else in her head, which is the only
+                warning the player gets before the rung above this one.
+                -->
+        <!--
+                The rung still colors the call she does answer, which is what keeps the
+                coin flip above from reading as her being two different people on
+                alternate nights. She is not busy tonight; she was busy last night, and
+                the line she picks up on says so without either of you mentioning it.
+                -->
+        (if:_rung is "fucking" or _rung is "conquering")[
+            (twerk:
+            [
+                She answers on the second ring and sounds like she has the place to herself for once.
+            ],
+            [
+                "Oh - hi." There's a pause with something being moved in it. "No, it's fine. I'm not doing anything."
+            ],
+            [
+                She picks up sounding pleased and slightly out of breath, and it takes you a second to work out that she has just come in from somewhere.
+            ],
+            [
+                The line is quiet behind her. You had not realized how much you were braced for it not to be.
+            ]
+            )
+            (nl:2)
+        ]
+        (else-if:_rung is "dating")[
+            (twerk:
+            [
+                She picks up on the sixth ring, and there's music behind her.
+            ],
+            [
+                "Now's not great," she says, before you've said anything much.
+            ],
+            [
+                She answers sounding like she was expecting somebody else, and doesn't say who.
+            ]
+            )
+            (nl:2)
+        ]
+        (set:$uninterested to (cond:$relationship's "attraction" + $relationship's "friendship" < -10,"true","false"))
+        (if:$uninterested is "true")[
+            (twirl:"She ignores you.","She doesn't answer.","There's no answer.")
+            Maybe you can (twirl:"catch","get","see") her if you go to the bar.
+            (link:"Go to the bar")[
+                (set:$next to "Hit the bar")(display:"next")
+            ]
+        ]
+        (else:)[
+            (link:"Chat")[
+                (cs:"call chat")
+            ]
+            (link:"Proposition her")[
+                (cs:"girl prop fuck")
+            ]
+            (if:(npc:"cucked times") > 0)[
+                (link:"Ask her to cuck you")[
+                    (cs:"girl prop cuck")
+                ]
+            ]
+            <!-- She has your key and she is a bitch: the offer is real, the outcome is
+                             not. -->
+            (if:(is_caged:) and (can_unlock:"npc") and (npc:"traits") contains "bitch"
+            and not ($today_events contains "key snap invite"))[
+                (link:"Ask her to unlock you")[
+                    (cs:"cucked keyholder snap invite")
+                ]
+            ]
+            <!-- The offer that is not a favor being asked for. Same shared gate as the
+                             bar and Visit-a-Girl. -->
+            (display:"cucked service available")
+            (if:$cucked_service_ok)[
+                (link:(cond:
+                (is_mistress:),"Ask if you can come serve her 🔑",
+                "Offer to come over and earn the key 🔑"
+                ))[
+                    (cs:"girl prop service")
+                ]
+            ]
+        ]
+    ]
+    </div>
+}
+
+:: call chat
+{
+    <!-- The arm a male player gets, with no trait ladder in front of it. -->
+    (phonecall:"places/home/phone/phone outgoing.jpg","Calling",(npc:"name"))
+    You chat inconsequentially with the girl for some time. (nl:2)
+
+    Eventually, your conversation reaches a natural end point and you say good night.(nl:1)
+
+    <div class='options'>(link:"End")[
+        (display:"advance time")
+    ]</div>
+}
+
+:: girl call cuck
+{
+    (phonecall:"places/home/phone/phone outgoing.jpg","Calling",(npc:"name"))(replacetrack:"phone sex","aud/se/sex/phone/phone sex.mp3")(play:"sex loop","phone sex")(set:$today_events to it + (a:"phonesexheard"))
+    The phone picks up, but then shuffles around and crashes into what you assume is the floor. Now all you can hear is moaning, and the sounds of skin slapping together.
+    (nl:2)
+
+    (color:"bisque")[
+        "(print:(cucked_address:))? Hellooo..."
+    ] you say, to no answer.
+    (nl:1)(gain_arousal:(cond:$character's "masculinity" > 90,0,$character's "masculinity" > 80,2,$character's "masculinity" > 75,3,$character's "masculinity" >50,4,5))(nl:1)
+    After a while, longer than you'd care to admit, you decide to hang up.
+    (nl:2)
+
+    Maybe you'll just stay in tonight.
+    (if:(npc:"cucked times") > 0)[
+        It sounds like someone's over again... you could take this as an invitation?
+    ]
+    (else:)[
+        Or you could go and check on her?
+    ]
+    (nl:1)
+
+    <div class='options'>
+    (link:"Hang up")[
+        (display:"advance time")
+        (masteraudio:"stopall")
+    ]
+    (link:"Go to hers")[
+        (cs:"cucked go to her house")
+    ]
+    </div>
+}
+
+
+
+
+:: girl prop fuck
+{
+    (phonecall:"places/home/phone/phone outgoing.jpg","Calling",(npc:"name"))
+    (if:(npc:"events") contains "sex")[
+        (if:$select is "bree" and $bree is 2)[
+            "Glad to see you realized your mistake. Now come over and we'll see what you can do to make it up to me."(set:$bree to 3)
+        ]
+        (else-if:(npc:"events") contains "sex")[
+            (twirl: "You remember my address?","You know where to come right?")
+        ]
+        Why don't you come over and we can have a little fun?
+
+        ($passage_tags:"girl_agrees_fuck_phone")
+
+        <div class='options'>(link:"Go to hers")[
+            (cs:"pre girl fuck")
+        ]</div>
+    ]
+    (else:)[
+        "I don't think we know each other well enough for that. Maybe when we know each other better?"
+        You spend some time chatting inconsequentially. [
+            (set:$gain_friendship to 1)(set:$max_friendship to 5)(display:"change relationship")
+            (display:"save npc")
+            Eventually, your conversation reaches a natural end point and you say good night.
+
+            <div class='options'>(link:"End")[
+                (display:"advance time")
+            ]</div>
+        ]
+    ]
+}
+
+:: girl prop cuck
+{
+    (display:"cucked his name")
+    (phonecall:"places/home/phone/phone outgoing.jpg","Calling",(npc:"name"))
+    (if:(npc:"events") contains "sex")[
+        (if:(npc:"events") contains "sex")[
+            (twirl: "You want me to call $his_name? Okay, sure! You remember my address?","You want me to call $his_name? Yeah, okay, you know where to come right?")
+        ]
+        Don't forget to bring your cage!
+
+        (if:$relationship's "friendship" < 0 or (npc:"traits") contains "bitch" or (twist:1,4) is 1)[
+            (if:$relationship's "respect" > -15)[
+                (set:$gain_respect to -1)
+            ]
+            (display:"change relationship")
+        ]
+        (else-if:$relationship's "friendship" > 0)[
+            (set:$gain_dom to 1)(display:"change relationship")
+        ]
+        ($passage_tags:"girl_agrees_cuck_phone")
+
+        <div class='options'>(link:"Go to hers")[
+            (cs:"pre girl cuck")
+        ]</div>
+    ]
+    (else:)[
+        "I don't think we know each other well enough for that. Maybe when we know each other better?"
+        You spend some time chatting inconsequentially. [
+            (set:$gain_friendship to 1)(set:$max_friendship to 5)(display:"change relationship")
+            (display:"save npc")
+            Eventually, your conversation reaches a natural end point and you say good night.
+
+            <div class='options'>(link:"End")[
+                (display:"advance time")
+            ]</div>
+        ]
+    ]
+}
+
+
+:: girl prop service
+{
+    <!--
+        The phone sibling of `bar girl service offer`. Both exist so she answers
+        before the player is in a car; running `cucked service offer` straight off
+        the link skipped her entirely.
+
+        Shorter than the bar version on purpose: no portraits and no room to read, so
+        it is her voice and nothing else, and there is no withdraw option because the
+        phone screen is one (cs:) away.
+
+        No relationship change. `girl prop cuck` docks respect for asking her to line
+        a man up for you; this is you offering to do something for her.
+        -->
+    (phonecall:"places/home/phone/phone outgoing.jpg","Calling",(npc:"name"))
+    (set:$her_name to (npc:"name"))
+    (set:$npc_select to (npc:"id"))
+    (display:"load relationship")
+    (set:$events to it + (a:"offer to serve"))
+
+    (if:(is_mistress:))[
+        "(twirl:
+        "You're asking. That's new. Yes, come over.",
+        "Mm. You don't have to ask, but I'm not going to tell you off for it. Come on.",
+        "Half an hour. Don't be late, and don't knock, the door's open.",
+        "Yes. I was about to call you anyway, so this saves me a job."
+        )"
+    ]
+    (else-if:(npc:"traits") contains "bitch")[
+        "(twirl:
+        "You're really going to work for it, aren't you. Fine. Come over.",
+        "Ha. Okay. Yes. I want to see how serious you are about this.",
+        "That's the most interesting thing you've said to me all month. Come over.",
+        "You've got a lot of nerve calling me about that. Yes. Obviously yes."
+        )"
+    ]
+    (else-if:(npc:"traits") contains "slut")[
+        "(twirl:
+        "Are you serious? Get in the car.",
+        "Oh, absolutely. I'm already going upstairs.",
+        "Yes. God. Yes. Why are you still on the phone?",
+        "You've got about twenty minutes before I start without you."
+        )"
+    ]
+    (else-if:(npc:"traits") contains "religious")[
+        "(twirl:
+        "That's a strange thing to phone somebody about. ...Yes. Come over.",
+        "I should probably say no to that. Come over anyway.",
+        "Alright. But we're not talking about it on the phone.",
+        "Yes. Don't say anything else, just come."
+        )"
+    ]
+    (else-if:(npc:"traits") contains "kind")[
+        "(twirl:
+        "Oh! Yes. Sorry, I wasn't expecting that. Yes, come over.",
+        "You don't have to ask like it's a favor, you know. But yes, please.",
+        "That's very sweet, in a strange way. Come on, I'll get the AC going.",
+        "Yes! Yes. Give me ten minutes to make the place look less awful."
+        )"
+    ]
+    (else:)[
+        "(twirl:
+        "Huh. Yeah, alright. Come over.",
+        "That's a better offer than my evening was going to be. Come on.",
+        "Sure. You know where I am.",
+        "Yes, fine. Now, though, not in two hours."
+        )"
+    ]
+    (nl:2)
+
+    (twirl:
+    "She hangs up before you can say anything that might change her mind.",
+    "The line goes dead. You're already looking for your keys.",
+    "She's gone before you've finished saying goodbye.")
+    (nl:1)
+
+    <div class='options'>
+    (link:"Go to hers")[
+        (set:$cucked_service_route to "phone")
+        (display:"cucked service offer")
+    ]
+    </div>
+}

@@ -1,0 +1,1198 @@
+:: cucked dredd npc setup [initialize init_new]
+{
+    <!-- Dredd himself: his record, his plans, and his voice. The plans are base's
+         Bruce system mirrored onto $dredd - seducing, dating, fucking, conquering,
+         one rung per 100 progress, recorded per girl in `$dredd's <her id>`, with
+         "beaten" when the player wins her back. $dredd is a shared surface and not
+         this mod's private state: Dredding Intimacy carries the same engine, and
+         whichever advances the night first claims the "dredd advance" day event. -->
+
+    <!-- "stamina" is the sentinel, not the key: base always ships his six-key stub,
+         so the key proves nothing. -->
+    (unless:(dm-names:$npcs_men's "dredd") contains "stamina")[
+        (set:$npcs_men's "dredd" to (npc_create:"dredd"))
+    ]
+    <!-- The same entry BLACKED seeds, so a save looks identical either way. -->
+    (unless:(dm-names:$relationships) contains "dredd")[
+        (set:$relationships's "dredd" to (dm:
+        "id","dredd",
+        "name","Dredd",
+        "gender","male",
+        "race","black",
+        "respect",0,
+        "dom",0,
+        "friendship",0,
+        "attraction",0,
+        "tags",(a:),
+        "events",(a:)
+        ))
+    ]
+}
+
+:: cucked initialize dredd plans [initialize init_new]
+{
+    <!--
+        Field-level guards, because a save made against an earlier version already
+        has whatever shipped then and a whole-datamap guard would skip every key
+        added since. The pools start empty and are filled by
+        `cucked refresh target pools` on the first night; base seeds Bruce's with
+        four hardcoded ids instead, which is the limitation this fixes.
+        -->
+    (if:$dredd is not defined or $dredd is 0)[
+        (set:$dredd to (dm:))
+    ]
+    (unless:(dm-names:$dredd) contains "potential targets")[
+        (set:$dredd's "potential targets" to (a:))
+    ]
+    <!-- Every id ever put into a pool, so a removal sticks. -->
+    (unless:(dm-names:$dredd) contains "offered")[
+        (set:$dredd's "offered" to (a:))
+    ]
+    (unless:(dm-names:$dredd) contains "bruce offered")[
+        (set:$dredd's "bruce offered" to (a:))
+    ]
+    (unless:(dm-names:$dredd) contains "target")[
+        (set:$dredd's "target" to "none")
+    ]
+    (unless:(dm-names:$dredd) contains "progress")[
+        (set:$dredd's "progress" to 0)
+    ]
+    <!-- Published onto the shared datamap by `cucked publish dredd tuning`, so any
+         mod's copy of the pursuit engine honors this registry. Seeded here too,
+         because whichever mod initializes $dredd first has to leave a complete
+         shape behind. -->
+    (unless:(dm-names:$dredd) contains "blocked")[
+        (set:$dredd's "blocked" to (a:))
+    ]
+    (unless:(dm-names:$dredd) contains "resistance")[
+        (set:$dredd's "resistance" to (dm:))
+    ]
+    <!-- Derived, recomputed before every use, so these only need to exist. -->
+    (if:$dredd_stage is not defined)[
+        (set:$dredd_stage to "change target")
+    ]
+    (if:$dredd_current is not defined)[
+        (set:$dredd_current to (a:))
+    ]
+    (if:$dredd_rate is not defined)[
+        (set:$dredd_rate to 20)
+    ]
+
+    <!-- Affection is not seeded here: it lives in $time_events and (cuck_affection:)
+         owns the "medium" default, so a path that never sets it still gets a value
+         without a story variable that outlives the evening. -->
+
+    <!-- Scratch for `cucked set girl stage`. Reading a rung is (cuck_stage:) and
+         needs neither of these. -->
+    (if:$cucked_stage_id is not defined)[
+        (set:$cucked_stage_id to "")
+    ]
+    (if:$cucked_stage_set is not defined)[
+        (set:$cucked_stage_set to "fucking")
+    ]
+
+    <!-- Set by `cucked partner known`: has the player been with the man. -->
+    (if:$cucked_partner_known is not defined)[
+        (set:$cucked_partner_known to false)
+    ]
+}
+
+:: cucked dredd first night
+{
+    <!-- Give Dredd a pool and a target at init, the way base gives Bruce one, or he
+         starts a night behind. "offered" is the sentinel rather than "target": that
+         ledger is empty exactly until the pools have been filled once, while "none"
+         is also the honest answer when every girl has been beaten. Called from
+         `cucked create macros` and not tagged [initialize init_new], because both
+         passages it leans on need the registry and tag-fired init runs in story
+         order. -->
+    <!-- Its own seeds first, because core/ sorts before men/, so
+         `cucked initialize dredd plans` below has not run and $dredd may not exist
+         at all. Field-level guards the whole way down, so running it twice is a
+         no-op. -->
+    (display:"cucked initialize dredd plans")
+    (if:($dredd's "offered")'s length is 0)[
+        <!-- Blocked girls first, or his very first target could be one their own author
+             put out of reach. -->
+        (display:"cucked publish dredd tuning")
+        (display:"cucked refresh target pools")
+        (display:"cucked dredd select new target")
+    ]
+}
+
+:: cucked publish dredd tuning [advance_day_post]
+{
+    <!-- Republished onto the shared $dredd every night. [advance_day_post] rather
+         than folded into the advance, because by the time base displays that,
+         another mod's engine may already have picked tonight's target. -->
+    (display:"cucked build girl registry")
+
+    <!-- Only ids this mod's registry knows about are rewritten, so a second
+         publisher's entries survive the rebuild. -->
+    (set:_mine to (altered: _e via _e's "id", ...$cucked_registry))
+    (set:_blocked to (altered: _e via _e's "id", ...(find: _e where (dm-names:_e) contains "blocked" and _e's "blocked" is true, ...$cucked_registry)))
+    (set:$dredd's "blocked" to (find: _e where not (_mine contains _e), ...($dredd's "blocked")) + _blocked)
+
+    <!-- Per-id, so foreign keys are untouched. Writing a 0 for the unremarkable
+         girls is harmless and keeps the pass idempotent. -->
+    (set:_resistance to $dredd's "resistance")
+    (for: each _entry, ...$cucked_registry)[
+        (dm-add:_resistance,_entry's "id",(safeget:_entry,"resistance","num",0))
+    ]
+    (set:$dredd's "resistance" to _resistance)
+}
+
+:: cucked refresh target pools
+{
+    <!-- Built by walking $npcs rather than the Cucked registry: registration is
+         about content, and a girl nobody wrote art for is no less able to cheat.
+         Base's `bruce add npc as new potential target` ships with zero callers, which
+         is why Bruce can only ever pick four girls. Runs nightly, because mod load
+         order is alphabetical and a bar-girl mod's init may run after this one's.
+         Additive only, via the ledger: base's `npc pregnancy` removes a girl from
+         Bruce's targets, and a blind rebuild would put her straight back. -->
+    (for: each _id, ...(dm-names:$npcs))[
+        (unless:$excluded_npcs_from_bar contains _id)[
+            (unless:($dredd's "offered") contains _id)[
+                (set:$dredd's "offered" to it + (a:_id))
+                (set:$dredd's "potential targets" to it + (a:_id))
+                <!-- Her rung history. Base keeps one array per girl on the same
+                     datamap, keyed by her bare id. -->
+                (unless:(dm-names:$dredd) contains _id)[
+                    (set:_id of $dredd to (a:))
+                ]
+            ]
+            <!--
+                Through base's own entry point rather than a copy of its two lines, so it
+                keeps working if base changes what joining his pool involves. It reads the id
+                out of $npc, so the slot is borrowed and restored around the call.
+                -->
+            (unless:($dredd's "bruce offered") contains _id)[
+                (set:$dredd's "bruce offered" to it + (a:_id))
+                (unless:($bruce's "potential targets") contains _id)[
+                    (set:_saved_npc to $npc)
+                    (set:$npc to $npcs's _id)
+                    (display:"bruce add npc as new potential target")
+                    (set:$npc to _saved_npc)
+                ]
+            ]
+        ]
+    ]
+}
+
+:: cucked dredd get current target
+{
+    <!--
+        $dredd_stage is what he is working on right now with the current target; her
+        array holds the rungs already done. Reading it the other way round is the
+        easy mistake: an empty array means he has achieved nothing and is therefore
+        busy seducing.
+        -->
+    (if:(dm-names:$dredd) contains (text:$dredd's "target"))[
+        (set:$dredd_current to $dredd's (text:$dredd's "target"))
+        (set:$dredd_stage to (cond:
+        $dredd_current contains "conquering","change target",
+        $dredd_current contains "fucking","conquering",
+        $dredd_current contains "dating","fucking",
+        $dredd_current contains "seducing","dating",
+        "seducing"
+        ))
+    ]
+    (else:)[
+        (set:$dredd's "target" to "none")
+        (set:$dredd_current to (a:))
+        (set:$dredd_stage to "change target")
+    ]
+}
+
+:: cucked dredd select new target
+{
+    <!-- Two exclusions base does not need. He and Bruce do not share a girl, or she
+         would be unapproachable because of Bruce and cheating on you with Dredd at
+         the same time. A girl carrying "beaten" in either record is done being
+         pursued. -->
+    (set:_pool to $dredd's "potential targets")
+    (set:_pool to (find: _e where _e is not (text:$dredd's "target"), ..._pool))
+    (set:_pool to (find: _e where _e is not (text:$bruce's "target"), ..._pool))
+    (set:_pool to (find: _e where not ((dm-names:$dredd) contains _e and ($dredd's _e) contains "beaten"), ..._pool))
+    (set:_pool to (find: _e where not ((dm-names:$bruce) contains _e and ($bruce's _e) contains "beaten"), ..._pool))
+    <!-- Read off the shared datamap rather than this mod's registry;
+         `cucked publish dredd tuning` put it there earlier tonight. -->
+    (set:_pool to (find: _e where not (($dredd's "blocked") contains _e), ..._pool))
+
+    (if:_pool's length is 0)[
+        (set:$dredd's "target" to "none")
+    ]
+    (else:)[
+        (set:$dredd's "target" to (twirl:..._pool))
+        (set:$dredd's "progress" to 0)
+        (unless:(dm-names:$dredd) contains (text:$dredd's "target"))[
+            (set:(text:$dredd's "target") of $dredd to (a:))
+        ]
+    ]
+}
+
+:: cucked dredd progress rate
+{
+    <!-- How much ground he gains on tonight's target, into $dredd_rate. A rate
+         rather than a per-call dice roll, so resistance plays out over days and the
+         player can push back. Base gains a flat 20 a day; clamped at 2 so no girl is
+         permanently immune. -->
+    (set:_id to (text:$dredd's "target"))
+    (set:$dredd_rate to 20)
+    (if:_id is "none" or not ((dm-names:$npcs) contains _id))[
+        (set:$dredd_rate to 0)
+    ]
+    (else:)[
+        (set:_g to $npcs's _id)
+        (set:_traits to (safeget:_g,"traits","str",(a:)))
+
+        <!-- All four axes, because respect and dominance say as much about whether she
+             would as attraction does. -->
+        (if:(dm-names:$relationships) contains _id)[
+            (set:_rel to $relationships's _id)
+            (set:_bond to (safeget:_rel,"attraction","num",0)
+            + (safeget:_rel,"friendship","num",0)
+            + (safeget:_rel,"respect","num",0)
+            + (safeget:_rel,"dom","num",0))
+            (set:$dredd_rate to it - (round:_bond / 4))
+        ]
+
+        <!-- Her mood and persona. These stack rather than laddering: they are
+             from different trait groups and a slutty bimbo is both. -->
+        (if:_traits contains "slut")[
+            (set:$dredd_rate to it + 12)
+        ]
+        (if:_traits contains "bitch")[
+            (set:$dredd_rate to it + 14)
+        ]
+        (if:_traits contains "bimbo")[
+            (set:$dredd_rate to it + 7)
+        ]
+        (if:_traits contains "size queen")[
+            (set:$dredd_rate to it + 5)
+        ]
+        (if:_traits contains "only bbc")[
+            (set:$dredd_rate to it + 10)
+        ]
+        (if:_traits contains "kind")[
+            (set:$dredd_rate to it - 6)
+        ]
+        (if:_traits contains "religious")[
+            (set:$dredd_rate to it - 4)
+        ]
+        (if:_traits contains "likes assertive")[
+            (set:$dredd_rate to it - 3)
+        ]
+
+        <!--
+            (arch:) with "stats" checks the archetype and its core stat, so a loser who
+            builds charm stops registering as one and the penalty lifts on its own, with
+            nothing tracked.
+            -->
+        (if:(arch:"loser","stats"))[
+            (set:$dredd_rate to it + 4)
+        ]
+        (else-if:(arch:"loser"))[
+            (set:$dredd_rate to it + 2)
+        ]
+        (if:(arch:"playboy","stats"))[
+            (set:$dredd_rate to it - 3)
+        ]
+        (else-if:(arch:"playboy"))[
+            (set:$dredd_rate to it + 3)
+        ]
+        (if:(arch:"nerd"))[
+            (if:_traits contains "sporty")[
+                (set:$dredd_rate to it + 3)
+            ]
+            (if:_traits contains "bitch")[
+                (set:$dredd_rate to it + 3)
+            ]
+        ]
+        (if:(arch:"jock"))[
+            (if:_traits contains "nerdy")[
+                (set:$dredd_rate to it + 3)
+            ]
+            (if:_traits contains "slut" or _traits contains "bimbo")[
+                (set:$dredd_rate to it - 2)
+            ]
+        ]
+
+        <!-- Her author's own thumb on the scale, off the shared datamap. -->
+        (set:$dredd_rate to it + (safeget:$dredd's "resistance",_id,"num",0))
+
+        (set:$dredd_rate to (max:2,$dredd_rate))
+    ]
+}
+
+:: bruce advance evil plans [around]
+{
+    <!-- An [around] rather than a [daily] tag, because target selection skips
+         whoever Bruce is currently working and so has to see tonight's Bruce - a
+         tagged passage fires too early. After (display:_around), so a mod whose own
+         copy of this engine goes first gets the night. Base calls this from inside a
+         hidden hook, so nothing here prints. -->
+    (display:_around)
+    (display:"cucked advance dredd plans")
+}
+
+:: cucked advance dredd plans
+{
+    <!-- "dredd advance" is a shared day event, not this mod's own: any mod carrying
+         a copy of this engine writes and checks the same name, so the ladder advances
+         once a night however many are installed. Base's own guard for Bruce tests an
+         event it never writes, so it can never fire. -->
+    (unless:$today_events contains "dredd advance")[
+        (set:$today_events to it + (a:"dredd advance"))
+        (display:"cucked refresh target pools")
+        (display:"cucked dredd get current target")
+        <!-- Finished with her, or never had one. Pick again, then re-read, so
+             $dredd_stage describes the NEW target rather than the old one. -->
+        (if:$dredd_stage is "change target")[
+            (display:"cucked dredd select new target")
+            (display:"cucked dredd get current target")
+        ]
+        (if:$dredd's "target" is not "none" and $dredd_stage is not "change target")[
+            (display:"cucked dredd progress rate")
+            (set:$dredd's "progress" to it + $dredd_rate)
+            (if:$dredd's "progress" > 99)[
+                <!-- The rung he was working on is now a rung he has done. -->
+                (set:_t to (text:$dredd's "target"))
+                (set:_t of $dredd to ($dredd's _t) + (a:$dredd_stage))
+                (set:$dredd's "progress" to 0)
+            ]
+        ]
+    ]
+}
+
+<!--
+    `cucked set girl stage` writes rungs onto whichever man's plans datamap the
+    scene belongs to; the matching read is the (cuck_stage:) macro.
+-->
+:: cucked set girl stage
+{
+    <!--
+        Put a girl at a rung directly, for the trigger registry: a beat that ends
+        with her calling him has happened whatever the slow ladder had reached. Fills
+        in every rung below the one asked for, so her history reads as a history, and
+        never removes one, so this can only move her forward.
+        Writes to whichever man was actually there - $bruce is base's own datamap and
+        has the identical shape. (cuck_man:_id) by id and not (cuck_bull:) off the
+        slots, because the debug screen hands an id for a girl the game has not
+        loaded, and a slot read there would file her under whoever is in $npc.
+        -->
+    (set:_id to $cucked_stage_id)
+    (set:$cucked_stage_id to "")
+    (if:_id is "" and $npc is not 0)[
+        (set:_id to (npc:"id"))
+    ]
+    (if:_id is not "")[
+        (set:_man to (cuck_man:_id))
+        <!-- Base seeds $bruce in `initialize.twee`, so this should never fire; a rung is
+             not worth taking a scene down over. -->
+        (if:_man is "bruce" and (datatype:$bruce) is not datamap)[
+            (set:_man to "dredd")
+        ]
+        (set:_plans to (cond:_man is "bruce",$bruce,$dredd))
+        (unless:(dm-names:_plans) contains _id)[
+            (set:_id of _plans to (a:))
+        ]
+        (set:_want to (cond:
+        $cucked_stage_set is "conquering",(a:"seducing","dating","fucking","conquering"),
+        $cucked_stage_set is "fucking",(a:"seducing","dating","fucking"),
+        $cucked_stage_set is "dating",(a:"seducing","dating"),
+        (a:"seducing")
+        ))
+        (for: each _rung, ..._want)[
+            (unless:(_plans's _id) contains _rung)[
+                (set:_id of _plans to (_plans's _id) + (a:_rung))
+            ]
+        ]
+        <!-- She is what he is working on now, so the nightly advance carries on
+             from here instead of from wherever it had reached. -->
+        (unless:(_plans's _id) contains "beaten")[
+            (set:_plans's "target" to _id)
+            (set:_plans's "progress" to 0)
+        ]
+        (if:_man is "bruce")[
+            (set:$bruce to _plans)
+        ]
+        (else:)[
+            (set:$dredd to _plans)
+        ]
+    ]
+}
+
+:: cucked record cuck
+{
+    <!-- Called with her loaded in $npc, because (npc_adjust:) writes through the
+         slot. The man comes from (cuck_man:) and not $npc2, which the finale has
+         already cleared. -->
+    (npc_adjust:"cucked times",1)
+    (npc_adjust:"cucked " + (cuck_man:) + " times",1)
+    (set:$cucked_times to it + 1)
+    <!-- The lifetime total for this man, which the per-girl fields cannot answer
+         without walking the whole roster. A datamap keyed by man rather than two
+         story variables, so a third bull is a registration and not another pair of
+         branches. Read it with (cuck_man_times:). -->
+    (set:_recorded_man to (cuck_man:))
+    (dm-add:$cucked_man_times,_recorded_man,
+    (safeget:$cucked_man_times,_recorded_man,"num",0) + 1)
+    (set:$today_events to it + (a:"cuckolded"))
+    <!-- A flat "has this man ever done this to you", asked from outside any scene,
+         where no girl is loaded and summing across the roster is the wrong shape.
+         Written for both men, so neither half of the mirror needs a special case. -->
+    (unless:$global_events contains "cucked by " + (cuck_man:))[
+        (set:$global_events to it + (a:"cucked by " + (cuck_man:)))
+    ]
+}
+
+:: bar chat guy greeting [around]
+{
+    <!-- [around] rather than a tag, because `bar chat guy greeting` exposes none;
+         the greeting only, and base's option list underneath is untouched. Base's
+         Bruce-exhib apology keeps its priority above this: it fires once and
+         (forget:)s itself. -->
+    (if:(npc:"id") is "dredd"
+    and (is_male:)
+    and $global_events contains "cucked by dredd"
+    and not (recall:"bruce exhib side effect"))[
+        (display:"cucked bar greeting dredd")
+    ]
+    (else:)[
+        (display:_around)
+    ]
+}
+
+:: cucked bar greeting dredd
+{
+    <!-- Amused rather than cruel, never flustered, closing on a question. The
+         history reads most specific first, because the strongest thing between you is
+         what he would lead with. $npc is Dredd in this passage and not a girl, so the
+         per-girl counter is not readable here. -->
+    <!-- WHAT HE ACTUALLY KNOWS ABOUT YOU, and every rung is guarded on something
+         that happened. There used to be a top rung on `"offer more serum"`, in
+         which he called you an employee - "you work for me", "on my payroll",
+         "which of those two jobs". Three things wrong with it. That flag is
+         appended when Dredd OFFERS to call Maurice (`bar/dredd/foursome.twee`,
+         inside the options div), so it fires on render and the player can take
+         "Come back later" and never touch the serum. Dancing for tips is not
+         employment either way; the game's one real job is $sales_job, and it is
+         the office. And "the boys" are his CUSTOMERS, not his staff - see "I
+         don't want my strippers having their brains fried every time the boys
+         get rambunctious".
+
+         So the dancing rung is two tiers off the count instead, and the top one
+         uses the stage name, which is a fact base actually stores. -->
+    (set:_dance to (cond:(datatype:$bar_dance) is datamap,$bar_dance,(dm:)))
+    (set:_dances to (safeget:_dance,"times danced","num",0))
+    (set:_danced to _dances > 0)
+    (set:_facial to (safeget:_dance,"events","arr",(a:)) contains "received facial")
+    <!-- Always populated at initialize, so it is only safe to print inside a
+         `_danced` guard - an undanced player has a stage name he never heard. -->
+    (set:_stage_name to (safeget:_dance,"stripper name","str",""))
+
+    (if:_facial)[
+        (twerk:
+        [
+            He looks at you for a while, and you can see him deciding which piece of history to lead with.
+        ],
+        [
+            "Ah." He puts his drink down. "My guy."
+        ],
+        [
+            He laughs before he says anything at all, and it goes on slightly too long.
+        ])
+        (nl:2)
+
+        "(twirl:
+        "See, most folks got one thing they'd rather I forgot. You got a whole catalog.",
+        "You and me got some history, huh. Ain't none of it the kind you put in a frame.",
+        "I gotta say, $your_name, you have had yourself a real interestin' run.",
+        "Every time I see you I remember somethin' new. And I ain't complainin' about a single one of 'em."
+        )"
+    ]
+    (else-if:_danced)[
+        (twerk:
+        [
+            He tips his glass at you without drinking from it.
+        ],
+        [
+            "Look who it is." He shifts along the bar to make room he did not have to make.
+        ],
+        [
+            He watches you cross the room the way he watches the stage on a busy night, already pricing it.
+        ])
+        (nl:2)
+
+        <!-- Two tiers off the same count. Once is a story he can tell; a few
+             times is a name the room remembers, and he is the only person who
+             would use it out here. -->
+        (if:_dances > 2)[
+            "(twirl:
+            "There she is. _stage_name, in the flesh. Relax, nobody out here heard me.",
+            "You know half the boys still ask when _stage_name is back on? I tell 'em she's got other commitments.",
+            "You've been up on my stage and you've been on her floor. Which one you here for tonight?",
+            "I've seen you from both sides now. Ain't many people I can say that about."
+            )"
+        ]
+        (else:)[
+            "(twirl:
+            "Man gets up on my stage and then sits down in her chair. That's dedication, $your_name.",
+            "You did that once and you ain't come back for it. I noticed. I notice everything in that room.",
+            "That was a decent night's work you did for me. Not the same as workin' for me, before you get ideas.",
+            "You've been up on my stage. Different chair tonight, huh."
+            )"
+        ]
+    ]
+    (else:)[
+        (twerk:
+        [
+            He clocks you halfway across the room and does not bother pretending he has not.
+        ],
+        [
+            "Well, hey." He turns on the stool and looks you over the way you look at a car you already own.
+        ],
+        [
+            He is holding a drink he has not touched and he does not put it down for you.
+        ])
+        (nl:2)
+
+        <!-- His tally, not the shared one: he is counting his own evenings, and
+             $cucked_times counts Bruce's as well. -->
+        (set:_his_tally to (cuck_man_times:"dredd"))
+        (if:_his_tally > 4)[
+            "(twirl:
+            "$your_name. At this point I feel like I should be gettin' you a Christmas card.",
+            "My man. I was startin' to think you'd found somethin' else to do with your evenings.",
+            "You know what's funny? I stopped bein' surprised. Somewhere around the fourth one.",
+            "Yours Truly has a short list of people he's always glad to see. You are on it. Don't ask me why."
+            )"
+        ]
+        (else-if:_his_tally > 1)[
+            "(twirl:
+            "$your_name. Twice now, ain't it. Or am I losin' count.",
+            "There he is. Still in one piece, I see. Mostly.",
+            "You keep turnin' up in places I'm already standin'. That's not a complaint.",
+            "Hey. No hard feelings about the other night, right? Wasn't nothin' personal. Wasn't nothin' about you at all, really."
+            )"
+        ]
+        (else:)[
+            "(twirl:
+            "$your_name, right? Yeah. I don't forget a face. I definitely don't forget yours.",
+            "Hey. Small town, huh. You get used to it.",
+            "You look like a man who wasn't expectin' to run into me. Relax. I'm off the clock.",
+            "I know that face. Took me a second, but I know that face."
+            )"
+        ]
+    ]
+    (nl:2)
+
+    <!-- He closes on a question, which here is also the join back to base's own
+         option list, which offers exactly the two things he is asking about. -->
+    "(twirl:
+    "So. You gonna sit down and lose some money, or you just came over to say hi?",
+    "Anyway. Cards? I'm feelin' generous, which should worry you.",
+    "Pull up a stool. Let's see if your luck's any better in here.",
+    "You want a game, or you want to stand there lookin' at me? Either's fine."
+    )"
+}
+
+:: cucked loosen dredd hold
+{
+    <!--
+        Mirror of base's `girl loosen bruce hold`, at the same satisfaction bar and
+        the same moment, so the two men are beaten by the same standard. Borrows and
+        restores $npc_select and $relationship: `change relationship` writes through
+        $npc_select, and leaving it pointing at Dredd would misfile the next change.
+        -->
+    (set:_id to (cond:$npc is 0,"",(npc:"id")))
+    (if:_id is not "" and (dm-names:$dredd) contains _id)[
+        (if:$dredd's "target" is _id)[
+            (set:_saved_select to $npc_select)
+            (set:_saved_rel to $relationship)
+
+            ($notification_still:"Your performance has loosened Dredd's hold on her!")
+            (set:$dredd's "progress" to (max:0,($dredd's "progress") - 50))
+            (if:($dredd's "progress") < 1)[
+                (set:$dredd's "target" to "none")
+                (unless:($dredd's _id) contains "beaten")[
+                    (set:_id of $dredd to ($dredd's _id) + (a:"beaten"))
+                ]
+
+                <div class='options'><mark>(twirl:
+                "After tonight, she barely remembers what she saw in him.",
+                "Every time she came, she stopped thinking about him a little more.",
+                "Whatever he had been building with her, you just took it apart.",
+                "She's got a new favorite, and it isn't Dredd.",
+                "He can call. She's not going to pick up."
+                )</mark></div>
+            ]
+            (else:)[
+                <div class='options'><mark>(twirl:
+                "Satisfying her made her think about Dredd a lot less.",
+                "She's reconsidering her options - Dredd seems a lot less urgent."
+                )</mark></div>
+            ]
+
+            (set:$npc_select to _saved_select)
+            (set:$relationship to _saved_rel)
+        ]
+    ]
+}
+
+:: cucked arrival text dredd
+{
+    <!-- His count, not the shared one: what he knows about you is what he has done
+         to you, via (cuck_man_times:). The second axis stays her total with anyone,
+         because arm two is built around her asking "you've done this before?". Both
+         are read before tonight, since `cucked record cuck` runs after the scene. -->
+    (if:(cuck_man_times:"dredd") is 0)[
+        "$your_name." He says it like he's confirming a delivery. "Heard somebody needs a little somethin' you can't provide." He chuckles, low enough that you feel it more than hear it. "And I hear you do provide somethin' little. Get it?"
+        (nl:2)
+
+        He laughs at his own joke, big and easy, and puts a hand on your shoulder.
+        (nl:2)
+
+        "I'm just messin' with you. Don't sweat it. Ain't nothin' wrong with a man knowin' what he's good at, right?" He moves you out of the doorway, casual about it, and steps inside.
+    ]
+    (else-if:(npc:"cucked times") is 0)[
+        "$your_name. Good to see you again." He laughs and claps you on the back as he comes in. "Same deal, different girl?"
+        (nl:2)
+
+        "Wait, you've done this before?" $her_name asks as she rounds the corner, looking at you with confusion.
+        (nl:2)
+
+        Dredd answers for you.
+        (nl:2)
+
+        "Oh, yeah. My boy here is Yours Truly's whole fan club." He grins at you. "No disrespect. You do you."
+        (nl:2)
+
+        Dredd turns his attention to $her_name.
+        (nl:2)
+
+        "Now. We gonna stand around in the hallway all night, or we gettin' to it?"
+    ]
+    (else:)[
+        "$your_name. You been workin' on that endurance? I know I have." He laughs and claps you on the back as he comes in.
+        (nl:2)
+
+        "Tell you what. I got you holdin' out 'til $her_name cums at least (twirl:"once","twice","three times","four times"). How 'bout it?" He chuckles.
+    ]
+}
+
+:: cucked intro text dredd
+{
+    <!-- Two tiers per trait, off her count with him: the beat is an introduction,
+         and what stales it is her having introduced you to this man. In the returning
+         arm the introduction stops happening - nobody explains you, and he moves out
+         of his floor register into his business one. -->
+    (set:_seen to (npc:"cucked dredd times"))
+    (if:(npc:"traits") contains "kind")[
+        (if:_seen > 0)[
+            "Shoes off, if you don't mind. Sorry, it's the carpet." $her_name is already taking Dredd's jacket, and she says it to him the way she would say it to anyone.
+            (nl:2)
+
+            "Wouldn't dream of it." He toes them off by the door. "How you been?"
+            (nl:2)
+
+            "Busy. You?"
+            (nl:2)
+
+            "Same as ever." He looks over at you and lifts his chin, friendly and brief, the way you greet a neighbor. "$your_name."
+            (nl:2)
+
+            That is the entire introduction. $her_name has gone to put the jacket somewhere rather than stand around waiting for you to be talked into it.
+            (nl:2)
+
+            When she comes back she takes his belt in both hands, and she's smiling at you while she does it, exactly the way she smiles at you over dinner.
+            (nl:2)
+
+            Dredd's cock is out while she's still working the buckle, and she stops smiling at you.
+        ]
+        (else:)[
+            "Hey, Dredd, this is my friend I told you about. He's a real nice guy and he wants to watch us. Would that be okay, babe?" $her_name says.
+            (nl:2)
+
+            Dredd looks down at $her_name, then over to you.
+            (nl:2)
+
+            "Well, that sounds pretty hot to me." He looks at you when he says the next part, and he waits for an answer. "You up for it, my man?"
+            (nl:2)
+
+            You nod. It's the only thing you manage.
+            (nl:2)
+
+            "All right, let's give him a show he won't forget." Dredd grins.
+            (nl:2)
+
+            $her_name turns and gives you a warm smile, and there's something else underneath it that isn't for you at all. Then she turns back to Dredd and closes the distance.
+            (nl:2)
+
+            Dredd unzips and takes the big guy out. $her_name's eyes go wide. You half-expect her jaw to hit the floor, like in the cartoons.
+        ]
+    ]
+    (else-if:(npc:"traits") contains "slut")[
+        (if:_seen > 0)[
+            She has her hands under his shirt before the door is shut. Dredd lets her, one arm still out of his jacket, and looks past her at you.
+            (nl:2)
+
+            "She been like this all day?"
+            (nl:2)
+
+            "Since before you got here," $her_name says into his chest.
+            (nl:2)
+
+            "Yeah, she was textin' me." He gets the jacket the rest of the way off and hands it to you. This is a thing you do now. "Thanks, man."
+            (nl:2)
+
+            Nobody says anything about why you're here, and why would they?
+            (nl:2)
+
+            "Come on," she says, already pulling him. "Come on, come on."
+            (nl:2)
+
+            "I'm comin'." He takes the big guy out on the way across the room, casual about it, like a man setting down his keys. "Ain't goin' nowhere. You know that. Right?"
+        ]
+        (else:)[
+            "Dredd, baby, look, it's a new slut I picked up today. Isn't he cute? I just want to eat him up. But you're the only one I want, baby, so don't worry. Besides, his cock is too small for me anyway."
+            (nl:2)
+
+            Dredd laughs and raises an eyebrow at her.
+            (nl:2)
+
+            "So, how do you know he's got a small cock if you weren't gonna fuck him?" Dredd says, stroking his chin.
+            (nl:2)
+
+            She giggles and shrugs. "Well... maybe I was going to see if he was worth fucking, but he isn't. So, anyway, you can fuck me, and he can watch."
+            (nl:2)
+
+            Dredd laughs again and says "Sounds like a plan, baby."
+            (nl:2)
+
+            He turns to you gesturing to $her_name with his thumb.
+            (nl:2)
+
+            "She's really somethin', ain't she?" He chuckles. "Just wait 'til she gets goin'..." he says, nodding, knowingly.
+            (nl:2)
+
+            "Watch this..." he says, and takes the big guy out, and $her_name's mouth comes open on its own.
+        ]
+    ]
+    (else-if:(npc:"traits") contains "bitch")[
+        (if:_seen > 0)[
+            $her_name does not introduce you, but the look she flashes you tells you that you should just stay silent.
+            (nl:2)
+
+            "...so I told her, if you're going to be like that about it, don't come. And she came anyway. She always comes anyway."
+            (nl:2)
+
+            "Mm." Dredd is listening the way you listen to a radio.
+            (nl:2)
+
+            You sit in the chair. Nobody watches you do it.
+            (nl:2)
+
+            "You want a drink?" she asks him. She doesn't ask you.
+            (nl:2)
+
+            "Nah. I'm good." He puts his hand flat on the small of her back and moves her toward the stairs, and she goes without finishing the story. "We doin' this or we talkin' about your friend all night?"
+            (nl:2)
+
+            She laughs, and it's the first warm sound she's made since you got here, and it isn't for you.
+        ]
+        (else:)[
+            "Hey baby, I got myself a little cuck today. He's gonna watch you fuck me good and hard, Dredd. I bet he'll cum just from watching us. You gonna give him a good show, baby?"
+            (nl:2)
+
+            Dredd turns his head and looks at you, and the amusement goes out of his face for a second.
+            (nl:2)
+
+            "You sure you're okay with this, dude? 'Cause I don't wanna step on any toes."
+            (nl:2)
+
+            You nod. Nothing else is available to you.
+            (nl:2)
+
+            "Okay, man, as long as you're sure..." he turns to $her_name. "How many times are you gonna do this?" he chuckles.
+            (nl:2)
+
+            $her_name grins and shrugs. "I'm not your only girl, so I have to have something, don't I? Why not a little cuck harem?" She giggles, but there's not a trace of warmth in it.
+            (nl:2)
+
+            Dredd rolls his eyes and turns back to you. "Well, sit back and enjoy the show."
+            (nl:2)
+
+            "Look, cuck, you better not talk back to me, understand? This is my man. I can do whatever the hell I want with him, and there's not a damn thing you can do about it." $her_name says forcefully, pointing a manicured finger straight at you.
+            (nl:2)
+
+            "So sit your little bitch ass down, shut up, and enjoy the show. 'Cause this is going to be the best you'll ever get, I guarantee it."
+            (nl:2)
+
+            The words land somewhere under your ribs and stay there, and you are harder than you were before she said them. Then Dredd takes his cock out, and you and $her_name stop thinking about anything else at the same moment.
+        ]
+    ]
+    (else-if:(npc:"traits") contains "religious")[
+        (if:_seen > 0)[
+            "You're early," $her_name says, from the top of the stairs, still doing an earring.
+            (nl:2)
+
+            "Traffic was nothin'." Dredd puts his keys on the side table on his way past.
+            (nl:2)
+
+            "He's here," she says, meaning you, and Dredd says "I see him," and neither of them makes anything of it. That used to take her a whole speech.
+            (nl:2)
+
+            "Evenin'." He nods at you on the way past. She doesn't.
+            (nl:2)
+
+            She has his belt in both hands before he's finished crossing the room, and she isn't talking herself into anything at all.
+        ]
+        (else:)[
+            "Before anything happens, I want to say this in front of both of you." $her_name has been holding onto the sentence for a while. "He's staying. He watches all of it. I'm not doing one single thing in this house that I'd want hidden."
+            (nl:2)
+
+            Dredd looks at her, and then at you, and takes one breath about it.
+            (nl:2)
+
+            "Sure." He shrugs his jacket off. "Man's here, man watches. Ain't my business where he sits."
+            (nl:2)
+
+            You watch her brace for an argument that doesn't arrive, and you watch her have nowhere to put it.
+            (nl:2)
+
+            "Okay," she says. "Okay."
+            (nl:2)
+
+            "C'mere." He says it easily, and she goes, and she's still catching up with herself when his belt comes off.
+        ]
+    ]
+    (else:)[
+        (if:_seen > 0)[
+            "You're early," $her_name says, and she's pleased about it, and she doesn't look at you at all while she says it.
+            (nl:2)
+
+            "Traffic was nothin'." Dredd comes in and puts his keys on the side table, in the spot where he puts his keys.
+            (nl:2)
+
+            You have watched him do that before. He does it without looking. He stopped needing to check for the table long before tonight.
+            (nl:2)
+
+            "Hey," he says to you, on his way past. That's it. That's the greeting.
+            (nl:2)
+
+            $her_name has already started on his shirt.
+            (nl:2)
+
+            "Easy, easy." He's laughing at her. "We got all night. Don't we?"
+        ]
+        (else:)[
+            "I've been thinking about this all day..." $her_name says, and she can't keep still.
+            (nl:2)
+
+            Dredd looks down at $her_name, then over to you.
+            (nl:2)
+
+            "I can see that..." Dredd chuckles. "How 'bout you? You as excited as she is?"
+            (nl:2)
+
+            You nod silently, already turned on by the impending situation.
+            (nl:2)
+
+            Dredd grins. "Well, strap in, then..." he says, cracking his knuckles. "I'm about to work off some stress," he says, grinning widely.
+            (nl:2)
+
+            $her_name turns to you briefly, biting her lip and waggling her eyebrows in anticipation, before her attention returns back to Dredd.
+            (nl:2)
+
+            Dredd slowly unzips, and his huge cock flops out. $her_name's attention has well and truly been captured by it, and him.
+        ]
+    ]
+}
+
+:: cucked cock reaction dredd
+{
+    <!-- Shock cannot happen twice, and the comparison lines to the player's own cock
+         belong to the first time for the same reason. Three non-exclusive (if:)s and
+         not a chain, so a girl who is both slutty and a bitch gets both paragraphs,
+         and the tier goes inside each one. -->
+    (set:_seen to (npc:"cucked dredd times"))
+    (if:(npc:"traits") contains "kind")[
+        (if:_seen > 0)[
+            (twirl:
+            "She has both hands on him while he's still getting his belt clear.",
+            "She goes to her knees on her own, and she isn't shy about any part of it.",
+            "She takes him in her hand like something she has been waiting on all evening, and she has.")
+            (twirl:"She doesn't say anything. She stopped needing to.","The nervousness she had the first time is gone.","Whatever she used to feel about doing this in front of you, she has finished feeling it.")
+        ]
+        (else:)[
+            (twirl:
+            "Her eyes widen, and she licks her lips.",
+            "She swallows hard and lets the breath out slowly, and does not look away from it.",
+            "She breathes heavily and shudders in anticipation.")
+            (twirl:"She doesn't say anything. She does not need to say anything.","You remember what her face did the first time she saw yours. It did not do this.","You wish she had ever once looked at you like that.")
+        ]
+        (nl:2)
+    ]
+    (if:(npc:"traits") contains "slut")[
+        (if:_seen > 0)[
+            "(twirl:
+            "There he is.",
+            "God, I've been thinking about this all evening.",
+            "Come here. Come here right now.")" (twirl:"she says,","she breathes,","she murmurs,")
+            (twirl:
+            "already reaching for him, entirely done with the part of the evening where anybody talks.",
+            "with her hand around him before the sentence is finished.",
+            "and she isn't performing it for your benefit, which she used to.")
+        ]
+        (else:)[
+            "(twirl:
+            "Oh my god, look at his huge cock! I can't believe it! He's so much bigger than you. And I mean, a lot bigger. Like, a lot a lot.",
+            "Sooo big. See why I called him now?")" (twirl:"she moans,","she pants,","she murmurs,")
+
+            (twirl:
+            "running her hands down her own body while she stares at him.",
+            "biting her lip and staring at his cock.",
+            "licking her lips and breathing heavily.")
+        ]
+        (nl:2)
+    ]
+    (if:(npc:"traits") contains "bitch")[
+        (if:_seen > 0)[
+            "(twirl:
+            "Yeah. That's the one.",
+            "Finally. Come on.",
+            "Don't make me ask.")" (twirl:"she says,","she says, flatly,","she says, already moving,")
+            (twirl:
+            "and she does not spare you a glance. You had not realized you preferred the cruelty.",
+            "without the sideways look she used to give you first. She's stopped bothering to check.",
+            "and the comparison she used to make out loud has become something she doesn't think is worth saying anymore.")
+        ]
+        (else:)[
+            "(twirl:
+            "Now this is a real cock. Not that tic tac you've got.",
+            "Ohh god... it's such a relief to see this after seeing that pindick over there.",
+            "See, cuck? That's what I want...")" (twirl:"she chides,","she moans,","she hisses,")
+            (twirl:
+            "shooting you one cruel glance before her attention goes back to him.",
+            "barely looking away from him long enough to smile at you.",
+            "biting her lip and grinning wickedly at you.")
+        ]
+        (nl:2)
+    ]
+    (if:(npc:"traits") contains "religious")[
+        (if:_seen > 0)[
+            "(twirl:
+            "Yes. Come here.",
+            "I've been thinking about this for days and I've stopped feeling bad about that.",
+            "Don't wait on my account. I'm finished deliberating.")" (twirl:"she says,","she says quietly,","she says, already reaching,")
+            (twirl:
+            "and she does not glance over at you first, which she used to, every single time.",
+            "with none of the bracing that used to come before it.",
+            "and whatever she used to say to herself beforehand, she has stopped needing to say it.")
+        ]
+        (else:)[
+            "(twirl:
+            "Oh. Oh, my - okay.",
+            "God help me. Come here.",
+            "There's nothing wrong with this. I want that on the record before anything else happens.")" (twirl:"she says,","she breathes,","she manages,")
+            (twirl:
+            "and her hand goes out toward Dredd before the sentence is finished.",
+            "and then she looks over at you, and it isn't an apology, and you'd honestly have preferred one.",
+            "in the voice of a woman who has already had this argument with herself and lost it on purpose.")
+        ]
+        (nl:2)
+    ]
+}
+
+:: cucked blocked call response dredd
+{
+    (if:(npc:"traits") contains "bitch")[
+        "(twirl:
+        "Are you f- fucking kidding me? I'm busy!",
+        "Fuck off, I'm still getting my pussy pounded by Dredd's massive dick; yeah... still... it's called stamina, cuck.",
+        "I'm getting fucked so hard right now, why the hell would I want to talk?",
+        "Yeah right, like I'd leave a stud fucking my brains out to chat. Dream on, loser.",
+        "Sorry, can't hear you over the sound of Dredd's balls slapping against my ass.",
+        "I could listen to this all day. It's hilarious.",
+        "God, I could just eat you up. You're such a pathetic little slut, aren't you? Just sitting there, taking all of this.",
+        "How can a man be so pathetic? It's almost unbelievable. You're just a pathetic, tiny, little loser, aren't you?")"
+    ]
+    (else-if:(npc:"traits") contains "kind")[
+        "(twirl:
+        "Oh! Hi... this is really not the best time... Uh, Dredd is just... Ah!... really going at it and... I'm sorry, I can't really talk... but you're sweet for calling...",
+        "Hi there... Oh! Sorry, it's just... a bit intense right now... Dredd is... well... I appreciate the call but... Mmh! I really can't... talk...",
+        "Hello? Oh, gosh... I'm in the middle of... something... Dredd is really... Oh!... giving it to me... Ahh!... I'm just not available...",
+        "Oh! Hey... Sorry if I sound out of breath... Dredd is... Wow, he's really... Um... You're so kind, but... Mmh...",
+        "Hi! Oh, um... This is a bit awkward... I'm actually still with Dredd right now and he's... Oh! I wish I could chat, but... Ah...",
+        "Hello... Oh! Oh, Dredd... Yeah, um, I'm in the middle of... something... Really, really deep in it... You're a dear, but... Ah!... talk to you later? Mmmm..."
+        )"
+    ]
+    (else-if:(npc:"traits") contains "religious")[
+        "(twirl:
+        "I'll tell you exactly what's happening, because I don't lie to you. Then you're going to hang up. Ah!...",
+        "Don't be sorry for calling. Be sorry for what you were about to do while you called. Mmh... put it down.",
+        "Hello? Oh - I'm still with him. Ah! I'm not going to pretend otherwise... but you have to hang up now.",
+        "You're on your own over there, and I know what you're about to do about that. Say goodnight to me. Please. Ahh...",
+        "Not now. Not - Ah! - not now. Go to sleep, and I mean that kindly, I really do."
+        )"
+    ]
+    (else:)[
+        "(twirl:
+        "You're cute to call, but I'm still... oh... busy. Maybe another time.",
+        "Hi! Oh, um... I'm actually still with Dredd right now and he's... Oh! I wish I could chat, but... Ah...",
+        "Hey! Oh, not great timing... call me back another day, okay?",
+        "$your_name? Oh, not great timing... yeah, still... Ah! Mmm... busy... call me back another day, okay?"
+        )"
+    ]
+}
+
+:: cucked stairs text dredd
+{
+    He walks toward her bedroom like a man who holds the deed to it, and to her.
+    (nl:2)
+
+    He cracks his knuckles, then his neck, then his back, one after another.
+    (nl:2)
+
+    "I wish I still had a younger body, y'know. This shit gets exhausting sometimes..." he chuckles.
+    (nl:2)
+
+    "...but I ain't gonna stop any time soon." He flashes a grin to you as he begins ascending the stairs.
+}
+
+:: cucked vibe warning dredd
+{
+    $his_name turns to you and says "Oh, just so you know, your cage vibrates." He points to a small remote on her nightstand. "So try to control yourself." He smirks.
+}
+
+:: cucked cum aside dredd
+{
+    $his_name shrugs. "Eh... any hole's a goal." he chuckles.
+}
+
+:: cucked cage aside dredd
+{
+    <!-- Both arms of `cuck cage cum` route here; the trait test is repeated
+         rather than passed, so her lines stay in Cage.twee where they read. -->
+    (if:(npc:"traits") contains "bitch")[
+        "Maybe give him somethin' for that, right?" $his_name suggests.
+    ]
+    (else:)[
+        $his_name nods and smirks. "Yeah, I'll let you handle that" he says, walking off to the bathroom.
+    ]
+}
+
+:: cucked forced bj text dredd
+{
+    <!-- He argues with her about it, twice, and gives the player an out:
+         transactional rather than cruel. -->
+    "That's me done, now him." $her_name says, pointing sternly at $his_name's cock.
+    (nl:2)
+
+    "Woah. $her_name. That's a bit much, ain't it? Man's not into it." $his_name does not move to make room.
+    (nl:2)
+
+    "No, $his_name. This is exactly what the cuck needs. He needs to know his place, and if I have to force his mouth onto your dick to make him realize it, then so be it." $her_name says, tapping her foot expectantly as she looms over you.
+    (nl:2)
+
+    "You good, buddy?" $his_name leans down to your level to ask it. "Say the word and this stops. That's all it takes."
+    (nl:2)
+
+    "Shut up, $his_name. You're supposed to be the dominant one here. Now, cuck. Suck his cock, or get out of here." $her_name spits it, and she has stopped bothering to look reasonable about any of it.
+    (nl:2)
+
+    "That's her call to make, and it ain't mine." $his_name shrugs. "Door's right there, bud. Nobody's holdin' it shut."
+    (nl:2)
+
+    (color:"bisque")[
+        "No, I...I want to stay. Please, let me stay. I can do it."
+    ] You say it faster than you meant to.
+    (nl:2)
+
+    "That's a good boy. Now, on your knees. Let's get this started." $her_name is smiling. It is not a kind one.
+}
+
+:: cucked dirty talk gentle dredd
+{
+    "(twirl:"Fuck yes","Yesss","Mmmm","Oh fuck yes","Oh god, yes","Oh yeah, fuck","Yeah")(twirl:"...","!")
+    (if:$position is "bj")[
+        (twirl:"That's a good girl","Good girl","Your mouth feels so good","You're good at this","Damn, girl","That's it, all the way down","Just like that")
+    ]
+    (else-if:$position is "riding")[
+        (twirl:"Look me in the eyes when I'm inside you.","Ride me just like that","Keep going, just like that","Your pussy is so tight","Take your time, girl, we got all night","Don't you dare stop","Ride me, yeah, keep going","Damn, girl","Just like that","That feels incredible")
+    ]
+    (else:)[
+        (twirl:"Take my cock","Take my dick","This feels amazing","You feel so damn good","That's it, girl","Right there, don't change a thing")
+    ](twirl:"...",",")" he says.(unless:(npc:"traits") contains "slut")[
+        (gain_npc_arousal:1)(display:"npc screen update sex cuck partner girl")
+    ]
+}
+
+:: cucked dirty talk rough dredd
+{
+    "(twirl:"Fuck yes","Yesss","Mmmm","Oh fuck yes","Oh god, yes","Oh yeah, fuck","Yeah","You're nothing but my toy,","You exist to please me,")(twirl:"...","!")
+    (if:$position is "bj")[
+        (twirl:"That's a good little slut","Good bitch","You're such a well-trained little whore","You're good at this, slut","You're obviously an experienced little whore","Just like that, slut")
+    ]
+    (else-if:$position is "riding")[
+        (twirl:"Look me in the eyes when I'm inside you.","Just like that","Ride me just like that","Keep going, just like that","Your pussy is so tight","Your pussy feels so good","Your pussy feels so fucking tight","Ride me, yeah, keep going","Keep going","Just like that","That feels amazing"), (twirl:"bitch","you slut","slut","whore")
+    ]
+    (else:)[
+        (if:(twist:1,2) is 1)[
+            (twirl:"You're going to beg for it,","I own you,","You're mine to use","Take my cock","Take my dick","This feels amazing","Your pussy is so tight","You feel so good clenching daddy's cock"), (twirl:"bitch","you slut","slut","whore")
+        ]
+        (else:)[
+            (twirl:"You're such a good little fuck-slut","You're daddy's little fuck-hole now","You're my little fuck-hole","You're just a set of holes to me, slut")
+        ]
+    ](twirl:"...",",")" he says.(unless:(npc:"traits") contains "religious")[
+        (gain_npc_arousal:2)(display:"npc screen update sex cuck partner girl")
+    ]
+}
+
+:: check bar girl bruce block [around]
+{
+    <!-- Dredd's half of the approach block, after (display:_around) and only if base
+         did not already block. The rungs are base's, "dating" and "seducing" only:
+         past that he has what he wanted and stops guarding her. -->
+    (display:_around)
+    (unless:$approachable is "false bruce approach")[
+        (if:$npcs_present contains "dredd")[
+            <!-- $dredd_stage and not $stage: base's own `bruce get current target` writes
+                 that, and $stage is also the sex-scene position counter. -->
+            (display:"cucked dredd get current target")
+            (if:$dredd's "target" is (npc:"id"))[
+                (if:(a:"dating","seducing") contains $dredd_stage)[
+                    (print:"
+
+                    ")
+                    (display:"cucked approach dredd intervenes")
+                    (set:$approachable to "false dredd approach")
+                ]
+            ]
+        ]
+    ]
+}
+
+:: cucked approach dredd intervenes
+{
+    <!-- His floor register: loud, amused, entirely unbothered, closing on a question
+         that hands the decision back. (twerk:) rather than (twirl:), because every
+         line carries dialogue and so carries quote marks, which a (twirl:) would need
+         escapes for. -->
+    (twerk:
+    [
+        A hand lands on your shoulder before you get a word out. Dredd doesn't squeeze, doesn't steer you anywhere. He just leaves it there.(nl:2)"Not tonight, my man." The voice comes out of him low enough that you feel it in the bar top. "Me and her got somethin' goin'. You know how it is." He grins down at you, and there's nothing in it but good humor. "Go get yourself a drink. On me. We good?"
+    ],
+    [
+        Dredd steps in front of you. He does it slowly, like he just happened to end up there.(nl:2)"Yo. $your_name." The grin arrives before the rest of him does. "You wanna give me the room on this one. I been puttin' in the work all week." He claps you on the arm, easy about it. "You ain't gonna make this weird, right?"
+    ],
+    [
+        You get about two steps in before Dredd's laugh cuts across the bar.(nl:2)"Nah, nah, nah." He's already up and moving. "Not that one, brother. That one's Yours Truly's project." He tips his glass at you, entirely friendly and entirely immovable. "Plenty of room down the bar, though. How 'bout it?"
+    ],
+    [
+        Dredd doesn't get up. He just looks over, and that's enough to stop you where you stand.(nl:2)"She's spoken for this week," he rumbles. "Ain't nothin' personal. Man's gotta finish what he starts." He chuckles, low enough that you feel it. "You'd do the same. Wouldn't you?"
+    ])
+}

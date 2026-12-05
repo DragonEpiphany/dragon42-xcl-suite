@@ -1,0 +1,239 @@
+:: cucked load mistress
+{
+    <!-- Puts the mistress into $npc and $relationship, or leaves everything alone;
+         _mistress_ok says which. Not `cucked load last girl`: she is whoever owns
+         you, not who you spent the evening watching. Guarded on the roster, because
+         an id can outlive the record on a save where her mod was uninstalled. -->
+    (set:_mistress_ok to false)
+    (if:$cucked_mistress is not defined)[
+        (set:$cucked_mistress to "")
+    ]
+    (if:$cucked_mistress is not "" and (dm-names:$npcs) contains $cucked_mistress)[
+        (load_npc:$cucked_mistress,true,"female")
+        (set:$her_name to (npc:"name"))
+        (set:_mistress_ok to true)
+        (display:"npc screen update")
+    ]
+}
+
+:: cucked bedtime available
+{
+    <!-- Leaves the answer in _bedtime_ok. The roll is inside the gate so it is
+         stable for the whole night: [night_options] is rebuilt whenever another link
+         is taken, and a roll in the menu would give her a fresh chance on every
+         redraw. -->
+    (set:_bedtime_ok to false)
+    (if:_mistress_ok)[
+        (set:_last to (safeget:$npc,"mistress last bedtime","num",-1))
+        <!-- Two clear nights between them. -->
+        (set:_cooled to _last is -1 or ($day - _last) >= 3)
+        <!-- Not on a night she already summoned you. She has had your evening; this is
+             for the nights she did not take it. -->
+        (set:_quiet to not ($today_events contains "cucked mistress called"))
+        (if:_cooled and _quiet and not ($time_events contains "cucked bedtime rolled"))[
+            (set:$time_events to it + (a:"cucked bedtime rolled"))
+            (if:(twist:1,3) is 1)[
+                (set:$time_events to it + (a:"cucked bedtime offered"))
+            ]
+        ]
+        (set:_bedtime_ok to $time_events contains "cucked bedtime offered")
+    ]
+}
+
+:: cucked bedtime option [night_options]
+{
+    <!-- Reloading the mistress here is necessary: whatever ran last owns $npc by the
+         time the night screen appears, and `cucked night contact` in this same slot
+         puts the evening's girl there. -->
+    (display:"cucked load mistress")
+    (display:"cucked bedtime available")
+    (if:_bedtime_ok and not ($time_events contains "cucked bedtime opened"))[
+        (color:"bisque")[
+            (link:(twirl:
+            "Your phone buzzes. It's " + (cucked_address:) + "...",
+            "A message from " + (cucked_address:) + " lights up the room...",
+            "Your phone goes off on the nightstand..."
+            ))[
+                (set:$time_events to it + (a:"cucked bedtime opened"))
+                (cs:"cucked bedtime message")
+            ]
+        ]
+    ]
+}
+
+:: cucked bedtime message
+{
+    (display:"cucked load mistress")
+    (npc_set:"mistress last bedtime",$day)
+    (newtrack:"aol","aud/se/cock contact/pictures.mp3")
+    (play:"sound","aol")
+    (twirl:
+    "You had almost gotten to sleep. The screen lights the whole room up and her name is on it.",
+    "It's late enough that it can only be her, and it is.",
+    "You reach over for it before you've decided whether you want to.")
+    (nl:2)
+
+    (color:"bisque")[
+        "(twirl:
+        "still awake? 😘",
+        "thought of you. here.",
+        "don't watch this if you were about to sleep 😈",
+        "you're welcome. or you're not. either way."
+        )"
+    ]
+    (nl:2)
+
+    <!-- Hers first if she registered any; `bedtime` is the category this mod ships
+         for the beat. Rolled into a temp so the position below reads the roll that
+         just happened rather than one the argument order has to be trusted for. -->
+    (set:_teaser to (cucked_clip:"bedtime"))
+    (vid:_teaser,(safeget:$cucked_clip,"position","str",""))
+    (display:"cucked clip audio")
+    (nl:1)
+    (set:_bank to (cucked_prose_passage:))
+    (if:_bank is not "")[
+        (display:_bank)
+        (nl:2)
+    ]
+    (display:"cucked bedtime reaction")
+    (nl:1)
+
+    <div class='options'>
+    (link:(twirl:"Watch it again","Play it again","Watch the whole thing twice"))[
+        (cs:"cucked bedtime again")
+    ]
+    (link:(twirl:"Reply","Say something","Answer her"))[
+        (cs:"cucked bedtime reply")
+    ]
+    (link:(twirl:"Put the phone down","Put it face down","Turn it over"))[
+        (cs:"cucked bedtime ignore")
+    ]
+    </div>
+}
+
+:: cucked bedtime reaction
+{
+    <!-- (is_caged:) rather than a proxy: two mods write that state in two types. -->
+    (gain_arousal:(twist:3,5))
+    (if:(is_caged:))[
+        (twirl:
+        "You are hard against the inside of the cage within about four seconds, and there is nothing at the end of that for you.",
+        "Your cock strains hard against the cage... and you lie there in the dark with your heart going.",
+        "Your body starts getting ready for something it is not going to be allowed to have...")
+        (nl:2)
+
+        (twirl:
+        "She knows exactly what this is doing to you. That's the point.",
+        "She timed this. She waited until you were nearly asleep, just to work you up.",
+        "Somewhere across town she is putting her phone down and going to sleep perfectly happily.")
+    ]
+    (else:)[
+        (twirl:
+        "You watch it twice. The second time is better than the first.",
+        "You're in no condition to do anything sensible for a while afterward.",
+        "You're wide awake now. She'll know that.")
+    ]
+}
+
+:: cucked bedtime again
+{
+    <!-- No branch and no roll: he already knows what is on it. -->
+    (display:"cucked load mistress")
+    (vid:(safeget:$cucked_clip,"file","str",""))
+    (display:"cucked clip audio")
+    (nl:1)
+    (gain_arousal:(twist:1,3))
+    (twirl:
+    "You watch it again. Nothing about it has changed and neither has your situation.",
+    "The second time through you notice things you missed.",
+    "You go through it once more and then lie there holding the phone against your chest like an idiot.")
+    (nl:1)
+
+    <div class='options'>
+    (link:(twirl:"Reply","Say something","Answer her"))[
+        (cs:"cucked bedtime reply")
+    ]
+    (link:(twirl:"Put the phone down","Put it face down","Give up"))[
+        (cs:"cucked bedtime ignore")
+    ]
+    </div>
+}
+
+:: cucked bedtime reply
+{
+    (display:"cucked load mistress")
+    (color:"bisque")[
+        "(twirl:
+        "That was cruel.",
+        "You know I can't do anything about that.",
+        "Thank you, Mistress.",
+        "I'm going to be awake all night now."
+        )"
+    ]
+    (nl:2)
+
+    <!-- Not a mood ladder off her traits: the mistress voice sits above that ladder
+         everywhere else in this mod. -->
+    (twirl:
+    "The reply comes back almost immediately, which means she was waiting for it.",
+    "Three dots appear, and stay there long enough to be a decision, and then:",
+    "She takes her time. You watch the screen the whole time she takes.")
+    (nl:2)
+
+    "(twirl:
+    "Goodnight 😘",
+    "Go to sleep.",
+    "You're welcome. don't touch anything.",
+    "That's the right answer. sleep well, I definitely will."
+    )"
+    (nl:2)
+
+    (set:$gain_dom to 1)(display:"change relationship")
+    (twirl:
+    "She stops replying after that. You look at the ceiling for a long time.",
+    "The conversation ends there because she has ended it, and you put the phone down and do not sleep.",
+    "That is the last thing she sends. You read it about six more times.")
+    (nl:1)
+
+    <div class='options'>
+    (link:(twirl:"Try to sleep","Lie there","Give up on the evening"))[
+        (display:"cucked bedtime close")
+    ]
+    </div>
+}
+
+:: cucked bedtime ignore
+{
+    <!-- Deliberately not wired to "mistress refusals": that counter is for ducking a
+         summons, which is a real obligation dodged, and declining to answer a text at
+         midnight is not the same thing. -->
+    (display:"cucked load mistress")
+    (twirl:
+    "You put the phone face down on the nightstand and leave it there.",
+    "You turn it over and lie back, and the video carries on playing in your head with the sound off.",
+    "You don't reply. You're still awake ninety minutes later, so it isn't clear who won that.")
+    (nl:2)
+
+    (if:(is_caged:))[
+        (twirl:
+        "Every time you shift, the cage reminds you it is there. It does this all night.",
+        "There is a version of tonight where you could do something about this, and she is holding the key to it.",
+        "You get comfortable eventually. It takes a while and it is not really comfortable.")
+        (nl:2)
+    ]
+
+    <div class='options'>
+    (link:(twirl:"Try to sleep","Lie there","Give up on the evening"))[
+        (display:"cucked bedtime close")
+    ]
+    </div>
+}
+
+:: cucked bedtime close
+{
+    <!-- Back to the night screen rather than straight to morning, because the
+         masturbation option is still sitting there. "Night" is base's [fullscreen]
+         wrapper around `night screen`, which is what rebuilds the [night_options]
+         slot. -->
+    (cs:"Night")
+}

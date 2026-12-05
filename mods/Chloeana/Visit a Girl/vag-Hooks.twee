@@ -1,0 +1,281 @@
+:: vag hooks initialize [initialize init_new]
+{
+    <!--
+    The extension layer. Everything a mod needs to reach into a visit lives
+    here, and nothing here knows about any particular mod - the (mod:)-gated
+    routes are in the vag-Compat-* files.
+
+    Field-level guards for the same reason as `vag initialize`: an old save
+    already has whatever shipped first, and a blanket check would skip anything
+    added since.
+    -->
+    <!-- Rebuilt from scratch on every render of `vag living room options`, so
+         this only needs to exist, not to survive. -->
+    (if:$vag_registry is not defined)[(set:$vag_registry to (a:))]
+    <!-- Activity ids already used up this visit. Cleared on arrival. -->
+    (if:$vag_spent is not defined)[(set:$vag_spent to (a:))]
+    <!-- Set by a tagged passage to take over the visit. Always cleared by the
+         site that fired the tag, before it acts on it. -->
+    (if:$vag_divert is not defined)[(set:$vag_divert to "")]
+    <!-- Who the visit is with, and which roster she is on. See `vag load girl`. -->
+    (if:$vag_select is not defined)[(set:$vag_select to "")]
+    (if:$vag_roster is not defined)[(set:$vag_roster to "female")]
+    <!--
+    Her relationship row, when it does not follow from the roster. Empty means
+    "derive it", which is the normal case. Set explicitly for a girl whose row
+    name and record location disagree - LESBIANED keys every fuck buddy's row
+    "npc <id>" in `lesbianed-core`, but where her RECORD lands depends on
+    `inferKind`, so the two are independent facts and cannot be derived from
+    each other.
+    -->
+    (if:$vag_relkey is not defined)[(set:$vag_relkey to "")]
+    <!-- Which room the location params describe. See `vag house location
+         params`; "living room" or "bedroom". -->
+    (if:$vag_room is not defined)[(set:$vag_room to "living room")]
+    <!-- Which of the seven house sets the current girl lives in, "1".."7".
+         Recomputed by `vag house bucket` before every use, so this only needs
+         to exist. -->
+    (if:$vag_bucket is not defined)[(set:$vag_bucket to "6")]
+    <!-- The id of the activity the player just clicked, for a registrar that
+         wants one passage to serve several entries. -->
+    (if:$vag_current_activity is not defined)[(set:$vag_current_activity to "")]
+    <!-- Scratch pair for [vag_visit_candidates]. -->
+    (if:$vag_candidate is not defined)[(set:$vag_candidate to "")]
+    (if:$vag_eligible is not defined)[(set:$vag_eligible to false)]
+    <!-- The verdict printed on a girl's card, overridable by
+         [vag_visit_card]. See the note at the render site. -->
+    (if:$vag_card_status is not defined)[(set:$vag_card_status to "")]
+    <!-- Set by a [vag_call_pass] / [vag_call_fail] passage that printed its own
+         version of the beat, to stand core's prose down. -->
+    (if:$vag_handled is not defined)[(set:$vag_handled to false)]
+    <!-- Set by a [vag_call_precheck] passage to settle the call without running
+         a ladder at all. $vag_auto_fail carries base's own reason string and
+         beats $vag_auto_pass. See the note at the firing site. -->
+    (if:$vag_auto_pass is not defined)[(set:$vag_auto_pass to false)]
+    (if:$vag_auto_fail is not defined)[(set:$vag_auto_fail to "")]
+}
+
+
+:: vag create macros [initialize init_new]
+{
+    <!--
+    Defined the way base defines `$passage_tags` and `$bargirl_passage` in
+    `create utility macros`, and for the same reason: a custom macro reads far
+    better at the call site than the datamap-append it stands for.
+
+    It IS only sugar. Appending a datamap to $vag_registry by hand is exactly
+    as valid, and a mod that would rather not depend on the macro existing can
+    do that instead. All this adds is the defaults.
+    -->
+    (set:$vag_activity to (macro: dm-type _entry, [
+        <!-- `id` is what one-shot spending keys off, and it defaults to the
+             label so the common case needs neither. -->
+        (unless:(dm-names:_entry) contains "id")[
+            (set:_entry's "id" to _entry's "label")
+        ]
+        (unless:(dm-names:_entry) contains "order")[
+            (set:_entry's "order" to 100)
+        ]
+        (unless:(dm-names:_entry) contains "gender")[
+            (set:_entry's "gender" to "any")
+        ]
+        (unless:(dm-names:_entry) contains "emoji")[
+            (set:_entry's "emoji" to "")
+        ]
+        <!-- One-shot by default, matching every core activity. An entry that
+             sets this stays on the menu until the player leaves. -->
+        (unless:(dm-names:_entry) contains "repeat")[
+            (set:_entry's "repeat" to false)
+        ]
+        (set:$vag_registry to it + (a:_entry))
+        (out:)[]
+    ]))
+}
+
+:: vag load girl
+{
+    <!--
+    Two rosters. Base's own girls live on $npcs and load through `load npc`,
+    keyed by a bare id. LESBIANED's fuck buddies are generated NPCs and live on
+    $npcs_men - they load through `load npc male` and key their relationship
+    row "npc <id>" (see `lesbianed invite girl load`).
+
+    Every load, save and relationship lookup in the mod goes through these
+    three passages so the rest of the code never has to know which it is.
+    -->
+    (if:$vag_roster is "male")[
+        (set:$npc_to_load to (text:$vag_select))
+        (display:"load npc male")
+    ]
+    (else:)[
+        (set:$select to (text:$vag_select))
+        (display:"load npc")
+    ]
+}
+
+:: vag save girl
+{
+    (if:$vag_roster is "male")[
+        (display:"save npc male")
+    ]
+    (else:)[
+        (display:"save npc")
+    ]
+}
+
+:: vag select relationship
+{
+    <!--
+    An explicit row name wins outright. Needed because where an NPC's RECORD
+    lives and what her relationship row is CALLED are set by different code and
+    do not have to agree - see the note on $vag_relkey in `vag hooks
+    initialize`. Deriving one from the other is only safe for girls where base
+    owns both ends.
+
+    The " while female" row is base's, for a girl who has met your female self
+    without knowing the two of you are the same person. It does not apply to a
+    girl whose row was created by a mod: she only ever met you as a woman, so
+    her one row is the whole history.
+    -->
+    (if:$vag_relkey is not "")[
+        (set:$npc_select to (text:$vag_relkey))
+    ]
+    (else-if:$vag_roster is "male")[
+        (set:$npc_select to "npc " + (text:$vag_select))
+    ]
+    (else:)[
+        (set:$npc_select to (text:$vag_select))
+        (if:(is_fem:) and not ((npc:"events") contains "knows xchange"))[
+            (set:$npc_select to it + " while female")
+        ]
+    ]
+    <!-- Repair the row in place, before anything gets a chance to read it. -->
+    (display:"vag ensure relationship")
+}
+
+:: vag ensure relationship
+{
+    <!--
+    A relationship row can be in three states by the time VaG wants to read it,
+    and only one of them is safe:
+
+      - absent, for a girl nobody has built a row for yet
+      - present but holding the NUMBER 0 rather than a datamap - base's own
+        test fixtures carry rows in this shape, and `load relationship` hands
+        the 0 straight through to $relationship
+      - present as a datamap but EMPTY, which is what LESBIANED creates in
+        `lesbianed-core` when it exchanges numbers: (dm:_rel_key,(dm:))
+
+    All three end the same way: `$relationship's "friendship"` throws, and the
+    throw kills the whole girl grid mid-render, so nobody shows up rather than
+    just the one girl being wrong.
+
+    Repairs in place, before `load relationship` reads it. Only ever fills what
+    is missing - an existing value is never touched, so this cannot quietly
+    reset a relationship somebody else was keeping.
+    -->
+    (if:$npc_select is 0 or $npc_select is "")[
+        <!-- Nothing to repair against. Bail rather than write a junk key. -->
+    ]
+    (else:)[
+        (if:(dm-names:$relationships) contains $npc_select)[
+            (set:_row to $npc_select of $relationships)
+        ]
+        (else:)[
+            (set:_row to 0)
+        ]
+        <!-- The 0-row and the missing-row cases collapse here. -->
+        (unless:(datatype:_row) is datamap)[
+            (set:_row to (dm:))
+        ]
+        (unless:(dm-names:_row) contains "attraction")[(set:_row's "attraction" to 0)]
+        (unless:(dm-names:_row) contains "friendship")[(set:_row's "friendship" to 0)]
+        (unless:(dm-names:_row) contains "dom")[(set:_row's "dom" to 0)]
+        (unless:(dm-names:_row) contains "respect")[(set:_row's "respect" to 0)]
+        <!-- `change relationship` prints this when it reports a gain, so an
+             absent name renders as a blank in the middle of a sentence. -->
+        (unless:(dm-names:_row) contains "name")[
+            (set:_row's "name" to (cond:$npc is 0,"her",(npc:"name")))
+        ]
+        <!-- The "last * gain/loss" keys are deliberately left alone:
+             `adjust relationship for time passed` seeds each one itself, and
+             it guards every single one, so duplicating that here would only
+             risk disagreeing with it later. -->
+        (set:$npc_select of $relationships to _row)
+    ]
+}
+
+:: vag remove girl
+{
+    <!--
+    Take her off tonight's list. Filtered rather than subtracted because the
+    entries are datamaps and only the id is reliably comparable.
+    -->
+    (set:$vag_visit_girls to (find: _entry where _entry's "id" is not (text:$vag_select), ...$vag_visit_girls))
+}
+
+:: vag core activities
+{
+    <!--
+    The mod's own eleven, registered through the same public macro any other
+    mod uses. Nothing here is privileged - core registers first only so that a
+    later registrar can see, reorder or remove what core put down.
+
+    Conditions live in the (if:) around the registration, not in a separate
+    condition passage. $npc and $relationship are loaded by the time this runs,
+    so a registrar can test anything.
+    -->
+    (if:(is_male:))[
+        ($vag_activity:(dm:
+            "id","Make small talk.","label","Make small talk",
+            "passage","vag guy small talk","order",10,"gender","male"
+        ))
+        ($vag_activity:(dm:
+            "id","Let her set the pace.","label","Let her set the pace",
+            "passage","vag guy upstairs","order",20,"gender","male"
+        ))
+        ($vag_activity:(dm:
+            "id","Have a drink with her.","label","Have a drink with her",
+            "passage","vag guy drink","order",30,"gender","male"
+        ))
+    ]
+    (else:)[
+        ($vag_activity:(dm:
+            "id","Chat.","label","Chat",
+            "passage","vag chat","order",10,"gender","female"
+        ))
+        ($vag_activity:(dm:
+            "id","Watch a movie.","label","Watch a movie",
+            "passage","vag movie invite","order",20,"gender","female"
+        ))
+        ($vag_activity:(dm:
+            "id","Have a drink with her.","label","Have a drink with her",
+            "passage","vag drink with her","order",30,"gender","female"
+        ))
+        ($vag_activity:(dm:
+            "id","Ask her to do your makeup.","label","Ask her to do your makeup",
+            "passage","vag makeup start","order",40,"gender","female"
+        ))
+        <!-- Base's own threshold for the bump being a subject, from
+             `bar girl chat girl talk`. -->
+        (if:(knows_preg:) and $pregnancy's "weeks" >= 11)[
+            ($vag_activity:(dm:
+                "id","Talk about the baby.","label","Talk about the baby",
+                "passage","vag preg talk","order",50,"gender","female"
+            ))
+        ]
+        ($vag_activity:(dm:
+            "id","Talk about your look.","label","Talk about your look",
+            "passage","vag presentation look","order",60,"gender","female"
+        ))
+        <!-- Was two (if:)/(else-if:) arms at the link. It is one condition on
+             one entry now, and it is re-tested on every render, so doing her
+             makeup mid-visit can bring this option back. -->
+        (if:(presentation-has-nails:"hands") or ((presentation-toes-visible:) and (presentation-has-nails:"feet")))[
+            ($vag_activity:(dm:
+                "id","Show her your nails.","label","Show her your nails",
+                "passage","vag presentation nails","order",70,"gender","female"
+            ))
+        ]
+    ]
+}

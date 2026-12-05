@@ -1,0 +1,269 @@
+:: cucked registry initialize [initialize init_new]
+{
+    <!-- Guarded field by field, because an old save has whatever shipped first and
+         a single blanket guard would skip everything added since. -->
+    (if:$cucked_registry is not defined)[
+        (set:$cucked_registry to (a:))
+    ]
+    (if:$cucked_triggers is not defined)[
+        (set:$cucked_triggers to (a:))
+    ]
+    <!-- Which kind of scene is running: "fresh", "midscene" or "service". -->
+    (if:$cuck_scene_mode is not defined)[
+        (set:$cuck_scene_mode to "fresh")
+    ]
+    <!-- "Her send-off already played", cleared by the aftermath as it reads it. -->
+    (if:$cucked_goodbye_said is not defined)[
+        (set:$cucked_goodbye_said to false)
+    ]
+    <!-- Arguments handed from an [around] to the passage it displays. -->
+    (if:$cucked_alexia_reason is not defined)[
+        (set:$cucked_alexia_reason to "")
+    ]
+    (if:$cucked_hailey_context is not defined)[
+        (set:$cucked_hailey_context to "")
+    ]
+    <!-- The entry for whoever is in $npc, or 0. -->
+    (if:$cucked_girl_record is not defined)[
+        (set:$cucked_girl_record to 0)
+    ]
+    <!-- An id going in to a registry lookup, overriding $npc. Despite the name it
+         is not a pair with $cucked_media below, which is a resolved file coming
+         back out. -->
+    (if:$cucked_media_id is not defined)[
+        (set:$cucked_media_id to "")
+    ]
+    <!-- The last roll (cucked_clip:) made, or 0, kept so a beat spanning two
+         passages plays the matching half. -->
+    (if:$cucked_clip is not defined)[
+        (set:$cucked_clip to 0)
+    ]
+    <!-- The last file (cucked_media:) resolved, or 0. `cucked show media` reads it. -->
+    (if:$cucked_media is not defined)[
+        (set:$cucked_media to 0)
+    ]
+    <!-- Which moment is being dispatched, so a registrar can skip work that cannot
+         match. -->
+    (if:$cucked_trigger_when is not defined)[
+        (set:$cucked_trigger_when to "")
+    ]
+    <!-- The winning entry, or 0. -->
+    (if:$cucked_trigger_hit is not defined)[
+        (set:$cucked_trigger_hit to 0)
+    ]
+    <!-- The passage the small-cock intercept picked, consumed by
+         `girl fuck options [around]` one beat later. Empty means no offer pending. -->
+    (if:$cucked_size_offer is not defined)[
+        (set:$cucked_size_offer to "")
+    ]
+    <!-- Whether Get Caged: Redux also claimed the small-cock moment, so
+         `girl fuck options` adds a button under his offer rather than playing the
+         scene outright. -->
+    (if:$cucked_size_offer_shared is not defined)[
+        (set:$cucked_size_offer_shared to false)
+    ]
+    <!-- Consecutive nights ended while caged, back to 0 the first night it is off.
+         Counts nights caged and not nights locked, so a man holding his own key
+         still earns it. -->
+    (if:$cucked_caged_streak is not defined)[
+        (set:$cucked_caged_streak to 0)
+    ]
+    <!-- Scratch for `cucked count girls who cucked you`. -->
+    (if:$cucked_girls_seen is not defined)[
+        (set:$cucked_girls_seen to 0)
+    ]
+    <!-- The lifetime cuck total. -->
+    (if:$cucked_times is not defined)[
+        (set:$cucked_times to 0)
+    ]
+    <!-- The same total split by man. Read it with (cuck_man_times:), never
+         directly. Backfilled from $global_events so a beta save keeps its history;
+         with both men the split is unrecoverable and each gets the 1 we can prove. -->
+    (if:$cucked_man_times is not defined)[
+        (set:_ge to (cond:(datatype:$global_events) is array,$global_events,(a:)))
+        (set:_had_dredd to _ge contains "cucked by dredd")
+        (set:_had_bruce to _ge contains "cucked by bruce")
+        (set:$cucked_man_times to (dm:
+        "dredd",(cond:not _had_dredd,0,_had_bruce,1,$cucked_times),
+        "bruce",(cond:not _had_bruce,0,_had_dredd,1,$cucked_times)
+        ))
+    ]
+    <!-- The Beta's own race while `cucked bull race on` has him wearing the
+         Alpha's, or "" when nothing is lent. -->
+    (if:$cucked_real_race is not defined)[
+        (set:$cucked_real_race to "")
+    ]
+    <!-- Repairs a save written while the race was still lent out. init_new runs on
+         every load, so it heals there. -->
+    (display:"cucked bull race off")
+}
+
+:: cucked create macros [initialize init_new]
+{
+    <!--
+        Both macros are only sugar. Appending a datamap to $cucked_registry or
+        $cucked_triggers by hand is exactly as valid.
+        -->
+    (set:$cucked_girl to (macro: dm-type _entry, [
+        <!-- Who she cheats with, or "" to let (cuck_man:) decide. The default is ""
+             and not "dredd", or merely registering a girl would silently pin her. -->
+        (unless:(dm-names:_entry) contains "man")[
+            (set:_entry's "man" to "")
+        ]
+        (unless:(dm-names:_entry) contains "resistance")[
+            (set:_entry's "resistance" to 0)
+        ]
+        <!-- Everything she ships, as folder -> filename -> how many. -->
+        (unless:(dm-names:_entry) contains "media")[
+            (set:_entry's "media" to (dm:))
+        ]
+        <!-- Her fallback prose passage, for an act nobody has written a bank for. -->
+        (unless:(dm-names:_entry) contains "clip prose")[
+            (set:_entry's "clip prose" to "")
+        ]
+        (unless:(dm-names:_entry) contains "decline")[
+            (set:_entry's "decline" to "")
+        ]
+        (unless:(dm-names:_entry) contains "blocked")[
+            (set:_entry's "blocked" to false)
+        ]
+        (set:$cucked_registry to it + (a:_entry))
+        (out:)[
+        ]
+    ]))
+    (set:$cucked_trigger to (macro: dm-type _entry, [
+        <!-- What one-shot tracking keys off, defaulting to the passage. -->
+        (unless:(dm-names:_entry) contains "id")[
+            (set:_entry's "id" to _entry's "passage")
+        ]
+        <!-- 1-in-N once the condition already held. 1 is certain. -->
+        (unless:(dm-names:_entry) contains "chance")[
+            (set:_entry's "chance" to 1)
+        ]
+        (unless:(dm-names:_entry) contains "order")[
+            (set:_entry's "order" to 100)
+        ]
+        <!-- Where firing this drops her on the ladder. -->
+        (unless:(dm-names:_entry) contains "stage")[
+            (set:_entry's "stage" to "fucking")
+        ]
+        (unless:(dm-names:_entry) contains "man")[
+            (set:_entry's "man" to "dredd")
+        ]
+        <!-- One-shot per girl by default, so a beat about finding something out cannot
+             be found out twice. -->
+        (unless:(dm-names:_entry) contains "repeat")[
+            (set:_entry's "repeat" to false)
+        ]
+        (set:$cucked_triggers to it + (a:_entry))
+        (out:)[
+        ]
+    ]))
+    <!--
+        ($cucked_bargirl_passage:) - base's ($bargirl_passage:) with the Beta
+        wearing the Alpha's race for the length of the call, same three arguments.
+        Use it where the Alpha is the one in the clip and base's own hook where the
+        Beta is.
+        -->
+    (set:$cucked_bargirl_passage to (macro: str-type _base, codehook-type _core, codehook-type _default, [
+        (out:)[
+            (display:"cucked bull race on")
+            ($bargirl_passage: _base, _core, _default)
+            (display:"cucked bull race off")
+        ]
+    ]))
+    <!-- Built here and not in `cucked registry initialize`, because it has to run
+         after ($cucked_girl:) exists. -->
+    (display:"cucked build girl registry")
+    <!-- Same ordering: it needs both the macros above and the registry just built. -->
+    (display:"cucked dredd first night")
+}
+
+:: cucked build girl registry
+{
+    <!-- Rebuilt from scratch so a condition that turns true partway through a save
+         still registers. Hidden because a registrar is somebody else's passage and
+         a stray line outside its braces would spill over the screen. -->
+    (set:$cucked_registry to (a:))
+    (css:"display:none")[
+        ($passage_tags:"cucked_girls")
+    ]
+}
+
+:: cucked girl record
+{
+    <!-- Her entry into $cucked_girl_record, or 0 if nobody registered her. Reads
+         the id off $npc unless $cucked_media_id overrides it, which is consumed on
+         read so it cannot leak into the next lookup. -->
+    (display:"cucked build girl registry")
+    (set:$cucked_girl_record to 0)
+    (set:_id to $cucked_media_id)
+    (set:$cucked_media_id to "")
+    (if:_id is "" and $npc is not 0)[
+        (set:_id to (npc:"id"))
+    ]
+    (if:_id is not "")[
+        (set:_hits to (find: _e where _e's "id" is _id, ...$cucked_registry))
+        (if:_hits's length > 0)[
+            (set:$cucked_girl_record to _hits's 1st)
+        ]
+    ]
+}
+
+
+:: cucked fire triggers
+{
+    <!-- Lowest `order` first, first successful chance roll wins, leaving the entry
+         in $cucked_trigger_hit. Registrars decide eligibility themselves, so
+         everything left in $cucked_triggers could happen. -->
+    (set:$cucked_triggers to (a:))
+    (set:$cucked_trigger_hit to 0)
+    <!-- Hidden because the passages it collects from are other mods'. -->
+    (css:"display:none")[
+        ($passage_tags:"cucked_triggers")
+    ]
+    <!-- Drop the wrong moment, and anything this girl has already been through
+         unless it asked to repeat. -->
+    (set:_pool to (find: _e where
+    _e's "when" is $cucked_trigger_when
+    and (_e's "repeat" is true or not ((npc:"events") contains "cucked trigger " + _e's "id")),
+    ...$cucked_triggers
+    ))
+    (if:_pool's length > 0)[
+        (set:_orders to (sorted: ...(unique: ...(altered: _e via _e's "order", ..._pool))))
+        (for: each _o, ..._orders)[
+            (if:$cucked_trigger_hit is 0)[
+                (for: each _e, ..._pool)[
+                    (if:$cucked_trigger_hit is 0 and _e's "order" is _o)[
+                        (if:(twist:1,(max:1,_e's "chance")) is 1)[
+                            (set:$cucked_trigger_hit to _e)
+                        ]
+                    ]
+                ]
+            ]
+        ]
+    ]
+    <!-- Spent on selection and not on arrival at the passage: a trigger that fires
+         has happened to her whether or not the player follows the link. -->
+    (if:$cucked_trigger_hit is not 0)[
+        (unless:$cucked_trigger_hit's "repeat" is true)[
+            (npc_add_unique:"events","cucked trigger " + $cucked_trigger_hit's "id")
+        ]
+    ]
+}
+
+:: refresh possible activities relationships [around]
+{
+    (display:_around)
+    <!--
+    With Visit-a-Girl installed its own phone and travel cover the evening and
+    this mod picks it back up at her bedroom. Two entries for the same evening
+    would be indistinguishable.
+    -->
+    (unless:(mod:"Visit-a-Girl"))[
+        <!-- Base's phone book is rebuilt here because nothing guarantees another
+                slot's registrar ran first. -->
+        (display:"npc find girls numbers")
+        (activities:not((is_fem:)) and $girls_numbers's length > 0,"Call a girl","evening",false,"none","📞",false)
+    ]
+}

@@ -1,0 +1,499 @@
+<!--
+    Visit-a-Girl x LESBIANED
+    ========================
+
+    LESBIANED already lets a female fuck buddy invite herself to YOUR place -
+    `lesbianed check girls calling you`, `Invite girl over [around]` and the
+    `lesbianed invite girl ...` chain. Visit-a-Girl is the inverse of base's
+    invite-a-girl-over, so this makes it the inverse of that too: you go to
+    HERS.
+
+    That is the whole idea, and it is why none of this touches the at-home
+    flow. `lesbianed invite girl sex room` runs a whole sequence of housemate
+    encounters on the way to your bedroom, because it is YOUR house. Her place
+    has none of that, which is also why the scene below sets the interrupt
+    chance to zero rather than rolling for it.
+
+    Fuck buddies live on $npcs_men rather than $npcs, so every part of this
+    depends on the roster split in `vag load girl` / `vag save girl` /
+    `vag select relationship`. Entries carry "roster","male".
+
+    A note on what is NOT re-implemented: the sex scene. `vag lesbianed bedroom`
+    mirrors `lesbianed bar sex room` exactly - dress the room, set the scene
+    datamap, then (display:"lesbianed sex transactional initialize") - and hands
+    over. Everything after that is LESBIANED's, including the ending, the shame
+    check and the fuck-buddy bookkeeping.
+-->
+
+:: vag lesbianed fuckbuddy check
+{
+    <!--
+    The single place that decides whether this girl is a LESBIANED fuck buddy.
+    Every gate in this file reads $vag_lesbianed_fb rather than working it out
+    again, because working it out again is exactly how this went wrong once.
+
+    It CANNOT be a roster test. Where her record lives is decided by base's
+    `inferKind`, which routes on gender - so a generated girl carrying
+    "gender","female" lands on $npcs just like an ordinary bar girl, and the
+    roster then tells you nothing about how she got there. An earlier version
+    of this file gated three passages on $vag_roster is "male" and quietly did
+    nothing at all for every fuck buddy in the game: the call auto-pass never
+    fired, so she was put through the friendship ladder she was supposed to
+    skip and refused her own fuck buddy at the door.
+
+    Membership in LESBIANED's own list is the only thing that actually means
+    "fuck buddy", and it is true regardless of which map she ended up in.
+    -->
+    
+    (if:(mod:"LESBIANED"))[
+        (set:_fbs to (cond:(dm-names:$lesbianed) contains "fuck buddies",$lesbianed's "fuck buddies",(a:)))
+        (set:$vag_lesbianed_fb to (mod:"LESBIANED") and (is_fem:) and (_fbs contains (text:$vag_select)))
+    ]
+}
+
+:: vag lesbianed candidates [vag_visit_candidates]
+{
+    <!--
+    The second pass, with $vag_candidate empty - a fuck buddy may not be on
+    $npcs, so the per-NPC pass cannot be relied on to see her.
+
+    This deliberately does NOT use (findfemalefuckbuddies:), for two reasons.
+
+    It returns ids PREFIXED with "npc " (`lesbianed macros.js`, in the out.push
+    at the end of the loop). Those are shaped for `load npc male`, which trims
+    the prefix back off - but as an entry "id" the prefix would be carried into
+    the relationship row and come out "npc npc <id>".
+
+    More importantly it only counts a girl as real if $npcs_men has her, and
+    that is not where she necessarily is. `save npc male` is (npc_persist:$npc)
+    with no kind, so base's `inferKind` falls through to her gender - and
+    `generate random girl` sets "gender","female" and never sets "npc kind".
+    persist then stores by `kind === "female" ? "npcs" : "npcs_men"`, so a
+    generated girl can land on $npcs while the macro is looking in $npcs_men
+    and quietly returns nothing.
+
+    So: read the list off $lesbianed directly, where the ids are bare, and find
+    each girl by asking both rosters rather than assuming one. That is correct
+    today and stays correct whichever way the mod author resolves it.
+    -->
+    (if:(mod:"LESBIANED") and (is_fem:) and $vag_candidate is "")[
+        (set:_fbs to (cond:(dm-names:$lesbianed) contains "fuck buddies",$lesbianed's "fuck buddies",(a:)))
+        (for: each _fb, ..._fbs)[
+            <!-- Tolerated rather than assumed: if the author later changes the
+                 stored form, or another mod writes a prefixed id in, this still
+                 resolves to the bare one. -->
+            (set:_id to (trimmed:"npc ",(text:_fb)))
+            (set:_on_women to (dm-names:$npcs) contains _id)
+            (set:_on_men to (dm-names:$npcs_men) contains _id)
+            <!--
+            Core's female gate wants three things, and this pass has to answer
+            all three rather than only the convenient one, or widening the list
+            silently repeals the exclusions core was right about.
+
+              - "seen female" is deliberately NOT required. It is the record of
+                a bar girl having met your female self, and a generated girl
+                never has it, so demanding it would empty this list entirely.
+                Being on LESBIANED's own fuck buddy list is the stronger form
+                of the same fact.
+              - $excluded_npcs_from_bar IS honoured. Whoever put her on it
+                meant it, and nothing about being a fuck buddy overrules that.
+              - Already-called-today, same as core.
+
+            The duplicate guard matters for one specific girl: a bar girl who
+            went through the backfill, slept with you through LESBIANED, and
+            was then offered fuck buddy status. She is on $npcs WITH "seen
+            female", so core's per-NPC pass already added her, and this pass
+            would add her a second time and render two cards for one woman.
+            Savannah does not hit it - her events array is empty - which is
+            exactly why it would have sat here unnoticed.
+            -->
+            (set:_already_listed to (find: _e where _e's "id" is _id, ...$vag_visit_girls)'s length > 0)
+            (if:(_on_women or _on_men)
+                and not _already_listed
+                and not ($excluded_npcs_from_bar contains _id)
+                and not ($today_events contains (text:"called girl over " + _id))
+            )[
+                <!--
+                Roster says where her RECORD is, so load and save reach the
+                right map. relkey is stated outright because LESBIANED always
+                names her row "npc <id>" when it creates it in `lesbianed-core`,
+                regardless of where the record went. The two are independent and
+                neither can be derived from the other.
+                -->
+                (set:$vag_visit_girls to it + (a:(dm:
+                    "id",_id,
+                    "roster",(cond:_on_women,"female","male"),
+                    "relkey","npc " + _id
+                )))
+            ]
+        ]
+    ]
+}
+
+:: vag lesbianed card [vag_visit_card]
+{
+    <!--
+    Core reads a female visit as a social call and scores it on friendship
+    alone. That is right for a bar girl you are going over to hang out with. It
+    is wrong twice over for a fuck buddy.
+
+    Wrong on the axis: what stands between you and this evening is attraction,
+    not whether she considers you a friend. Savannah sitting at attraction 8 /
+    friendship 2 is a girl who will absolutely have you over, scored as though
+    she barely knows you.
+
+    Wrong on the outcome: `vag lesbianed call result` below forces the call to
+    pass for exactly these girls. A card reading "Very unlikely" in front of a
+    guaranteed yes is not a pessimistic estimate, it is a false one.
+
+    So it does not re-score her, it names her. "Warm" and "Risky" are readings
+    of a question; what she is answers the question outright, which is why it
+    reads as a category rather than a prediction about tonight. Matches the
+    "fuckbuddy" tag LESBIANED already writes onto her relationship row.
+
+    Membership is read off $lesbianed rather than the relationship's
+    "fuckbuddy" tag, so this agrees with `vag lesbianed candidates` by
+    construction - one list decides who is on the grid and what her card says.
+
+    Stats are re-read here rather than taken from core's _attraction /
+    _friendship temps. This tag fires from inside the grid's (for:) loop, which
+    is the same boundary [vag_visit_candidates] deliberately does not lean
+    across - see the note there.
+    -->
+    (if:(mod:"LESBIANED") and (is_fem:))[
+        (set:_a to (safeget:$relationship,"attraction","num",0))
+        (set:_f to (safeget:$relationship,"friendship","num",0))
+        (display:"vag lesbianed fuckbuddy check")
+        (if:$vag_lesbianed_fb)[
+            (set:$vag_card_status to "Fuckbuddy")
+        ]
+        <!--
+        A bar girl. The evening genuinely could go either
+        way - the living room still offers chat, drinks and a movie, and "Make
+        a move on her" sits at the end of the same menu - so neither axis on
+        its own describes her. Scored on the sum, which is core's own male
+        reading and for the same reason: that is the shape of the question when
+        sex is on the table.
+
+        Predicted rather than confirmed. `vag lesbianed bargirl backfill` is
+        what actually decides whether she can be slept with, and it does not
+        run until the living room. Calling it here would write to every girl on
+        the grid, including the ones you never visit, so this reads the gate it
+        can see and accepts being occasionally optimistic.
+        -->
+        (else-if:$vag_roster is "female")[
+            (set:$vag_card_status to (cond:
+                (_a + _f) >= 14, "Warm",
+                (_a + _f) >= 8, "Risky",
+                "Very unlikely"
+            ))
+        ]
+    ]
+}
+
+:: vag lesbianed call precheck [vag_call_precheck]
+{
+    <!--
+    She is a fuck buddy. The relationship row exists, but the question VaG's
+    ladders ask - does she like you enough to give up an evening - has already
+    been settled between the two of you. LESBIANED's own `lesbianed invite girl
+    load` reaches the same conclusion from the other direction: it only rolls
+    at all if a relationship row exists, and passes outright otherwise.
+
+    $vag_auto_pass, NOT $result. This fires before the dispatch in
+    `vag call check`, and that dispatch branches on (_vag_auto or
+    $vag_auto_pass) - it never reads $result. Writing $result here is a silent
+    no-op: execution falls through to `vag call check girl`, the ladder runs,
+    and it overwrites whatever was written with its own verdict.
+
+    Setting $result was correct while this was a [vag_call_result] passage. It
+    stopped being correct the moment the tag changed, which is the whole reason
+    the two hooks are documented together in vag-MODDING.md.
+    -->
+    (display:"vag lesbianed fuckbuddy check")
+    (if:$vag_lesbianed_fb)[
+        (set:$vag_auto_pass to true)
+    ]
+}
+
+:: vag lesbianed call pass [vag_call_pass]
+{
+    (display:"vag lesbianed fuckbuddy check")
+    (if:$vag_lesbianed_fb)[
+        <!-- Stands core's trait ladder down: it reads traits the generated
+             girls do not have, so it would fall to its generic arm and print
+             something blander than this. -->
+        (set:$vag_handled to true)
+        (if:(npc:"tags") contains "assertive")[
+            (twerk:["Obviously. How long are you going to be?" *She has already decided you are on your way.*],["Good. I was about to call you." *A pause.* "Don't take an hour."])
+        ]
+        (else-if:(npc:"tags") contains "shy")[
+            (twerk:["Oh! Um - yes. Yes, come." *You can hear her tidying while she says it.*],[*There's a small, pleased noise on the other end.* "I'd really like that."])
+        ]
+        (else-if:(npc:"tags") contains "party girl")[
+            (twerk:["YES. Oh my god, yes, get over here."],["Babe! Yes! I'll put something on. Or maybe I won't... Just come."])
+        ]
+        (else-if:(npc:"tags") contains "flirty")[
+            (twerk:["Mm. And what exactly did you have in mind?" *She knows exactly what.*],["Come over," she says, low. "I was hoping you'd ask."])
+        ]
+        (else-if:(npc:"tags") contains "tomboy")[
+            (twerk:["Yeah, come round. I'll find something to drink."],["Sure. Door's open, let yourself in."])
+        ]
+        (else:)[
+            (twerk:["Yes! God, yes, I've been meaning to text you."],["Come over," she says, and sounds genuinely glad you called.])
+        ]
+    ]
+}
+
+:: vag lesbianed activities [vag_activities]
+{
+    (display:"vag lesbianed fuckbuddy check")
+    (if:$vag_lesbianed_fb)[
+        <!--
+        Two of core's female options assume a bar girl and quietly break on a
+        generated one.
+
+        Makeup goes through `bar girl set looks`, which keys off "traits" and
+        writes into $bar_girl_looks. A generated girl has "tags" instead and no
+        row in that map, so she has no signature look to teach and the whole
+        chain has nothing to work with. Dropped rather than patched, because
+        inventing a look for her is LESBIANED's call, not this mod's.
+
+        Everything else is fine on a generated girl. The trait ladders in chat,
+        drinks and the presentation beats all fall to their generic arms, which
+        read correctly for someone you know but whose file is thin. Movie night
+        builds her prefs on the spot via `set girl npc movie prefs`.
+        -->
+        (set:$vag_registry to (find: _e where _e's "id" is not "Ask her to do your makeup.", ...$vag_registry))
+
+        <!--
+        The reason you are here. Ordered last so the evening has somewhere to
+        go rather than somewhere to start.
+        -->
+        ($vag_activity:(dm:
+            "id","vag lesbianed make a move",
+            "label","Make a move on her",
+            "passage","vag lesbianed make a move",
+            "order",90,
+            "gender","female",
+            "emoji","💋"
+        ))
+    ]
+}
+
+:: vag lesbianed make a move
+{
+    (pic:"places/vag/girls house/living room/living room " + (npc:"vag living room") + ".jpg","center","greyborder")
+    <!--
+    An ask, and an answer. She is a fuck buddy and the arrangement is already
+    understood, which is exactly why the beat is short - but she still gets to
+    say yes out loud before anything happens.
+    -->
+    (if:(npc:"tags") contains "assertive")[
+        (twerk:[You barely have to ask. She takes the glass out of your hand, puts it down, and says "Finally. Upstairs."],["Was wondering when you'd get to it," she says, and stands, and holds a hand out for yours.])
+    ]
+    (else-if:(npc:"tags") contains "shy")[
+        (twerk:[You ask. She goes pink, and nods, and can't quite look at you while she does it. "Yes. Please."],[She's quiet for a second after you ask, and then she's the one who kisses you.])
+    ]
+    (else-if:(npc:"tags") contains "party girl")[
+        (twerk:["Oh THANK god," she says. "I've been being so patient." She is halfway off the couch already.],[She laughs, delighted, and answers by pulling you sideways into her.])
+    ]
+    (else-if:(npc:"tags") contains "flirty")[
+        (twerk:["I thought you'd never," she says, and the way she says it makes it clear she knew you would.],[She doesn't answer in words. She just tilts her head, and waits, and lets you close the distance.])
+    ]
+    (else-if:(npc:"tags") contains "tomboy")[
+        (twerk:["Yeah?" She grins. "Yeah. Come on."],[She shrugs, easy about it, and then not easy about it at all once you're closer.])
+    ]
+    (else:)[
+        (twerk:[You ask. She smiles, and says yes, and the room gets very quiet for a second.],["I was hoping that's where this was going," she says, and takes your hand.])
+    ]
+    (nl:2)
+    <div class='options'>
+    (link:"Go upstairs with her")[
+        (cs:"vag lesbianed bedroom")
+    ]
+    </div>
+}
+
+:: vag lesbianed bedroom
+{
+    <!--
+    Modelled on `lesbianed bar sex room`, which is the shape LESBIANED expects
+    of a room that feeds its transactional engine: stop the audio, name the
+    room and its furniture, build $scene, show the location, then hand off.
+
+    $room, $couch, $wall, $floor and $desk are read by the position and body
+    descriptions inside the engine. $room also lands in the $minigame "reason
+    1" string, so it wants to be a phrase that reads correctly after "in a".
+
+    Interrupt chance is zero and $interrupt / $interrupt_warn are deliberately
+    unset. This is her own bedroom in her own house - there is nobody to walk
+    in, which is the whole difference between coming here and her coming to
+    yours.
+    -->
+    (masteraudio:"stopall")
+    (set:$vag_room to "bedroom")
+    (display:"vag house location params")
+    (set:$room to "bedroom")
+    (set:$couch to (twirl:"bed","bed","armchair in the corner"))
+    (set:$wall to (twirl:"bedroom wall","wall","wall"))
+    (set:$floor to (twirl:"bedroom floor","rug","floor"))
+    (set:$desk to (twirl:"dresser","bedside table","chest of drawers"))
+    (set:$npc_type to "fuckbuddy")
+    (set:$reward to "none")
+    (set:$scene to (dm:"events",(a:"begin"),"status","foreplay","interrupt chance",0))
+    <!--
+    Three things the engine expects to be true at handoff that are not
+    guaranteed to be true here. All of them belong in this passage rather than
+    in the backfill, because this is the one place BOTH paths pass through and
+    two of the three only go wrong on the path the backfill never runs on.
+
+    $girl_select / $select. Base's `girl fuck` copies her id to $girl_select and
+    leaves $select alone, because $select is the engine's shared LOOKUP scratch
+    (outfits, pills, cards) and the strip path reads it: a girl id left sitting
+    there makes (getoutfit:) fail and the failure gets assigned over $outfit,
+    which turns the player's clothing datamap into 0 and errors every outfit
+    read afterwards. `vag load girl` writes $select itself on the female branch
+    - it has to, `load npc` reads its id from there - so by the time we arrive
+    her id IS in $select. LESBIANED's adapter repoints it, but only bar girls
+    go through the adapter, and a generated fuck buddy on the female roster
+    reaches this passage without ever touching it. So do it here, for both.
+
+    The tag. Both scene endings strip "lesbianed" on the bar-girl aftermath, so
+    the tag is transient by design and a fuck buddy who somehow reaches one of
+    them comes out undrivable - (is_lesbianed:) false means the engine will not
+    touch her on the next visit, and repeat visits to fuck buddies are the
+    entire premise of this mod. LESBIANED picks the aftermath off
+    $lesbianed_bargirl rather than registry membership, which is correct for us,
+    so this is belt-and-braces rather than a live fix. It is one check, and
+    (mod:) reports names without versions, so there is no cheap way to be
+    certain what is loaded. Kept.
+
+    The marker. The adapter sets $lesbianed_bargirl at fit time, and the fit
+    happens at hub render - so a visit where the player never makes a move
+    still leaves her id in it, and it persists in the save. Cleared on the fuck
+    buddy path so her ending is chosen by what she IS rather than by two ids
+    happening not to match. 0 rather than "", matching the sentinel LESBIANED
+    normalizes to in `lesbianed initialize` and clears to in both aftermaths.
+    -->
+    (set:$girl_select to (npc:"id"))
+    <!-- $outfit is not always a datamap - base's own `current outfit used`
+         tests it against 0 before reading it - and `contains` on a number is an
+         error, not a false. Same shape as the adapter's own guard. -->
+    (if:$outfit is a datamap and (datanames:$outfit) contains "id")[
+        (set:$select to $outfit's "id")
+    ]
+    (else:)[
+        (set:$select to "none")
+    ]
+    (display:"vag lesbianed fuckbuddy check")
+    (if:$vag_lesbianed_fb)[
+        (set:$lesbianed_bargirl to 0)
+        (if:not (is_lesbianed:))[
+            (npc_add_unique:"tags","lesbianed")
+            (display:"vag save girl")
+        ]
+    ]
+    (set:$location_img to "places/vag/girls house/bedroom/bedroom " + (npc:"vag bedroom") + ".jpg")
+    [(pic:$location_img,"center","greyborder")]<image|
+    [
+        (set:_quirk to (cond:
+            (npc:"vag bedroom quirk") is "1","too many pillows on the bed",
+            (npc:"vag bedroom quirk") is "2","clothes on the chair she never moves",
+            (npc:"vag bedroom quirk") is "3","a lamp on the floor instead of a table",
+            "a bookshelf with everything except books on it"
+        ))
+        (if:(safeget:$npc,"vag visits","num",0) > 1)[
+            You know her room by now, down to _quirk. She shuts the door behind you out of habit rather than need.
+        ]
+        (else:)[
+            (upperfirst:$her_name)'s bedroom is (twirl:"warmer than the rest of the house","dim and lived-in","softer than downstairs"), and there's _quirk. She shuts the door behind you and doesn't hurry about it.
+        ]
+        (nl:2)
+        <!-- Nobody else is in the building. Worth saying once, because at your
+             place it is never true. -->
+        (twerk:[There's no one downstairs to hear anything. It's her house, and it's just the two of you in it.],[The rest of the house is dark and empty. Nobody is going to knock.])
+        (nl:2)
+    ]<text|
+    (display:"lesbianed sex transactional initialize")
+}
+
+:: vag lesbianed bargirl backfill
+{
+    <!--
+    LESBIANED drives NPCs it generated itself: (is_lesbianed:) is a "lesbianed"
+    tag check, and its scenes read a body record that only `generate random
+    girl` builds. A rostered bar girl has none of it, so without this she can
+    be visited and talked to but not slept with.
+
+    Fitting her is LESBIANED's own job now. `lesbianed lesbianize bargirl`
+    (LESBIANED 0.4.0) fills everything this passage used to fill by hand, plus
+    several fields the engine reads that it did not - "age" and "breath" are
+    both reachable on the first beat and both error without them - and it
+    size-matches her breast record to her body tags rather than rolling blind.
+    It also repoints $select, which is what stops base's strip path assigning a
+    failed (getoutfit:) over the player's $outfit.
+
+    Kept as a passage rather than inlined so the call site below does not
+    change, and so this stays the single place the fit happens.
+
+    The adapter is idempotent - every field is guarded - and it applies the
+    "lesbianed" tag itself, so the (is_lesbianed:) check at the call site still
+    reads as the honest "did the fit take" test. It persists through
+    (display:"save npc"), which is `vag save girl`'s own female branch, so the
+    two agree for every girl this passage can reach.
+    -->
+    (if:(mod:"LESBIANED") and (exists:"lesbianed lesbianize bargirl"))[
+        (display:"lesbianed lesbianize bargirl")
+    ]
+    (else:)[
+        <!--
+        LESBIANED older than 0.4.0: no adapter to call.
+
+        Deliberately nothing rather than the hand-rolled fit this passage used
+        to do. That version never set "age" or "breath", so it produced a girl
+        who passed (is_lesbianed:), got the activity registered, and then threw
+        a visible error partway into the scene. Leaving her unfitted means the
+        (is_lesbianed:) guard below declines to offer the option at all, which
+        is the better of the two outcomes.
+        -->
+    ]
+}
+
+:: vag lesbianed bargirl activities [vag_activities]
+{
+    <!--
+    The bar girl side. Separate from the fuck buddy registrar above because the
+    two have nothing in common except the passage they point at: this one has
+    to fit her first.
+    -->
+    <!--
+    Fuck buddies are excluded outright rather than left to fall through. A
+    generated girl lands on the female roster like anyone else, so without this
+    she matches both branches, gets "Make a move on her" registered twice under
+    one id, and the hub renders the link twice. She also does not need the
+    backfill - she was built with those fields.
+    -->
+    (display:"vag lesbianed fuckbuddy check")
+    (if:(mod:"LESBIANED")
+        and not $vag_lesbianed_fb
+        and (is_fem:)
+        and $vag_roster is "female"
+        and (npc:"events") contains "seen female"
+    )[
+        (display:"vag lesbianed bargirl backfill")
+        <!-- Registered only if the fit actually took. (is_lesbianed:) is
+             LESBIANED's own gate and the engine will not drive her without it,
+             so this is the honest condition rather than a hopeful one. -->
+        (if:(is_lesbianed:))[
+            ($vag_activity:(dm:
+                "id","vag lesbianed make a move",
+                "label","Make a move on her",
+                "passage","vag lesbianed make a move",
+                "order",90,
+                "gender","female",
+                "emoji","💋"
+            ))
+        ]
+    ]
+}

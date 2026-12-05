@@ -1,0 +1,2140 @@
+:: vag initialize [initialize init_new]
+{
+    <!--
+    Runs on new games and when an existing save is loaded, so every step has to
+    be idempotent. Field-level guards rather than one whole-datamap guard: a
+    player on an old save already has the variables that shipped in the first
+    version, and a blanket check would skip anything added later.
+    -->
+    <!--
+    Entries are datamaps of "id" and "roster" rather than bare ids - see
+    `vag load girl`. An old save's array of strings is harmless: this list is
+    rebuilt from scratch by `vag find visit girls` before anything reads it.
+    -->
+    (if:$vag_visit_girls is not defined)[(set:$vag_visit_girls to (a:))]
+    <!-- $vag_topics was the old fixed menu list. The registry in
+         `vag living room options` replaced it; nothing reads it now. -->
+    (if:$vag_movie_her_tape is not defined)[(set:$vag_movie_her_tape to "false")]
+}
+
+:: vag find visit girls
+{
+    <!--
+    Who you can call up and go see tonight. Going over as a guy and going over
+    as a girl are different questions, so there are two rungs:
+
+      - As a guy you are asking to come over for sex, so the gate is base's own
+        booty-call gate from `npc find girls home invite numbers` - you have her
+        number and you have already slept with her.
+      - As a girl you are asking to come hang out, so the only gate is that she
+        has met your female self. Whether she actually wants you over tonight is
+        decided on the phone in `vag call check girl`, not here.
+
+    Anyone already called today is out either way, which is what makes the
+    "call someone else" loop terminate.
+
+    [vag_visit_candidates] fires once per girl with the core verdict already in
+    $vag_eligible, so a mod can let someone through that core turned away or
+    the other way round. It communicates through $vag_candidate and
+    $vag_eligible rather than the loop's temps: ($passage_tags:) (display:)s its
+    passages from inside this (for:), and leaning on _id crossing that boundary
+    is the temp-scope trap described in `vag call check`.
+
+    A mod adding girls from somewhere other than $npcs - LESBIANED's fuck
+    buddies live on $npcs_men - appends its own entries in a separate
+    [vag_visit_candidates] pass instead. Entries are datamaps so the rest of the
+    mod knows which roster to load her from.
+    -->
+    (set:$vag_visit_girls to (a:))
+    (for: each _npc_id, ...(dm-names:$npcs))[
+        (set:_id to (text:_npc_id))
+        (set:_npc to $npcs's _id)
+        (set:_already_called to ($today_events contains (text:"called girl over " + _id)))
+        (if:(is_male:))[
+            (set:$vag_eligible to (_npc's "events") contains "got number"
+                and (_npc's "events") contains "sex"
+                and not ($excluded_npcs_from_bar contains _id)
+                and not _already_called
+                and not ((_npc's "events") contains "hates cock")
+                and not ((_npc's "events") contains "hates dick")
+                and not ((_npc's "events") contains "no more sex")
+            )
+        ]
+        (else:)[
+            (set:$vag_eligible to (_npc's "events") contains "seen female"
+                and not ($excluded_npcs_from_bar contains _id)
+                and not _already_called
+            )
+        ]
+        (set:$vag_candidate to _id)
+        ($passage_tags:"vag_visit_candidates")
+        (if:$vag_eligible)[
+            (set:$vag_visit_girls to it + (a:(dm:"id",_id,"roster","female")))
+        ]
+    ]
+    (set:$vag_candidate to "")
+    (set:$vag_eligible to false)
+    <!-- Second pass, for anyone who is not on $npcs at all. Fires with
+         $vag_candidate empty, which is how a registrar tells the two apart. -->
+    ($passage_tags:"vag_visit_candidates")
+}
+
+:: refresh possible activities relationships [around]
+{
+    <!--
+    (activities:) adds when the condition holds, removes when it does not, and
+    clears the forced slot on its own, so this only has to state the condition.
+    It registers "Visit a girl" and nothing else - other mods register their own
+    evening activities through their own advice.
+    -->
+    (display:_around)
+    (display:"vag find visit girls")
+    (activities:$vag_visit_girls's length > 0,"Visit a girl","evening",false,"none","🏩",false)
+}
+
+:: Visit a girl [fullscreen]
+{
+    (set:$ambience to "bedroom")
+    (display:"play ambience")
+    (set:$current_location to "Your Bedroom")
+    (display:"vag find visit girls")
+
+    (screen:"location and time", [{
+        (if:$mood's mood is "ashamed")[
+            ($notification_still:"You don't feel like seeing anyone tonight.")
+        ]
+        (else-if:$vag_visit_girls's length is 0)[
+            ($notification_still:"There's nobody worth calling tonight.")
+        ]
+        (else:)[
+            ($notification_still:(twirl:"Who do you want to see?","Who you gonna see?","Which one?"))
+            <div class="grid-container grid-third">
+            (for: each _girl, ...$vag_visit_girls)[
+                <!-- Loading her rather than reading $npcs directly, because a
+                     girl on the male roster is not in $npcs at all. "relkey"
+                     is optional, so it is read defensively - an entry without
+                     one lets `vag select relationship` derive the row. -->
+                (set:$vag_select to _girl's "id")
+                (set:$vag_roster to _girl's "roster")
+                (set:$vag_relkey to (cond:(dm-names:_girl) contains "relkey",_girl's "relkey",""))
+                (display:"vag load girl")
+                (display:"vag select relationship")
+                (display:"load relationship")
+                <!--
+                Read through (safeget:) rather than directly. `vag ensure
+                relationship` should have repaired the row by now, but a card
+                that throws takes the WHOLE grid down mid-render rather than
+                just itself, so nobody shows up at all. A girl whose row is
+                somehow still odd is worth showing as "Very unlikely"; she is
+                not worth losing the screen over.
+                -->
+                (set:_attraction to (safeget:$relationship,"attraction","num",0))
+                (set:_friendship to (safeget:$relationship,"friendship","num",0))
+                <!--
+                Core's reading of her, on the assumption behind the whole mod:
+                a guy is asking to come over for sex, so it weighs attraction;
+                a girl is asking to hang out, so it weighs friendship alone.
+
+                That second half stops being true the moment another mod makes
+                a female visit something other than a social call. So the
+                verdict is a variable and [vag_visit_card] gets the last word -
+                a mod that changes what the evening IS has to be able to change
+                what the card promises about it, or the grid confidently
+                mis-reads its own girls.
+                -->
+                (set:$vag_card_status to (cond:
+                    (is_male:) and (_attraction + _friendship) >= 14, "Warm",
+                    (is_male:) and (_attraction + _friendship) >= 8, "Risky",
+                    (is_fem:) and _friendship >= 6, "Warm",
+                    (is_fem:) and _friendship >= 3, "Risky",
+                    "Very unlikely"
+                ))
+                ($passage_tags:"vag_visit_card")
+                (set:_status to $vag_card_status)
+
+                (link:(pic:(npc:"img"),"squared","noborder") + (cond:(npc:"events") contains "name",(npc:"name"),(upperfirst:(npc:"unfamiliar name"))) + "<br>Attraction: " + (text:_attraction) + "<br>Friendship: " + (text:_friendship) + "<br>Had sex: " + (cond:(npc:"events") contains "sex","Yes","No") + "<br>" + _status)[
+                    (set:$vag_select to _girl's "id")
+                    (set:$vag_roster to _girl's "roster")
+                    (display:"vag load girl")
+                    (replace:?right_post_options)[]
+                    (cs:"vag invite self over call")
+                ]
+            ]
+            </div>
+        ]
+        <div class="options">
+        (link:"Nevermind")[
+            (display:"advance time")
+        ]
+        </div>
+    }])
+}
+
+:: vag invite self over call
+{
+    <!--
+    The only gate in the mod. Nothing downstream of this refuses you - once she
+    says yes you are going, and the visit runs to its own ending. Everything
+    that used to test you at her door or in her living room was folded in here.
+    -->
+    (set:$ambience to "bedroom")
+    (display:"play ambience")
+    (set:$se to "phone call")
+    (display:"play sound")
+    (set:$her_name to (cond:(npc:"events") contains "name",(npc:"name"),(upperfirst:(npc:"unfamiliar name"))))
+    (display:"vag select relationship")
+    (set:$approachable to "true")
+    (if:(is_male:))[
+        (display:"check club girl bruce block")
+    ]
+    (if:$npc contains "name")[
+        (phonecall:"places/home/phone/phone outgoing.jpg",(twirl:"Calling","Dialing"),$her_name)
+    ]
+    (display:"load relationship")
+
+    (if:$approachable is "false bruce")[
+        You dial $her_name's number and let it ring. (twirl:"Nobody picks up.","It goes to voicemail.","She doesn't answer.")
+        (nl:2)
+        *(twirl:"Bruce has her tied up tonight, one way or another.","Bruce probably has her phone face down on a nightstand somewhere.","She's not picking up, and you have a good idea why.")*
+        (set:$today_events to it + (a:"called girl over " + (text:$vag_select)))
+        (display:"vag remove girl")
+        (display:"vag call fail options")
+    ]
+    (else:)[
+        (twirl:"She picks up on the second ring.","She answers before the third ring.","There's a rustle, and then her voice.","She picks up, sounding like she's halfway through something else.")
+        (nl:2)
+        (if:(is_male:))[
+            *You ask if you can come over tonight, and you don't dress it up much.*
+            (nl:2)
+            (if:(get_charm:) > 6)[
+                *You keep it warm and direct, like you already know the answer.*
+            ]
+            (else-if:(get_charm:) < 4)[
+                *It comes out clumsier than you wanted, but she can't possibly misunderstand it.*
+            ]
+            (else:)[
+                *You keep it light, and you make sure she knows what you're asking for.*
+            ]
+        ]
+        (else:)[
+            *You ask if she wants company tonight, and whether you can come to hers.*
+            (nl:2)
+            (if:(get_charm:) > 6)[
+                *You make it sound like the easiest thing in the world, because when you say it that way it usually is.*
+            ]
+            (else-if:(get_charm:) < 4)[
+                *You talk a little too fast, and you're already bracing for her to have plans.*
+            ]
+            (else:)[
+                *You keep it casual, an evening in rather than an event.*
+            ]
+        ]
+        (nl:2)
+        (display:"vag call check")
+    ]
+}
+
+:: vag call check
+{
+    <!--
+    Two intents, two ladders. As a guy the question is whether she wants you in
+    her bed, so this is base's `invite girl over check` requirement set with the
+    checks the list gate already covers removed. As a girl the question is
+    whether she likes you enough to give up an evening, so it is friendship
+    only, on the trait spread base uses for `beach girl friend chat invite
+    movie`.
+
+    The archetype read sits in this passage rather than in one of its own,
+    deliberately. X-Lowe temps are scoped to the passage section and are shared
+    with (display:)ed sub-passages, so the ladders and `vag call pass` below
+    read these as nested children of this scope - the same direction base
+    relies on when `invite girl over check` sets a temp that
+    `invite girl over call fail` reads. Split into a sibling passage it would
+    instead depend on temps being promoted back up and across, which is a much
+    weaker thing to lean on. Keep this inline.
+
+    Who the player was before any of this: base treats the archetype as
+    persistent through the pills - it branches on it in female scenes too - so
+    it reads the same on both ladders.
+
+    (arch:"x","stats") is the "still living up to it" form: it checks the
+    archetype AND its core stat, so a nerd who let their intellect go, or a
+    loser who talked their way up past charm 5, stops being read that way.
+    That is the whole reason to use it rather than $character's "archetype" -
+    the modifier lifts itself as the player changes and this mod tracks
+    nothing.
+    -->
+    (set:_vag_auto to false)
+    (set:_vag_arch_mod to 0)
+    (set:_vag_auto_reason to "none")
+
+    (if:(arch:"playboy","stats"))[
+        (set:_vag_auto to true)
+        (set:_vag_auto_reason to "playboy")
+    ]
+    (else-if:(arch:"nerd","stats") and (npc:"traits") contains "nerdy")[
+        (set:_vag_auto to true)
+        (set:_vag_auto_reason to "nerd")
+    ]
+    (else-if:(arch:"jock","stats") and (npc:"traits") contains "sporty")[
+        (set:_vag_auto to true)
+        (set:_vag_auto_reason to "jock")
+    ]
+
+    (unless:_vag_auto)[
+        <!-- A loser still living down to it is the full penalty; one who has
+             pulled their charm up keeps a smaller share of the reputation. -->
+        (if:(arch:"loser","stats"))[
+            (set:_vag_arch_mod to it + 2)
+        ]
+        (else-if:(arch:"loser"))[
+            (set:_vag_arch_mod to it + 1)
+        ]
+        <!-- Reached only when the stats check failed above, so this is the
+             playboy who stopped being charming. -->
+        (if:(arch:"playboy"))[
+            (set:_vag_arch_mod to it + 1)
+        ]
+        <!--
+        One ladder per trait group, because she has one persona AND one mood
+        and both should land. Within a group the arms are exclusive, so they
+        are (else-if:) - writing them as separate (if:)s would suggest a girl
+        could be sporty and nerdy at once, which the generator never makes.
+        -->
+        (if:(arch:"nerd"))[
+            (if:(npc:"traits") contains "sporty")[(set:_vag_arch_mod to it + 2)]
+            (else-if:(npc:"traits") contains "rich")[(set:_vag_arch_mod to it + 1)]
+            (else-if:(npc:"traits") contains "bimbo")[(set:_vag_arch_mod to it + 1)]
+
+            (if:(npc:"traits") contains "bitch")[(set:_vag_arch_mod to it + 1)]
+            (else-if:(npc:"traits") contains "kind")[(set:_vag_arch_mod to it - 1)]
+        ]
+        (if:(arch:"jock"))[
+            (if:(npc:"traits") contains "nerdy")[(set:_vag_arch_mod to it + 2)]
+            (else-if:(npc:"traits") contains "rich")[(set:_vag_arch_mod to it + 1)]
+            (else-if:(npc:"traits") contains "bimbo")[(set:_vag_arch_mod to it - 1)]
+
+            (if:(npc:"traits") contains "slut")[(set:_vag_arch_mod to it - 1)]
+            (else-if:(npc:"traits") contains "religious")[(set:_vag_arch_mod to it + 1)]
+        ]
+        <!-- Persona, mood and the archetype penalty all stack, so a bad pairing
+             can compound further than intended. Cap it. -->
+        (set:_vag_arch_mod to (clamp:_vag_arch_mod,-2,4))
+    ]
+
+    <!--
+    Last chance to settle the call WITHOUT running a ladder, and it has to be
+    here rather than after the dispatch below.
+
+    Base's `check relationship` prints its own "check failed" notification at
+    the moment it decides. A mod that waits for [vag_call_result] can change
+    $result, but it cannot unprint a verdict the player has already read - so
+    she says yes underneath a broken heart telling her she said no. A girl who
+    was never supposed to sit the check should never sit it.
+
+    $vag_auto_pass is the mod-facing half of the archetype layer's own
+    _vag_auto: both mean "she agrees, skip the ladder". $vag_auto_fail is the
+    same thing pointed the other way, and it carries the reason string base
+    would have set ("fail attraction" / "fail dom" / "fail friendship") so
+    `vag call fail` reads it exactly as though a ladder had produced it.
+
+    A no beats a yes. A mod that hard-blocks the call is describing something
+    the player cannot negotiate around - a cage, a restraining order, a rule of
+    its own - while a mod that hard-allows is only saying it sees no obstacle.
+    The one that knows about an obstacle is the one to believe.
+    -->
+    (set:$vag_auto_pass to false)
+    (set:$vag_auto_fail to "")
+    ($passage_tags:"vag_call_precheck")
+    (if:$vag_auto_fail is not "")[
+        (set:$result to $vag_auto_fail)
+    ]
+    (else-if:_vag_auto or $vag_auto_pass)[
+        (set:$result to "pass")
+    ]
+    (else-if:(is_male:))[
+        (display:"vag call check guy")
+    ]
+    (else:)[
+        (display:"vag call check girl")
+    ]
+    <!--
+    The verdict is in $result ("pass", "fail attraction" or "fail dom", set by
+    base's `check relationship`) and it can still be changed here. The ladders
+    fire [vag_call_requirements] of their own before they run, which is the
+    place to move the bar rather than overrule it.
+    -->
+    ($passage_tags:"vag_call_result")
+
+    (if:$result is "pass")[
+        (display:"vag call pass")
+    ]
+    (else:)[
+        (display:"vag call fail")
+    ]
+}
+
+:: vag call check guy
+{
+    <!--
+    Base's `invite girl over check` requirement set, minus its "insert fail"
+    penalty. That event is a lubrication gate, not a failed encounter - see
+    `girl insert check`, which prints "she's not wet enough yet" and drops
+    straight back into the options - so it says nothing about whether she wants
+    you over.
+    -->
+    (set:$required to (dm:"attraction",(twist:7,11),"friendship",(twist:0,4)))
+    (if:(npc:"traits") contains "slut")[
+        (set:$required's "attraction" to (max:7,$required's "attraction" - 2))
+    ]
+    (if:(npc:"traits") contains "bimbo")[
+        (set:$required's "attraction" to it - 1)
+    ]
+    (if:(npc:"traits") contains "kind")[
+        (set:$required's "friendship" to it + 2)
+    ]
+    (if:(npc:"traits") contains "religious")[
+        (set:$required's "attraction" to it + 2)
+        (set:$required's "friendship" to it + 2)
+    ]
+    <!--
+    The bitch surcharge fades as she warms to you. Every girl on this list
+    has already slept with you, by definition of the list gate, so a flat
+    +2 says she is still deciding about you long after she has decided.
+    Sharp is how she deals with the world, not a standing objection to
+    someone she has taken to bed.
+    -->
+    (if:(npc:"traits") contains "bitch")[
+        (if:$relationship's "attraction" < 8)[(set:$required's "attraction" to it + 2)]
+        (else-if:$relationship's "attraction" < 14)[(set:$required's "attraction" to it + 1)]
+    ]
+    <!-- She wants to be led. Charm is one way to show it; having actually
+            taken the lead with her in bed is a better one, and her dominance
+            sitting low is the record of that. -->
+    (if:(npc:"traits") contains "likes assertive")[
+        (if:(get_charm:) >= 6 or (safeget:$relationship,"dom","num",5) <= 3)[
+            (set:$required's "attraction" to it - 1)
+        ]
+        (else:)[(set:$required's "attraction" to it + 1)]
+    ]
+    (if:(npc:"traits") contains "sporty" and (get_fitness:) >= 7)[
+        (set:$required's "attraction" to it - 1)
+    ]
+    (if:(npc:"traits") contains "nerdy" and (get_intellect:) >= 7)[
+        (set:$required's "attraction" to it - 1)
+    ]
+    (set:_charm_mod to (max:-2,(min:2,(floor:((get_charm:) - 7) / 3))))
+    (set:$required's "attraction" to $required's "attraction" - _charm_mod + _vag_arch_mod)
+
+    <!-- $required is built and not yet tested. Adjust it here; the verdict
+            itself is [vag_call_result], one level up. -->
+    ($passage_tags:"vag_call_requirements")
+    (display:"check relationship")
+}
+
+:: vag call check girl
+{
+    <!--
+    Mood sets how much she has to like you before she'll give up an evening,
+    and persona adjusts it. These are two separate trait groups and she has one
+    of each, so they cannot share a (cond:) - a single ladder down both would
+    silently drop whichever axis it did not reach first, and a rich bitch would
+    be scored as though the rich half of her did not exist.
+    -->
+    (set:$required to (dm:"friendship",(cond:
+        (npc:"traits") contains "bitch",8,
+        (npc:"traits") contains "religious",7,
+        (npc:"traits") contains "kind",5,
+        (npc:"traits") contains "slut",5,
+        6
+    )))
+    <!--
+    If she knows you are the same person she already let into her bed, that
+    history counts even though the while-female relationship row starts its own
+    friendship from scratch. Without `knows xchange` she has no idea, and you
+    are a woman she simply knows, so it does not apply.
+    -->
+    (if:(npc:"events") contains "knows xchange" and (npc:"events") contains "sex")[
+        (set:$required's "friendship" to it - 2)
+    ]
+    (set:$required's "friendship" to it + (cond:
+        (npc:"traits") contains "rich",2,
+        (npc:"traits") contains "nerdy",1,
+        (npc:"traits") contains "sporty",-1,
+        (npc:"traits") contains "bimbo",-2,
+        0
+    ))
+    <!-- Same shape as the guy ladder: something to actually talk about counts
+         for more than being liked in the abstract. -->
+    (if:(npc:"traits") contains "nerdy" and (get_intellect:) >= 7)[
+        (set:$required's "friendship" to it - 2)
+    ]
+    (if:(npc:"traits") contains "sporty" and (get_fitness:) >= 7)[
+        (set:$required's "friendship" to it - 1)
+    ]
+    
+    (if:(get_charm:) >= 7)[
+        (set:$required's "friendship" to it - 1)
+    ]
+    (else-if:(get_charm:) <= 3)[
+        (set:$required's "friendship" to it + 1)
+    ]
+    (set:$required's "friendship" to (max:1,$required's "friendship" + _vag_arch_mod))
+
+    ($passage_tags:"vag_call_requirements")
+    (display:"check relationship")
+}
+
+:: vag call pass
+{
+    <!--
+    A mod that forced this outcome usually owes the player a reason for it, and
+    a generic "yeah, come over" underneath would contradict whatever it just
+    said. A tagged passage that prints its own opener sets $vag_handled and the
+    trait ladder below stands down; the bookkeeping after it runs either way.
+    -->
+    (set:$vag_handled to false)
+    ($passage_tags:"vag_call_pass")
+    (unless:$vag_handled)[
+    <!-- An archetype yes gets its own opener, because "she didn't even think
+         about it" is a different beat from "you cleared the bar." The trait
+         line still runs under it. -->
+    (if:_vag_auto_reason is "playboy")[
+        (twerk:["Yes. Obviously." *She doesn't even let you finish.*],[*There's no pause.* "When are you getting here?"])
+        (nl:2)
+    ]
+    (else-if:_vag_auto_reason is "nerd")[
+        (twerk:["Wait, have you seen it? Don't answer that. Just come over."],[*You get four words out before she's talking over you about what you're both watching.*])
+        (nl:2)
+    ]
+    (else-if:_vag_auto_reason is "jock")[
+        (twerk:["Yeah, come." *A pause.* "Have you eaten?"],["Sure. I'm just back, give me twenty minutes."])
+        (nl:2)
+    ]
+
+    (if:(is_male:))[
+        (if:(npc:"traits") contains "slut")[
+            *She's laughing before you finish.* "Door's unlocked. It's been unlocked."
+        ]
+        (else-if:(npc:"traits") contains "bitch")[
+            "Took you long enough to ask." *A pause.* "Nine. Don't make me wait."
+        ]
+        (else-if:(npc:"traits") contains "religious")[
+            *She goes quiet. You're about to take it back when she says* "Okay." *and hangs up first.*
+        ]
+        (else-if:(npc:"traits") contains "kind")[
+            "Oh. Yes." *A small laugh.* "I'll leave the porch light on."
+        ]
+        (else:)[
+            "Yeah, come over." *A beat.* "Don't take forever."
+        ]
+    ]
+    (else:)[
+        (if:(npc:"traits") contains "kind")[
+            "Yes, come!" *She's already listing what's in her fridge.*
+        ]
+        (else-if:(npc:"traits") contains "bitch")[
+            "If you want." *Then, quickly,* "What time?"
+        ]
+        (else-if:(npc:"traits") contains "slut")[
+            "Get over here. I have things to tell you and I can't do it on the phone."
+        ]
+        (else-if:(npc:"traits") contains "religious")[
+            *She takes a second longer than the question needs.* "Yes. I'd like that."
+        ]
+        (else:)[
+            "That sounds nice. Come whenever."
+        ]
+    ]
+    (if:(npc:"traits") contains "bimbo")[
+        (print:" ")*She keeps talking for another minute and then hangs up mid-sentence.*
+    ]
+    (else-if:(npc:"traits") contains "rich")[
+        (print:" ")*Something gets checked in the background before she commits to a time.*
+    ]
+    (else-if:(npc:"traits") contains "nerdy")[
+        (print:" ")*She says yes, then says it again in case you missed it.*
+    ]
+    (else-if:(npc:"traits") contains "sporty")[
+        (print:" ")*She's out of breath and doesn't say why.*
+    ]
+    ]
+    (nl:2)
+    (set:$today_events to it + (a:"called girl over " + (text:$vag_select)))
+    (display:"vag remove girl")
+    (npc_add_unique:"events","name")
+    <!--
+    The relationship row caches the name it renders, and it was created before
+    she'd told you it, so without this it keeps calling her "Blonde Bombshell"
+    in the friendship messages while everything else says Skylar. Matters most
+    on the female path, where the " while female" row is younger than the NPC.
+    -->
+    (display:"update relationship name girl")
+    (display:"save relationship")
+    (if:(is_male:))[
+        (npc_set:"familiarity male",2)
+        (npc_add_unique:"events","agree to fuck")
+        (set:$events to it + (a:"agree to fuck"))
+    ]
+    (set:$her_name to (npc:"name"))
+    <div class='options'>
+    (link:"Head over")[
+        (cs:"vag travel to her house")
+    ]
+    </div>
+}
+
+:: vag call fail
+{
+    (set:$today_events to it + (a:"called girl over " + (text:$vag_select)))
+    (display:"vag remove girl")
+    <!-- Same contract as `vag call pass`: a mod that forced the no gets to say
+         why, and core's ladder stands down when it does. -->
+    (set:$vag_handled to false)
+    ($passage_tags:"vag_call_fail")
+    (unless:$vag_handled)[
+
+    (if:(is_male:))[
+        (if:$relationship's "attraction" < 0)[
+            "Wow. No." *The line goes dead before you can walk it back.*
+            (set:$gain_attraction to -1)(display:"change relationship")
+            (npc_remove:"events","got number")
+        ]
+        (else:)[
+            (if:(npc:"traits") contains "bitch")[
+                "Can't tonight." *A beat, and then, less sharply,* "Ask me again though."
+            ]
+            (else-if:(npc:"traits") contains "kind")[
+                "Not tonight, I'm sorry. It's not you, it's just a bad night."
+            ]
+            (else-if:(npc:"traits") contains "religious")[
+                *She's quiet a long time.* "I don't think so. Not tonight."
+            ]
+            (else-if:(npc:"traits") contains "slut")[
+                "Ha. Not tonight, I'm wrecked. Ask me again."
+            ]
+            (else:)[
+                "Not tonight." *No reason offered, and you don't get to ask for one.*
+            ]
+        ]
+    ]
+    (else:)[
+        (if:(npc:"traits") contains "bitch")[
+            "We don't really know each other." *Said kindly, which is worse.*
+        ]
+        (else-if:(npc:"traits") contains "kind")[
+            "Oh, I'd love to, I just can't tonight. Can we do it soon?"
+        ]
+        (else-if:(npc:"traits") contains "slut")[
+            *You can hear a bar behind her.* "Bad night! Catch me another one."
+        ]
+        (else-if:(npc:"traits") contains "religious")[
+            "That's kind of you to ask." *It takes you a second to hear the no in it.*
+        ]
+        (else:)[
+            "Tonight's not great. Another time, though, definitely."
+        ]
+        (if:(npc:"traits") contains "bimbo")[
+            (print:" ")*She stays on the line another five minutes talking about something else.*
+        ]
+        (else-if:(npc:"traits") contains "rich")[
+            (print:" ")*You get the full itinerary of what she's doing instead.*
+        ]
+        (else-if:(npc:"traits") contains "nerdy")[
+            (print:" ")*She explains what she's in the middle of at length, then remembers to say no.*
+        ]
+        (set:$gain_friendship to 1)(set:$max_friendship to 4)(display:"change relationship")
+    ]
+    ]
+    (nl:2)
+    (display:"vag call fail options")
+}
+
+:: vag call fail options
+<div class='options'>
+    (if:$vag_visit_girls's length > 0)[
+        (link:"Call someone else")[(cs:"Visit a girl")]
+    ]
+    (link:"Give up for tonight")[(display:"advance time")]
+</div>
+
+:: vag house bucket
+{
+    <!--
+    Which of the seven house sets is hers, as a string "1".."7". See the art
+    plan in vag-PLAN.md for what each one looks like.
+
+    Persona picks it. She is guaranteed exactly one of rich/sporty/nerdy/
+    feminine/bimbo by base's `ensureFemaleDetails`, so for any normal bar girl
+    the first ladder always hits and nothing below it is ever consulted.
+
+    Mood is deliberately NOT read here. Bitch/slut/kind/religious is how she
+    treats you, not what she owns, and it stays in the prose ladders where the
+    rest of the mod keeps it. 
+
+    Tags are the fallback because LESBIANED's generated girls have no traits at
+    all - `generate random girl` only ever sets "tags", so (npc:"traits")
+    returns "" for them and every ladder in this mod already falls through for
+    them. Reading her tags is how she gets a home that suits her without this
+    mod writing traits onto another mod's record.
+
+    "" contains "rich" is false rather than an error, so the trait reads are
+    safe on a girl who has none.
+    -->
+    (set:_traits to (npc:"traits"))
+    (set:_tags to (npc:"tags"))
+    <!-- -1 means "she has no wealth score", which is not the same as being
+         broke. A bar girl has no such field at all, and reading a missing
+         number as zero would file every malformed record into the cheapest
+         flat in the game. -->
+    (set:_wealth to (safeget:$npc,"wealth","num",-1))
+    (if:_traits contains "rich")[(set:$vag_bucket to "1")]
+    (else-if:_traits contains "sporty")[(set:$vag_bucket to "2")]
+    (else-if:_traits contains "nerdy")[(set:$vag_bucket to "3")]
+    (else-if:_traits contains "feminine")[(set:$vag_bucket to "4")]
+    (else-if:_traits contains "bimbo")[(set:$vag_bucket to "5")]
+    (else-if:_tags contains "tomboy")[(set:$vag_bucket to "2")]
+    (else-if:_tags contains "party girl")[(set:$vag_bucket to "5")]
+    (else-if:_tags contains "shy")[(set:$vag_bucket to "3")]
+    (else-if:_tags contains "flirty")[(set:$vag_bucket to "4")]
+    <!--
+    Wealth only speaks at the extremes, and only for girls who carry a score.
+    A rich one earns the penthouse and a broke one gets the cheap flat, even
+    though tags like confident or assertive say nothing about her furniture.
+    Between those ends it is not evidence of anything and the roll below
+    decides instead.
+    -->
+    (else-if:_wealth >= 8)[(set:$vag_bucket to "1")]
+    (else-if:_wealth >= 1 and _wealth <= 3)[(set:$vag_bucket to "7")]
+    <!--
+    Nothing known about her. 4 and 6 are the two sets with no strong character
+    of their own, so an unreadable girl lands somewhere unremarkable rather
+    than somewhere that makes a claim about her. 5 is skipped deliberately -
+    it sits between them numerically but it is the bimbo set and says plenty.
+
+    A plain roll rather than a hash of her id: the caller only ever writes this
+    into a field that is not already set, so it is rolled once per girl and
+    kept forever. Persistence comes from that guard, not from this being
+    deterministic.
+    -->
+    (else:)[(set:$vag_bucket to (twirl:"4","6"))]
+    <!-- Last word to anyone shipping their own art set. -->
+    ($passage_tags:"vag_house_bucket")
+}
+
+:: vag roll her house
+{
+    <!--
+    Her house is rolled once and then kept, so a girl's place is the same place
+    every time you go over. The fields carry the mod's prefix because Cucked
+    ships three of its own with the unprefixed names - see
+    `Visit-a-Girl - NPC Fields.js`.
+    -->
+    <!--
+    All three rooms come from ONE bucket, so her exterior, her living room and
+    her bedroom are the same woman's home rather than three unrelated houses.
+    The fields are still written separately because the guards are separate: a
+    save from before this existed may have some rolled and some not.
+    -->
+    (display:"vag house bucket")
+    (unless:(dm-names:$npc) contains "vag exterior")[
+        (npc_set:"vag exterior",$vag_bucket)
+    ]
+    (unless:(dm-names:$npc) contains "vag living room")[
+        (npc_set:"vag living room",$vag_bucket)
+    ]
+    (unless:(dm-names:$npc) contains "vag bedroom")[
+        (npc_set:"vag bedroom",$vag_bucket)
+    ]
+    <!-- Rolled the same way and for the same reason: her place should smell of
+         the same thing every time you walk into it. -->
+    (unless:(dm-names:$npc) contains "vag smell")[
+        (npc_set:"vag smell",(text:(twist:1,5)))
+    ]
+    (unless:(dm-names:$npc) contains "vag bedroom quirk")[
+        (npc_set:"vag bedroom quirk",(text:(twist:1,4)))
+    ]
+    <!--
+    Seeded here rather than relied on from the schema. Registering a field with
+    a numeric default does NOT make `(npc:)` return that default - the default
+    is only applied by `ensureField` during backfill, and `backfill:
+    "when-present"` deliberately skips an NPC that has never had the key. So an
+    unseeded read comes back as "", and comparing "" to a number throws. Reads
+    elsewhere still go through `(safeget:)` in case this passage was missed, or
+    the mod's .js failed to load at all.
+    -->
+    (unless:(dm-names:$npc) contains "vag visits")[
+        (npc_set:"vag visits",0)
+    ]
+}
+
+
+:: vag house location params
+{
+    <!--
+    There is no free navigation between her rooms - that was a leftover from
+    the cuck framework this mod was cut out of. The params are still needed
+    because the sex engine, the wardrobe and any proposition that fires here
+    read them.
+
+    "options passage" is where base returns the player after a location event
+    or an interrupt - see `location events base`, which ends on
+    (display:$location_params's "options passage"). It used to be the bedroom
+    sex menu unconditionally, including while the player was sitting on her
+    couch, so anything a mod fired downstairs dumped them upstairs. $vag_room
+    is set by the caller; it is only ever "living room" or "bedroom".
+    -->
+    (set:$current_location to (npc:"name") + "'s House")
+    (set:$location_params to (dm:
+        "name", (npc:"name") + "'s House",
+        "crowded", "no",
+        "sleaze", 0,
+        "ambience", "bedroom",
+        "change clothes","false",
+        "changing location name","her bathroom",
+        "changing location pic","places/vag/girls house/bedroom/bedroom " + (npc:"vag bedroom") + ".jpg",
+        "options passage",(cond:$vag_room is "living room","vag living room options","sex bedroom options"),
+        "sex location passage", "vag bedroom",
+        "sex location name", $her_name + "'s bedroom",
+        "sex location pic", "places/vag/girls house/bedroom/bedroom " + (npc:"vag bedroom") + ".jpg",
+        "bj location passage", "vag bedroom",
+        "bj location name", "her bedroom",
+        "bj location pic", "places/vag/girls house/bedroom/bedroom " + (npc:"vag bedroom") + ".jpg",
+        "location refresh", "location and time and inventory",
+        "tags", (a:"indoors","home"),
+        "home", "vag living room",
+        "home option", "Go back downstairs"
+    ))
+}
+
+:: vag travel to her house
+{
+    (set:$today_events to it + (a:"girl house visit"))
+    <!-- A fresh visit, so nothing has been used up yet. -->
+    (set:$vag_spent to (a:))
+    (display:"vag select relationship")
+    (display:"load relationship")
+    (display:"vag roll her house")
+    (pic:"places/vag/girls house/exterior/exterior " + (npc:"vag exterior") + ".jpg","center","greyborder")
+    You head over to $her_name's place.
+    (masteraudio:'stopall')
+    (set:$ambience to "car ambience")
+    (display:"play ambience")
+    <div class='options'>
+    (link:"Next")[
+        (cs:"vag arrive")
+    ]
+    </div>
+}
+
+:: vag arrive
+{
+    (display:"vag roll her house")
+    (pic:"places/vag/girls house/exterior/exterior " + (npc:"vag exterior") + ".jpg","center","greyborder")
+    (set:$ambience to "bedroom")
+    (display:"play ambience")
+    (display:"npc screen update")
+    ($play:"sound","doorbell",1500)
+    You ring the bell and wait on her step.
+    (nl:2)
+    (if:(is_male:))[
+        (if:(npc:"traits") contains "bitch")[
+            (twerk:[She opens the door already talking about her day, and pulls you in by the wrist without breaking sentence.],[She leans on the door and looks at you for a second. "Hi." It comes out softer than she meant it to.],["Shoes off," she says, and then kisses you before you've got the first one undone.])
+        ]
+        (else-if:(npc:"traits") contains "slut")[
+            (twerk:[She's grinning before the door is all the way open. "There you are." She takes a fistful of your shirt and pulls.],[She opens the door in something she put on ten minutes ago. "Well? Get in."],[The door swings back and she's already walking off down the hall.])
+        ]
+        (else-if:(npc:"traits") contains "kind")[
+            (twerk:["Hi! Come in, it's freezing." She holds the door with both hands.],[She opens the door and immediately asks how you got here, and listens to the answer.],[She lets you past and touches your arm on the way. "I'm glad you called."])
+        ]
+        (else-if:(npc:"traits") contains "religious")[
+            (twerk:[She opens the door fast, like she was standing near it, and shuts it faster behind you.],[She glances past you at the street before she steps aside. "Come in."],[She says your name quietly and doesn't quite look at you until the door's closed.])
+        ]
+        (else:)[
+            (twerk:[She opens the door and smiles when she sees it's you. "Hey. Come in."],[The porch light comes on, then the door. "You found it okay?"],[She opens up with a towel in one hand and waves you through with the other.])
+        ]
+    ]
+    (else:)[
+        (if:(npc:"traits") contains "bitch")[
+            (twerk:[She answers with a glass already in her hand. "The good couch is mine."],["Finally," she says, and holds the door with her foot.],[She looks at your outfit before your face. "Okay. That's good. Come in."])
+        ]
+        (else-if:(npc:"traits") contains "kind")[
+            (twerk:[She hugs you on the doorstep before either of you says anything.],["Have you eaten?" She's decided you haven't before you answer.],[She gets you in out of the cold with a hand on your back, talking the whole way.])
+        ]
+        (else-if:(npc:"traits") contains "slut")[
+            (twerk:["Oh, I have things to tell you," she says instead of hello.],["Where have you been? Get in, I want to hear everything."],[She's barefoot on the hall tile with two glasses. One of them's yours.])
+        ]
+        (else-if:(npc:"traits") contains "religious")[
+            (twerk:[She opens the door and looks relieved it's you, then locks it again behind you out of habit.],["Sorry, it's a mess," she says, about a room that isn't.])
+        ]
+        (else:)[
+            (twerk:[She opens the door and lights up. "You found it okay? Come in."],[She's still tying her hair back, talking around the elastic in her teeth.],[She holds the door with her shoulder and grins. "Hey, you."])
+        ]
+    ]
+    <!-- Persona is a separate group from mood, so it gets its own clause rather
+         than an arm in the ladder above. Keep these to the doorway. -->
+    (if:(npc:"traits") contains "bimbo")[
+        (print:" ")(twerk:[She was on the phone when the bell went and ends the call mid-word.],[She hugs you in the doorway, then pulls back to grab your hair. "Wait. This is new."])
+    ]
+    (else-if:(npc:"traits") contains "rich")[
+        (print:" ")(twerk:[She takes your jacket before you offer it.],[The hallway smells like something expensive she lit an hour ago.])
+    ]
+    (else-if:(npc:"traits") contains "nerdy")[
+        (print:" ")(twerk:[There's a box half unpacked in the hall that she steps over without seeing.],["Sorry, sorry, ignore all of that," she says, of nothing you'd noticed.])
+    ]
+    (else-if:(npc:"traits") contains "sporty")[
+        (print:" ")(twerk:[Her hair's wet and there's a kit bag by the door she hasn't touched.],[She's eating out of a container standing up, and offers you half.])
+    ]
+    (nl:2)
+    <!--
+    The widest hook in the mod. A tagged passage that only prints adds a beat on
+    the doorstep; one that sets $vag_divert takes the whole evening somewhere
+    else, which is how a mod turns up at her house to find her already busy.
+    -->
+    (set:$vag_divert to "")
+    ($passage_tags:"vag_arrival")
+    (if:$vag_divert is not "")[
+        (set:_go to $vag_divert)
+        (set:$vag_divert to "")
+        <div class='options'>
+        (link:"Head inside")[
+            (cs:_go)
+        ]
+        </div>
+    ]
+    (else:)[
+        <div class='options'>
+        (link:"Head inside")[
+            (cs:"vag living room")
+        ]
+        </div>
+    ]
+}
+
+:: vag living room
+{
+    (set:$today_events to it + (a:"girl house arrival"))
+    (display:"vag load girl")
+    (display:"vag select relationship")
+    (display:"load relationship")
+    (display:"vag roll her house")
+    (set:$her_name to (npc:"name"))
+    (set:$vag_room to "living room")
+    (display:"vag house location params")
+    (set:$events to (a:))
+    (set:$ambience to "0")
+    (display:"play ambience")
+    (pic:"places/vag/girls house/living room/living room " + (npc:"vag living room") + ".jpg","center","greyborder")
+    <!--
+    The smell is stored on her record so it is the same place every time, the
+    same way the renders are. The second detail is deliberately NOT stored -
+    what's on the couch tonight should change between visits. Mapping is inline
+    because a helper passage would leave its temps travelling upward.
+    -->
+    (set:_smell to (cond:
+        (npc:"vag smell") is "1","lemons",
+        (npc:"vag smell") is "2","the candle she lights when she gets in",
+        (npc:"vag smell") is "3","clean laundry",
+        (npc:"vag smell") is "4","whatever she cooked earlier",
+        "cheap vanilla air freshener"
+    ))
+    (set:_visits to (safeget:$npc,"vag visits","num",0))
+    (set:_beenbefore to _visits > 0)
+    (set:_regular to _visits > 2)
+    (if:_regular)[
+        You know the way to the couch by now. It still smells like _smell in here, and (twirl:"the lamp in the corner is still the only one that works","there's still a blanket over the same arm of the couch","the TV's on with the sound off, the way she leaves it"). She drops down next to you without being asked.
+    ]
+    (else-if:_beenbefore)[
+        (upperfirst:$her_name)'s place smells like _smell, the way it did last time. (twirl:"The lamp in the corner is the only one on again.","There's a blanket over one arm of the couch.","The TV's on with the sound off.","Her shoes are where she stepped out of them, by the door.") You take the end of the couch you took last time, and she notices, and doesn't say anything about it.
+    ]
+    (else:)[
+        (upperfirst:$her_name)'s place smells like _smell. (twirl:"The lamp in the corner is the only one on.","There's a blanket over one arm of the couch.","The TV's on with the sound off.","Her shoes are where she stepped out of them, by the door.") She points you at the couch and takes the other end of it.
+    ]
+    (nl:2)
+    (npc_adjust:"vag visits",1)
+    (display:"vag save girl")
+    <!-- Last chance for a mod to take the evening somewhere else before the
+         menu goes up. -->
+    (set:$vag_divert to "")
+    ($passage_tags:"vag_living_room")
+    (if:$vag_divert is not "")[
+        (set:_go to $vag_divert)
+        (set:$vag_divert to "")
+        (cs:_go)
+    ]
+    (else:)[
+        (display:"vag living room options")
+    ]
+}
+
+:: vag living room options
+{
+    <!--
+    The hub, and the mod's main extension surface. The registry is rebuilt from
+    scratch on EVERY render rather than once on arrival - core registers its own
+    through `vag core activities`, then [vag_activities] lets anyone else add,
+    reorder or remove. Rebuilding is what makes a condition dynamic: an option
+    whose condition only becomes true partway through the evening still turns
+    up, which the old fixed topic list could not do.
+
+    One shot per activity, the way base paces `beach girl friend`: clicking a
+    link spends its id, and every route back here re-renders from what is left.
+    An entry that sets "repeat" opts out. The guy's three all end upstairs, so
+    his menu is a lead-up rather than a hub - but "Head home" is offered to him
+    too now, because a registered male option is under no obligation to finish
+    the evening the way core's three do.
+    -->
+    (set:$vag_registry to (a:))
+    (display:"vag core activities")
+    ($passage_tags:"vag_activities")
+
+    <div class='options'>
+    <!--
+    Sorted by walking the distinct "order" values in ascending order rather
+    than sorting the array itself, since (sorted:) will not order datamaps.
+    Entries sharing an order keep the sequence they registered in, so core's
+    own numbering stays stable and a mod that does not care where it lands
+    falls in at the default 100, after all of it.
+    -->
+    (if:$vag_registry's length > 0)[
+        (set:_orders to (sorted:...(unique:...(altered: _e via _e's "order", ...$vag_registry))))
+        (for: each _order, ..._orders)[
+            (for: each _entry, ...(find: _e where _e's "order" is _order, ...$vag_registry))[
+                (if:not ($vag_spent contains _entry's "id"))[
+                    (if:_entry's "gender" is "any"
+                        or (_entry's "gender" is "male" and (is_male:))
+                        or (_entry's "gender" is "female" and (is_fem:))
+                    )[
+                        (link:_entry's "label" + (cond:_entry's "emoji" is "","", " " + _entry's "emoji"))[
+                            (set:$vag_current_activity to _entry's "id")
+                            (unless:_entry's "repeat")[
+                                (set:$vag_spent to it + (a:_entry's "id"))
+                            ]
+                            (cs:_entry's "passage")
+                        ]
+                    ]
+                ]
+            ]
+        ]
+    ]
+    (link:"Head home")[
+        (cs:"vag go home")
+    ]
+    </div>
+}
+
+:: vag guy small talk
+{
+    (pic:"places/vag/girls house/living room/living room " + (npc:"vag living room") + ".jpg","center","greyborder")
+    (if:(npc:"traits") contains "bitch")[
+        (twerk:["My week has been a disaster," she says, and takes you through all of it.],[You ask about the photo on the shelf. You get ten minutes on it.],["Do not get me started on my neighbors." You get her started on her neighbors.])
+    ]
+    (else-if:(npc:"traits") contains "kind")[
+        (twerk:["How have you been? Actually been." She waits for the real answer.],[She tells you about her day in pieces, and you keep asking her for the next one.],[She pulls her knees up onto the cushion and talks about nothing much.])
+    ]
+    (else-if:(npc:"traits") contains "religious")[
+        (twerk:[She talks about anything except why you're here, and you let her.],[You get through the weather and her sister before her shoulders come down.],["Can I ask you something?" It turns out to be about your job.])
+    ]
+    (else-if:(npc:"traits") contains "slut")[
+        (twerk:["Okay, so, you know Danny." You do not know Danny. It doesn't matter.],[She's funny about people you've both met, and vicious about exactly one of them.])
+    ]
+    (else:)[
+        (twerk:[You talk about nothing, and she keeps the nothing going.],[She asks about your week, then talks through hers, and the couch gets smaller.],[The streetlight outside comes on and neither of you gets up to shut the curtain.])
+    ]
+    <!-- What she talks about is persona; how she talks to you was the mood
+         ladder above. She has one of each. -->
+    (if:(npc:"traits") contains "nerdy")[
+        (print:" ")(twerk:["Sorry, this is boring," she says, halfway through something that isn't.],[She takes three things off the shelf to show you and has a story for each.])
+    ]
+    (else-if:(npc:"traits") contains "sporty")[
+        (print:" ")(twerk:[She works at her shoulder with one hand the whole time she's talking.],["We lost," she says, and explains why well enough that you care.])
+    ]
+    (else-if:(npc:"traits") contains "rich")[
+        (print:" ")(twerk:["That was Lisbon. Or Porto." She can't remember which.],[Every story has a house in it somewhere.])
+    ]
+    (else-if:(npc:"traits") contains "bimbo")[
+        (print:" ")(twerk:[The subject changes four times and she doesn't notice any of them.],[Her phone goes. "Sorry, sorry, sorry," she says, to the phone.])
+    ]
+    (nl:2)
+    (set:$gain_friendship to (twist:1,2))
+    (display:"change relationship")
+    (display:"vag save girl")
+    <div class='options'>
+    (link:"Take her upstairs")[
+        (cs:"vag bedroom")
+    ]
+    </div>
+}
+
+:: vag guy drink
+{
+    (pic:"places/vag/girls house/living room/living room " + (npc:"vag living room") + ".jpg","center","greyborder")
+    <!--
+    She pours what she actually drinks. Her drink lives in (npc:"likes") using
+    the bar's own vocabulary, and whether YOU know it is a relationship tag that
+    `bar girl record reveal` writes, so an evening in either pays off knowing it
+    or teaches it to you for the bar later.
+
+    Resolution is inline rather than in a shared helper because both drink
+    passages would then be reading a temp promoted back out of a sub-passage.
+    See the note in `vag call check`.
+    -->
+    (set:_her_drink to (cond:
+        (npc:"likes") contains "wine","wine",
+        (npc:"likes") contains "fruity cocktail","fruity cocktail",
+        (npc:"likes") contains "beer","beer",
+        (npc:"likes") contains "whisky","whisky",
+        (npc:"likes") contains "tequila","tequila",
+        "none"
+    ))
+    (set:_fallback to (cond:
+        not ((npc:"dislikes") contains "wine"),"wine",
+        not ((npc:"dislikes") contains "beer"),"beer",
+        "fruity cocktail"
+    ))
+    <!-- Tequila shots are a bar thing. On a night in she reaches for the
+         fallback instead, unless tequila is what a guy came over for. -->
+    (set:_pour to (cond:
+        _her_drink is "none",_fallback,
+        (is_fem:) and _her_drink is "tequila",_fallback,
+        _her_drink
+    ))
+    (set:_drink_tag to (cond:_pour is "fruity cocktail","likes cocktails","likes " + _pour))
+    (set:_knew to _pour is _her_drink and $relationship contains "tags" and $relationship's "tags" contains _drink_tag)
+    (if:_pour is _her_drink and not _knew)[
+        (set:$reveal_topic to "drink type")
+        (display:"bar girl record reveal")
+    ]
+    <!-- Base's own alcohol table, from `bar buy drink purchase`. -->
+    (set:_strength to (cond:
+        _pour is "beer",(twist:12,15) / 10,
+        _pour is "tequila",(twist:18,20) / 10,
+        _pour is "wine",(twist:12,16) / 10,
+        _pour is "fruity cocktail",(twist:7,11) / 10,
+        (twist:16,17) / 10
+    ))
+    (if:_knew)[
+        (twerk:[She doesn't ask what you want. She already knows you know.],[You don't have to be offered. She just brings two.])
+        (print:" ")
+    ]
+    (if:_pour is "wine")[
+        (twerk:[She opens a bottle of red and pours two without asking.],[She comes back with two glasses and the bottle, and puts the bottle down within reach.])
+    ]
+    (else-if:_pour is "beer")[
+        (twerk:[She brings two bottles through and opens both on the edge of the counter.],[She hands you a cold one and drinks a third of hers standing up.])
+    ]
+    (else-if:_pour is "whisky")[
+        (twerk:["Neat, or are you going to disappoint me?" Two short glasses, no ice.],[She pours two fingers each and doesn't offer you anything to put in it.])
+    ]
+    (else-if:_pour is "fruity cocktail")[
+        (twerk:[She makes something in a blender that comes out pink and tastes like nothing.],["It's mostly juice," she says. It is not mostly juice.])
+    ]
+    (else:)[
+        (twerk:["Shots. Don't argue." She's already got the salt out.],[Two shots, lime, and a look that says she's counting.])
+    ]
+    (if:(npc:"traits") contains "religious")[
+        (print:" ")(twerk:[She waits a second before she picks hers up.],[Hers goes down faster than yours does.])
+    ]
+    (else-if:(npc:"traits") contains "bitch")[
+        (print:" ")(twerk:["Don't put that on the wood."],[She raises hers about an inch. That's the toast.])
+    ]
+    (else-if:(npc:"traits") contains "kind")[
+        (print:" ")(twerk:[She asks twice whether you actually wanted one.],[She finds you a coaster, then a second coaster.])
+    ]
+    (else-if:(npc:"traits") contains "slut")[
+        (print:" ")(twerk:[She tops you up before you've finished asking her not to.],["Keep up," she says.])
+    ]
+    (nl:2)
+    You drink it slowly. She keeps pace, and the room gets easier.
+    (nl:2)
+    <!-- Unreachable today, since the game won't let you turn back male while
+         pregnant, but the guard costs nothing if that ever changes. -->
+    (unless:(knows_preg:))[
+        (set:$gain to _strength)
+        (display:"drink alcohol")
+    ]
+    (set:$time_events to it + (a:"drink"))
+    (set:$gain_attraction to 1)
+    (set:$max_attraction to 12)
+    (set:$gain_friendship to 1)
+    (set:$max_friendship to 12)
+    (display:"girl alcohol effects")
+    (display:"change relationship")
+    (display:"vag save girl")
+    (display:"refresh stats")
+    <div class='options'>
+    (link:"Take her upstairs")[
+        (cs:"vag bedroom")
+    ]
+    </div>
+}
+
+:: vag guy upstairs
+{
+    (pic:"places/vag/girls house/living room/living room " + (npc:"vag living room") + ".jpg","center","greyborder")
+    (if:(npc:"traits") contains "slut")[
+        (twerk:[She doesn't sit down at all. She takes your hand off the arm of the couch and starts walking.],[She waits about four seconds for you to say something, decides you're not going to, and heads for the stairs.])
+    ]
+    (else-if:(npc:"traits") contains "bitch")[
+        (twerk:[She tells you she isn't going to sit here making conversation, and she's already on the second step when she says it.],[She raises an eyebrow at the couch, then at the stairs, and lets you work it out.])
+    ]
+    (else-if:(npc:"traits") contains "kind")[
+        (twerk:[She gets as far as offering you a drink, changes her mind about it, and takes your hand instead.],[She sits down next to you, looks at you for a second, and then stands back up and tugs you with her.])
+    ]
+    (else:)[
+        (twerk:[She doesn't bother with the small talk either. She just looks at you, and then at the stairs.],[Neither of you says much. She goes up first, and leaves the hall light off behind her.])
+    ]
+    (nl:2)
+    <div class='options'>
+    (link:"Follow her up")[
+        (cs:"vag bedroom")
+    ]
+    </div>
+}
+
+:: vag bedroom
+{
+    <!--
+    Also the "sex location passage" in the params above, so anything the
+    location system routes upstairs lands here rather than in another mod's
+    room. `$girl_fuck_context` is cleared because base's home-invite intro
+    reads it and a stale value would open the scene in your house.
+    -->
+    (set:$vag_room to "bedroom")
+    (display:"vag house location params")
+    (pic:"places/vag/girls house/bedroom/bedroom " + (npc:"vag bedroom") + ".jpg","center","greyborder")
+    (set:_quirk to (cond:
+        (npc:"vag bedroom quirk") is "1","too many pillows on the bed",
+        (npc:"vag bedroom quirk") is "2","clothes on the chair she never moves",
+        (npc:"vag bedroom quirk") is "3","a lamp on the floor instead of a table",
+        "a bookshelf with everything except books on it"
+    ))
+    <!-- `vag visits` was already incremented downstairs this evening, so one
+         visit means this is the first time up here. -->
+    (if:(safeget:$npc,"vag visits","num",0) > 1)[
+        Her bedroom is how you left it, down to _quirk. She shuts the door behind you with her heel.
+    ]
+    (else:)[
+        (upperfirst:$her_name)'s bedroom is (twirl:"as comfortable as downstairs","softer than the rest of the house","dim and warm"), and there's _quirk. She shuts the door behind you with her heel.
+    ]
+    (nl:2)
+    (set:$girl_fuck_context to "none")
+    (set:$ambience to "bedroom")
+    (display:"play ambience")
+    (display:"play sex music")
+    <!--
+    Note what this hook is NOT for. Base's `girl fuck` is already advised by
+    XCage, Pegged and Cucked, so being caged, pegged or cut out of your own
+    evening all happen on their own once the link below is taken - there is
+    nothing to route. This is for a mod that needs to get in FRONT of that,
+    or to replace the sex scene wholesale with one of its own.
+    -->
+    (set:$vag_divert to "")
+    ($passage_tags:"vag_bedroom")
+    (if:$vag_divert is not "")[
+        (set:_go to $vag_divert)
+        (set:$vag_divert to "")
+        <div class='options'>
+        (link:"Next")[
+            (cs:_go)
+        ]
+        </div>
+    ]
+    (else:)[
+        <div class='options'>
+        (link:"Next")[
+            (cs:"girl fuck")
+        ]
+        </div>
+    ]
+}
+
+:: vag chat
+{
+    (pic:"places/vag/girls house/living room/living room " + (npc:"vag living room") + ".jpg","center","greyborder")
+    (if:(npc:"traits") contains "kind")[
+        You talk for a long time, and it's the easy kind, where neither of you is working at it. By the end of it you're fairly sure she's a real friend and not just someone you know.
+        (set:$gain_friendship to (twist:1,4))
+    ]
+    (else-if:(npc:"traits") contains "slut")[
+        You talk for a long time and most of it is about who she's been sleeping with, which is funnier than it has any business being, though you do start to wish the conversation would go somewhere else.
+        (set:$gain_friendship to (twist:1,2))
+        (display:"vag chat slut tip")
+    ]
+    (else-if:(npc:"traits") contains "bitch")[
+        She's less sharp than usual, and she lets a couple of things go that she'd normally take apart. You're getting somewhere with her, slowly, on her schedule.
+        (set:$gain_friendship to (twist:1,2))
+    ]
+    (else-if:(npc:"traits") contains "religious")[
+        You talk for a long time, and she picks her way around a few subjects rather than through them, but she doesn't want you to leave and it shows.
+        (set:$gain_friendship to (twist:1,2))
+    ]
+    (else:)[
+        You talk for a long time, about her week and yours and everything neither of you would bother telling anybody else. You have more in common than you thought.
+        (set:$gain_friendship to (twist:1,3))
+    ]
+    <!-- Mood decided the warmth and the friendship above; persona decides what
+         the two of you actually spend the time on. -->
+    (if:(npc:"traits") contains "nerdy")[
+        (print:" ")You end up several subjects from where you started, which she seems delighted about.
+    ]
+    (else-if:(npc:"traits") contains "sporty")[
+        (print:" ")She talks with her hands and keeps almost knocking her glass over, and you move it twice without mentioning it.
+    ]
+    (else-if:(npc:"traits") contains "rich")[
+        (print:" ")Half of it is about people whose names you're clearly supposed to recognize, and she enjoys explaining them.
+    ]
+    (else-if:(npc:"traits") contains "bimbo")[
+        (print:" ")None of it goes anywhere. You have a good time anyway.
+    ]
+    (nl:2)
+    (display:"change relationship")
+    (display:"vag save girl")
+    (display:"vag living room options")
+}
+
+:: vag chat slut tip
+{
+    <!-- Routed through the widget rather than writing $blowjob_talent's xp
+         directly, so the player's current XP multipliers apply the way they do
+         for every other skill gain. -->
+    (if:(twist:1,5) is 1)[
+        (nl:1)
+        She does give you a couple of pointers you fully intend to use.
+        (set:$gain_base to (twist:1,3))
+        (display:"score multiplier recalc")
+        (gainxp:"blowjob")
+        (gain_blowjob:0)
+    ]
+}
+
+:: vag drink with her
+{
+    (pic:"places/vag/girls house/living room/living room " + (npc:"vag living room") + ".jpg","center","greyborder")
+    (set:_drunkbefore to (npc:"events") contains "vag drank")
+    (npc_add_unique:"events","vag drank")
+    <!--
+    Same resolution as `vag guy drink` and inline for the same reason. On a
+    girls' night `(is_fem:)` steers tequila to the fallback, so nobody is doing
+    shots on a Tuesday couch unless she has nothing else in.
+    -->
+    (set:_her_drink to (cond:
+        (npc:"likes") contains "wine","wine",
+        (npc:"likes") contains "fruity cocktail","fruity cocktail",
+        (npc:"likes") contains "beer","beer",
+        (npc:"likes") contains "whisky","whisky",
+        (npc:"likes") contains "tequila","tequila",
+        "none"
+    ))
+    (set:_fallback to (cond:
+        not ((npc:"dislikes") contains "wine"),"wine",
+        not ((npc:"dislikes") contains "beer"),"beer",
+        "fruity cocktail"
+    ))
+    (set:_pour to (cond:
+        _her_drink is "none",_fallback,
+        (is_fem:) and _her_drink is "tequila",_fallback,
+        _her_drink
+    ))
+    (set:_drink_tag to (cond:_pour is "fruity cocktail","likes cocktails","likes " + _pour))
+    (set:_knew to _pour is _her_drink and $relationship contains "tags" and $relationship's "tags" contains _drink_tag)
+    (if:_pour is _her_drink and not _knew)[
+        (set:$reveal_topic to "drink type")
+        (display:"bar girl record reveal")
+    ]
+    (set:_strength to (cond:
+        _pour is "beer",(twist:12,15) / 10,
+        _pour is "tequila",(twist:18,20) / 10,
+        _pour is "wine",(twist:12,16) / 10,
+        _pour is "fruity cocktail",(twist:7,11) / 10,
+        (twist:16,17) / 10
+    ))
+    (if:_pour is "wine")[
+        (twerk:[She opens a bottle of red. It does not last the evening.],[She comes back with two glasses and the bottle, and the bottle stays on the floor by your feet.],[You end up on the rug with your backs against the couch.])
+    ]
+    (else-if:_pour is "beer")[
+        (twerk:[She brings four bottles through at once. "Saves getting up."],[She opens yours on the counter edge and hands it over still cold.])
+    ]
+    (else-if:_pour is "whisky")[
+        (twerk:["I know. Nobody expects it." She pours two, neat.],[Two short glasses come out of a cupboard she has to reach for.])
+    ]
+    (else-if:_pour is "fruity cocktail")[
+        (twerk:[She makes something pink and enormous and puts two straws in it.],["I saw this on TV," she says, which is not reassuring.])
+    ]
+    (else:)[
+        (twerk:["We're doing shots. It's that kind of week." Salt, lime, the works.],[She lines them up on the coffee table with the seriousness of a woman who has done this before.])
+    ]
+    (if:_drunkbefore and not (knows_preg:))[
+        (print:" ")(twerk:[Yours is poured before you've sat down. She remembers.],[There's a second glass already out on the counter, which she will not be admitting to.])
+    ]
+    (else-if:_knew and not (knows_preg:))[
+        (print:" ")(twerk:[She doesn't ask. She knows you know.],[You knew before you got here what would be in the glass.])
+    ]
+    <!--
+    She still drinks hers, you don't. Gated on (knows_preg:) rather than
+    (is_preg:) because you cannot abstain from a pregnancy nobody has told you
+    about yet, which is how base gates it in `watch movie beers`.
+    -->
+    (if:(knows_preg:))[
+        (nl:2)
+        (if:(npc:"traits") contains "kind")[
+            (twerk:["Oh, god, sorry, no, not for you." She takes the glass back out of your hand before you've touched it, and comes back with a soda.],["I got you these," she says, and there is a whole four pack of soda in her fridge that was not there last time.])
+        ]
+        (else-if:(npc:"traits") contains "bitch")[
+            (twerk:["You get the boring one." She swaps yours for a soda without breaking sentence.],["Don't look at me like that, you can't have it." She hands you a soda instead.])
+        ]
+        (else-if:(npc:"traits") contains "slut")[
+            (twerk:["Ugh, right, you're off it." She pours you a soda and drinks yours as well as hers.],["I'll drink for both of us," she says, which sounds like a threat and turns out to be a plan.])
+        ]
+        (else-if:(npc:"traits") contains "religious")[
+            (twerk:[She puts a soda in front of you and quietly pours herself a much smaller glass than she meant to.],["That's probably best," she says, about the soda, and looks at her own glass for a second.])
+        ]
+        (else:)[
+            (twerk:["Right. Sorry." She puts the bottle down and gets you a soda instead.],[You get a soda in a wine glass, which she thinks is very funny.])
+        ]
+    ]
+    (else:)[
+        (if:(npc:"traits") contains "religious")[
+            (print:" ")(twerk:[Hers is smaller than yours. By the end of the night they're the same size.],["I don't usually," she says, twice, about two different glasses.])
+        ]
+        (else-if:(npc:"traits") contains "bitch")[
+            (print:" ")(twerk:[The first glass is entirely about what everyone you both know has done wrong.],["We're going to need this," she says, and she means the conversation.])
+        ]
+        (else-if:(npc:"traits") contains "slut")[
+            (print:" ")(twerk:[One glass in, she tells you something she has clearly never said out loud.],[She keeps topping you up and forgetting her own.])
+        ]
+        (else-if:(npc:"traits") contains "kind")[
+            (print:" ")(twerk:[She keeps asking if you're warm enough until you make her stop.],["Eat something," she says, and puts a bowl of something in your lap.])
+        ]
+    ]
+    (nl:2)
+    (unless:(knows_preg:))[
+        (set:$gain to _strength)
+        (display:"drink alcohol")
+    ]
+    (set:$time_events to it + (a:"drink"))
+    (set:$gain_friendship to (twist:1,3))
+    (set:$max_friendship to 18)
+    (display:"change relationship")
+    (display:"vag save girl")
+    (display:"refresh stats")
+    (display:"vag living room options")
+}
+
+:: vag preg talk
+{
+    <!--
+    Only offered past base's own eleven week threshold, so she can see it and
+    this is a friend catching up rather than a discovery. Base's
+    `girl talk pregnancy` is the bar version, where she has just found out and
+    reacts; by the time you are sitting on her couch that beat has happened.
+    -->
+    (pic:"places/vag/girls house/living room/living room " + (npc:"vag living room") + ".jpg","center","greyborder")
+    (if:(npc:"traits") contains "kind")[
+        (twerk:["Can I?" She waits for you to say yes before she puts her hand on your belly, and then goes quiet for a while.],["How are you sleeping?" It's the first thing anyone has asked you that wasn't about the baby.],[She asks what you're most scared about, and doesn't try to talk you out of the answer.])
+    ]
+    (else-if:(npc:"traits") contains "bitch")[
+        (twerk:["Okay, but are you actually okay?" She says it like an accusation. She means it kindly.],["You look enormous." A beat. "You look good. Both things."],["If he's useless about this, you tell me. I have a car and no morals."])
+    ]
+    (else-if:(npc:"traits") contains "slut")[
+        (twerk:["Okay, real question." She leans in. "Is it true about the hormones? Because I've heard things."],[She wants to know everything, in order, starting from the night it happened.],["Your tits are unbelievable right now and I need you to know that somebody noticed."])
+    ]
+    (else-if:(npc:"traits") contains "religious")[
+        (twerk:[She's careful about every question, and asks about the baby before she asks about the father.],["Do you have people?" she asks. "Around you, I mean. For after."],[She says she's been thinking about you, and you can tell she means in the praying sense.])
+    ]
+    (else:)[
+        (twerk:["Can I feel?" Her hand is warm and she keeps it there too long and neither of you minds.],[She asks how far along, then does the math out loud, then gets it wrong twice.],["Do you know what it is yet?" She has opinions about names either way.])
+    ]
+    <!-- Persona picks what she brings to it. Separate group from mood. -->
+    (if:(npc:"traits") contains "nerdy")[
+        (print:" ")(twerk:[She has read about this. She has read a concerning amount about this.],["It's the size of a mango this week," she says, off the top of her head.])
+    ]
+    (else-if:(npc:"traits") contains "rich")[
+        (print:" ")(twerk:[She names a hospital, and then a doctor at that hospital, and offers to make a call.],[She has already thought about what to buy you and it is too much.])
+    ]
+    (else-if:(npc:"traits") contains "sporty")[
+        (print:" ")(twerk:["You should still be walking. Gently. I'll come with you."],[She wants to know what you're allowed to do and what you're not, and takes the answer seriously.])
+    ]
+    (else-if:(npc:"traits") contains "bimbo")[
+        (print:" ")(twerk:["Wait, so it can hear us?" She talks directly to your belly for a full minute.],[She's already picked a name. It is a terrible name and she is very committed to it.])
+    ]
+    (nl:2)
+    (set:$gain_friendship to (twist:1,3))
+    (set:$max_friendship to 20)
+    (display:"change relationship")
+    (display:"vag save girl")
+    (display:"vag living room options")
+}
+
+:: vag presentation look
+{
+    <!--
+    Her version of `beach girl friend presentation look`, on a couch instead of
+    a beach towel. Same presentation-system checks, same rule that this is one
+    conversational beat and then back to the menu.
+    -->
+    (pic:"places/vag/girls house/living room/living room " + (npc:"vag living room") + ".jpg","center","greyborder")
+    (set:_look_topic to "general")
+    (if:(synergy-active:"clean_girl"))[(set:_look_topic to "clean_girl")]
+    (if:(synergy-active:"coquette_soft_girl"))[(set:_look_topic to "coquette_soft_girl")]
+    (if:(synergy-active:"sporty"))[(set:_look_topic to "sporty")]
+    (if:(synergy-active:"bimbo"))[(set:_look_topic to "bimbo")]
+    (if:(looks-thirsty:))[(set:_look_topic to "looks_thirsty")]
+    (if:(put-together:) <= 4)[(set:_look_topic to "needs_polish")]
+
+    (if:_look_topic is "clean_girl")[
+        (twerk:[She leans in and studies your skin like she's thinking of buying it. "What are you using? Don't say water and good genes, I'll throw you out."],["You always look like you just got out of a very expensive shower." She pulls her feet up under her. "It's rude."],[She studies you for a second. "Nothing on your face is trying too hard. That's the whole trick and nobody can do it."])
+    ]
+    (else-if:_look_topic is "coquette_soft_girl")[
+        (twerk:[She puts both hands over her mouth. "You came over dressed like *that*? For me? I'm going to cry."],["This is so soft," she says, taking a handful of your sleeve. "I want to live in whatever this is."],[She tilts her head at you from the other end of the couch. "You look like the girl in the film who gets the boy. Don't argue with me."])
+    ]
+    (else-if:_look_topic is "sporty")[
+        (twerk:[She pokes your arm. "Okay, when did this happen. You're solid."],["You look disgustingly healthy," she says, reaching past you for her glass. "I hate it. Keep doing it."],[She looks you up and down. "You came straight from somewhere, didn't you. You've got that glow people get from exercise, which I know about from television."])
+    ]
+    (else-if:_look_topic is "bimbo")[
+        (twerk:[She squeals. "You look so PRETTY. I can't even be jealous, it's too much."],["Babe, you're actually glowing." She grabs both your hands. "Tell me everything you did today, in order."],[She bites her lip and grins. "If you'd shown up looking like this anywhere else I'd have lost you for the night."])
+    ]
+    (else-if:_look_topic is "looks_thirsty")[
+        (if:(npc:"traits") contains "bitch")[
+            (twerk:[She raises an eyebrow. "All that for a night in with me? Bold."],["You didn't have to dress for the neighbors," she says, and goes back to her drink. "But sure."])
+        ]
+        (else:)[
+            (twerk:[She laughs. "Who was that for? Because it wasn't for my couch."],["You look incredible and completely wasted on me," she says, delighted about it anyway.],[She shakes her head. "You walked past somebody on the way here and ruined their evening, and you know it."])
+        ]
+    ]
+    (else-if:_look_topic is "needs_polish")[
+        (twerk:[She reaches over and fixes your collar without being asked. "There. You always come in slightly crooked."],["Long day?" She smiles. "You look fine. Sit down, you're allowed to look tired at my house."],[She licks her thumb and gets something off your cheek before you can stop her.])
+    ]
+    (else-if:(sluttiness:) >= 8)[
+        (if:(npc:"traits") contains "bitch")[
+            (twerk:[She looks at your outfit for a long moment. "Confident," she says, in her way.],["That's a lot of you," she says, and refills your glass, which is the closest she gets to approval.])
+        ]
+        (else-if:(npc:"traits") contains "slut")[
+            (twerk:[She whistles. "Where have you been all week dressed like that, and why wasn't I invited?"],["I don't own anything this brave," she says, and means it as the highest compliment she has.])
+        ]
+        (else-if:(npc:"traits") contains "kind")[
+            (twerk:[She looks you over and smiles, then hesitates. "You looked after yourself getting here, right? It's late out."],["You look gorgeous," she says warmly, and then makes you promise to text her when you get home.])
+        ]
+        (else:)[
+            (twerk:[She sits back. "Well. You dressed for something. Was it me?"],["That is not a staying-in outfit," she says, laughing, "and I'm honored."])
+        ]
+    ]
+    (else:)[
+        (twerk:[She looks you over from the other end of the couch. "That color's good on you. I'd never have thought of it."],["You look nice," she says, and then adds, "I mean it, I'm not being polite."],[She points at you with her glass. "Every time. You just put things on and they work. I plan for an hour and look like a laundry pile."])
+    ]
+    (nl:2)
+    (set:$gain_friendship to 1)
+    (set:$max_friendship to 15)
+    (display:"change relationship")
+    (display:"vag save girl")
+    (display:"vag living room options")
+}
+
+:: vag presentation nails
+{
+    (pic:"places/vag/girls house/living room/living room " + (npc:"vag living room") + ".jpg","center","greyborder")
+    (set:_has_hand_nails to (presentation-has-nails:"hands"))
+    (set:_has_toe_nails to false)
+    (if:(presentation-toes-visible:))[
+        (if:(presentation-has-nails:"feet"))[
+            (set:_has_toe_nails to true)
+        ]
+    ]
+    (set:_hand_label to (presentation-nail-label:"hands"))
+    (set:_toe_label to (presentation-nail-label:"feet"))
+    (set:_hand_chips to (presentation-nail-chips:"hands"))
+    (set:_toe_chips to (presentation-nail-chips:"feet"))
+    (set:_hand_quality to (presentation-nail-quality:"hands"))
+    (set:_toe_quality to (presentation-nail-quality:"feet"))
+    (set:_respect_nails to false)
+
+    (if:_has_hand_nails)[
+        (if:_hand_chips > 0)[
+            (twerk:[She takes your hand and turns it over under the lamp. "Oh, these were lovely and you've destroyed them."],["Chipped," she says, holding your fingers up. "Mine are worse. We're both a disgrace."],[She winces at your nails and then laughs. "It happens. Don't pick at them, it makes it worse."])
+        ]
+        (else-if:_hand_quality >= 60)[
+            (twerk:[She catches your hand mid-sentence. "_hand_label. Okay, these are perfect, where did you go?"],[She turns your hand over twice. "_hand_label suits you so much it's annoying."],[She holds your fingers out at arm's length. "Look at that. _hand_label, and not a single wobble on the edges. Teach me."])
+            (set:_respect_nails to true)
+        ]
+        (else:)[
+            (twerk:[She glances at your hands. "You did them yourself, didn't you. It's sweet, I like it."],["Little bit of color," she says approvingly. "It counts. It always counts."],[She nods at your nails. "Cute. You bothered, which is more than I did."])
+        ]
+    ]
+    (if:_has_toe_nails)[
+        (if:_toe_chips > 0)[
+            (twerk:[She looks down at your feet on her rug. "Your pedicure has been through something."],["We're redoing those," she says, pointing at your toes with her glass. "Not tonight. But we are."])
+        ]
+        (else-if:_toe_quality >= 60)[
+            (twerk:[She looks at your feet and makes a small offended noise. "_toe_label toes as well? You're showing off."],["_toe_label," she says, impressed. "Nobody was even going to see those. That's dedication."])
+            (set:_respect_nails to true)
+        ]
+        (else:)[
+            (twerk:[She glances down. "Cute toes. Simple's fine."],[She wiggles her own bare toes against the rug. "Ours nearly match. Mine are worse, obviously."])
+        ]
+    ]
+    (unless:_has_hand_nails or _has_toe_nails)[
+        (twerk:[She takes your hand, looks at your bare nails, and puts it back down without a word.],["Nothing on these," she says, turning your hand over. "We should fix that some evening."])
+    ]
+    (nl:2)
+    (if:_respect_nails)[
+        (set:$gain_respect to 1)
+        (set:$max_respect to 8)
+        (display:"change relationship")
+    ]
+    (set:$gain_friendship to 1)
+    (set:$max_friendship to 15)
+    (display:"change relationship")
+    (display:"vag save girl")
+    (display:"vag living room options")
+}
+
+:: vag makeup start
+{
+    <!--
+    Base's makeup activity does all the work. `$after_makeup` is the hook it
+    already honors - `post makeup` navigates there and clears it - so the
+    minigame runs unmodified and hands control straight back to her couch.
+    -->
+    (set:_donebefore to (npc:"events") contains "vag makeup")
+    (npc_add_unique:"events","vag makeup")
+    (pic:"places/vag/girls house/living room/living room " + (npc:"vag living room") + ".jpg","center","greyborder")
+    <!--
+    Every girl has a signature look. `bar girl set looks` fires the
+    [bar_girl_makeup] tag so a modded girl's own declaration wins, then fills in
+    anyone still missing from her traits, so this is safe to call for any girl
+    and always leaves her with something to teach.
+    -->
+    (display:"bar girl set looks")
+    (set:_look to (cond:$bar_girl_looks contains (npc:"id"),(npc:"id") of $bar_girl_looks,"none"))
+    (set:_teaching to _look is not "none" and (datatype:$known_looks) is array and not ($known_looks contains _look))
+    <!--
+    Basic Everyday is the whole foundation of the makeup system, not just one
+    look among many: `mountKnownLooksUI` returns early unless the player knows
+    it, so a girl who teaches you her signature look first leaves you with a
+    Known Looks panel that renders nothing at all. Alexia's `makeup stepsis 01`
+    is the game's intro to this, and if the player never went through it she has
+    to cover the basics before anything else.
+    -->
+    (set:_needs_basics to not ((datatype:$known_looks) is array and $known_looks contains "Basic Everyday"))
+    <!-- What she owns and how she works is persona; how she is with you while
+         she does it is mood. -->
+    (if:(npc:"traits") contains "bimbo")[
+        (twerk:[She has an entire case of it and she brings the whole thing through, then sits you down facing her with your knees touching.],["Oh, finally," she says, and comes back from the bathroom with more products than you have ever owned.])
+    ]
+    (else-if:(npc:"traits") contains "nerdy")[
+        (twerk:[She explains the reasoning behind every single step, and the reasoning is genuinely good.],[Her products are laid out in an order. There is definitely a spreadsheet.])
+    ]
+    (else-if:(npc:"traits") contains "rich")[
+        (twerk:[Everything she opens is small, heavy, and older than you are.],[She uses about four things and the result looks like an hour's work.])
+    ]
+    (else-if:(npc:"traits") contains "sporty")[
+        (twerk:[She owns four things and does more with them than you manage with a full bag.],[Most of what she reaches for is the waterproof kind, for reasons she explains cheerfully.])
+    ]
+    (else:)[
+        (twerk:[She drags the lamp over by its cord and angles it at you.],[She digs her bag out from under the couch and lays things out on the cushion between you.],[She kneels up on the couch in front of you, close enough that you have to pick somewhere else to look.])
+    ]
+    (if:(npc:"traits") contains "bitch")[
+        (print:" ")(twerk:["I've been wanting to do this to you for weeks," she says, and is then unexpectedly gentle about it.],["Don't talk." She works fast, and never once asks if you're comfortable.])
+    ]
+    (else-if:(npc:"traits") contains "kind")[
+        (print:" ")(twerk:[She talks you through each step as she goes so you can copy it later.],["Close." A pause. "Open. Look up. Good."])
+    ]
+    (else-if:(npc:"traits") contains "religious")[
+        (print:" ")(twerk:[She's careful with you, and quiet, and she doesn't rush any of it.],["Less is better," she says, and goes lighter than you asked for.])
+    ]
+    (else-if:(npc:"traits") contains "slut")[
+        (print:" ")(twerk:[She does your eyes heavier than you'd have dared. "Trust me."],[She keeps leaning in closer than the job needs, and stays there.])
+    ]
+    (if:_donebefore)[
+        (print:" ")(twerk:[She doesn't ask what you want this time. She's decided.],[You sit down in the same spot without either of you mentioning it.])
+    ]
+    (nl:2)
+    <!--
+    If you already know her look she just does it and the beat is over. If you
+    don't, the doing becomes the teaching, and `vag makeup teach` hands off to
+    the bar's own per-girl scene, which grants the look at the end.
+    -->
+    (if:_needs_basics)[
+        (if:(npc:"traits") contains "bitch")[
+            (twerk:["Hold on." She takes your chin and turns your face to the light. "You've never done this properly in your life, have you."],[She sits back on her heels. "Wait. Do you actually know how to do any of this?" You don't.])
+        ]
+        (else-if:(npc:"traits") contains "kind")[
+            (twerk:["Have you ever been shown how to do this? Properly, I mean."],[She catches something in your face. "Nobody's ever taught you, have they. Okay. We're starting at the beginning."])
+        ]
+        (else:)[
+            (twerk:["Okay, stop. We're doing this from the top."],[She puts the brush down. "Before anything else. The basics. Everyone starts here."])
+        ]
+        (nl:2)
+        <div class='options'>
+        (link:"Let her start at the beginning")[
+            (cs:"vag makeup basics")
+        ]
+        </div>
+    ]
+    (else-if:_teaching)[
+        (if:(npc:"traits") contains "kind")[
+            (twerk:["Wait, watch what I'm doing. You could do this yourself."],["Do you want to learn it? It's easier than it looks, I promise."])
+        ]
+        (else-if:(npc:"traits") contains "bitch")[
+            (twerk:["Pay attention. I'm not doing this for you every week."],["Watch. I'll say it once."])
+        ]
+        (else:)[
+            (twerk:["Okay, watch, because this is the whole trick."],[She taps the mirror. "Look at me doing it, not at you. I want you to be able to do this."])
+        ]
+        (nl:2)
+        <div class='options'>
+        (link:"Watch what she's doing")[
+            (cs:"vag makeup teach")
+        ]
+        </div>
+    ]
+    (else:)[
+        (set:$after_makeup to "vag makeup return")
+        <div class='options'>
+        (link:"Let her")[
+            (cs:"Do your makeup")
+        ]
+        </div>
+    ]
+}
+
+:: vag makeup basics
+{
+    <!--
+    The game's own on-ramp, taught by her instead of Alexia. Same three
+    products and the same grant as `makeup stepsis 01`, because Basic Everyday
+    is what every later makeup check keys off - including the Known Looks
+    panel, which renders nothing at all without it.
+
+    Products are read off the registry rather than hardcoded, so if base ever
+    changes what Basic Everyday needs this follows.
+    -->
+    (pic:"places/vag/girls house/living room/living room " + (npc:"vag living room") + ".jpg","center","greyborder")
+    (display:"makeup")
+    (if:(npc:"traits") contains "bimbo")[
+        (twerk:["Okay so you need THREE things. Three! That's it!" She holds up four fingers.],["This is the easy one. This is the one I do when I'm hungover."])
+    ]
+    (else-if:(npc:"traits") contains "nerdy")[
+        (twerk:[She lines the three of them up in order on the cushion. "Sequence matters. That's the whole thing people get wrong."],["Three products. There's a reason it's three."])
+    ]
+    (else-if:(npc:"traits") contains "bitch")[
+        (twerk:["Three things. If you can't manage three things I can't help you."],[She sets them down one at a time, hard, like she's making a point.])
+    ]
+    (else:)[
+        (twerk:[She picks three things out of the pile and pushes the rest away. "Ignore all of that for now."],["Foundation, mascara, lip balm. That's a face. Everything else is decoration."])
+    ]
+    (nl:2)
+    <!-- Slot order comes from the look itself, and the notifications match the
+         numbering the minigame will show. -->
+    (set:_basic to (find:_entry where _entry's "look" is "Basic Everyday", ...$looks))
+    (if:_basic's length > 0)[
+        (set:_slot to 0)
+        (for: each _item, ...((1st of _basic)'s "order"))[
+            (set:_slot to it + 1)
+            (if:(datanames:$makeup) contains _item)[
+                (if:$makeup's _item < 5)[(set:$makeup's _item to 5)]
+            ]
+            ($notification_still:"Use " + _item + " in Slot " + (text:_slot))
+        ]
+        ($notification_still:"She gave you enough of her own for 5 uses. Get more at Bonwit Teller...")
+    ]
+    (nl:1)
+    (if:(npc:"traits") contains "kind")[
+        (twerk:["That's it. That's the whole thing." She looks delighted with you. "Now you do it."],["You've got this. Take the mirror, I'll watch."])
+    ]
+    (else-if:(npc:"traits") contains "bitch")[
+        (twerk:["Your turn. Try not to embarrass me."],["Go on. I'll tell you if it's bad, and it will be."])
+    ]
+    (else:)[
+        (twerk:["Okay. Your turn."],[She hands you the mirror and sits back. "Show me."])
+    ]
+    (nl:2)
+    (set:$known_looks to it + (a:"Basic Everyday"))
+    ($notification_still:"Makeup look unlocked: Basic Everyday!")
+    (unless:$today_events contains "vag learned look")[
+        (set:$today_events to it + (a:"vag learned look"))
+    ]
+    (set:$gain_friendship to 2)
+    (set:$max_friendship to 15)
+    (display:"change relationship")
+    (display:"vag save girl")
+
+    <div class='options'>
+    (link:"Here goes nothing...")[
+        (set:$after_makeup to "vag makeup return")
+        (cs:"Do your makeup")
+    ]
+    </div>
+}
+
+:: vag makeup teach
+{
+    <!--
+    The bar's teaching scene, verbatim dispatch. `bar girl makeup <id>` is a
+    $bargirl_passage hook keyed on HER, so a modded girl who ships her own
+    version gets it here too rather than only at the bar. Whichever scene runs,
+    it ends by granting the look, so nothing is unlocked twice.
+    -->
+    (pic:"places/vag/girls house/living room/living room " + (npc:"vag living room") + ".jpg","center","greyborder")
+    (display:"bar girl set looks")
+    ($bargirl_passage:"bar girl makeup",[{
+        (display:"girl talk makeup " + (npc:"id") of $bar_girl_looks)
+    }],[{
+        (display:"girl talk makeup generic")
+    }])
+    (nl:2)
+    <!--
+    The scene above granted the look, but the minigame spends YOUR products, so
+    a recipe you have nothing for is a look you cannot actually wear. Top up
+    whatever the order calls for and you are out of, at the same 5 uses Alexia
+    hands over when she teaches you your first one.
+
+    `$looks` is built on demand by the `makeup` passage rather than at init, so
+    it has to be displayed before the registry can be searched. That is base's
+    own idiom - `known looks` opens the same way.
+    -->
+    (display:"makeup")
+    (set:_taught_look to (cond:$bar_girl_looks contains (npc:"id"),(npc:"id") of $bar_girl_looks,"none"))
+    (set:_recipes to (find:_entry where _entry's "look" is _taught_look, ...$looks))
+    (if:_recipes's length > 0)[
+        (set:_gifted to (a:))
+        (for: each _item, ...((1st of _recipes)'s "order"))[
+            (if:(datanames:$makeup) contains _item)[
+                (if:$makeup's _item < 1)[
+                    (set:$makeup's _item to it + 5)
+                    (set:_gifted to it + (a:_item))
+                ]
+            ]
+        ]
+        (if:_gifted's length > 0)[
+            (twerk:[She digs through her bag and presses a few things into your hands. "You'll need these. I've got spares of everything."],["Take these." She won't hear an argument about it. "I buy two of everything, it's a problem."])
+            (nl:1)
+            ($notification_still:"She gave you enough for 5 uses: " + (joined:", ",..._gifted))
+            (nl:1)
+        ]
+    ]
+    <!-- Guarded because the basics path may already have set it this evening,
+         and `vag makeup return` only removes one copy. -->
+    (unless:$today_events contains "vag learned look")[
+        (set:$today_events to it + (a:"vag learned look"))
+    ]
+    (set:$gain_friendship to 1)
+    (set:$max_friendship to 20)
+    (display:"change relationship")
+    (display:"vag save girl")
+    (set:$after_makeup to "vag makeup return")
+    <div class='options'>
+    (link:"Try it yourself")[
+        (cs:"Do your makeup")
+    ]
+    </div>
+}
+
+:: vag makeup return
+{
+    <!-- `Do your makeup` runs a whole screen of its own and moves the player to
+         "Your Bedroom", so her record and the location both get put back before
+         anything reads them. -->
+    (display:"vag load girl")
+    (display:"vag select relationship")
+    (display:"load relationship")
+    (set:$vag_room to "living room")
+    (display:"vag house location params")
+    (display:"npc screen update location")
+    (set:$ambience to "0")
+    (display:"play ambience")
+    (pic:"places/vag/girls house/living room/living room " + (npc:"vag living room") + ".jpg","center","greyborder")
+    (set:_taught to $today_events contains "vag learned look")
+    (set:_coaching to (clamp:(round:$relationship's "friendship" / 3),1,5))
+    (if:(npc:"traits") contains "bitch")[
+        (twerk:[She turns you toward the mirror by the door and watches your face instead of your reflection.],["There," she says, sitting back. "Now you look like you meant it."])
+    ]
+    (else-if:(npc:"traits") contains "kind")[
+        (twerk:[She holds your face in both hands a second longer than she needs to. "Oh, look at you."],[She shows you the mirror and looks so pleased that you can't quite look at it properly.])
+    ]
+    (else:)[
+        (twerk:[She hands you the mirror and pretends not to watch you find your own face in it.],["Okay, that's you," she says, and sits back looking satisfied.])
+    ]
+    (nl:2)
+    (if:_taught)[
+        You could do that again on your own now, near enough.
+        (set:$today_events to it - (a:"vag learned look"))
+        (set:_coaching to it + 2)
+    ]
+    (else:)[
+        You picked up more from watching her than you would have working it out alone.
+    ]
+    (nl:2)
+    (set:$gain_base to _coaching)
+    (display:"makeup gain xp")
+    (set:$gain_friendship to 1)
+    (set:$max_friendship to 18)
+    (display:"change relationship")
+    (display:"vag save girl")
+    (display:"vag living room options")
+}
+
+:: vag movie invite
+{
+    <!--
+    The movie system is already partner-generic - `set girl npc movie prefs`
+    only ever touches $npc, and (enjoymovie:) is a macro - so this borrows the
+    whole thing and only supplies the partner and the room. If you brought a
+    tape you pick it; if you didn't, she picks off her own shelf.
+    -->
+    (pic:"places/vag/girls house/living room/living room " + (npc:"vag living room") + ".jpg","center","greyborder")
+    (display:"set girl npc movie prefs")
+    (display:"vag save girl")
+    (display:"movie night enjoyment tracker initialize or reset")
+    <!-- Her record remembers the two of you have done this, so the second one
+         is a habit rather than an occasion. -->
+    (if:(npc:"events") contains "vag movie night")[
+        (twerk:[She's up and dimming the lamp before you've finished suggesting it.],["Again?" She's already moving the blanket off the couch. "Yeah, okay, again."])
+        (nl:2)
+    ]
+    (npc_add_unique:"events","vag movie night")
+    (if:$movies_rented's length > 0)[
+        (twerk:[She spots the tape before you've got your bag open, and is already reaching for the remote.],["You brought one?" She sounds far too pleased about it. "Put it on, put it on."],[She takes the tape off you, reads the back of it out loud in a voice, and puts it in anyway.])
+        (nl:2)
+        (set:$vag_movie_her_tape to "false")
+        <!-- Own grid rather than base's `watch display movies`: that one routes
+             through `watch select movie`, which hardcodes (cs:"watch movie")
+             and would drop the player back into the at-home movie flow. -->
+        (display:"load movie database owned")
+        <div class="grid-container grid-fourth borderless">
+        (for: each _movie, ...$movie_database)[
+            (link:(pic:"ui/items/vhs/" + _movie's id + "_a.jpg","portrait","borderless"))[
+                (set:$current_movie_id to (text:_movie's id))
+                (display:"movie get info")
+                ($play:"sound","vhs " + (text:(twist:1,3)))
+                (display:"lights out")
+                (link:"Settle in")[(cs:"vag movie watch")]
+            ]
+        ]
+        </div>
+    ]
+    (else:)[
+        (twerk:[She kneels down at the shelf under the TV and reads titles out until one of them makes you both stop.],[She pulls something out without looking. "This one. Trust me."],[She goes through her shelf twice before she commits to anything.])
+        (nl:2)
+        (set:$vag_movie_her_tape to "true")
+        (display:"load all movies")
+        <!--
+        She picks something she'd actually enjoy. Scoring every candidate
+        against her own `mprefs` with the same (enjoymovie:) the results screen
+        uses means her choice and her reaction can't contradict each other.
+
+        Weighted rather than filtered: anything she'd like is in the pool, a
+        favorite is in three times, and anything she has already seen drops to
+        one entry. So a rewatch stays possible, just less likely, and there is
+        a fallback if her tastes somehow rule out the whole shelf.
+        -->
+        (if:(datanames:$npc) contains "mprefs")[
+            (set:_seen to (cond:(datanames:$npc) contains "mseen",$npc's "mseen",(a:)))
+            (set:_pool to (a:))
+            (for: each _candidate, ...$movie_database)[
+                (set:_score to (enjoymovie:$npc's "mprefs",0,_candidate)'s "enjoyment")
+                (if:_score > 0)[
+                    (set:_weight to (cond:_score > 9,3,_score > 4,2,1))
+                    (if:_seen contains (text:_candidate's id))[(set:_weight to 1)]
+                    (set:_pool to it + (a:_candidate))
+                    (if:_weight > 1)[(set:_pool to it + (a:_candidate))]
+                    (if:_weight > 2)[(set:_pool to it + (a:_candidate))]
+                ]
+            ]
+        ]
+        (else:)[
+            (set:_pool to (a:))
+            (set:_seen to (a:))
+        ]
+        (if:_pool's length is 0)[(set:_pool to $movie_database)]
+        (set:_her_pick to (twirl:..._pool))
+        (set:$current_movie_id to (text:_her_pick's id))
+        (display:"movie get info")
+        (if:_seen contains (text:$current_movie's id))[
+            (twerk:["I've seen this about nine times," she says, entirely unapologetic. "It's a comfort thing."],["Don't judge me." She's already got it out of the case.])
+        ]
+        (else:)[
+            (twerk:[She reads the back of the case out loud, decides it's promising, and puts it in.],["I've been saving this one," she says, which may or may not be true.])
+        ]
+        (nl:1)
+        ($notification_still:"She puts on " + $current_movie's title + ".")
+        <div class='options'>
+        (link:"Dim the lights")[
+            (display:"lights out")
+            (link:"Settle in")[(cs:"vag movie watch")]
+        ]
+        </div>
+    ]
+}
+
+:: vag movie watch
+{
+    <!--
+    `lights on` restores whatever palette was stashed by `lights out` when the
+    tape went in, rather than resetting to a default, so the evening carries on
+    in the player's own theme. It also degrades safely if `lights out` never
+    ran - `updatepalette` falls back to the stored palette when its temp key is
+    empty. Modelled on `office/hailey/visit.twee`, which is base's own movie
+    that is only part of an evening rather than the whole night.
+    -->
+    (pic:"places/vag/girls house/living room/living room " + (npc:"vag living room") + ".jpg","center","greyborder")
+    ($play:"sound","vhs insert")
+    (unless:$vag_movie_her_tape is "true")[
+        (set:$movies_rented to (remove:$movies_rented,$current_movie's id,1))
+    ]
+    (set:$vag_movie_her_tape to "false")
+
+    [($notification_still:"Tonight you're watching " + $current_movie's title + ".")
+    (set:$current_location to (npc:"name") + "'s House")
+    (display:"npc screen update location")
+    (display:"set your movie prefs")
+    (replacetrack:"soundbite","aud/se/movies/soundbites/" + $current_movie's id + ".mp3")
+    ($play:"sound","soundbite")
+    ]<text|
+    (replace:?right_options)[
+        (pic:"ui/items/vhs/" + (text:$current_movie's id) + "_a.jpg","portrait")
+    ]
+    (link:"Next")[
+        (display:"lights on")
+        (replace:?text)[
+            (display:"vag movie results")
+        ](nl:1)
+        (link:"Movie stats...")[(display:"movie stats")]
+        (display:"vag living room options")
+    ]
+}
+
+:: vag movie results
+{
+    (display:"watch movie alone your results")
+    (set:$friend_satisfaction to (enjoymovie:$npc's "mprefs",0,$current_movie))
+    (show_tooltip:[
+        (if:$friend_satisfaction's enjoyment > 0)[
+            ($notification_still:$her_name + " enjoyed " + $current_movie's title + "! (" + (text:(round:$friend_satisfaction's enjoyment)) + " enjoyment points)")
+        ]
+        (else:)[
+            ($notification_still:$her_name + " didn't really enjoy " + $current_movie's title + "... (" + (text:(round:$friend_satisfaction's enjoyment)) + " enjoyment points)")
+        ]
+    ],[
+        (display:"vag movie enjoyment")
+    ])
+    (display:"vag movie benefits")
+    (set:$npc's "mseen" to (unique:...($npc's "mseen" + (a:$current_movie's id))))
+    (display:"vag save girl")
+    (set:$movie_partner_name to $her_name)
+    (set:$movie_partner_satisfaction to $friend_satisfaction)
+    (display:"movie apply partner taste drift")
+    (replace:?right_options)[]
+}
+
+:: vag movie enjoyment
+{
+    (if:$npc's "mseen" contains $current_movie's id)[
+        ($notification_still:"Her enjoyment decreased since she's already seen it...")
+    ]
+    (if:$is_raining)[(display:"The Rain In Spain Trigger")(set:$friend_satisfaction's enjoyment to it + 10)<mark>+10 rainy movie night bonus! 🌧️</mark>(print:" ")]
+    (if:$time_events contains "popcorn")[
+        (set:$friend_satisfaction's enjoyment to it + 5)<mark>+5 popcorn bonus! 🍿</mark>(print:" ")
+    ]
+    (if:$time_events contains "drink")[
+        (set:$friend_satisfaction's enjoyment to it + 5)<mark>+5 drinks bonus! 🍷</mark>(print:" ")
+    ]
+    (for: each _factor, ...(factors of $friend_satisfaction))[
+        (if: _factor's impact > 0)[
+            (print: (cond:
+                _factor's factor is "hotness", "She LOVED the steamy scenes... 🥵",
+                _factor's factor is "chills", "The scares totally got her! 😱",
+                _factor's factor is "thrills", "She's all about that action... 💥",
+                _factor's factor is "laughs", "She cracked up so much... 😂",
+                _factor's factor is "cheese", "She's got a thing for cheese... 🧀",
+                _factor's factor is "weirdness", "The weirder, the better for her. 🌀",
+                _factor's factor is "romance", "She's a sucker for romance... 💕",
+                _factor's factor is "nerdiness", "Nerdy stuff is her guilty pleasure for sure. 🤓",
+                _factor's factor is "heartwarming", "She loves a good heart-melting moment. ❤️",
+                _factor's factor is "machoness", "She actually digs the macho vibe... 💪",
+                _factor's factor is "intellect", "She appreciates a good brain workout... 🧠",
+                _factor's factor is "rating",(cond:$friend_satisfaction's enjoyment >= 0,"She thought it was top-notch! ⭐","She admits it's a good movie... just not her jam. ⭐"),
+                "She was into the " + _factor's factor + "..."
+            ) + " (+" + (str: _factor's impact) + ")")(print:" ")
+        ]
+        (else-if: _factor's impact < 0)[
+            (print: (cond:
+                _factor's factor is "hotness", "Maybe a bit too hot for her taste 🥵",
+                _factor's factor is "chills", "She's not a fan of being scared silly 😱",
+                _factor's factor is "thrills", "Too much adrenaline for her 💥",
+                _factor's factor is "laughs", "She found it kind of corny 😂",
+                _factor's factor is "cheese", "Cheesiness overload 🧀",
+                _factor's factor is "weirdness", "That weirdness wasn't her jam 🌀",
+                _factor's factor is "romance", "A touch too sappy for her 💕",
+                _factor's factor is "nerdiness", "She's cool, but not THAT nerdy 🤓",
+                _factor's factor is "heartwarming", "A bit too mushy for her style ❤️",
+                _factor's factor is "machoness", "She's not all about that alpha stuff 💪",
+                _factor's factor is "intellect", "She's smart, but that was overkill 🧠",
+                _factor's factor is "manly", "She's not into overly dude-bro vibes.",
+                _factor's factor is "girly", "Too girly even for her taste.",
+                _factor's factor is "rating", (cond:$friend_satisfaction's enjoyment >= 0,"She admits it sucked, but liked it anyway! ⭐","She didn't think it was a good movie... ⭐"),
+                "She wasn't feeling the " + _factor's factor + "..."
+            ) + " (" + (str: _factor's impact) + ")")(print:" ")
+        ]
+    ]
+}
+
+:: vag movie benefits
+{
+    (set:$gain_friendship to 0)
+    (if:$friend_satisfaction's enjoyment > 0)[
+        (set:$gain_friendship to 1)
+        (set:$max_friendship to 15)
+    ]
+    (else:)[
+        (set:$gain_friendship to -1)
+        (set:$min_friendship to 0)
+    ]
+    (if:$friend_satisfaction's enjoyment > 9)[
+        (set:$gain_friendship to 2)
+        (set:$max_friendship to 20)
+    ]
+    (if:$friend_satisfaction's enjoyment > 14)[
+        (set:$gain_friendship to 3)
+    ]
+    (display:"change relationship")
+}
+
+:: vag go home
+{
+    <!-- Belt and braces: if the movie somehow left the lights out, leaving
+         restores the palette. `restore` is a no-op when nothing was stashed. -->
+    (display:"lights on")
+    (pic:"places/vag/girls house/exterior/exterior " + (npc:"vag exterior") + ".jpg","center","greyborder")
+    (if:(npc:"traits") contains "kind")[
+        (twerk:["Text me when you're home. I mean it." She hugs you in the doorway.],[She finds your jacket, then stands in the door with her arms folded against the cold until you're gone.])
+    ]
+    (else-if:(npc:"traits") contains "bitch")[
+        (twerk:["Go, before I get used to this." She's smiling when she says it.],["Text me." A beat. "Or don't. Whatever."])
+    ]
+    (else-if:(npc:"traits") contains "slut")[
+        (twerk:["You repeat any of that and I'll kill you." She does not look worried.],[She's still talking when you're halfway down the path, so you're still listening.])
+    ]
+    (else-if:(npc:"traits") contains "religious")[
+        (twerk:["Thank you for coming." She holds onto the door. "Really."],[She sees you out and stays in the doorway after she's said goodnight.])
+    ]
+    (else:)[
+        (twerk:[The conversation runs out on its own and you both let it.],[You check the time. Then she checks the time. That's the evening.],[She walks you out and leans on the door frame while you find your keys.])
+    ]
+    (if:(npc:"traits") contains "bimbo")[
+        (print:" ")(twerk:[She hugs you three times on the way to the door and remembers something urgent during each one.],[She waves from the step with both arms until you turn the corner.])
+    ]
+    (else-if:(npc:"traits") contains "rich")[
+        (print:" ")(twerk:["Let me call you a car." She asks twice and looks wounded when you walk.],[Your jacket comes back off a warm radiator you never saw her use.])
+    ]
+    (nl:2)
+    <!-- The last thing that runs while she is still loaded. A mod that owes
+         the player a consequence for how the evening went settles it here. -->
+    ($passage_tags:"vag_go_home")
+    (set:$vag_spent to (a:))
+    <div class='options'>
+    (link:"Continue")[
+        (display:"advance time")
+    ]
+    </div>
+}

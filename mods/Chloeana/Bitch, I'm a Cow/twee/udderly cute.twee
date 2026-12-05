@@ -1,0 +1,255 @@
+:: udderly cute register look [register_makeup_looks]
+{
+    (set:_registered_makeup_looks to it + (a:(dm:
+        "look","Udderly Cute",
+        "order",(a:"Foundation","Concealer","Eyeliner","Vibrant Eyeshadow Palette","False Eyelashes","Mascara","Blush","Lip Gloss","Setting Spray"),
+        "boosted",(a:"Foundation","Concealer","Eyeliner","Vibrant Eyeshadow Palette","False Eyelashes","Mascara","Blush","Highlighter","Lip Gloss","Setting Powder","Setting Spray"),
+        "appearance",30,
+        "description","The cow print trend: the whole face painted matte white, glossy black cow spots on top, one spot swallowing an eye, a heart hidden among the rest, a hot pink nose, pink blush and a glossy lip. Enhanced version adds Highlighter and Setting Powder so the spots stay crisp all day.",
+        "process","Foundation and Concealer in the palest shade you own, built up until your face and neck read matte white. Outline the spots with Eyeliner: rounded lopsided shapes across the forehead, temples, cheeks, jaw and chin, one big spot covering a whole eye from brow to cheekbone, and one small spot shaped like a heart. Fill every spot with the darkest shade from the Vibrant Eyeshadow Palette. False Eyelashes and Mascara: spiky black doll lashes on the open eye, white ones on the eye inside the spot. Blush in hot pink over the tip, nostrils and bridge of the nose, then in a wide band across the cheeks and under the eyes. Lip Gloss in pink. Setting Spray to lock it in.\nNo two spots the same size. Real cows aren't symmetrical.",
+        "bonus","Optional add. After the Blush, Highlighter on the cheekbones and the tip of the nose. Before the Setting Spray, press Setting Powder over every spot so none of them smudge.",
+        "colors",(a:"pink","smoke","bold","strong"),
+        "feel","glam",
+        "tags",(a:"pink","playful","statement","party","cute"),
+        "effort","high",
+        "presentation",(dm:"cuteness",1.2,"brattiness",0.6,"style",0.5),
+        "looksy",(dm:"cute",0.2,"thirsty",0.12,"stylish",0.08)
+    )))
+}
+
+:: udderly cute combo pictures [portrait_combo_data]
+{
+    <!-- Add a core girl's id once all 11 of her pictures are in img/characters/combo/<id>/. -->
+    (set:_udderly_girls to (a:"alina","cassidy","ella","jade","jia","lana","liya","mia","rae","scarlit"))
+    (if:_udderly_girls contains $character's "id")[
+        (set:$portrait_combo's "looks" to it + (a:"udderly cute"))
+    ]
+}
+
+:: milk side effect [around]
+{
+    <!-- Base grants Mommy Milkers only here, from the Dairy Queen dream. -->
+    (set:_udderly_had_milky to (checkdm:$character,"side effects","contains","milky"))
+    (display:_around)
+    (unless:$known_looks is an array)[
+        (set:$known_looks to (a:))
+    ]
+    <!-- Only a girl with Udderly Cute pictures can learn it, or her portrait breaks. -->
+    (display:"load portrait combo")
+    (set:_udderly_has_pictures to (checkdm:$portrait_combo,"enabled","is",true) and (checkdm:$portrait_combo,"looks","contains","udderly cute"))
+    (if:_udderly_has_pictures and not _udderly_had_milky and (checkdm:$character,"side effects","contains","milky") and not ($known_looks contains "Udderly Cute"))[
+        ($notification_still:"Makeup look unlocked: Udderly Cute!")
+        (set:$known_looks to it + (a:"Udderly Cute"))
+        (set:$udderly_wake_pending to true)
+        (set:$udderly_wake_from to "dream")
+    ]
+}
+
+:: dream dairy queen [around]
+{
+    <!-- Marks the dream as played, so the watch below can tell it apart from a memory that lapsed. -->
+    (set:$udderly_dq_dreamt to true)
+}(display:_around)
+
+:: udderly cute morning [daily]
+{
+    (unless:$known_looks is an array)[
+        (set:$known_looks to (a:))
+    ]
+    (display:"udderly cute dream watch")
+    <!-- Only a girl with Udderly Cute pictures can learn it, or her portrait breaks. -->
+    (display:"load portrait combo")
+    (set:_udderly_has_pictures to (checkdm:$portrait_combo,"enabled","is",true) and (checkdm:$portrait_combo,"looks","contains","udderly cute"))
+    (if:$udderly_wake_pending is defined and $udderly_wake_pending is true)[
+        (set:$udderly_wake_pending to false)
+        (display:"udderly cute wake up")
+    ](else-if:_udderly_has_pictures and (checkdm:$character,"side effects","contains","milky") and not ($known_looks contains "Udderly Cute"))[
+        ($notification_still:"Makeup look unlocked: Udderly Cute!")
+        (set:$known_looks to it + (a:"Udderly Cute"))
+        (if:$udderly_installed is defined and $udderly_installed is true)[
+            <!-- Mommy Milkers from somewhere other than the dream, such as Summer City Farms. -->
+            (set:$udderly_wake_from to "other")
+            (if:(exists:"scf clinic"))[
+                (set:$udderly_wake_from to "farm")
+            ]
+            (display:"udderly cute wake up")
+        ](else-if:$global_events contains "dairy queen punish")[
+            Ever since Parlour Tricks you keep picturing black spots painted across your face, and this morning you know exactly how you'd do them.
+            (nl:2)
+        ](else-if:(exists:"scf clinic"))[
+            Ever since the farm you keep picturing black spots painted across your face, and this morning you know exactly how you'd do them.
+            (nl:2)
+        ](else:)[
+            Lately you keep picturing black spots painted across your face, and this morning you know exactly how you'd do them.
+            (nl:2)
+        ]
+    ]
+    <!-- Mommy Milkers already on the save before this point is an older save, not a new gain. -->
+    (set:$udderly_installed to true)
+}
+
+:: udderly cute wake up
+{
+    (if:(is_fem:))[
+        (display:"udderly cute apply look")
+        (display:"udderly cute morning female")
+    ](else:)[
+        (display:"udderly cute morning male")
+    ]
+    (nl:2)
+}
+
+:: udderly cute dream watch
+{
+    <!-- Base only plays the Dairy Queen dream on a night you're male or on a multi-day pill, and its memory lapses, losing Mommy Milkers for good. Requeue it until it plays. -->
+    (set:_udderly_dq_queued to false)
+    (if:$memories is an array)[
+        (for:each _udderly_memory, ...$memories)[
+            (if:(checkdm:_udderly_memory,"id","is","dairy queen punish"))[
+                (set:_udderly_dq_queued to true)
+            ]
+        ]
+    ]
+    (if:_udderly_dq_queued)[
+        (set:$udderly_dq_waiting to true)
+        (set:$udderly_dq_dreamt to false)
+    ](else-if:$udderly_dq_waiting is defined and $udderly_dq_waiting is true)[
+        (if:($udderly_dq_dreamt is defined and $udderly_dq_dreamt is true) or (checkdm:$character,"side effects","contains","milky"))[
+            (set:$udderly_dq_waiting to false)
+        ](else:)[
+            (remember:"dairy queen punish",7,"Rojer","none","dream","dream dairy queen")
+        ]
+    ]
+}
+
+:: udderly cute apply look
+{
+    (display:"makeup")
+    (set:_udderly_matches to (find:_look where _look's "look" is "Udderly Cute", ...$looks))
+    (unless:_udderly_matches is (a:))[
+        (set:$look to 1st of _udderly_matches)
+        (set:$current_makeup to $look's "order")
+        (set:$current_look to (dm:))
+        (set:$current_look to it + $look)
+        (set:$current_look's "skill" to 95)
+        (set:$makeup_ruined to false)
+        (display:"refresh portrait")
+        (display:"refresh stats")
+    ]
+}
+
+:: udderly cute morning female
+{
+    (set:_udderly_milk_name to (safeget:$character,"milk name","string",""))
+    (set:_udderly_from to "dream")
+    (if:$udderly_wake_from is defined)[
+        (set:_udderly_from to $udderly_wake_from)
+    ]
+    You catch your reflection when you get up and stop. Your face is painted matte white with glossy black cow spots all over it, one of them swallowing your eye right down to the cheekbone, its lashes done in white, and a little black heart sitting on your other cheek. Your nose is painted hot pink like a cow's muzzle. Your pillowcase has a gray smear where your cheek was, and there's black shadow under your fingernails. You don't remember doing any of it, but your hands knew every step.
+    (nl:2)
+    (if:(is_bim:))[
+        ($bimbo:[Omigawd, you did a whole look in your sleep?? And it's sooo cute! Moo! 🐄💕])
+    ](else-if:(is_exhib:))[
+        It's loud, and people are going to stare at it all day. You leave the makeup remover in the drawer.
+    ](else-if:(masc:) > 65 and _udderly_from is "dream" and _udderly_milk_name is not "")[
+        You think about the dream, the machines and the voices calling you (print:_udderly_milk_name), and scrub at the heart with your thumb. It doesn't even smudge.
+    ](else-if:(masc:) > 65 and _udderly_from is "dream")[
+        You think about the dream and the machines, and scrub at the heart with your thumb. It doesn't even smudge.
+    ](else-if:(masc:) > 65 and _udderly_from is "farm")[
+        You think about June holding that cold press against you in the clinic, and scrub at the heart with your thumb. It doesn't even smudge.
+    ](else-if:(masc:) > 65)[
+        You scrub at the heart with your thumb, and it doesn't even smudge.
+    ](else:)[
+        It's honestly a good look. Every spot is crisp, and the pink on your nose is exactly the right shade.
+    ]
+    ($notification_still:"You're wearing Udderly Cute.")
+}
+
+:: udderly cute morning male
+{
+    (if:(get_makeup:"xp") > 0 or (get_makeup:"level") > 1)[
+        Your face feels strange when you wake up. There's a tacky pull across your cheeks and a weight on your lashes, the same feeling you know from wearing a full face of makeup as a girl. You check the mirror and your face is bare, and when you rub your cheek your fingers come away clean.
+    ](else:)[
+        Your face feels strange when you wake up, stiff across your cheeks like something dried on your skin overnight, and your eyelashes feel heavy. You check the mirror and your face is bare, and when you rub your cheek your fingers come away clean.
+    ]
+}
+
+:: thought makeup [around]
+{
+    (if:(makeup:"look") is "Udderly Cute" and not (makeup:"ruined") and (makeup:"skill") >= 50)[
+        (set:_udderly_milk_name to (safeget:$character,"milk name","string",""))
+        (if:(is_bim:))[
+            ($bimbo:[(twirl:"Spots are like, sooo in right now. You're basically a trend! Moo! 🐄💕","Hehe, you're the cutest little cow ever and everyone can totally tell 💖","Omigawd, the little heart on your cheek is everything ✨🐄")])
+        ](else-if:(is_exhib:))[
+            (twirl:
+                "People keep looking at the spots, and you keep turning your face so they get a better view.",
+                "A woman nudges her friend and points at your face, and you tilt your chin up so they can both see the heart.",
+                "Every double take at the spots on your face sends a little thrill straight down to your pussy."
+            )
+        ](else-if:(checkdm:$character,"side effects","contains","milky") and _udderly_milk_name is not "")[
+            (twirl:
+                "Your tits feel heavy and full, and with the spots on your face you catch yourself thinking that " + _udderly_milk_name + " would be proud of you.",
+                "Every time someone looks at the spots, your nipples tingle like they're about to leak, and you try very hard not to think the name " + _udderly_milk_name + ".",
+                "You keep touching the pink tip of your nose, and somewhere in the back of your head a voice from Parlour Tricks calls you " + _udderly_milk_name + "."
+            )
+        ](else-if:(checkdm:$character,"side effects","contains","milky") and (exists:"scf clinic"))[
+            (twirl:
+                "Your tits feel heavy and full, and with the spots on your face you catch yourself thinking about the milking parlour out at the farm.",
+                "Every time someone looks at the spots, your nipples tingle like they're about to leak, and you fold your arm across your chest just in case.",
+                "You keep touching the pink tip of your nose and picturing June's face if you walked into her clinic like this."
+            )
+        ](else-if:(masc:) > 65)[
+            (twirl:
+                "You keep forgetting about the spots until someone stares, and then you remember your whole face is painted like a cow.",
+                "The liner around the big patch over your eye feels stiff every time you blink, and you can't stop picturing how it looks from the outside.",
+                "Your nose is painted bright pink like a cow's muzzle, and as a guy you never pictured a day where that would be the least strange thing about your face.",
+                "Someone walking past goes quiet when they see the spots, and you feel the heat climb all the way up past the pink on your nose."
+            )
+        ](else:)[
+            (twirl:
+                "The spots are holding up perfectly, and every window you pass agrees.",
+                "You catch the little heart on your cheek in a window and smile at it.",
+                "The pink on your nose is the cutest thing on your face today, and you keep scrunching it just to watch it move.",
+                "People keep smiling at the spots, and you've decided every one of those smiles is a compliment."
+            )
+        ]
+    ](else:)[
+        (display:_around)
+    ]
+}
+
+:: catcall first impression tell [around]
+{
+    (set:_udderly_react to (makeup:"look") is "Udderly Cute" and not (makeup:"ruined") and not ($npc_type is "coworker") and not ($looksy_fan is a datamap) and (twist:1,3) is 1)
+    (if:_udderly_react)[
+        (set:_udderly_milk_name to (safeget:$character,"milk name","string",""))
+        (set:_udderly_crude to (npc:"personality") <= 4 or (npc:"tags") contains any of (a:"fuckboy","bully","creepy","chad","jock","cocky"))
+        (set:_udderly_classy to (npc:"tags") contains any of (a:"gentleman","charming","suave","rich","well-dressed"))
+        (print:" ")
+        (if:_udderly_milk_name is not "" and (twist:1,5) is 1)[
+            “Hey there, (print:_udderly_milk_name).” He grins like he just came up with it. He's only guessing at a cow name, but it's the exact one they called you at Parlour Tricks, and your stomach drops.
+        ](else-if:_udderly_crude)[
+            (set:_udderly_lines to (a:
+                "“Moo?” he says, grinning at the spots on your face like he's the first guy to think of it.",
+                "“So,” he says, eyeing the spots on your face, “you into cowgirl?”",
+                "He looks at the spots on your face and grins. “Do I get to milk you, or what?”"
+            ))
+            (if:(breastsize:">=","DD"))[
+                (set:_udderly_lines to it + (a:"His eyes go from the spots on your face straight down to your chest. “Now that's a set of udders.”"))
+            ]
+            (print:(either:..._udderly_lines))
+        ](else-if:_udderly_classy)[
+            (twirl:
+                "He takes in the spots and the pink nose and smiles. “That's a brave look. It works on you.”",
+                "“Cow print,” he says, amused. “Bold choice. I like it.”"
+            )
+        ](else:)[
+            (twirl:
+                "His eyes catch on the spots on your face, and it takes him a moment to stop staring and grin.",
+                "He does a double take at the spots on your face, then decides he likes them."
+            )
+        ]
+    ](else:)[
+        (display:_around)
+    ]
+}
