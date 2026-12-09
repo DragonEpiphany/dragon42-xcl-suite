@@ -2688,8 +2688,12 @@ The bartender non-judgmentally shows you the Bubba Zipple menu.(unless:$global_e
 (set:$bar_cosplay to "bar")
 (set:$cosplay_check to "false")
 ($passage_tags:"any_bar_cosplay_set")
+(unless:(datatype:$cl_home_cosplay) is datamap)[(display:"cl home cosplay initialize")]
+(set:$cl_cosplay_home to (safeget:$cl_home_cosplay,(text:$current_location),"str","none"))
+(if:$image_location is "bar" and $cl_cosplay_home is not "none" and $cosplay_check is not "true")[(if:(a:"whore","formal","bartender","waitress","death","fantasy","star_trek","goth","nerd","college","country","corporate","club","star_wars","super","police-bar","halloween","generic","any") contains $cl_cosplay_home)[(set:$cosplay_check to "true")(set:$cosplay_type to $cl_cosplay_home)](else:)[(set:$image_location to $cl_cosplay_home)]]
 (if:$halopt is "Halloween")[(set:$cosplay_check to "true")(set:$cosplay_type to "halloween")]
 (display:"any location bar girl image")
+(set:$cl_cosplay_home to "none")
 }
 :: any bar patron image
 {
@@ -2733,7 +2737,7 @@ The bartender non-judgmentally shows you the Bubba Zipple menu.(unless:$global_e
                     (cs:(cond:(exists:"bar chat guy " + $npc_to_load),"bar chat guy " + $npc_to_load,"bar chat guy"))
                 ]
             ]
-            (else:)[
+            (else-if:(dm-names:$npcs) contains _npc)[
                 (display:"any bar patron image")
             ]
         ]
@@ -2751,8 +2755,9 @@ The bartender non-judgmentally shows you the Bubba Zipple menu.(unless:$global_e
 {
     ($passage_tags:"bar_girl_load")
     (display:"load npc")
+    (if:$found is "false")[(set:$npcs_present to it - (a:$select))(cs:"bar chat patrons")](else:)[
     (if:(npc:"events") contains any of (a:"introduce","introduce female"))[(npc_add_unique:"events","name")]
-        
+
     (set:$npc_select to (npc:"id"))(if:(is_fem:) and not ((npc:"events") contains "knows xchange"))[(set:$npc_select to it + " while female")](display:"load relationship")(display:"update relationship name girl")
     (set:$npc's "gender" to "female")
 	(if:$bonfire_list is not 0)[(set:$bonfire_list to it + (a:(npc:"id")))]
@@ -2796,8 +2801,9 @@ The bartender non-judgmentally shows you the Bubba Zipple menu.(unless:$global_e
                     (display:"male turnon calculation")
                     (unless:$gain is 0)
                         [<div class='options'>(display:"gain arousal")</div>]
-                ]  
+                ]
         ]
+]
 }
 :: bar chat guy greeting
 {
@@ -3582,7 +3588,7 @@ She slides a glass across the bar to you. Lifts her own.
                 (replace:?contents)[
                     (display: "bar girl chat girl talk")
                 ]
-            ](if:(presentation-has-nails:"hands"))[
+            ](if:(presentation-has-nails:"hands") and not ($today_events contains "bar girl nails " + (npc:"id")))[
                 (link:"Show her your nails.")[(set:$social_timer to 0)
                     (replace:?contents)[
                         (display:"girl talk nails")
@@ -4167,7 +4173,7 @@ She slides a glass across the bar to you. Lifts her own.
                     (cs:"bar chat patrons")
                 ]
             ]
-        </div>
+        </div><a class='xcl-wiki-hint' data-wiki='picking-up-bar-girls'>Wiki: Picking Up Bar Girls</a>
     ]
 }
 :: bar chat girl options female
@@ -4318,6 +4324,7 @@ She slides a glass across the bar to you. Lifts her own.
 	(set:$events to (a:))
 	(set:$first_time to (cond:(npc:"events") contains "sex","false","true"))
 	(npc_append:"events","sex")
+	(if:$npcs contains (npc:"id"))[(display:"save npc")]
 	(if:$variant is 0)[(set:$variant to 1)]
 	(if:(datatype:$variant) is not number)[(set:$variant to 1)]
 
@@ -4505,6 +4512,24 @@ She slides a glass across the bar to you. Lifts her own.
 ($passage_tags:"cl_bar_options_yield")
 (if:$bartender_management_installed is "true" and (dm-names:$bar_server_registry) contains $current_location and $cl_bar_options_yield is not true)[(display:"bar options override for bartender chat")](else:)[(display:_around)]
 }
+:: cl home cosplay initialize [initialize init_new]
+{
+(set:$cl_home_cosplay to (dm:
+	"Redneck Virgin", "country",
+	"Bare Bliss Cove Cabana", "beach",
+	"Ettamogah Pub", "beach",
+	"Bitches Paradise", "goth",
+	"Nessus", "death",
+	"Dragons Lair Lounge", "nerd",
+	"Nerdvana Lounge", "nerd",
+	"Wharf Rat", "star_trek",
+	"Cuntina", "star_wars",
+	"V.A.Gina Club", "corporate",
+	"The Sirens Call", "college",
+	"Silver Bullet Bar", "whore",
+	"The Silk and Sax", "formal"
+))
+}
 :: any bar display initialize [initialize init_new]
 {
 (set:$any_bar_display to (dm:
@@ -4588,7 +4613,7 @@ She slides a glass across the bar to you. Lifts her own.
             ($passage_tags:"bar_options")
             (set:$registry_parent to "bar")
             (display:"registered location options")
-            (link:"Exit")[
+            (link:(cond:$time_events contains "drive stop" and (safeget:$character,"alcohol status","number",0) is 0,"Back to the car","Exit"))[
                 (set:$exit_index to 0)
                 (set:$exit_tag to "bar_exit")
                 (set:$exit_chk to "bar exit check")
@@ -4639,7 +4664,8 @@ She slides a glass across the bar to you. Lifts her own.
 :: any location bar girl image
 {
 (display:"iss dir pick")
-(if:$npcs's $select contains "chosen outfit")[(if:$npcs's $select's "chosen outfit" is 0)[(set:$any_outfit_flag to "false")](else:)[(set:$any_outfit_flag to "true")]](else:)[(set:$npcs's $select's "chosen outfit" to 0)(set:$any_outfit_flag to "false")]
+(set:_cl_known_girl to (dm-names:$npcs) contains (text:$select))
+(if:_cl_known_girl)[(if:$npcs's $select contains "chosen outfit")[(if:$npcs's $select's "chosen outfit" is 0)[(set:$any_outfit_flag to "false")](else:)[(set:$any_outfit_flag to "true")]](else:)[(set:$npcs's $select's "chosen outfit" to 0)(set:$any_outfit_flag to "false")]](else:)[(set:$any_outfit_flag to "false")]
 
 (set:$flag to "none")
 (set:$bar_cosplay to "bar")
@@ -4654,10 +4680,27 @@ She slides a glass across the bar to you. Lifts her own.
 (set:$any_location_strip2 to $iss_strip_dir + "/strip/1 2.jpg")
 (set:$any_location_strip3 to $iss_strip_dir + "/strip/1 3.jpg")
 
+(if:_cl_known_girl)[
 (if:$npcs's $select does not contain "tags")[(set:$npcs's $select's "tags" to (a:))]
 (if:$cosplay_check is "true")[(set:$cosplay_check to "false")(display:"any location bar girl cosplay")](else:)[(display:"any location bar girl location")]
+](else:)[(set:$cosplay_check to "false")]
 }
 :: any location bar girl cosplay
+{
+(if:$cosplay_type is "all")[
+(display:"any bar cosplay random")
+](else-if:(a:"whore","formal","bartender","waitress","death","fantasy","star_trek","goth","nerd","college","country","corporate","club","star_wars","super","police-bar","halloween","generic","any") contains $cosplay_type)[
+(display:"any location bar girl cosplay match")
+(if:$bar_cosplay is "bar" and $cl_cosplay_home is a string and $cl_cosplay_home is not "none" and $cl_cosplay_home is not $cosplay_type)[
+(if:(a:"whore","formal","bartender","waitress","death","fantasy","star_trek","goth","nerd","college","country","corporate","club","star_wars","super","police-bar","halloween","generic","any") contains $cl_cosplay_home)[(set:$cosplay_type to $cl_cosplay_home)(display:"any location bar girl cosplay match")](else:)[(set:$image_location to $cl_cosplay_home)(display:"any location bar girl location")(set:_cl_image_set to true)]
+]
+](else:)[
+(display:"any location bar girl location")
+(set:_cl_image_set to true)
+]
+(unless:_cl_image_set)[(display:"any location image set")]
+}
+:: any location bar girl cosplay match
 {
 (if:$cosplay_type is "whore")[
  (if:$npcs's $select's "tags" contains "cosplay_whore")[
@@ -4832,13 +4875,7 @@ She slides a glass across the bar to you. Lifts her own.
  (set:$bar_cosplay to "whore")
  (set:$flag to "cosplay")
  ]
-](else-if:$cosplay_type is "all")[
-(display:"any bar cosplay random")
-](else:)[
-(display:"any location bar girl location")
-(set:_cl_image_set to true)
 ]
-(unless:_cl_image_set)[(display:"any location image set")]
 }
 :: any location bar girl location
 {
