@@ -1,0 +1,358 @@
+:: load ada checks [initialize]
+{
+}
+
+:: ada init context [init_new]
+{
+	(unless:$ada_nerd_chance is defined)[(set:$ada_nerd_chance to "Normal")]
+    (unless:$ada_nerd is defined)[(set:$ada_nerd to (dm:"active", false, "kills", 0, "react_kills", 0, "ready", false))]
+    (unless:$ada_global_stats is defined)[(set:$ada_global_stats to (dm:"kills", 0, "levels", 0, "deaths", 0))]
+
+    (if:$ada_doom_save_data_0 is defined)[
+        <!-- Engine don't have access to Harlowe so copy to browser storage -->
+        <script>try { sessionStorage.setItem("ada_doom_save_data_0", Harlowe.variable("$ada_doom_save_data_0")); } catch(e) {}</script>
+    ](else:)[
+        <script>try { sessionStorage.removeItem("ada_doom_save_data_0"); } catch(e) {}</script>
+    ]
+}
+
+:: ada leave arcade
+{
+    <!-- cleanup loop and variables that don't need to be preserved -->
+    (set:$ada_arcade_open to false)
+    (del:"ada_stepsis_at_mall","ada_doom_loop_event","ada_stats","ada_stepsis","ada_portraits")
+    (cs:"Go shopping")
+}
+
+:: ada mall location [mall_options]
+{
+    (unless:$pmx_installed is defined)[
+        (display:"ada mall Link")
+    ]
+}
+
+:: ada mall Link
+(show_tooltip:[{
+  (link:"Alice Doom Arcade")[
+    (set:$places_visited to it + (a:"alice doom arcade"))
+    (cs:"ada play doom")
+  ]
+}],[Play the classic! Get a shotgun and kill everything that moves.])
+
+:: ada east wing place [register_places]
+{
+  (set:$registered_places to it + (a:(dm:
+    "id","neon_desires:east_wing",
+    "parent","mall_east_lower",
+    "label","Alice Doom Arcade",
+    "tooltip","Play the classic! Get a shotgun and kill everything that moves.",
+    "kind","passage",
+    "passage","ada play doom",
+    "visit flag","alice doom arcade",
+    "sort",40
+  )))
+}
+
+:: ada play doom
+{
+    (if:$ada_data_pack is defined)[
+        <!-- No var to garantie she joined so use tagalong, not a 100% -->
+        (set:$ada_stepsis_at_mall to $tagalong contains "stepsis")
+
+        <!-- TESTING ONY 
+        (set:$ada_stepsis_at_mall to true)-->
+
+        <!-- Use to control main loop events -->
+        (set:$ada_doom_loop_event to (dm:
+            "died", false,                                      <!-- Player died -->
+            "mkill", false, "mtype", 0,                         <!-- Killed a monster + monster type -->
+            "levelComplete", false, "levelEp", 0, "levelMap", 0 <!-- Finished a level, episode+map-->
+        ))
+
+        <!-- Stats about the current session -->
+        (set:$ada_stats to (dm:
+            "kill_count", 0         <!-- Total kills -->
+        ))
+
+        <!-- Lifetime totals, persisted across sessions (drive the stat achievements) -->
+        (unless:$ada_global_stats is defined)[(set:$ada_global_stats to (dm:"kills", 0, "levels", 0, "deaths", 0))]
+
+        <!-- As a man, can receive attention from a nerd girl  -->
+        (set:$ada_nerd to (dm:
+            "active", false,        <!-- Event triggered -->
+            "kills", 0,             <!-- Total kills since event active -->
+            "react_kills", 0,       <!-- Save the kill counter after a reaction to not react if no new kill -->
+            "ready", false          <!-- She is ready to offer sex -->
+        ))
+
+        <!-- If the step sis is with you at the mall she will watch and comment -->
+        (if:$ada_stepsis_at_mall)[
+            <!-- Load her base-game relationship: dom > 0 = she dominates you, dom < 0 = she submits to you -->
+            (set:$npc_select to "stepsis")(display:"load relationship")
+            (set:_ada_dom to (safeget:$relationship,"dom","num",0))
+            (set:_ada_friend to (safeget:$relationship,"friendship","num",0))
+
+            (set:_ada_tone to (cond:
+                (recall:"alexia sex"), "lovers",   <!-- Had sex together -->
+                _ada_dom >= 8, "dominant",         <!-- She is dominant over you -->
+                _ada_dom <= -5, "submissive",      <!-- She submits to you -->
+                _ada_friend >= 6, "friendly",      <!-- Good friendship -->
+                "neutral"
+            ))
+
+            <!-- TESTING ONY 
+            (set:_ada_tone to "lovers") -->
+
+            (set:$ada_stepsis to (dm:
+                "cooldown", 0,      <!-- Time before she can react again, in loop ticks (0.5s each) -->
+                "kind", "intro",    <!-- "intro", "death" or "kill" -->
+                "mtype", 0,         <!-- Last monster type killed -->
+                "tone", _ada_tone,
+                <!-- Lovers (only after (recall:"alexia sex")) + male + not purple: she can propose the back room -->
+                "proposal eligible", (cond: _ada_tone is "lovers" and (is_male:) and not ($alexia_pill:"purple"), true, false),
+                <!-- First time needs her watching you play. Once done, the memory lets her propose right away -->
+                "unlock kills", 40,
+                "proposal offered", false,
+                <!-- True while her proposal is on screen: pauses her reactions until the player answers -->
+                "proposal pending", false
+            ))
+
+            <!-- Per-tone random portrait pools for kills -->
+            (set:$ada_portraits to (dm:
+                "neutral", (a:"impressed","smirk","happy","makingfun","smug","awwyiss","evil"),
+                "dominant", (a:"smug","evil","condescend","makingfun","smirk"),
+                "submissive", (a:"impressed","happy","awwyiss","happytoseeyou","close"),
+                "friendly", (a:"happy","ecstatic","gossip","babbling","smirk"),
+                "lovers", (a:"blowkiss","aroused","close","pleasure","smirk")
+            ))                
+        ]
+        
+        (prepend:?right_options)[(pic:"ui/ada/options/logo.jpg", "center")]
+
+        (masteraudio:"stopall")
+        (cs:"ada arcade viewport")
+    ](else:)[
+        No Data Pack Detected!!
+    ]
+}
+
+:: ada arcade viewport
+{
+    <div id="ada-doom-canvas" style="width:100%;height:calc(100vh - 220px);min-height:400px;background:#000;"></div>
+
+    (set:$ada_arcade_open to true)
+
+    (if:$ada_stepsis_at_mall)[
+        |ada_stepsis_box>[(display:"ada stepsis box")]
+        |nerd_box>[]
+    ](else:)[
+        |ada_stepsis_box>[]
+        (if:(is_male:))[
+            |nerd_box>[]
+        ]
+    ]
+
+    <!-- Amount of kill after the girl watches you for her to propose sex -->
+    (set:_required_kills to 30)
+    <!-- % of chance on each kill for a nerd girl to start watching you -->
+    (set:_pourc_nerd_active to (cond:
+        $ada_nerd_chance is "Low", 5,   
+        $ada_nerd_chance is "High", 15,
+        10))
+
+    (live:0.5s)[
+        (if:$ada_arcade_open is not true)[(stop:)]
+
+        <!-- Lifetime stat achievements: fire once each threshold is crossed -->
+        (display:"ada lifetime stats check")
+
+        (if:$ada_stepsis_at_mall)[
+            (unless:$ada_stepsis's "proposal pending")[
+                (if:$ada_doom_loop_event's "died")[
+                    (set:$ada_doom_loop_event's "died" to false)
+                    (set:$ada_stepsis's "kind" to "death")
+                    (set:$ada_stepsis's "cooldown" to 6)
+                    (replace:?ada_stepsis_box)[(display:"ada stepsis box")]
+                ](else-if:$ada_doom_loop_event's "mkill")[
+                    (set:$ada_stepsis's "kind" to "kill")
+                    (set:$ada_stepsis's "mtype" to $ada_doom_loop_event's "mtype")
+                    (set:$ada_stepsis's "cooldown" to 6)
+                    (set:$ada_doom_loop_event's "mkill" to false)
+                    (set:$ada_doom_loop_event's "mtype" to 0)
+                    (replace:?ada_stepsis_box)[(display:"ada stepsis box")]
+                ](else-if:(num:$ada_stepsis's "cooldown") > 0)[
+                    (set:$ada_stepsis's "cooldown" to it - 1)
+                ]
+            ]
+        ](else:)[
+            (if:(is_male:))[
+                <!-- Trigger nerd if at least a kill or a new kill -->
+                (if:$ada_nerd's "react_kills" is not $ada_stats's "kill_count")[
+                    (set:$ada_nerd's "react_kills" to $ada_stats's "kill_count")
+                    (if:$ada_nerd's "active")[
+                        (set:$ada_nerd's "kills" to (num:$ada_nerd's "kills") + 1)
+                        (if:(num:$ada_nerd's "kills") >= _required_kills)[(set:$ada_nerd's "ready" to true)]
+                        (replace:?nerd_box)[(display:"ada nerd box")]
+                    ](else:)[
+                        (if:(twist:1,100) <= _pourc_nerd_active)[
+                            (set:$ada_nerd's "active" to true)
+                            (set:$ada_nerd's "kills" to 0)
+                            (random_girl:"mall","traits:nerd","interactive:true")
+                            (replace:?nerd_box)[(display:"ada nerd box")]
+                        ]
+                    ]
+                ]
+            ]
+        ]
+    ]
+
+
+    <div class="options">[
+        (link:"Back to the mall")[(display:"ada leave arcade")]
+    ]<options|
+
+    <script after>
+        window.__doomOnDeath = function() {
+            var ev = Harlowe.variable("$ada_doom_loop_event");
+            if (ev) ev.set("died", true);
+            var gs = Harlowe.variable("$ada_global_stats");
+            if (gs) {
+                var d = gs.get("deaths");
+                gs.set("deaths", (typeof d === "number" ? d : 0) + 1);
+            }
+        };
+
+        window.__doomOnHeavyKill = function(monster_type) {
+            var ev = Harlowe.variable("$ada_doom_loop_event");
+            if (ev) {
+                ev.set("mkill", true);
+                ev.set("mtype", monster_type);
+            }
+
+            var stats = Harlowe.variable("$ada_stats");
+            if (stats) {
+                var nk = stats.get("kill_count");
+                stats.set("kill_count", (typeof nk === "number" ? nk : 0) + 1);
+            }
+
+            var gs = Harlowe.variable("$ada_global_stats");
+            if (gs) {
+                var gk = gs.get("kills");
+                gs.set("kills", (typeof gk === "number" ? gk : 0) + 1);
+            }
+        };
+
+        window.__doomOnLevelComplete = function(episode, map) {
+            var ev = Harlowe.variable("$ada_doom_loop_event");
+            if (ev) {
+                ev.set("levelComplete", true);
+                ev.set("levelEp", episode);
+                ev.set("levelMap", map);
+            }
+
+            var gs = Harlowe.variable("$ada_global_stats");
+            if (gs) {
+                var lv = gs.get("levels");
+                gs.set("levels", (typeof lv === "number" ? lv : 0) + 1);
+            }
+        };
+
+        window.XCLDoom.init("ada-doom-canvas").then(function() {
+            XLowe.goto("ada leave arcade");
+        }).catch(function(err) {
+            document.getElementById("ada-doom-canvas").innerHTML = '<div style="color:#ff6b6b;padding:2rem;text-align:center;">Failed to load ALICE DOOM: ' + err.message + '</div>';
+        });
+
+    </script>
+}
+
+:: ada lifetime stats check
+{<div style='display:none;'>
+    (if:(safeget:$ada_global_stats,"kills","num",0) >= 100 and not ($achievement_triggers contains "ada-kills-100"))[
+        (achievement:"ada-kills-100")
+    ]
+    (if:(safeget:$ada_global_stats,"kills","num",0) >= 500 and not ($achievement_triggers contains "ada-kills-500"))[ 
+        (achievement:"ada-kills-500")
+    ]
+    (if:(safeget:$ada_global_stats,"kills","num",0) >= 1000 and not ($achievement_triggers contains "ada-kills-1000"))[ 
+        (achievement:"ada-kills-1000")
+    ]
+    (if:(safeget:$ada_global_stats,"levels","num",0) >= 10 and not ($achievement_triggers contains "ada-levels-10"))[ 
+        (achievement:"ada-levels-10")
+    ]
+    (if:(safeget:$ada_global_stats,"levels","num",0) >= 50 and not ($achievement_triggers contains "ada-levels-50"))[ 
+        (achievement:"ada-levels-50")
+    ]
+    (if:(safeget:$ada_global_stats,"levels","num",0) >= 100 and not ($achievement_triggers contains "ada-levels-100"))[ 
+        (achievement:"ada-levels-100")
+    ]
+    (if:(safeget:$ada_global_stats,"deaths","num",0) >= 10 and not ($achievement_triggers contains "ada-deaths-10"))[ 
+        (achievement:"ada-deaths-10")
+    ]
+    (if:(safeget:$ada_global_stats,"deaths","num",0) >= 50 and not ($achievement_triggers contains "ada-deaths-50"))[ 
+        (achievement:"ada-deaths-50")
+    ]
+</div>}
+
+:: ada options [mod_options]
+{
+    (unless:$ada_nerd_chance is defined)[(set:$ada_nerd_chance to "Normal")]
+
+	<style>
+		.ada-config {
+			display: flex;
+			align-items: flex-start;
+			width: 100%;
+		}
+		.config-left {
+			width: 40%;
+			flex-shrink: 0;
+		}
+
+		.config-left img {
+			display: block;
+		}
+
+		.config-right {
+			display: flex;
+			flex: 1;
+			flex-direction: column;
+			min-width: 0;
+			gap:10px;
+		}
+
+		.config-opt {
+			display: flex;
+			gap:10px;
+			width: 100%;
+		}
+
+		.config-opt-left {
+			text-align: left;
+			font-size:0.75em;
+			flex: 0 0 70%;
+			min-width: 0;
+		}
+		.config-opt-right {
+			flex: 0 0 30%;
+			min-width: 0;
+		}
+	</style>
+
+	<hr>
+	<div>
+		Alice Doom Arcade:
+        <span class='xcl-hint-trigger'></span>
+		<div class="ada-config">
+			<div class="config-left">(pic:"ui/ada/options/logo.jpg")</div>
+			<div class="config-right">
+				
+				<div class="config-opt">
+					<div class="config-opt-left">How high the chance is for a girl to watch you play</div>
+					<div class="config-opt-right">(_setting_button:"$ada_nerd_chance", (a:"Low","Normal","High"), "Girl watching you play chance")</div>
+				</div>
+
+			</div>
+		</div>
+	</div>
+}

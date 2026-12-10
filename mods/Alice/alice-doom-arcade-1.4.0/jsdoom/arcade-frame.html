@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en-us">
+<head>
+<meta charset="utf-8">
+<title>Alice Doom Arcade</title>
+<style>
+  body{margin:0;background:#000;overflow:hidden}
+  canvas{display:block;width:100vw;height:100vh}
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<script>
+(function() {
+  "use strict";
+
+  var params = new URLSearchParams(location.search);
+  var cacheBuster = params.get("t") || Date.now();
+  var datapack = params.get("wad");
+
+  var WAD_FILE = datapack+".wad";
+  var CFG_FILE = "default.cfg";
+  var WASM_URL = "alice-doom.wasm";
+  var ASSET_BASE = "alice-doom.asset";
+
+  var canvas = document.getElementById("canvas");
+  canvas.tabIndex = 0;
+  canvas.focus();
+  document.addEventListener("click", function() { canvas.focus(); });
+
+  window.Module = {
+    canvas: canvas,
+    noInitialRun: true,
+    locateFile: function(path) {
+      if (path.endsWith(".wasm")) return WASM_URL;
+      return path;
+    },
+    preRun: () => {
+      // Handle saves, re-create the file from base64 xcl data if exist
+      Module.FS.mkdir("/saves");
+      try {
+        var saved = sessionStorage.getItem("ada_doom_save_data_0");
+        if (saved) {
+          console.log("Found save 0, restore");
+          var binary = atob(saved);
+          var bytes = new Uint8Array(binary.length);
+          for (var i = 0; i < binary.length; i++) {
+            bytes[i] = binary.charCodeAt(i);
+          }
+          Module.FS.writeFile("/saves/doomsav0.dsg", bytes);
+        }
+      } catch (e) {
+        console.log(e);
+      }
+
+      // Load required files inside EMS filesystem
+      Module.FS.createPreloadedFile("/", WAD_FILE, WAD_FILE, true, true);
+      
+      // Single config for both layouts: arrows=turn, WASD/QZSD=strafe+move
+      const CORRECT_CFG = `use_libsamplerate             0
+force_software_renderer       0
+startup_delay                 2000
+show_diskicon                 1
+crispy_soundfix               1
+grabmouse                     0
+fullscreen                    0
+sfx_volume                    8
+music_volume                  8
+show_messages                 1
+key_right                     25
+key_left                      24
+key_up                        17
+key_down                      31
+key_strafeleft                30
+key_straferight               32
+key_fire                      57
+key_use                       18
+key_strafe                    46
+key_speed                     42
+key_strafe_alt                46
+key_speed_alt                 42
+use_mouse                     1
+use_joystick                  0
+screenblocks                  10
+detaillevel                   0
+snd_channels                  8
+snd_musicdevice               3
+snd_sfxdevice                 3
+snd_sbport                    0
+snd_sbirq                     0
+snd_sbdma                     0
+snd_mport                     0
+usegamma                      0`;
+
+      // Write the config directly (bypasses browser cache)
+      var encoder = new TextEncoder();
+      var bytes = encoder.encode(CORRECT_CFG);
+      Module.FS.writeFile(CFG_FILE, bytes);
+      console.log("[Alice Doom] Wrote config directly:", CFG_FILE);
+      console.log("[Alice Doom] Preloading:", WAD_FILE);
+    },
+    onRuntimeInitialized: () => {
+      // Main wasm parameters
+      var args = ["-iwad", WAD_FILE, "-window", "-nogui", "-nomusic", "-config", CFG_FILE, "-savedir", "/saves/"];
+      console.log("[Alice Doom] Launching with args:", args);
+      callMain(args);
+    },
+    print: function(text) { console.log(text); },
+    printErr: function(text) {
+      if (arguments.length > 1) text = Array.prototype.slice.call(arguments).join(" ");
+      console.error(text);
+    },
+    setStatus: function(text) { console.log(text); },
+    totalDependencies: 0,
+    monitorRunDependencies: function(left) {
+      this.totalDependencies = Math.max(this.totalDependencies, left);
+      Module.setStatus(
+        left
+          ? "Preparing... (" + (this.totalDependencies - left) + "/" + this.totalDependencies + ")"
+          : "All downloads complete."
+      );
+    },
+  };
+
+  // When quitting the game
+  window.__doomOnQuit = function() {
+    // Retrieve save data if any and call quit of the parent window
+    try {
+      var bytes = Module.FS.readFile("/saves/doomsav0.dsg");
+      var binary = "";
+      for (var i = 0; i < bytes.length; i++) {
+        binary += String.fromCharCode(bytes[i]);
+      }
+      parent.postMessage({type: "quit", saveData: btoa(binary)}, "*");
+    } catch (e) {
+      parent.postMessage({type: "quit"}, "*");
+    }
+  };
+
+  // When dying inside the game, just call parent
+  window.__doomOnDeath = function() {
+    parent.postMessage({type: "death"}, "*");
+  };
+
+  // Level complete hook
+  window.__doomOnLevelComplete = function(episode, map) {
+    parent.postMessage({type: "levelComplete", episode: episode, map: map}, "*");
+  };
+
+  // Heavy monster kill hook - capped to once per 5 seconds
+  var __lastHeavyKill = 0;
+  window.__doomOnHeavyKill = function(type) {
+    var now = Date.now();
+    if (now - __lastHeavyKill < 5000) return;
+    __lastHeavyKill = now;
+    parent.postMessage({type: "heavyKill", monsterType: type}, "*");
+  };
+
+  var assetScript = document.createElement("script");
+  assetScript.src = ASSET_BASE + "?t=" + cacheBuster;
+  assetScript.onerror = function() {
+    parent.postMessage({type: "error", message: "Failed to load Doom engine"}, "*");
+  };
+  document.body.appendChild(assetScript);
+})();
+</script>
+</body>
+</html>
