@@ -1,0 +1,69 @@
+:: cpatch btg drink pricing [cl_drink_pricing]
+{
+<!-- Bar Tabs and Gloryholes puts Broken Drum drinks on $bar_tab at its own multiplier; price C&L's menus the same way. -->
+(if:$current_location is "The Broken Drum" and (exists:"bar tabs initialize"))[
+	(if:(datatype:$bar_tab_price_multiplier) is not num or $bar_tab_price_multiplier <= 0)[(set:$bar_tab_price_multiplier to 2.5)]
+	(set:$cl_on_tab to true)
+	(set:$cl_drink_mult to $bar_tab_price_multiplier)
+]
+}
+
+:: cpatch btg drink price fix [cl_drink_price_fix]
+{
+<!-- BTG's purchase [around] has already zeroed $price; rebuild it so tips and the bartender ledger see the real price. -->
+(if:$cl_on_tab and $bt_menu_price <= 0 and (dm-names:$cl_drink_base) contains $purchase)[
+	(set:$bt_menu_price to (floor:($cl_drink_base's $purchase) * $cl_drink_mult))
+]
+}
+
+:: cpatch btg drink refund [cl_drink_refund]
+{
+<!-- Drink on the house or refused: take it back off BTG's tab. -->
+(if:$cl_on_tab and (datatype:$bar_tab) is num)[(set:$bar_tab to (max:0,$bar_tab - $bt_menu_price))]
+}
+
+:: cpatch btg bar options yield [cl_bar_options_yield]
+{
+<!-- BTG's "just dosed" lock-in needs its own bar options instead of C&L's bartender override. -->
+(if:$bar_tab_gh_just_dosed is true and (exists:"bar tabs initialize"))[(set:$cl_bar_options_yield to true)]
+}
+
+:: cpatch microd ready
+{(set:_cp_md to (mod:"Bar Girl MicroD") and (passage_exists:"bar girl microd check") and not ((mod:"Alexia Revenge Nights") and $ALXREV_MD_FIX is not false) and not ((passage:"bar buy girl drink")'s tags contains "override_bar_buy_girl_drink"))}
+
+:: cpatch microd temps
+{(set:_npc to (text:(npc:"id")))(set:_bargirl_var_path to "")(display:"cpatch microd stats")}
+
+:: cpatch microd stats
+{(unless:$bargirl_microd_stats is a datamap)[(set:$bargirl_microd_stats to (dm:))](unless:$bargirl_microd_daily_stats is a datamap)[(set:$bargirl_microd_daily_stats to (dm:))](for:each _cp_k,"times offered drink","drinks accepted","drinks declined","times spiked")[(unless:$bargirl_microd_stats contains _cp_k)[(set:$bargirl_microd_stats's _cp_k to 0)](else-if:$bargirl_microd_stats's _cp_k is not a number)[(set:$bargirl_microd_stats's _cp_k to 0)](unless:$bargirl_microd_daily_stats contains _cp_k)[(set:$bargirl_microd_daily_stats's _cp_k to 0)](else-if:$bargirl_microd_daily_stats's _cp_k is not a number)[(set:$bargirl_microd_daily_stats's _cp_k to 0)]]}
+
+:: cpatch microd pic
+{(if:$any_location_normal is a string and $any_location_normal is not "")[(replace:?center_image)[(media:$any_location_normal)]]}
+
+:: cpatch microd self-buy offer
+{
+|center_image>[(media:$any_location_normal)]
+|center_text>[
+(replace:?center_text)[
+(set:$bargirl_microd_stats's "times offered drink" to (safeget:$bargirl_microd_stats,"times offered drink","num",0) + 1)
+(set:$bargirl_microd_daily_stats's "times offered drink" to (safeget:$bargirl_microd_daily_stats,"times offered drink","num",0) + 1)
+(twirl:"Hey, let me get that for you.","Can I buy you a drink?","My treat - what'll you have?","You look like you could use a drink.","Let me get you one this time.","How about I buy you a drink?","You look thirsty, let me get you something.")
+<div class='options'>
+(link:"Accept")[(cs:"bar girl microd drink accept")]
+(link:"Refuse")[(cs:"bar girl microd drink refuse self-buy")]
+</div>
+]
+]
+}
+
+:: bar girl microd drink offered [around]
+{(if:$locations_and_cosplay_active is not "false")[{(display:"cpatch microd temps")}(display:_around)(display:"cpatch microd pic")](else:)[(display:_around)]}
+
+:: bar girl microd drink accept [around]
+{(if:$locations_and_cosplay_active is not "false")[{(display:"cpatch microd temps")}(display:_around)(display:"cpatch microd pic")](else:)[(display:_around)]}
+
+:: bar girl microd drink refuse [around]
+{(if:$locations_and_cosplay_active is not "false")[{(display:"cpatch microd temps")}(display:_around)(display:"cpatch microd pic")](else:)[(display:_around)]}
+
+:: bar girl microd drink refuse self-buy [around]
+{(if:$locations_and_cosplay_active is not "false")[{(display:"cpatch microd temps")}(display:_around)(display:"cpatch microd pic")](else:)[(display:_around)]}
