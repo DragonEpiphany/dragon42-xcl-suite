@@ -1074,6 +1074,24 @@ positions("ginavalentina", "passive", "cowgirl",
         "skill": "passive sex",
         "skill level": 3,
         "locations": ["bed", "couch", "floor"]
+    },
+    {
+        "name": "reverse cowgirl",
+        "flavor": "work it",
+        "type": "passive",
+        "subtype": "cowgirl",
+        "position": "cowgirl",
+        "athletics": 2,
+        "roughness": 3,
+        "your pleasure": 5,
+        "pleasure factor": "both",
+        "his pleasure": 5,
+        "his satisfaction": 5,
+        "rhythm": 600,
+        "tags": ["cowgirl", "reverse cowgirl"],
+        "skill": "passive sex",
+        "skill level": 5,
+        "locations": ["bed", "floor", "couch"]
     }
 );
 
