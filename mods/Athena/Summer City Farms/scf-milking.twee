@@ -1,0 +1,217 @@
+<!-- ═══════════════════ SUMMER CITY FARMS — the parlour ═══════════════════
+     The core loop. Drives the BASE Milktris minigame, then pays by volume expressed.
+
+     MILKTRIS CONTRACT (verified, see DESIGN.md Phase 0):
+       (set:$minigameDifficulty to N)   -> drives $maxBlocks, $initialSpeed, $requiredScore
+       (set:$milktris_video to "…")     -> background clip
+       (set:$after to "…")              -> our result passage, reached via (display:$after)
+       (cs:"milktris init")             -> ensure-button + stats + render
+     On finish, `milktris end` sets $result ("pass"/"fail") and $score (mL expressed).
+
+     TRAP: `milktris cleanup` DELETES $score, $result, $requiredScore and friends. Read everything
+     into locals BEFORE calling it. -->
+
+:: scf parlour
+{
+  (set:$current_location to "Summer City Farms")
+  (display:"scf reconcile")
+  (pic:"img/scf/parlour.jpg","center")(nl:1)
+  <!-- Gate on OUR treatment flag, not (is_fem:). The base lactation accrual is gated on (is_fem:),
+       which falls back to masculinity and reads a low-masculinity reverted male as female. Our own
+       flag is unambiguous. -->
+  (if:$scf's "treatment" is not "cow")[
+    (display:"scf audio farm")
+    The shed is busy and nobody is unfriendly about it, but there is plainly nothing here for you
+    to do. The rigs are sized for people who are producing, and you are not.(nl:2)
+    A woman going past with a hose says, over her shoulder, "Clinic's in the farmhouse if you're
+    thinking about it."
+    <div class='options'>
+    (link:"Go to the clinic 🩺")[(cs:"scf clinic")]
+    (link:"Back to the yard")[(cs:"scf yard")]
+    </div>
+  ](else-if:$milk < 5)[
+    (display:"scf audio farm")
+    You are on the board and you have a stall, but there is not enough in you yet to be worth
+    hooking up. It builds overnight. That is simply how it goes.(nl:2)
+    "Come back tomorrow," says the woman with the whiteboard marker, not unkindly. "You'll be
+    glad of it by then."
+    <div class='options'>
+    (link:"Back to the yard")[(cs:"scf yard")]
+    </div>
+  ](else:)[
+    (display:"scf audio parlour")
+    (display:"milk pressure tier")
+    (twirl:
+      "The shed is warm and loud with the sound of the rigs, and someone has the radio on over
+       the top of it all.",
+      "Down the length of the shed the stalls are mostly full, and the talk going back and forth
+       is the ordinary talk of people at work.",
+      "Your stall has your name on a strip of tape, in June's handwriting, slightly crooked.")(nl:2)
+    (if:$milk_pressure is "leaking")[You are past the point of politely waiting. ]
+    (else-if:$milk_pressure is "aching")[You have been aware of it for hours now. ]
+    (else-if:$milk_pressure is "full")[You are heavy with it, and glad to be here. ]
+    You settle in and let somebody who has done this ten thousand times set you up.
+    <!-- FILMING. Offered, never assumed - a second button, not a prompt, and (X-Fans 2.0.1, Athena's
+         call) BUTTON-ONLY: the auto_record auto-arm that used to live here is gone. The base game
+         stopped reading that setting entirely, which left it defaulting to true with no UI anywhere to
+         change it - so "honouring" it meant every parlour session silently filmed itself for anyone
+         who owned a camera, exactly the behaviour 2.0.1 removed from base solo scenes. -->
+    (display:"scf xfans can film")
+    <!-- WE MUST DISARM WHAT WE ARM. $scf_armed_here records that an arming was OURS, so "Not today"
+         only ever cancels our own: a recording the player deliberately armed somewhere else is left
+         exactly as they set it. Reset on every parlour render: it could otherwise survive an armed
+         session the player abandoned mid-minigame (X-Fans's time-advance net cleans the RECORDING up,
+         but this flag is ours to clean), and a stale true here would make a later "Not today" disarm
+         a recording that was never ours. -->
+    (set:$scf_armed_here to false)
+    <div class='options'>
+    <!-- MARK IN THE HOOK, NOT IN "scf milking start". A script at the top of the session passage runs
+         after the passage renders, and a browser-cached Milktris clip can fire loadeddata and get
+         recorded before that - putting the mark PAST the session's own footage, so the capture came up
+         empty. A script in the link hook runs while the parlour is still the current passage, safely
+         before the session's video can mount. Same pattern as the base consent flows. -->
+    (if:$scf_can_film is true and $x_fans's "recording_active" is true)[
+      (link:"Start the session (filming) 🎥")[
+        <script>try{ if(window.GE && window.GE.xfansClips){ window.GE.xfansClips.mark(); } }catch(e){}</script>
+        (cs:"scf milking start")
+      ]
+    ](else:)[
+      (link:"Start the session 🥛")[(cs:"scf milking start")]
+      (if:$scf_can_film is true)[
+        (link:"Set the camera up first 🎥")[
+          (set:$x_fans's "recording_active" to true)
+          (set:$scf_armed_here to true)
+          <script>try{ if(window.GE && window.GE.xfansClips){ window.GE.xfansClips.mark(); } }catch(e){}</script>
+          (cs:"scf milking start")
+        ]
+      ]
+    ]
+    (link:"Not today")[
+      (if:$scf_armed_here is true and $x_fans is a datamap)[
+        (set:$x_fans's "recording_active" to false)
+      ]
+      (set:$scf_armed_here to false)
+      (cs:"scf yard")
+    ]
+    </div>
+  ]
+}
+
+:: scf milking start
+{
+  <!-- Difficulty scales off how full you are: a fuller session is a bigger target and a bigger
+       payout. $requiredScore = clamp(1000 + 10 * difficulty, 500, 1500), so a full 50 tops out.
+       Milktris already wires the `milking` skill in itself: it sets $blackjack_params with a
+       "milking" skill check and offers the skill-check shortcut in the right-hand options. -->
+  <!-- The take mark for a filmed session lives in the PARLOUR BUTTON HOOKS, not here - see the comment
+       above those buttons. A mark in this passage races the minigame's own video and loses when the
+       clip is browser-cached. -->
+  (set:$minigameDifficulty to (clamp:$milk, 1, 50))
+  <!-- THE NaN. $base_milk_amount is what the JS engine multiplies every cleared row by
+       (milktris.js -> calculateScore), and it is NOT set by "milktris stats" - every base caller sets it
+       itself (14 + milking level in the demo, $days_as_cow + 10 + level in the punishment scenes). We set
+       difficulty, video and $after but never this, so baseScore was undefined, newPoints was NaN, and the
+       running score became NaN on the first cleared row. Victory is score/requiredScore, so it could never
+       be reached and the session could not be finished at all.
+       Same shape as base plus a small nod to the farm's own progression, so a developed cow scores a
+       little faster on the board as well as being paid more for it. -->
+  (set:$base_milk_amount to 12 + (get_milking:"level") + (round: $scf's "capacity" / 10))
+  (set:$milktris_video to (either:
+    "scenes/office/sales demo/dairy queen/punishment/13 milking.mp4",
+    "scenes/office/sales demo/dairy queen/punishment/22 milking.mp4",
+    "scenes/office/sales demo/dairy queen/punishment/33 milking.mp4",
+    "scenes/office/sales demo/dairy queen/punishment/44 milking.mp4",
+    "scenes/office/sales demo/dairy queen/punishment/52 milking.mp4",
+    "scenes/office/sales demo/dairy queen/milking pov.mp4"))
+  (set:$after to "scf milking result")
+  (cs:"milktris init")
+}
+
+:: scf milking result
+{
+  <!-- $milk is FULLNESS (0..50), base-managed and base-capped: `time.twee` accrues +2..5/day and
+       clamps with (min:50, …). We never store litres in $milk, because the nightly clamp would crush
+       anything above 50. The litres are DERIVED (see scf-progression.twee / `scf yield`) and reported
+       separately, which is how yield grows past the 50 cap.
+
+       We do NOT call `milktris cleanup`. It exists but base never calls it, and the screen change
+       below tears the canvas down anyway. -->
+  (set:_passed to $result is "pass")
+
+  <!-- How much of you actually got expressed.
+       Milking empties you either way: the minigame decides how WELL it goes and what it pays, not
+       whether milk comes out. So this is binary, NOT scaled by the raw board score.
+       Two reasons NOT to scale by $score / $requiredScore:
+         1. Scale mismatch. $requiredScore is 500..1500 (the minigame's own mL fiction) while our
+            $milk is only 5..50, so $score/$requiredScore is near-zero for any ordinary session and
+            floors the drain to 1 mL. That is what a 5 mL session expressing 1 mL looked like.
+         2. The skill-check shortcut (`milktris end skill`) reports a WIN with a $score of only
+            requiredScore * roll / 20, so score is an unreliable volume signal anyway.
+       PASS empties you. FAIL still gets most of it out but leaves you not quite done (matches the
+       "you'll feel that later" soreness in the fail prose). -->
+  (set:_frac to (cond:_passed, 1, 0.6))
+  (set:_fullness to (max:1, (round:$milk * _frac)))
+
+  <!-- Derive the yield from fullness (see scf-progression.twee). $milk is a 0..50 fullness gauge;
+       the litres a developed cow expresses from it are much larger and grow with capacity, the milky
+       milestone and cup size. Hand the fullness to the yield helper via a global (temps do not cross
+       the (display:) boundary), then read the results back. -->
+  (set:$scf_fullness to _fullness)
+  (display:"scf yield")
+  (set:_ml to $scf_yield_ml)
+  (set:_pay to $scf_yield_pay)
+  (if:_passed)[(set:_pay to _pay + 15)]
+  (gain_money:_pay)
+
+  <!-- Drain the fullness gauge directly. We do NOT use `gain milk` any more: on a partial drain it
+       prints its own small "(N mL)" line, which would contradict the derived yield we report, and on
+       a full drain it launches the heavy milkgasm sex scene, too much for a quick shift. (updatemilk:)
+       refreshes the milk meter the same way. -->
+  (set:$milk to (max:0, $milk - _fullness))
+  (updatemilk:)
+
+  (set:$scf's "total_milked" to $scf's "total_milked" + _ml)
+  (set:$scf's "sessions" to $scf's "sessions" + 1)
+  <!-- Achievements (idempotent). -->
+  (if:$scf's "sessions" is 1)[(achievement:"first-drop-scf")]
+  (if:$scf's "sessions" + $scf's "stud_sessions" >= 25)[(achievement:"seasoned-hand-scf")]
+  (if:$scf's "total_milked" > 0 and $scf's "total_bred" > 0)[(achievement:"best-of-both-scf")]
+  <!-- capacity is the money lever: +1 a session, +2 once you are milky and truly in the life. -->
+  (set:$scf's "capacity" to (min:50, $scf's "capacity" +
+    (cond:$character's "side effects" contains "milky", 2, 1)))
+  (set:$scf's "standing" to (min:100, $scf's "standing" + 1))
+  <!-- NO (gainxp:"milking") here. `milktris end` and `milktris end skill` both call
+       (display:"milking gain xp") themselves, scaled by $score. Awarding it again showed the
+       player two separate Milking skill cards for one session. -->
+  (display:"refresh stats")
+  <!-- Sustained use grows you. Checked after sessions increments, capped and one-way. -->
+  (display:"scf breast check")
+
+  <!-- Film the take, if one was armed. Quality is raw scene performance only (1-5): X-Fans reshapes it
+       by gear and acting at upload, so passing anything pre-adjusted here would double-count.
+       A clean session on a full udder is the five-star shift. -->
+  (set:$scf_capture_stars to (cond:_passed, 4, 2))
+  (if:_passed and _fullness >= 35)[(set:$scf_capture_stars to 5)]
+  (display:"scf xfans capture session")
+
+  (set:$current_location to "Summer City Farms")
+  (display:"scf audio farm")
+  (pic:"img/scf/scene/milking.jpg","right")
+  (if:_passed)[
+    (twirl:
+      "You come out of it wrung out and light and faintly pleased with yourself.",
+      "The rig clicks off. You sit for a second longer than you need to, because it is nice here.",
+      "Somebody two stalls down says \"good one\" without looking up, which from her is a lot.")
+  ](else:)[
+    (twirl:
+      "You do not empty properly, and you will feel that later, but nobody makes anything of it.",
+      "It stops short. June's rule is that a bad session is still a session, and she says it out
+       loud to anyone who looks embarrassed.",
+      "Not your best. The woman with the whiteboard writes the number down without comment.")
+  ](nl:2)
+  You expressed <b>(print:_ml) mL</b>. (print:(currency:_pay)) goes in your pocket at the end
+  of the shift, cash, the way it always does out here.
+  <div class='options'>
+  (link:"Back to the yard")[(cs:"scf yard")]
+  </div>
+}

@@ -1,0 +1,377 @@
+:: frontpage messages notes
+{
+<!-- ═══════════════ FRONTPAGE — messaging & courtship (Phase 6.2) ═══════════════
+     A match is NOT a relationship yet. It lands in $frontpage's "roster" as a CONVERSATION. The chat is
+     a real back-and-forth: he says something specific each BEAT, and your three options are genuine
+     REPLIES to that line, each in a different style (approach). His archetype decides which styles land
+     (interest up), are neutral, or cool him off (interest down); drain his interest and he UNMATCHES.
+     Warm him up and get a few beats in, then ask him out and pick a place (he has preferences). Only a
+     CONFIRMED date makes him a partner (the sidebar heart appears). The GFE date scene lands next.
+
+     Conversation record = candidate datamap + "interest", "convo" (message array), "phase"
+     (chatting/asked/location/confirmed), "beat" (1-based topic index), "date_spot", "opened".
+     His lines come from $fp_arch_prompts / $fp_arch_react keyed by archetype; your replies from the
+     shared $fp_topics. -->
+
+}
+
+<!-- Static content, set once on demand (idempotent). Beats drive the conversation: each has a `prompt`
+     (what he says) and three `options`, each an {appr,text} reply in that style. -->
+:: frontpage convo data
+{
+  <!-- Player reply options per TOPIC (shared; they fit whatever he says on that topic). Always set. -->
+  (set:$fp_topics to (a:
+    (dm:"options",(a:
+      (dm:"appr","warm","text","aw, just hoping to meet someone real 😊"),
+      (dm:"appr","bold","text","someone who can actually keep up. that you?"),
+      (dm:"appr","crude","text","honestly? bored and swiping. you?")
+    )),
+    (dm:"options",(a:
+      (dm:"appr","geeky","text","I'll happily nerd out about the stuff I love 🤓"),
+      (dm:"appr","smooth","text","good food, good wine, good company 😌"),
+      (dm:"appr","witty","text","causing a little trouble. you look like fun.")
+    )),
+    (dm:"options",(a:
+      (dm:"appr","warm","text","something real, honestly. life's short."),
+      (dm:"appr","mysterious","text","depends who's asking... 😉"),
+      (dm:"appr","bold","text","why not both? I know what I want.")
+    )),
+    (dm:"options",(a:
+      (dm:"appr","smooth","text","then I must be doing something right 😌"),
+      (dm:"appr","warm","text","feeling's mutual. this is really nice 😊"),
+      (dm:"appr","crude","text","so do something about it, then 😏")
+    )),
+    (dm:"options",(a:
+      (dm:"appr","witty","text","careful, I'm just getting started 😏"),
+      (dm:"appr","warm","text","I could do this all day, honestly 😊"),
+      (dm:"appr","bold","text","so take me out already.")
+    ))
+  ))
+  <!-- What HE says, per archetype: five topic prompts each, in his own voice. -->
+  (set:$fp_arch_prompts to (dm:
+    "rich",(a:
+      "so. what makes you worth my time? I don't do this often 😏",
+      "tell me, what do you do? I find ambition attractive.",
+      "let's be direct: something serious, or something fun?",
+      "hm. you're not boring. that's rare, and I like it.",
+      "keep going. you've almost got me."
+    ),
+    "jock",(a:
+      "yooo hey 😄 you're gorgeous, ngl. what's your deal?",
+      "so what do you do for fun? tell me you're not boring lol",
+      "real talk, you after something serious or just vibes?",
+      "haha you're trouble 😏 I like that, you're different",
+      "okay you've got my attention. keep going 👀"
+    ),
+    "nerd",(a:
+      "oh, hi! 😅 your profile's honestly really cool. how are you?",
+      "so what are you into? I could talk about my stuff for hours 🤓",
+      "can I ask, are you after something real? I'm bad at games",
+      "wow, I don't usually click this fast. this is nice 😊",
+      "sorry, I'm rambling, I just really like talking to you"
+    ),
+    "gentleman",(a:
+      "good evening 😊 I must say, you're stunning. how are you?",
+      "so tell me, what are you passionate about?",
+      "may I be honest? I'm hoping for something that lasts. you?",
+      "you're rather wonderful. I don't say that lightly.",
+      "I could listen to you all evening, truly."
+    ),
+    "everyman",(a:
+      "hey! 😊 you seem really cool. what's your story?",
+      "so what are you into? always up for meeting someone fun",
+      "quick one, something real, or just seeing what happens?",
+      "ha, you're great. this feels easy, right?",
+      "honestly, I'm really enjoying this. keep going 😊"
+    )
+  ))
+  (unless:$fp_arch_likes is a datamap)[(set:$fp_arch_likes to (dm:
+    "rich",(a:"smooth","bold"), "jock",(a:"bold","witty"), "nerd",(a:"geeky","warm"),
+    "gentleman",(a:"warm","smooth"), "everyman",(a:"witty","warm")
+  ))]
+  (unless:$fp_arch_dislikes is a datamap)[(set:$fp_arch_dislikes to (dm:
+    "rich",(a:"geeky","crude"), "jock",(a:"mysterious","geeky"), "nerd",(a:"crude","bold"),
+    "gentleman",(a:"crude","bold"), "everyman",(a:"crude","mysterious")
+  ))]
+  <!-- His reaction lead-in, per archetype x how your reply landed. Prepended to his next line so the
+       message both matches his personality AND acknowledges what you just said. -->
+  (set:$fp_arch_react to (dm:
+    "rich",(dm:"good",(a:"good answer.","mm, I approve."),"neutral",(a:"hm, noted.","I see."),"bad",(a:"...disappointing.","careful, now.")),
+    "jock",(dm:"good",(a:"haha yesss 😄","okay I'm into that"),"neutral",(a:"ha, aight","cool cool"),"bad",(a:"...oof.","yikes lol")),
+    "nerd",(dm:"good",(a:"oh wow, really? 😊","haha I love that"),"neutral",(a:"oh, okay!","haha fair"),"bad",(a:"oh... um 😅","that's, uh, a lot")),
+    "gentleman",(dm:"good",(a:"how delightful 😊","you're charming, truly"),"neutral",(a:"I see.","quite."),"bad",(a:"oh. I see.","rather forward, that.")),
+    "everyman",(dm:"good",(a:"haha nice 😄","okay I like you"),"neutral",(a:"ha, fair enough","for sure"),"bad",(a:"...oh, okay.","hm, bit much"))
+  ))
+  <!-- How he asks you out, in his voice. -->
+  (set:$fp_askout to (dm:
+    "rich","enough talk, let me take you somewhere worthy of you. yes? 😏",
+    "jock","okay I gotta shoot my shot 😏 let me take you out",
+    "nerd","so, um... would you want to go on an actual date? 😳",
+    "gentleman","I'd be honoured if you'd allow me to take you out properly.",
+    "everyman","you know what, let me take you out. what do you say? 😊"
+  ))
+  <!-- Date spots are REAL Downtown venues (ids into $backpage_venues); always refreshed so the list
+       stays in sync with the venue registry. "type" drives the archetype preference below. -->
+  (set:$fp_locations to (a:
+    (dm:"venue","cafe","type","casual"),
+    (dm:"venue","fastfood","type","fun"),
+    (dm:"venue","mid_rest","type","classy"),
+    (dm:"venue","dive","type","rowdy"),
+    (dm:"venue","fancy_rest","type","classy"),
+    (dm:"venue","rooftop","type","classy"),
+    (dm:"venue","park","type","casual")
+  ))
+  (unless:$fp_loc_likes is a datamap)[(set:$fp_loc_likes to (dm:
+    "rich",(a:"classy"), "gentleman",(a:"classy","casual"), "jock",(a:"rowdy","fun"),
+    "nerd",(a:"casual","fun"), "everyman",(a:"casual","fun")
+  ))]
+  (unless:$fp_loc_dislikes is a datamap)[(set:$fp_loc_dislikes to (dm:
+    "rich",(a:"rowdy","fun"), "gentleman",(a:"rowdy"), "jock",(a:"classy"),
+    "nerd",(a:"rowdy","classy"), "everyman",(a:"rowdy")
+  ))]
+}
+
+<!-- Resolver: _fpc_idx = 1-based index of $fp_convo_id in the roster (0 if gone). -->
+:: frontpage convo find
+{
+  (set:_fpc_idx to 0)
+  (if:$frontpage is a datamap)[(if:(datanames:$frontpage) contains "roster")[
+    (if:(length of $frontpage's "roster") > 0)[
+      (for:each _i, ...(range:1,(length of $frontpage's "roster")))[
+        (if:$frontpage's "roster"'s (_i)'s "id" is $fp_convo_id)[(set:_fpc_idx to _i)]
+      ]
+    ]
+  ]]
+}
+
+<!-- The chat screen. -->
+<!-- Sidebar for the conversation screen: the normal day/location chrome, plus the match's portrait + name
+     dropped into the right sidebar (?right_post_options), so the centre can be just the chat. Reads globals
+     ($fp_convo_img/$fp_convo_name) set by `frontpage convo` — temps aren't reliable across the screen. -->
+:: frontpage convo sidebar
+{
+  (display:"location and time")
+  (replace:?right_post_options)[(nl:1)(if:$fp_convo_img is a string and $fp_convo_img is not "")[(pic:$fp_convo_img,(dm:"format","center","width","190px"))](nl:1)<div style="text-align:center;font-weight:700;">(print:(cond:$fp_convo_name is a string,$fp_convo_name,""))</div>]
+}
+
+:: frontpage convo
+{
+  (display:"frontpage convo data")
+  (display:"frontpage convo find")
+  (if:_fpc_idx is 0)[(cs:"frontpage matches")]
+  (if:_fpc_idx > 0)[
+    (display:"frontpage enter app")
+    (set:_bpv_m to $frontpage's "roster"'s (_fpc_idx))
+    <!-- First open: he sends the opener (beat 1's prompt). -->
+    (if:_bpv_m's "opened" is false)[
+      (set:_bpv_oarch to (cond:(datanames:$fp_arch_prompts) contains _bpv_m's "archetype", _bpv_m's "archetype", "everyman"))
+      (set:_bpv_m's "convo" to (a:(dm:"from","them","text",$fp_arch_prompts's (_bpv_oarch)'s 1st)))
+      (set:_bpv_m's "opened" to true)
+      (set:$frontpage's "roster"'s (_fpc_idx) to _bpv_m)
+    ]
+    (set:_bpv_int to _bpv_m's "interest")
+    (set:_bpv_intword to (cond:_bpv_int >= 75,"very into you",_bpv_int >= 55,"warming up",_bpv_int >= 35,"interested",_bpv_int >= 15,"a bit lukewarm","losing interest"))
+    (set:_bpv_beat to _bpv_m's "beat")
+    (set:_bpv_phase to _bpv_m's "phase")
+    <!-- Clamp the topic index so a long chat reuses the last topic's replies. -->
+    (set:_bpv_bi to (min:_bpv_beat, (length of $fp_topics)))
+    (set:_bpv_opts to $fp_topics's (_bpv_bi)'s "options")
+    <!-- Portrait goes in the right sidebar (globals, since temps aren't reliable inside the screen). -->
+    (set:$fp_convo_img to (cond:_bpv_m's "img" is a string, _bpv_m's "img", ""))
+    (set:$fp_convo_name to (cond:_bpv_m's "name" is a string, _bpv_m's "name", ""))
+    (screen:"frontpage convo sidebar", [{
+      []<image|
+      [
+        <h3>💬 (print:_bpv_m's "name")</h3>
+        <small>(print:(upperfirst:_bpv_m's "archetype")) · they seem <b>(print:_bpv_intword)</b></small>(nl:1)
+        <div class="fp-chat">
+          (for:each _msg, ..._bpv_m's "convo")[
+            (if:_msg's "from" is "you")[<div class="fp-msg fp-msg-you">(if:(datanames:_msg) contains "reaction" and _msg's "reaction" is not "")[<span class="fp-react">(print:_msg's "reaction")</span>](print:_msg's "text")</div>]
+            (else:)[<div class="fp-msg fp-msg-them">(print:_msg's "text")</div>]
+          ]
+        </div>
+      ]<text|
+      [
+        <div class='options'>
+          (print:'<div class="fp-chem"><div class="fp-chem-fill" style="width:' + (text:(max:0,(min:100,_bpv_int))) + '%;background:' + (cond:_bpv_int >= 60,"#43e07a",_bpv_int >= 30,"#f0b23f","#ff4d6d") + ';"></div></div>')
+          <small class="fp-chem-label">💞 Chemistry: (print:_bpv_intword)</small>(nl:1)
+          (if:_bpv_phase is "chatting")[
+            (set:_bpv_o1 to _bpv_opts's 1st)(set:_bpv_o2 to _bpv_opts's 2nd)(set:_bpv_o3 to _bpv_opts's 3rd)
+            (link:_bpv_o1's "text")[(set:$fp_convo_opt to 1)(cs:"frontpage convo respond")]
+            (link:_bpv_o2's "text")[(set:$fp_convo_opt to 2)(cs:"frontpage convo respond")]
+            (link:_bpv_o3's "text")[(set:$fp_convo_opt to 3)(cs:"frontpage convo respond")]
+          ]
+          (if:_bpv_phase is "asked")[
+            (link:"Yes, I'd love that 💕")[(cs:"frontpage convo accept")]
+            (link:"Play it cool 😏")[(cs:"frontpage convo coy")]
+          ]
+          (if:_bpv_phase is "location")[
+            <small>Where do you take them? (Downtown spots)</small>(nl:1)
+            (link:"☕ The Daily Grind")[(set:$fp_loc_pick to "cafe")(cs:"frontpage convo location")]
+            (link:"🍔 Shadowspawn's Wings")[(set:$fp_loc_pick to "fastfood")(cs:"frontpage convo location")]
+            (link:"🍝 The Brass Tap")[(set:$fp_loc_pick to "mid_rest")(cs:"frontpage convo location")]
+            (link:"🍺 The Bottom Dollar")[(set:$fp_loc_pick to "dive")(cs:"frontpage convo location")]
+            (link:"🥂 Belvedere")[(set:$fp_loc_pick to "fancy_rest")(cs:"frontpage convo location")]
+            (link:"🍸 The Aviary")[(set:$fp_loc_pick to "rooftop")(cs:"frontpage convo location")]
+            (link:"🌳 Aphrodite Plaza")[(set:$fp_loc_pick to "park")(cs:"frontpage convo location")]
+          ]
+          (link:"Back to matches")[(cs:"frontpage matches")]
+          (link:"Close app")[(cs:"frontpage close app")]
+        </div>
+      ]<options|
+    }])
+  ]
+}
+
+<!-- Handle the chosen reply: append your line, judge the approach against his archetype, move interest,
+     let him react, then he opens the next beat (unless the chat has run its course). -->
+:: frontpage convo respond
+{
+  (display:"frontpage convo data")
+  (display:"frontpage convo find")
+  (if:_fpc_idx > 0)[
+    (set:_bpv_m to $frontpage's "roster"'s (_fpc_idx))
+    (set:_bpv_arch to (cond:(datanames:$fp_arch_prompts) contains _bpv_m's "archetype", _bpv_m's "archetype", "everyman"))
+    (set:_bpv_beat to _bpv_m's "beat")
+    (set:_bpv_ti to (min:_bpv_beat, (length of $fp_topics)))
+    (set:_bpv_opt to $fp_topics's (_bpv_ti)'s "options"'s ($fp_convo_opt))
+    (set:_bpv_appr to _bpv_opt's "appr")
+    (set:_bpv_text to _bpv_opt's "text")
+    (set:_bpv_liked to (cond:(datanames:$fp_arch_likes) contains _bpv_arch, $fp_arch_likes's (_bpv_arch), (a:)))
+    (set:_bpv_disliked to (cond:(datanames:$fp_arch_dislikes) contains _bpv_arch, $fp_arch_dislikes's (_bpv_arch), (a:)))
+    (set:_bpv_val to (cond:_bpv_liked contains _bpv_appr, "good", _bpv_disliked contains _bpv_appr, "bad", "neutral"))
+    <!-- your reply, with his tapback reaction (iMessage-style) -->
+    (set:_bpv_tap to (cond:_bpv_val is "good","❤️", _bpv_val is "bad","👎", "👍"))
+    (set:_bpv_m's "convo" to _bpv_m's "convo" + (a:(dm:"from","you","text",_bpv_text,"reaction",_bpv_tap)))
+    (set:_bpv_d to (cond:_bpv_val is "good", 14, _bpv_val is "bad", -20, 3))
+    (set:_bpv_m's "interest" to (max:0,(min:100, _bpv_m's "interest" + _bpv_d)))
+    (set:_bpv_m's "beat" to _bpv_beat + 1)
+    <!-- warm enough + a few beats → HE asks you out (his voice); otherwise he reacts in his voice
+         (matching how your reply landed) and opens the next topic. -->
+    (if:_bpv_m's "interest" >= 60 and _bpv_m's "beat" >= 4)[
+      (set:_bpv_m's "convo" to _bpv_m's "convo" + (a:(dm:"from","them","text",(cond:(datanames:$fp_askout) contains _bpv_arch, $fp_askout's (_bpv_arch), "let me take you out 😊"))))
+      (set:_bpv_m's "phase" to "asked")
+    ](else:)[
+      (if:_bpv_m's "interest" > 0)[
+        (set:_bpv_lead to (either:...$fp_arch_react's (_bpv_arch)'s (_bpv_val)))
+        (set:_bpv_pi to (min:_bpv_m's "beat", (length of $fp_arch_prompts's (_bpv_arch))))
+        (set:_bpv_m's "convo" to _bpv_m's "convo" + (a:(dm:"from","them","text",_bpv_lead + " " + $fp_arch_prompts's (_bpv_arch)'s (_bpv_pi))))
+      ]
+    ]
+    (set:$frontpage's "roster"'s (_fpc_idx) to _bpv_m)
+    (if:_bpv_m's "interest" <= 0)[(display:"frontpage convo unmatch")](else:)[(cs:"frontpage convo")]
+  ]
+}
+
+<!-- You accept HIS invitation → pick a place. -->
+:: frontpage convo accept
+{
+  (display:"frontpage convo find")
+  (if:_fpc_idx > 0)[
+    (set:_bpv_m to $frontpage's "roster"'s (_fpc_idx))
+    (set:_bpv_m's "convo" to _bpv_m's "convo" + (a:(dm:"from","you","text","I'd love that 😊 where are you taking me?")))
+    (set:_bpv_m's "convo" to _bpv_m's "convo" + (a:(dm:"from","them","text","your call, gorgeous. pick a spot 😌")))
+    (set:_bpv_m's "phase" to "location")
+    (set:$frontpage's "roster"'s (_fpc_idx) to _bpv_m)
+    (cs:"frontpage convo")
+  ]
+}
+
+<!-- You play it cool → keep him keen (small chemistry nudge) and he'll ask again. -->
+:: frontpage convo coy
+{
+  (display:"frontpage convo find")
+  (if:_fpc_idx > 0)[
+    (set:_bpv_m to $frontpage's "roster"'s (_fpc_idx))
+    (set:_bpv_m's "convo" to _bpv_m's "convo" + (a:(dm:"from","you","text","mm, maybe... make me want it a little more first 😏","reaction","")))
+    (set:_bpv_m's "convo" to _bpv_m's "convo" + (a:(dm:"from","them","text","oh, you're going to be a problem. I like it 😏")))
+    (set:_bpv_m's "interest" to (min:100, _bpv_m's "interest" + 3))
+    (set:_bpv_m's "phase" to "chatting")
+    (set:$frontpage's "roster"'s (_fpc_idx) to _bpv_m)
+    (cs:"frontpage convo")
+  ]
+}
+
+<!-- Pick a location. He likes/tolerates/rejects it by archetype; a good/neutral pick confirms the date. -->
+:: frontpage convo location
+{
+  (display:"frontpage convo data")
+  (display:"frontpage convo find")
+  (if:_fpc_idx > 0)[
+    (set:_bpv_m to $frontpage's "roster"'s (_fpc_idx))
+    (set:_bpv_key to $fp_loc_pick)
+    (set:_bpv_found to (find:_l where _l's "venue" is _bpv_key, ...$fp_locations))
+    (if:_bpv_found's length > 0)[
+      (set:_type to _bpv_found's 1st's "type")
+      (set:_bpv_vname to (cond:$backpage_venues is a datamap and (datanames:$backpage_venues) contains _bpv_key, $backpage_venues's (_bpv_key)'s "name", "there"))
+      (set:_bpv_arch to _bpv_m's "archetype")
+      (set:_bpv_likes to (cond:(datanames:$fp_loc_likes) contains _bpv_arch, $fp_loc_likes's (_bpv_arch), (a:)))
+      (set:_bpv_dis to (cond:(datanames:$fp_loc_dislikes) contains _bpv_arch, $fp_loc_dislikes's (_bpv_arch), (a:)))
+      (set:_bpv_val to (cond:_bpv_likes contains _type, "good", _bpv_dis contains _type, "bad", "neutral"))
+      (set:_bpv_m's "convo" to _bpv_m's "convo" + (a:(dm:"from","you","text","How about " + _bpv_vname + "?")))
+      (if:_bpv_val is "bad")[
+        (set:_bpv_m's "convo" to _bpv_m's "convo" + (a:(dm:"from","them","text","hmm, not really my scene... pick somewhere else?")))
+        (set:_bpv_m's "interest" to (max:0, _bpv_m's "interest" - 12))
+        (set:$frontpage's "roster"'s (_fpc_idx) to _bpv_m)
+        (if:_bpv_m's "interest" <= 0)[(display:"frontpage convo unmatch")](else:)[(cs:"frontpage convo")]
+      ](else:)[
+        (set:_bpv_m's "convo" to _bpv_m's "convo" + (a:(dm:"from","them","text",(cond:_bpv_val is "good","perfect, I love it 😍 it's a date!","sounds lovely, it's a date!"))))
+        (set:_bpv_m's "date_spot" to _bpv_key)
+        (set:_bpv_m's "phase" to "confirmed")
+        (set:$frontpage's "roster"'s (_fpc_idx) to _bpv_m)
+        (cs:"frontpage convo confirm")
+      ]
+    ]
+  ]
+}
+
+<!-- Date confirmed → he becomes a partner (the heart appears), and leaves the roster. -->
+:: frontpage convo confirm
+{
+  (display:"frontpage convo data")
+  (display:"frontpage convo find")
+  (if:_fpc_idx > 0)[
+    (set:_bpv_m to $frontpage's "roster"'s (_fpc_idx))
+    (set:_bpv_partner to _bpv_m + (dm:
+      "stage","dating", "affection",35, "suspicion",0, "dates",0, "met_day",$day, "last_seen",$day,
+      "hints_seen",(a:), "asked",false, "guess_pill","", "moved_in",false, "movein_asked",false, "intimacy",0, "log",(a:), "morning location","",
+      "date_day",($day + 1)
+    ))
+    (set:$frontpage's "partners" to $frontpage's "partners" + (a:_bpv_partner))
+    (if:$frontpage's "active" is "")[(set:$frontpage's "active" to _bpv_m's "id")]
+    (set:$frontpage's "roster" to (find:_r where _r's "id" is not _bpv_m's "id", ...$frontpage's "roster"))
+    (set:$frontpage's "last_seen_day" to $day)
+    (set:$frontpage's "unlocked" to true)
+    (display:"refresh stats")
+    (set:_bpv_ds to _bpv_m's "date_spot")
+    (set:_bpv_loclabel to (cond:$backpage_venues is a datamap and (datanames:$backpage_venues) contains _bpv_ds, $backpage_venues's (_bpv_ds)'s "name", "somewhere nice"))
+    (screen:"location and time", [{
+      [(if:_bpv_m's "img" is not "")[(pic:_bpv_m's "img")]]<image|
+      [
+        <h3>💘 It's a date!</h3>
+        You and <b>(print:_bpv_m's "name")</b> are set for a date at <b>(print:_bpv_loclabel)</b> <b>tomorrow</b>. They're official now, and it shows by your name.(nl:2)
+        <small>Tomorrow it'll appear in your <b>day plan</b> (the daytime slot). Pick it to go.</small>
+      ]<text|
+      [<div class='options'>
+        (link:"Back to Frontpage")[(cs:"frontpage swipe")]
+        (link:"Close app")[(cs:"frontpage close app")]
+      </div>]<options|
+    }])
+  ]
+}
+
+<!-- He lost interest and unmatched. -->
+:: frontpage convo unmatch
+{
+  (display:"frontpage convo find")
+  (if:_fpc_idx > 0)[
+    (set:_bpv_name to $frontpage's "roster"'s (_fpc_idx)'s "name")
+    (set:_bpv_rid to $frontpage's "roster"'s (_fpc_idx)'s "id")
+    (set:$frontpage's "roster" to (find:_r where _r's "id" is not _bpv_rid, ...$frontpage's "roster"))
+    (screen:"location and time", [{
+      [(pic:"scenes/backpage/dates/lounge_dim.jpg")]<image|
+      [<h3>Unmatched</h3><b>(print:_bpv_name)</b> lost interest and unmatched you. Read the room a little softer next time.]<text|
+      [<div class='options'>(link:"Back to matches")[(cs:"frontpage matches")](link:"Close app")[(cs:"frontpage close app")]</div>]<options|
+    }])
+  ]
+}

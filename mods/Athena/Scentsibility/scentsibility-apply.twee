@@ -1,0 +1,311 @@
+<!--
+  Scentsibility - the bag, the gender gate, and putting it on.
+
+  Entry is a dedicated "Fragrances" button rather than the documented [inventory_items]
+  hook. That hook renders inside "item inventory", and the Items button that opens it is
+  itself gated on owning protection, a watch, a Bubba Zipple or a handbag. A player whose
+  only item is a bottle of perfume would never see the button at all, and the alternative
+  is copying the base gate condition into the mod where it would rot. One [around] that
+  appends a button is the smaller debt.
+-->
+
+:: inventory separate buttons [around]
+{
+  (display:_around)
+  (display:"scent active")
+  (if:_scent_on)[
+    (display:"scent have bottles")
+    (if:_scent_have)[
+      (link:"Fragrances")[{
+        (display:"click")
+        (display:"scent bag")
+      }]
+    ]
+  ]
+}
+
+
+:: scent have bottles
+{
+  <!-- Sets _scent_have when at least one bottle is actually owned. Quantities can sit
+       at zero in the datamap once the store engine has written a key, so a key test on
+       its own is not enough. -->
+  (set:_scent_have to false)
+  (if:$scent_bottles is defined)[
+    (for: each _scent_h_id, ...(datanames:$scent_bottles))[
+      (if:(safeget:$scent_bottles,_scent_h_id,"num",0) > 0)[
+        (set:_scent_have to true)
+      ]
+    ]
+  ]
+}
+
+
+:: scent bag
+{
+  |scent_bag>[](display:"scent bag render")
+}
+
+
+:: scent bag render
+{
+  (replace:?scent_bag)[{
+    (display:"scent worn")
+    (display:"scent crossed")
+
+    (if:_scent_worn)[
+      (display:"scent stage")
+      <mark>(print:"Wearing " + _scent_label + ".")(if:_scent_over)[ Rather a lot of it.]</mark>(nl:1)
+    ](else:)[
+      <mark>You are not wearing anything at the moment.</mark>(nl:1)
+    ]
+
+    (if:_scent_crossed)[
+      <mark>(twirl:
+        "It went on before you changed. It is still going, and it is not going to start making sense.",
+        "You are wearing this from a body that is no longer the one you are standing in."
+      )</mark>(nl:1)
+    ]
+
+    (for: each _scent_b_id, ...(cond:$scent_bottles is defined,(datanames:$scent_bottles),(a:)))[
+      (set:_scent_b_left to (safeget:$scent_bottles,_scent_b_id,"num",0))
+      (if:_scent_b_left > 0)[
+        (if:(datanames:$scent_catalogue) contains _scent_b_id)[
+          (set:_scent_b to $scent_catalogue's _scent_b_id)
+          <!-- Bottles are consumable, so what is left in one is the whole decision the
+               player is making here. It goes next to the name rather than in the tooltip.
+
+               The (print:) MUST butt directly against the closing bracket of the tooltip.
+               Inside a { } collapsing block a newline between them survives as a real
+               space, which renders as "Brute Original , one spray left". -->
+          (show_tooltip:[{
+            (link:(safeget:_scent_b,"label","string","Bottle"))[{
+              <!-- Read the loop binding directly. A temp set inside the loop body would
+                   hold its final value by the time this handler runs. -->
+              (set:$scent_pick to _scent_b_id)
+              (display:"scent apply screen")
+            }]
+          }],[(print:(safeget:_scent_b,"desc","string",""))])(print:(cond:
+            _scent_b_left is 1,", one spray left",
+            ", " + (text:_scent_b_left) + " left"
+          ))(nl:1)
+        ]
+      ]
+    ]
+
+    (if:_scent_worn)[
+      (link:"Wipe it off with a tissue")[{
+        (display:"scent wipe")
+      }]
+    ]
+  }]
+}
+
+
+:: scent wipe
+{
+  <!-- A tissue is not a shower. It takes the edge off rather than removing it. -->
+  (set:_scent_wipe_to to (max:0,(safeget:$scent_state,"intensity","num",0) - 4))
+  (if:_scent_wipe_to <= 0)[
+    (display:"scent clear")
+  ](else:)[
+    (set:$scent_state's "intensity" to _scent_wipe_to)
+    (set:$scent_state's "overapplied" to false)
+  ]
+  (display:"refresh stats")
+  (display:"scent bag render")
+}
+
+
+<!--
+  ===================================================================
+  The gate. Applying is gender checked. Wearing never is.
+  ===================================================================
+-->
+
+:: scent gate
+{
+  <!-- Expects _scent_g_line. Sets _scent_g_ok and, when refused, _scent_g_why.
+       The refusal is written about the product. It never tells the player what they are. -->
+  (set:_scent_g_ok to true)
+  (set:_scent_g_why to "")
+  (if:_scent_g_line is "perfume")[
+    (unless:(is_fem:))[
+      (set:_scent_g_ok to false)
+      (set:_scent_g_why to (twirl:
+        "It is blended to open on a woman's skin, and it does not open on yours. Thirty seconds in it has gone sharp and stayed there.",
+        "You get one wrist done before you can tell it is wrong. Whatever this is meant to do, it is not doing it on this skin."
+      ))
+    ]
+  ]
+  (if:_scent_g_line is "aftershave")[
+    (unless:(is_male:))[
+      (set:_scent_g_ok to false)
+      (set:_scent_g_why to (twirl:
+        "Aftershave is built to go on skin that has just been dragged over with a razor, and it is mostly alcohol to prove it. On you it just stings and then flattens.",
+        "It is formulated to sit under a beard line that is not there. What is left of it on you is the sting and none of the point."
+      ))
+    ]
+  ]
+}
+
+
+:: scent apply screen
+{
+  (replace:?scent_bag)[{
+    (set:_scent_a_id to $scent_pick)
+    (set:_scent_a to $scent_catalogue's _scent_a_id)
+    (set:_scent_a_label to (safeget:_scent_a,"label","string","Bottle"))
+    (set:_scent_g_line to (safeget:_scent_a,"line","string","perfume"))
+    (display:"scent gate")
+
+    <mark>(print:_scent_a_label)</mark>(nl:1)
+    (print:(safeget:_scent_a,"desc","string",""))(nl:1)
+
+    (if:_scent_g_ok is false)[
+      (print:_scent_g_why)(nl:1)
+      (link:"Put it back")[(display:"scent bag render")]
+    ](else:)[
+      (if:(safeget:_scent_a,"family","string","") is "mystery")[
+        Nobody can tell you what is in it until it is on you.(nl:1)
+      ]
+
+      <!-- Only offer what is actually in the bottle. Offering a dousing the glass cannot
+           cover and then refusing it would be a failure state for no gain. -->
+      (set:_scent_as_left to (safeget:$scent_bottles,_scent_a_id,"num",0))
+      (if:_scent_as_left <= 3)[
+        (print:(cond:
+          _scent_as_left is 1,"There is one spray left in it, if that.",
+          "There is not a great deal left in it."
+        ))(nl:1)
+      ]
+
+      How much?(nl:1)
+      (link:"A single touch to the wrists")[{
+        (set:$scent_sprays to 1)
+        (display:"scent apply")
+      }]
+      (if:_scent_as_left >= 2)[
+        (link:"Two, to the pulse points")[{
+          (set:$scent_sprays to 2)
+          (display:"scent apply")
+        }]
+      ]
+      (if:_scent_as_left >= 3)[
+        (link:"Three, and into the hair")[{
+          (set:$scent_sprays to 3)
+          (display:"scent apply")
+        }]
+      ]
+      (if:_scent_as_left >= 4)[
+        (link:"Just keep going")[{
+          (set:$scent_sprays to 4)
+          (display:"scent apply")
+        }]
+      ]
+      (link:"Put it back")[(display:"scent bag render")]
+    ]
+  }]
+}
+
+
+:: scent apply
+{
+  (set:_scent_a_id to $scent_pick)
+  (set:_scent_a to $scent_catalogue's _scent_a_id)
+  (set:_scent_r_family to (safeget:_scent_a,"family","string","floral"))
+  (set:_scent_r_conc to (safeget:_scent_a,"conc","string","edt"))
+
+  <!-- The Salvation Armani rolls fresh every time it goes on. That is the tier: you
+       never quite know, and the bottle is not telling. -->
+  (set:_scent_a_mystery to false)
+  (if:_scent_r_family is "mystery")[
+    (set:_scent_a_mystery to true)
+    (set:_scent_r_family to (twirl:"floral","amber","citrus","woody","gourmand"))
+  ]
+  (if:_scent_r_conc is "mystery")[
+    (set:_scent_r_conc to (twirl:"cologne","edt","edt","edp"))
+  ]
+
+  (display:"scent slots")
+  (display:"scent conc name")
+
+  (set:_scent_a_sprays to $scent_sprays)
+  (set:_scent_a_start to (cond:
+    _scent_a_sprays is 1,5,
+    _scent_a_sprays is 2,7,
+    _scent_a_sprays is 3,9,
+    10
+  ))
+  (set:_scent_a_slots to (cond:
+    _scent_a_sprays is 1,_scent_r_slots - 1,
+    _scent_a_sprays is 4,_scent_r_slots + 1,
+    _scent_r_slots
+  ))
+  (set:_scent_a_slots to (max:1,_scent_a_slots))
+  (set:_scent_a_over to false)
+  (if:_scent_a_sprays >= 4)[(set:_scent_a_over to true)]
+
+  (set:$scent_state's "scent" to _scent_a_id)
+  (set:$scent_state's "label" to (safeget:_scent_a,"label","string","Bottle"))
+  (set:$scent_state's "line" to (safeget:_scent_a,"line","string","perfume"))
+  (set:$scent_state's "family" to _scent_r_family)
+  (set:$scent_state's "conc" to _scent_r_conc)
+  (set:$scent_state's "sprays" to _scent_a_sprays)
+  (set:$scent_state's "intensity" to _scent_a_start)
+  (set:$scent_state's "slots" to _scent_a_slots)
+  (set:$scent_state's "step" to _scent_a_start / _scent_a_slots)
+  (set:$scent_state's "elapsed" to 0)
+  (set:$scent_state's "overapplied" to _scent_a_over)
+  (set:$scent_state's "applied_as" to (cond:(is_male:),"male","female"))
+  (set:$scent_state's "faded_asleep" to false)
+  (set:$scent_state's "class" to (safeget:_scent_a,"class","string","normal"))
+
+  <!-- Draw the bottle down. The screen only offered counts the glass could cover, so
+       clamping the draw to what is actually there is belt and braces, but it means no
+       route can ever park a negative quantity in the bag. -->
+  (set:_scent_ap_had to (safeget:$scent_bottles,_scent_a_id,"num",0))
+  (set:_scent_ap_use to (min:_scent_a_sprays,_scent_ap_had))
+  (set:_scent_ap_left to _scent_ap_had - _scent_ap_use)
+  (registry-inventory-add:"$scent_bottles",_scent_a_id,0 - _scent_ap_use,"datamap")
+
+  <!-- Achievements fire here, where the spray count, the mystery roll and what is left in
+       the bottle are all still in scope. -->
+  (display:"scent achievement apply")
+
+  (display:"refresh stats")
+
+  (replace:?scent_bag)[{
+    (set:_scent_msg to (cond:
+      _scent_a_sprays is 1,(twirl:
+        "One touch to each wrist. You have to lean in to find it again, which is rather the idea.",
+        "Barely anything. It is there for whoever gets close enough to notice, and nobody else."),
+      _scent_a_sprays is 2,(twirl:
+        "Two, to the pulse points, and no rubbing. Done properly, for once.",
+        "Wrists and the base of the throat. It settles almost immediately."),
+      _scent_a_sprays is 3,(twirl:
+        "Three, and a pass through your hair on the way out. You are going to be noticed.",
+        "Enough that you can still smell it on yourself, which means everyone else certainly can."),
+      (twirl:
+        "You keep going well past the point where you stopped being able to smell it. That point was several sprays ago. It is still going.",
+        "Somewhere around the fourth spray you lost track of how much was already on. The room has not.")
+    ))
+    (print:_scent_msg)(nl:1)
+    (if:_scent_a_mystery)[
+      (print:"Whatever was in the bottle turns out to be " + _scent_r_family + ", and about the strength of " + _scent_r_concname + ".")(nl:1)
+    ]
+    (if:_scent_ap_left <= 0)[
+      (print:(twirl:
+        "The last of it goes on with a cough of air behind it. Whatever you thought of the stuff, you are wearing all of what is left of it.",
+        "That was the end of the bottle. It spits, gives you nothing on the second press, and that is that.",
+        "You get the last of it out and put the empty glass down. You will have to decide later whether it was worth going back for."
+      ))(nl:1)
+    ](else-if:_scent_ap_left <= 3)[
+      (print:(twirl:
+        "There is not much rattling around in there now.",
+        "What is left in the bottle would not survive another evening like this one."
+      ))(nl:1)
+    ]
+    (link:"Back to the bag")[(display:"scent bag render")]
+  }]
+}

@@ -1,0 +1,511 @@
+:: x-fans dm config
+{
+  <!-- §3.1 DM ENGINE (deterministic-first, personality-scored). Config + macros, registered from
+       "x-fans init" every app open (reliable on resumed saves, unlike an [initialize] tag). UNSAVED.
+       Every fan has a PERSONALITY (a "what they want" tone) and a MOOD (0-100). Each reply chip carries a
+       TONE; the personality x tone table below yields a SCORE that moves mood, tips and retention.
+       FULLY DETERMINISTIC: no model is involved in DMs, so scoring is identical for every player and can
+       never mis-price a good read. All values PROVISIONAL for the balance pass. -->
+
+  <!-- the six reply tones that chips are tagged with. -->
+  (set:$xfans_dm_tones to (a:"dominant","sweet","teasing","filthy","dismissive","reassuring"))
+
+  <!-- personality -> tone -> score delta. reward +2, secondary +1, neutral 0, off -1, badly-off -2. -->
+  (set:$xfans_dm_score_table to (dm:
+    "submissive", (dm: "dominant",2, "filthy",1, "teasing",1, "reassuring",0, "sweet",-1, "dismissive",-1),
+    "brat",       (dm: "teasing",2, "dismissive",1, "dominant",1, "filthy",0, "sweet",-1, "reassuring",-2),
+    "romantic",   (dm: "sweet",2, "reassuring",2, "teasing",1, "dominant",-1, "filthy",-2, "dismissive",-2),
+    "gooner",     (dm: "filthy",2, "teasing",1, "dominant",1, "sweet",0, "reassuring",0, "dismissive",-1),
+    "needy",      (dm: "reassuring",2, "sweet",2, "teasing",0, "dominant",-1, "filthy",-1, "dismissive",-2),
+    "shy",        (dm: "sweet",2, "reassuring",2, "teasing",0, "filthy",-1, "dominant",-2, "dismissive",-2)
+  ))
+
+  <!-- personality meta. The actual CONVERSATION library (coherent exchange-units: an npc line + contextual
+       reply chips, each chip carrying a tone AND its own npc follow-up) lives in x-fans-3.0-dm-content.twee
+       as $xfans_dm_exchanges, keyed by personality. "hint" is a soft one-word vibe for the UI (the raw
+       personality id is never shown; the player reads the conversation to feel out the type). -->
+  (set:$xfans_dm_personalities to (dm:
+    "submissive", (dm:"label","submissive","hint","eager"),
+    "brat",       (dm:"label","brat","hint","cocky"),
+    "romantic",   (dm:"label","romantic","hint","smitten"),
+    "gooner",     (dm:"label","gooner","hint","feral"),
+    "needy",      (dm:"label","needy","hint","clingy"),
+    "shy",        (dm:"label","shy","hint","timid")
+  ))
+
+  <!-- handle word banks (kept from 1.x; deterministic, no AI needed). -->
+  (set:$xfans_dm_handle_a to (a:"neon","velvet","midnight","glossy","sugar","pixel","hazy","crimson","late","fuzzy","goon","devoted","quiet","bold","soft","after"))
+  (set:$xfans_dm_handle_b to (a:"_wolf","_daddy","_simp","_lurker","_69","_xoxo","_fiend","_boy","_admirer","_gooner","_kitten","_ghost","23","_x","_pls","_here"))
+
+  <!-- DM tunables. -->
+  (set:$xfans_dm_cfg to (dm:
+    "mood_start", 50, "mood_min", 0, "mood_max", 100,
+    "spawn_cap", 6, "spawn_base", 30, "spawn_sub50", 45, "spawn_sub200", 60,
+    "leave_mood", 12, "leave_streak", 3,
+    "tip_mood_gate", 55, "tip_chance", 35, "tip_base", 6, "tip_fame_div", 8,
+    "req_mood_gate", 62, "req_chance", 26
+  ))
+
+  <!-- ($xfans_dm_score: personality, tone) -> integer delta from the table (0 if unknown). -->
+  (set:$xfans_dm_score to (macro: str-type _pers, str-type _tone, [{
+    (set:_d to 0)
+    (if:$xfans_dm_score_table is a datamap and (datanames:$xfans_dm_score_table) contains _pers)[
+      (set:_row to $xfans_dm_score_table's _pers)
+      (if:(datanames:_row) contains _tone)[(set:_d to _row's _tone)]
+    ]
+    (output-data: _d)
+  }]))
+
+  <!-- ($xfans_dm_apply: threadDatamap, tone) -> the thread with mood moved by the score, a "last_score"
+       recorded, and a "bad_streak" counter maintained (consecutive non-positive replies). Pure; the caller
+       writes it back into $x_fans's "dms". -->
+  (set:$xfans_dm_apply to (macro: dm-type _t, str-type _tone, [{
+    (set:_pers to (cond:(datanames:_t) contains "personality", _t's "personality", "gooner"))
+    (set:_delta to ($xfans_dm_score: _pers, _tone))
+    (set:_cfg to $xfans_dm_cfg)
+    (set:_lo to _cfg's "mood_min")(set:_hi to _cfg's "mood_max")
+    (set:_mood to (cond:(datanames:_t) contains "mood", _t's "mood", _cfg's "mood_start"))
+    <!-- each score point is worth ~7 mood. -->
+    (set:_mood to (max:_lo, (min:_hi, _mood + _delta * 7)))
+    (set:_t's "mood" to _mood)
+    (set:_t's "last_score" to _delta)
+    (set:_streak to (cond:(datanames:_t) contains "bad_streak", _t's "bad_streak", 0))
+    (if:_delta > 0)[(set:_t's "bad_streak" to 0)](else:)[(set:_t's "bad_streak" to _streak + 1)]
+    (output-data: _t)
+  }]))
+
+  <!-- ($xfans_dm_start_beat: thread) -> the thread advanced to a fresh, not-recently-used exchange: picks a
+       random unused exchange index for its personality (resets the used pool once exhausted, for endless
+       variety), appends the npc's opening line, and flags awaiting/unread. Pure; caller writes it back. -->
+  (set:$xfans_dm_start_beat to (macro: dm-type _t, [{
+    (set:_pers to (cond:(datanames:_t) contains "personality", _t's "personality", "gooner"))
+    (set:_exs to (cond:$xfans_dm_exchanges is a datamap and (datanames:$xfans_dm_exchanges) contains _pers, $xfans_dm_exchanges's _pers, (a:)))
+    (set:_used to (cond:(datanames:_t) contains "used_ex", _t's "used_ex", (a:)))
+    (if:_exs's length > 0)[
+      (set:_cand to (a:))
+      (for: each _i, ...(range:1, _exs's length))[(unless:_used contains _i)[(set:_cand to _cand + (a:_i))]]
+      (if:_cand's length is 0)[(set:_used to (a:))(for: each _i, ...(range:1, _exs's length))[(set:_cand to _cand + (a:_i))]]
+      (set:_pick to _cand's (random:1, _cand's length))
+      (set:_t's "cur_ex" to _pick)
+      (set:_t's "used_ex" to _used + (a:_pick))
+      (set:_t's "messages" to (_t's "messages") + (a:(dm:"from","them","text",(_exs's _pick)'s "npc")))
+      (set:_t's "awaiting" to true)
+      (set:_t's "unread" to true)
+      <!-- §3.1c: stamp the beat so the nightly pass can tell how long they have been left on read. -->
+      (set:_t's "beat_day" to $day)
+      (set:_t's "nudged" to false)
+    ]
+    (output-data: _t)
+  }]))
+
+  <!-- ($xfans_dm_reaction: personality, kind) -> one random line from the §3.1c reaction bank
+       ("tip"/"ask"/"gush"/"nudge"), falling back to a neutral line if a mod personality has none. -->
+  (set:$xfans_dm_reaction to (macro: str-type _pers, str-type _kind, [{
+    (set:_out to "")
+    (if:$xfans_dm_reactions is a datamap and (datanames:$xfans_dm_reactions) contains _pers)[
+      (set:_row to $xfans_dm_reactions's _pers)
+      (if:(datanames:_row) contains _kind)[
+        (set:_bank to _row's _kind)
+        (if:_bank's length > 0)[(set:_out to (either:..._bank))]
+      ]
+    ]
+    (if:_out is "")[
+      (set:_out to (cond: _kind is "tip", "sent you a tip 💸", _kind is "ask", "could you film something custom for me? i'd pay",
+        _kind is "gush", "that was exactly what i wanted. sending extra", "still here, waiting on you"))
+    ]
+    (output-data: _out)
+  }]))
+}
+
+
+:: x-fans dm make request
+{
+  <!-- §3.1c: a warm fan commissions a custom video. Pushes a REAL X-Fans request (dm_request true) so the
+       normal upload-matching flow pays it out, and records it on the thread. IN/OUT via $xfans_dm_reqthread
+       because this runs from inside the reply passage's scope. -->
+  (set:_rt to $xfans_dm_reqthread)
+  (set:_pick to (either:
+    (dm:"type","Female Solo","desc","a solo tease video, just for them"),
+    (dm:"type","Female Solo","desc","a video where you play with one of your toys"),
+    (dm:"type","Sex with a guy","desc","a video of you getting railed by a guy"),
+    (dm:"type","Sex with a girl","desc","a video of you with a bar girl"),
+    (dm:"type","Blowjob","desc","a video of you blowing someone"),
+    (dm:"type","Male Solo","desc","a cheeky solo video back in your old body")
+  ))
+  <!-- girl-on-girl wording only when LESBIANED is installed; otherwise fulfil it as a guy. -->
+  (set:_gog to false)
+  (set:_desc to _pick's "desc")
+  (if:_pick's "type" is "Sex with a girl")[
+    (if:((passage:"__mods__")'s source contains "LESBIANED") and (random:1,2) is 1)[(set:_gog to true)(set:_desc to "a girl-on-girl video with a bar girl")]
+  ]
+  <!-- §3.3a A DM commission IS a custom-video order, so it is priced by the custom_video service the
+       player actually set up rather than by a magic number. Falls back to the old range when the service
+       is missing (a save from before services shipped). Charging what you asked for is also the only
+       thing that makes that price stepper mean anything. -->
+  (set:_rw to (round:(random:60, 160) * ($xfans_scale_mult:)))
+  (if:(datanames:$x_fans) contains "services")[
+    (if:(datanames:$x_fans's "services") contains "custom_video")[
+      (set:_cvp to (max:1, $x_fans's "services"'s "custom_video"'s "price"))
+      (set:_rw to (round: _cvp * (either:0.9, 1, 1, 1.15, 1.3) * ($xfans_scale_mult:)))
+    ]
+  ]
+  (set:_rid to (newseed:))
+  (set:$x_fans's "requests" to it + (a:(dm:
+    "type", _pick's "type",
+    "reward", _rw,
+    "description", "(DM) " + _desc,
+    "req_pill", "None",
+    "id", _rid,
+    "dm_request", true,
+    "girl_on_girl", _gog
+  )))
+  (set:_rt's "req_id" to _rid)
+  (set:_rt's "req_type" to _pick's "type")
+  (set:_rt's "req_desc" to _desc)
+  (set:_rt's "req_reward" to _rw)
+  (set:_rt's "messages" to (_rt's "messages") + (a:(dm:"from","them","text",($xfans_dm_reaction: _rt's "personality", "ask"))))
+  (set:$xfans_dm_reqthread to _rt)
+}
+
+
+:: x-fans dm delivery check
+{
+  <!-- §3.1c: when a DM-commissioned video has been uploaded, the base upload flow records its id in
+       "dm_delivered". Here the fan reacts, pays a bonus on top of the request reward, and warms to you.
+       Also clears a request that vanished without being fulfilled, so they can ask again later. -->
+  (display:"x-fans dm init")
+  (if:$x_fans is a datamap and (datanames:$x_fans) contains "dms")[
+    (unless:(datanames:$x_fans) contains "dm_delivered")[(set:$x_fans's "dm_delivered" to (a:))]
+    (set:_next to (a:))
+    (for: each _t, ...$x_fans's "dms")[
+      (set:_d to _t)
+      (if:_d's "req_id" is not "")[
+        (if:$x_fans's "dm_delivered" contains (_d's "req_id"))[
+          (set:$x_fans's "dm_delivered" to it - (a:_d's "req_id"))
+          (set:_bonus to (round:(random:20, 60) * ($xfans_scale_mult:)))
+          (set:$x_fans's "money" to (round:($x_fans's "money") + _bonus))
+          (set:$x_fans's "lifetime_earned" to (round:($x_fans's "lifetime_earned") + _bonus))
+          <!-- §3.3a Credit the custom_video storefront. Delivered commissions used to bypass it entirely,
+               so the Services card read 0 done / $0 earned no matter how much custom work you shipped. -->
+          (if:(datanames:$x_fans) contains "services")[
+            (if:(datanames:$x_fans's "services") contains "custom_video")[
+              (set:$x_fans's "services"'s "custom_video"'s "completed" to ($x_fans's "services"'s "custom_video"'s "completed") + 1)
+              (if:(datanames:$x_fans's "services"'s "custom_video") contains "earned")[
+                (set:$x_fans's "services"'s "custom_video"'s "earned" to ($x_fans's "services"'s "custom_video"'s "earned") + (_d's "req_reward") + _bonus)
+              ]
+            ]
+          ]
+          (set:_d's "messages" to (_d's "messages") + (a:(dm:"from","them","text",($xfans_dm_reaction: _d's "personality", "gush") + " [$" + (text:_bonus) + "]")))
+          (set:_d's "mood" to (min:$xfans_dm_cfg's "mood_max", (_d's "mood") + 12))
+          (set:_d's "unread" to true)
+          (set:_d's "req_id" to "")(set:_d's "req_type" to "")(set:_d's "req_desc" to "")(set:_d's "req_reward" to 0)
+          ($xfans_emit: "dm_request_delivered", (dm:"handle", _d's "user", "bonus", _bonus))
+        ](else-if:(find: _r where _r's "id" is (_d's "req_id"), ...$x_fans's "requests")'s length is 0)[
+          <!-- request disappeared without being fulfilled: quietly drop it, no false gushing -->
+          (set:_d's "req_id" to "")(set:_d's "req_type" to "")(set:_d's "req_desc" to "")(set:_d's "req_reward" to 0)
+        ]
+      ]
+      (set:_next to _next + (a:_d))
+    ]
+    (set:$x_fans's "dms" to _next)
+  ]
+}
+
+
+:: x-fans dm init
+{
+  <!-- idempotent state init/migration for the new dms model; called from "x-fans init" and the spawns. -->
+  (unless:(datanames:$x_fans) contains "dms")[(set:$x_fans's "dms" to (a:))]
+  <!-- MIGRATION WIPE (2.0.1, Athena's call): threads minted by the 1.5.8-or-earlier DM system are
+       dropped outright; only new-model threads persist. The old shape (persona/thinking/req_done) has
+       none of what this engine runs on - no "kind", no "personality", no "mood" - so the 2.0 inbox,
+       reply scorer and payoff would all read absent keys off it. "kind" is the discriminator: every
+       2.0 creation site (fan, whale, sexting) writes it and the old spawner never did, so filtering on
+       it can never eat a live thread. Idempotent: once filtered there is nothing left to drop. -->
+  (if:$x_fans's "dms" is an array)[
+    (if:($x_fans's "dms")'s length > 0)[
+      (set:_dmkeep to (find: _t where _t is a datamap and (datanames:_t) contains "kind", ...$x_fans's "dms"))
+      (if:_dmkeep's length < ($x_fans's "dms")'s length)[(set:$x_fans's "dms" to _dmkeep)]
+    ]
+  ]
+  (unless:$xfans_dm_openid is a string)[(set:$xfans_dm_openid to "")]
+  (unless:$xfans_dm_chip is a number)[(set:$xfans_dm_chip to 0)]
+  <!-- JS -> Twee scratch channel for the optional AI skin (Twee stays the sole writer of $x_fans). -->
+  (unless:$xfans_dm_chip is a number)[(set:$xfans_dm_chip to 0)]
+}
+
+
+:: x-fans dm spawn fan
+{
+  <!-- create one new incoming FAN thread with a random personality + its first exchange. Deterministic, no
+       AI required. Caller checks gating + caps. Whale threads are created by the whale bridge (§3.1e). -->
+  (display:"x-fans dm init")
+  <!-- only spawn personalities that actually have an authored exchange library. -->
+  (set:_avail to (cond:$xfans_dm_exchanges is a datamap, (datanames:$xfans_dm_exchanges), (a:)))
+  (if:_avail's length is 0)[(set:_avail to (a:"gooner"))]
+  (set:_pers to (either:..._avail))
+  (set:_h to "@" + (either:...$xfans_dm_handle_a) + (either:...$xfans_dm_handle_b))
+  (set:_t to (dm:
+    "id", (newseed:),
+    "user", _h,
+    "personality", _pers,
+    "kind", "fan",
+    "mood", $xfans_dm_cfg's "mood_start",
+    "bad_streak", 0,
+    "last_score", 0,
+    "messages", (a:),
+    "unread", true,
+    "awaiting", true,
+    "cur_ex", -1,
+    "used_ex", (a:),
+    "req_id", "",
+    "req_type", "",
+    "day", $day
+  ))
+  (set:_t to ($xfans_dm_start_beat: _t))
+  (set:$x_fans's "dms" to it + (a:_t))
+}
+
+
+:: x-fans dm payoff
+{
+  <!-- §3.1c PAYOFF, shared by the chip path and the §3.1d free-text path. Pleasing a fan is what earns: a
+       good reply on a warm fan may draw a TIP (scaled by mood x fame x whale tier x the earnings-scale
+       option), and a really warm fan may commission a CUSTOM VIDEO, which becomes a real X-Fans request the
+       normal upload flow pays out. A bad reply never pays. Tip and commission are exclusive per turn.
+       IN/OUT: $xfans_dm_pthread. -->
+  (set:_p to $xfans_dm_pthread)
+  <!-- §3.3c: a sexting customer is billed for EVERY reply, good or bad, because he is paying per message.
+       Whether he sticks around is still the mood system's call. -->
+  (if:_p's "kind" is "sexting" and (datanames:$x_fans) contains "services" and (datanames:$x_fans's "services") contains "sexting")[
+    (set:_spay to (round:(max:1, $x_fans's "services"'s "sexting"'s "price") * ($xfans_scale_mult:)))
+    (set:$x_fans's "money" to (round:($x_fans's "money") + _spay))
+    (set:$x_fans's "lifetime_earned" to (round:($x_fans's "lifetime_earned") + _spay))
+    (set:$x_fans's "services"'s "sexting"'s "earned" to it + _spay)
+    (set:_p's "paid_total" to (cond:(datanames:_p) contains "paid_total", _p's "paid_total", 0) + _spay)
+  ]
+  (if:(_p's "last_score") > 0)[
+    (set:_pcfg to $xfans_dm_cfg)
+    (set:_pmood to _p's "mood")
+    (if:_pmood >= _pcfg's "tip_mood_gate" and (random:1,100) <= _pcfg's "tip_chance")[
+      (set:_pfame to (cond:(datanames:$x_fans) contains "fame", $x_fans's "fame", 0))
+      <!-- §3.1e: a whale tips like a whale (tier 1-3 multiplier on top of the normal fan tip). -->
+      (set:_pmult to 1)
+      (if:_p's "kind" is "whale" and (datanames:_p) contains "tier")[(set:_pmult to (max:1, _p's "tier"))]
+      (set:_ptip to (round: ((_pcfg's "tip_base") + _pfame / (_pcfg's "tip_fame_div")) * (_pmood / 50) * _pmult * ($xfans_scale_mult:) * ((random:80,130) / 100)))
+      (if:_ptip > 0)[
+        (set:$x_fans's "money" to (round:($x_fans's "money") + _ptip))
+        (set:$x_fans's "lifetime_earned" to (round:($x_fans's "lifetime_earned") + _ptip))
+        <!-- keep the whale's lifetime spend (and the Analytics "Big spenders" card) accurate -->
+        (if:_p's "kind" is "whale" and (datanames:_p) contains "whale_id" and (datanames:$x_fans) contains "whales")[
+          (set:$x_fans's "whales" to (altered: _w via (cond:_w's "id" is (_p's "whale_id"), _w + (dm:"spend_total", (_w's "spend_total") + _ptip, "last_tip_day", $day), _w), ...$x_fans's "whales"))
+        ]
+        (set:_p's "messages" to (_p's "messages") + (a:(dm:"from","them","text",($xfans_dm_reaction: _p's "personality", "tip") + " [$" + (text:_ptip) + "]")))
+        <!-- a delighted fan sometimes brings friends -->
+        (if:_pmood >= 80 and (random:1,100) <= 35)[
+          (set:_pns to (random:1,3))
+          (set:$x_fans's "sub_pools"'s "gooners" to it + _pns)
+          (set:$x_fans's "subscribers" to ($x_fans's "sub_pools"'s "male" + $x_fans's "sub_pools"'s "female" + $x_fans's "sub_pools"'s "gooners" + $x_fans's "sub_pools"'s "fetishists"))
+        ]
+        ($xfans_emit: "dm_tip", (dm:"handle", _p's "user", "amount", _ptip))
+      ]
+    ](else-if:_pmood >= _pcfg's "req_mood_gate" and _p's "req_id" is "" and $x_fans's "requests"'s length < 3 and (random:1,100) <= _pcfg's "req_chance")[
+      (set:$xfans_dm_reqthread to _p)
+      (display:"x-fans dm make request")
+      (set:_p to $xfans_dm_reqthread)
+    ]
+  ]
+  (set:$xfans_dm_pthread to _p)
+}
+
+
+:: x-fans dm spawn whale thread
+{
+  <!-- §3.1e WHALE BRIDGE. Called from the §2.4 whale spawn: give the new big spender a real DM thread so
+       they are reachable in the inbox like any other fan, linked both ways (whale.thread_id <-> thread.whale_id).
+       IN: $xfans_dm_whale (the whale datamap). OUT: $xfans_dm_whale with "thread_id" filled in.
+       Whales use the same personality exchange library as fans; their tier makes their tips heavier, and
+       Phase 3.2 layers the mood/state machine on top of this same thread. -->
+  (display:"x-fans dm init")
+  (set:_w to $xfans_dm_whale)
+  (set:_avail to (cond:$xfans_dm_exchanges is a datamap, (datanames:$xfans_dm_exchanges), (a:)))
+  (if:_avail's length is 0)[(set:_avail to (a:"gooner"))]
+  (set:_tid to (newseed:))
+  (set:_wt to (dm:
+    "id", _tid,
+    "user", _w's "handle",
+    "personality", (either:..._avail),
+    "kind", "whale",
+    "whale_id", _w's "id",
+    "tier", _w's "tier",
+    <!-- a whale already likes you enough to spend, so they open warmer than a cold fan -->
+    "mood", (min:$xfans_dm_cfg's "mood_max", ($xfans_dm_cfg's "mood_start") + 10),
+    "bad_streak", 0,
+    "last_score", 0,
+    "messages", (a:),
+    "unread", true,
+    "awaiting", true,
+    "cur_ex", -1,
+    "used_ex", (a:),
+    "req_id", "",
+    "req_type", "",
+    "day", $day
+  ))
+  (set:_wt to ($xfans_dm_start_beat: _wt))
+  (set:$x_fans's "dms" to it + (a:_wt))
+  (set:_w's "thread_id" to _tid)
+  (set:$xfans_dm_whale to _w)
+}
+
+
+:: x-fans dm reply
+{
+  <!-- INPUTS: $xfans_dm_openid (thread id), $xfans_dm_chip (1-based chip index in the current exchange).
+       Appends your chosen line, scores its tone into mood, appends the fan's coherent follow-up, then either
+       continues the conversation with a fresh exchange or settles the thread. (Tips/requests = §3.1c.) -->
+  (set:_hit to (find: _x where _x's "id" is $xfans_dm_openid, ...$x_fans's "dms"))
+  (if:_hit's length > 0)[
+    (set:_t to _hit's 1st)
+    (set:_pers to _t's "personality")
+    (set:_exs to (cond:$xfans_dm_exchanges is a datamap and (datanames:$xfans_dm_exchanges) contains _pers, $xfans_dm_exchanges's _pers, (a:)))
+    <!-- §3.2: a whale DEMAND is a special beat that overrides the library. Its chips carry an "effect"
+         (accept/deflect) as well as a tone, and answering one feeds the whale's state machine. -->
+    (set:_isdem to (datanames:_t) contains "special" and _t's "special" is a datamap)
+    (if:_t's "awaiting" is true and _isdem)[
+      (set:_dem to _t's "special")
+      (set:_chips to _dem's "chips")
+      (if:$xfans_dm_chip >= 1 and $xfans_dm_chip <= _chips's length)[
+        (set:_chip to _chips's ($xfans_dm_chip))
+        (set:_t's "messages" to (_t's "messages") + (a:(dm:"from","you","text",_chip's "text","tone",_chip's "tone")))
+        (set:_t to ($xfans_dm_apply: _t, _chip's "tone"))
+        (set:_t's "messages" to (_t's "messages") + (a:(dm:"from","them","text",_chip's "reply")))
+        <!-- §3.3d A GFE OFFER is shaped like a demand so it can reuse these accept/deflect chips, but it
+             is a FAN asking, not a whale, so it resolves here rather than against the whale record. This
+             is the moment the arrangement actually starts - it used to be applied to the player without
+             anyone agreeing to it. -->
+        (if:(_dem's "id") is "gfe_offer")[
+          (if:(_chip's "effect") is "accept")[
+            (set:_t's "gfe" to true)(set:_t's "gfe_days" to 0)
+            ($xfans_emit: "gfe_started", (dm:"handle", _t's "user"))
+          ](else:)[
+            <!-- Turned down: he stays a regular. The MOOD outcome is driven by the tone chip, already
+                 applied above, and that is the right place for it - a kind no and a cold no should not
+                 land the same. Measured: "I'd rather keep you as you are" nets 85 -> 95, "No. That's not
+                 what this is." nets 85 -> 67. This is only a small nudge on top for the sting of asking
+                 and being refused at all, deliberately too small to flip either outcome. -->
+            (set:_t's "mood" to (max:$xfans_dm_cfg's "mood_min", (_t's "mood") - 4))
+          ]
+        ](else:)[
+          <!-- resolve the demand against the whale record -->
+          (set:$xfans_whale_answer to (dm:"thread", _t's "id", "effect", _chip's "effect", "demand", _dem's "id"))
+          (display:"x-fans whale demand answer")
+        ]
+        <!-- Consume the demand beat. Set the field to 0 rather than subtracting the datamap: Harlowe's
+             dm - dm did NOT remove the key here (nested value equality), which left the demand live and
+             let the same one be answered repeatedly to farm patron progress. Every reader tests
+             `special is a datamap`, so 0 reads correctly as "no demand pending". -->
+        (set:_t's "special" to 0)
+        (set:_t's "awaiting" to false)(set:_t's "cur_ex" to -1)(set:_t's "unread" to false)
+        (set:$x_fans's "dms" to (altered: _x via (cond:_x's "id" is $xfans_dm_openid, _t, _x), ...$x_fans's "dms"))
+      ]
+    ]
+    <!-- Only answer a LIVE beat: awaiting must be true and cur_ex must point at a real exchange. Guards
+         against a double-send replying to an already-spent beat (which would repeat the same npc line). -->
+    (if:_t's "awaiting" is true and (not _isdem) and _t's "cur_ex" >= 1 and (_t's "cur_ex") <= _exs's length)[
+      (set:_ex to _exs's (_t's "cur_ex"))
+      (set:_chips to _ex's "chips")
+      (if:$xfans_dm_chip >= 1 and $xfans_dm_chip <= _chips's length)[
+        (set:_chip to _chips's ($xfans_dm_chip))
+        <!-- your line (carries the tone for the transcript) -->
+        (set:_t's "messages" to (_t's "messages") + (a:(dm:"from","you","text",_chip's "text","tone",_chip's "tone")))
+        <!-- score the tone into mood + streak -->
+        (set:_t to ($xfans_dm_apply: _t, _chip's "tone"))
+        <!-- the fan's coherent follow-up to THIS choice -->
+        (set:_t's "messages" to (_t's "messages") + (a:(dm:"from","them","text",_chip's "reply")))
+        <!-- consume the beat: it is answered, so it can never be replied to again. -->
+        (set:_t's "awaiting" to false)
+        (set:_t's "cur_ex" to -1)
+
+        <!-- §3.1c payoff (shared with the §3.1d free-text path) -->
+        (set:$xfans_dm_pthread to _t)
+        (display:"x-fans dm payoff")
+        (set:_t to $xfans_dm_pthread)
+
+        <!-- continue the conversation (another exchange) or let it settle for now -->
+        (if:(random:1,100) <= 55)[
+          (set:_t to ($xfans_dm_start_beat: _t))
+        ](else:)[
+          (set:_t's "unread" to false)
+        ]
+      ]
+    ]
+    (set:$x_fans's "dms" to (altered: _x via (cond:_x's "id" is $xfans_dm_openid, _t, _x), ...$x_fans's "dms"))
+  ]
+}
+
+
+:: x-fans dm spawn chance
+{
+  <!-- §3.1e Roll for ONE new fan sliding into the DMs. Extracted from the nightly pass so that posting can
+       trigger it without also running a whole extra DM day - "x-fans dm maybe spawn" was being called both
+       nightly AND after every upload, so each post advanced nudges, thread continuation, delivery checks
+       and churn a second time. Fresh content drawing a new subscriber in is the only part posting wanted.
+
+       The cap counts kind "fan" specifically. It used to count everything that was not a whale, which
+       included paid SEXTING customers, so buying sexting quietly starved the inbox of ordinary fans - the
+       opposite of the comment that sat above it. -->
+  (display:"x-fans dm init")
+  (if:$x_fans_init is true)[
+    (set:_cfg to $xfans_dm_cfg)
+    (set:_fancount to (find: _d where _d's "kind" is "fan", ...$x_fans's "dms")'s length)
+    (if:_fancount < _cfg's "spawn_cap" and $x_fans's "subscribers" > 0)[
+      (set:_chance to _cfg's "spawn_base")
+      (if:$x_fans's "subscribers" >= 50)[(set:_chance to _cfg's "spawn_sub50")]
+      (if:$x_fans's "subscribers" >= 200)[(set:_chance to _cfg's "spawn_sub200")]
+      (if:(random:1,100) <= _chance)[(display:"x-fans dm spawn fan")]
+    ]
+  ]
+}
+
+
+:: x-fans dm maybe spawn
+{
+  <!-- nightly: fans slide into your DMs as you grow, settled conversations pick back up, and fans you keep
+       treating badly give up on you. DETERMINISTIC now (no LLM gate). -->
+  (display:"x-fans dm init")
+  (if:$x_fans_init is true)[
+    (set:_cfg to $xfans_dm_cfg)
+    <!-- 1. a NEW fan slides in. Lives in its own passage because POSTING also wants this one step and
+         nothing else (see "x-fans dm spawn chance"). -->
+    (display:"x-fans dm spawn chance")
+    <!-- 2. CONTINUE + NUDGE. Settled threads start a fresh exchange, so a fan is an ongoing relationship
+         rather than a one-off (warmer fans come back more eagerly). A fan left ON READ for a couple of days
+         pokes you once, and cools slightly for being ignored. -->
+    (set:_next to (a:))
+    (for: each _t, ...$x_fans's "dms")[
+      (set:_keep to _t)
+      (if:_t's "awaiting" is true)[
+        (set:_bd to (cond:(datanames:_t) contains "beat_day", _t's "beat_day", $day))
+        (if:($day - _bd) >= 2 and _t's "nudged" is not true)[
+          (set:_keep's "messages" to (_keep's "messages") + (a:(dm:"from","them","text",($xfans_dm_reaction: _keep's "personality", "nudge"))))
+          (set:_keep's "mood" to (max:$xfans_dm_cfg's "mood_min", (_keep's "mood") - 3))
+          (set:_keep's "nudged" to true)
+          (set:_keep's "unread" to true)
+        ]
+      ](else:)[
+        (set:_odds to 35)
+        (if:_t's "mood" >= 65)[(set:_odds to 60)]
+        (if:_t's "mood" < 30)[(set:_odds to 18)]
+        (if:(random:1,100) <= _odds)[(set:_keep to ($xfans_dm_start_beat: _t))]
+      ]
+      (set:_next to _next + (a:_keep))
+    ]
+    (set:$x_fans's "dms" to _next)
+    <!-- 2b. react to any custom video delivered since last night -->
+    (display:"x-fans dm delivery check")
+    <!-- 3. CHURN: a fan whose mood has bottomed out after a pattern of bad replies gives up and leaves.
+         WHALE threads are exempt: losing a big spender is the §3.2 state machine's job (hater/churn arc),
+         not a silent inbox deletion that would orphan the whale record. -->
+    (set:$x_fans's "dms" to (find: _d where _d's "kind" is "whale" or not (_d's "mood" <= _cfg's "leave_mood" and _d's "bad_streak" >= _cfg's "leave_streak"), ...$x_fans's "dms"))
+  ]
+}

@@ -1,0 +1,241 @@
+<!-- ═══════════════════════ SUMMER CITY FARMS — core ═══════════════════════
+     A human dairy on the edge of town. Its residents are Hucows and Hubulls: adults who chose
+     that life, live it full time, and could walk away tomorrow. The farm sells two X-Change
+     treatments to visitors, and pays visitors who want to work a shift.
+
+     TONE RULE (load-bearing, not decoration): because the herd chose this, nobody on the farm is
+     pitied and nobody is sold. Residents talk about the work the way a farrier or a midwife would:
+     practical, unembarrassed, a little proud. If a line reads as coercion, it is wrong for this mod.
+
+     ENTRY: the farm runs a dairy shop in the mall (the "town office"). That is registered through
+     the documented `register_places` hook, and a shuttle runs from there out to the farm itself.
+     We do NOT add a day-planner activity: `refresh possible activities` has no mod hook, and how a
+     brand-new activity label dispatches to a passage is not a documented contract.
+
+     STATE: one datamap $scf, mirroring the $backpage pattern (see mods/backpage/backpage.twee). -->
+
+:: scf init [initialize init_new]
+{
+  (unless:$scf is a datamap)[(set:$scf to (dm:))]
+  <!-- Which treatment is running, and how many days are left on it. "none" / "cow" / "bull". -->
+  (unless:(datanames:$scf) contains "treatment")[(set:$scf's "treatment" to "none")]
+  (unless:(datanames:$scf) contains "treatment_days")[(set:$scf's "treatment_days" to 0)]
+  <!-- Visits made, and standing with the farm (unlocks better work later). -->
+  (unless:(datanames:$scf) contains "visits")[(set:$scf's "visits" to 0)]
+  (unless:(datanames:$scf) contains "standing")[(set:$scf's "standing" to 0)]
+  <!-- Body progression. `capacity` is OUR yield multiplier, applied at payout. It deliberately does
+       NOT try to raise the base (min:50) milk cap, which lives in a base passage we cannot edit. -->
+  (unless:(datanames:$scf) contains "capacity")[(set:$scf's "capacity" to 0)]
+  (unless:(datanames:$scf) contains "total_milked")[(set:$scf's "total_milked" to 0)]
+  (unless:(datanames:$scf) contains "sessions")[(set:$scf's "sessions" to 0)]
+  <!-- Bull side, mirroring the cow counters exactly. `virility` is the bull yield multiplier (mirror
+       of capacity); `total_bred` / `stud_sessions` mirror total_milked / sessions and are kept SEPARATE
+       so a bull's shifts never feed the cow's breast growth and vice versa. `ballfullness` is the
+       bull's fill gauge (mirror of the base $milk lactation gauge; nothing in base drives it, so
+       `scf day tick` tops it up while on Stud Muffin™). `stud_size` is the PERMANENT cock/ball rating the
+       wear-off restores you up to (mirror of breasts persisting). `stud` is the prize-bull milestone
+       (mirror of the milky milestone). -->
+  (unless:(datanames:$scf) contains "virility")[(set:$scf's "virility" to 0)]
+  (unless:(datanames:$scf) contains "total_bred")[(set:$scf's "total_bred" to 0)]
+  (unless:(datanames:$scf) contains "stud_sessions")[(set:$scf's "stud_sessions" to 0)]
+  (unless:(datanames:$scf) contains "ballfullness")[(set:$scf's "ballfullness" to 0)]
+  (unless:(datanames:$scf) contains "stud_size")[(set:$scf's "stud_size" to 0)]
+  (unless:(datanames:$scf) contains "stud")[(set:$scf's "stud" to false)]
+  <!-- The cup the player walked in with, as a ladder index. Growth is measured FROM this, so a
+       character who starts a natural G grows at the same rate as one who starts a B instead of waiting
+       months for an absolute target to catch up. Set on the first breast check, not here, because it has
+       to read the body as it actually is at that moment. -->
+  <!-- Residents the player has actually met, so introductions only happen once. -->
+  (unless:(datanames:$scf) contains "met")[(set:$scf's "met" to (a:))]
+  <!-- Has the player found the place at all? Gates the shuttle prose, not the shop. -->
+  (unless:(datanames:$scf) contains "been")[(set:$scf's "been" to false)]
+  <!-- Has the player discovered the mall booth? Set true on the first booth visit; unlocks the daily
+       "Go to the Farm" daytime activity (see the [around] hook below). -->
+  (unless:(datanames:$scf) contains "found")[(set:$scf's "found" to false)]
+  <!-- Moother™ (1.2.0). "moother" marks the active cow treatment as the fertility variant; it
+       clears wherever the cow treatment ends. "moother_doses" is the PERMANENT ratchet: every
+       dose ever taken counts, and it never resets. See scf-moother.twee. -->
+  (unless:(datanames:$scf) contains "moother")[(set:$scf's "moother" to false)]
+  (unless:(datanames:$scf) contains "moother_doses")[(set:$scf's "moother_doses" to 0)]
+  <!-- Deferred morning notification (1.2.1): the overnight tick stores a wear-off message here and
+       the [daily] passage `scf morning notes` prints and clears it on the planner. -->
+  (unless:(datanames:$scf) contains "wearoff_note")[(set:$scf's "wearoff_note" to "")]
+  <!-- The base lactation timer as it stood BEFORE our dose (1.2.2). $milk_timer is SHARED state:
+       base grants 180 days after childbirth (give birth.twee) and the cheat menu grants the same,
+       so the farm must never assume it owns it. 0 means the farm's dose was the only source. -->
+  (unless:(datanames:$scf) contains "milk_prior")[(set:$scf's "milk_prior" to 0)]
+  <!-- Transient handoffs between the payout and the yield helper. Globals, because temps do not
+       survive a (display:) boundary. Always defined so Harlowe never reads them unset. -->
+  (unless:$scf_fullness is a number)[(set:$scf_fullness to 0)]
+  (unless:$scf_yield_ml is a number)[(set:$scf_yield_ml to 0)]
+  (unless:$scf_yield_pay is a number)[(set:$scf_yield_pay to 0)]
+  <!-- Bull-side transient handoffs, same reason (temps do not cross a (display:) boundary). -->
+  (unless:$scf_readiness is a number)[(set:$scf_readiness to 0)]
+  (unless:$scf_bred_ml is a number)[(set:$scf_bred_ml to 0)]
+  (unless:$scf_bred_pay is a number)[(set:$scf_bred_pay to 0)]
+  <!-- X-Fans bridge handoffs (see scf-xfans.twee). Always defined so nothing reads them unset, and
+       harmless when X-Fans is not installed. -->
+  (unless:$scf_can_film is a boolean)[(set:$scf_can_film to false)]
+  (unless:$scf_capture_stars is a number)[(set:$scf_capture_stars to 3)]
+  (unless:$scf_armed_here is a boolean)[(set:$scf_armed_here to false)]
+}
+
+<!-- Reconcile the treatment against the player's actual body. Udderly™ only means anything while you
+     are female: the base lactation engine it drives is gated on presenting female, so a Udderly™ that
+     outlives your pill is a dead flag counting down to nothing. This clears it the moment you are
+     back to male, so the clinic and yard never claim you are "still running" when you are not.
+
+     WHY $character's "gender", NOT (is_fem:)/(is_male:): both of those route through
+     determineGender, which falls back to masculinity < 30 = female (the is-fem-masculinity-fallback
+     trap). A reverted male with low masculinity reads as FEMALE to them, which is exactly the case
+     that reported this bug. The gender string is set to the real gender on revert, with no fallback,
+     so it is the honest signal. Call this at the top of every farm entry passage and on the day tick. -->
+:: scf reconcile
+{
+  <!-- Save migration: (display:"scf init") is idempotent (all (unless:) guards) and runs here because
+       reconcile is called at the top of every farm entry. A save made under an older version that
+       predates a $scf key (e.g. a 0.1.0 save reaching the Phase 4 bull code) gets the missing keys
+       added before anything reads them, instead of erroring on a missing datamap name. -->
+  (display:"scf init")
+  (if:$scf is a datamap and $scf's "treatment" is "cow")[
+    (if:$character's "gender" is not "female")[
+      (set:$scf's "treatment" to "none")
+      (set:$scf's "treatment_days" to 0)
+      (set:$scf's "moother" to false)
+      <!-- Only end the lactation if OUR dose is what started it (1.2.2). A player who arrived
+           already lactating keeps her own timer running: it was never ours to cancel. The dose
+           sites take the max rather than overwriting, and record what was there. -->
+      (if:(safeget:$scf,"milk_prior","num",0) <= 0)[(set:$milk_timer to 0)]
+      (display:"refresh stats")
+    ]
+  ]
+  <!-- Mirror for Stud Muffin™: it only means anything on a male body. If the player went female during the
+       day, the dose is a dead flag, so clear it AND hand the borrowed body back (restore the cock
+       stats we snapshotted at dose). Same gender-string signal, not (is_male:), for the same reason. -->
+  (if:$scf is a datamap and $scf's "treatment" is "bull")[
+    (if:$character's "gender" is "female")[
+      (set:$scf's "treatment" to "none")
+      (set:$scf's "treatment_days" to 0)
+      (display:"scf bull restore")
+      (display:"refresh stats")
+    ]
+  ]
+}
+
+<!-- Hand the pre-Stud Muffin™ body back, but never below what stud work has permanently earned you
+     (stud_size). Absolute sets, so calling it twice is a no-op; guarded on the snapshot existing, so
+     it is safe to call before any dose. Mirror of how breast growth survives Udderly™ wearing off. -->
+:: scf bull restore
+{
+  (if:$scf is a datamap and (datanames:$scf) contains "bull_prev")[
+    (set:_p to $scf's "bull_prev")
+    (set:_floor to $scf's "stud_size")
+    (set:$character's "cocklength" to (max:(_p's "cocklength"), _floor))
+    (set:$character's "ballsize" to (max:(_p's "ballsize"), _floor))
+    (set:$character's "cockrating" to (max:(_p's "cockrating"), _floor))
+    (if:(datanames:_p) contains "cockfatness")[(set:$character's "cockfatness" to _p's "cockfatness")]
+    <!-- Reverse the himbo shift by the exact recorded amount. This part is RELATIVE (a gain), unlike
+         the absolute cock-stat sets above, so we zero it on the live snapshot afterwards to keep a
+         second restore a no-op. A prize bull never reaches here, so its himbo body stays for good. -->
+    (if:(datanames:_p) contains "int_drop")[(gain_intellect: _p's "int_drop")(set:$scf's "bull_prev"'s "int_drop" to 0)]
+    (if:(datanames:_p) contains "fit_gain")[(gain_fitness: (0 - _p's "fit_gain"))(set:$scf's "bull_prev"'s "fit_gain" to 0)]
+  ]
+}
+
+<!-- The farm's town presence: a small dairy counter in the mall. Doubles as the way out there.
+     `kind:"passage"` hands control straight to our own entry passage.
+     Two entries, one counter (Paradise Mall Expanded is NOT required):
+     - The "mall" entry renders on the flat mall page; its visible passage hides it when PME
+       is installed (render-time check, so load order does not matter).
+     - The "mall_east_lower" entry renders on PME's East Wing Lower Level; without PME no hub
+       uses that parent, so it never shows. -->
+:: scf place [register_places]
+{
+  (set:$registered_places to it + (a:(dm:
+    "id","scf_dairy",
+    "parent","mall",
+    "label","Summer City Farms",
+    "tooltip","A dairy counter with a hand-painted sign. Milk, butter, and a stack of leaflets.",
+    "kind","passage",
+    "passage","scf office",
+    "visible passage","scf place mall visible",
+    "sort",70
+  ),(dm:
+    "id","scf_dairy_east",
+    "parent","mall_east_lower",
+    "label","Summer City Farms",
+    "tooltip","A dairy counter with a hand-painted sign. Milk, butter, and a stack of leaflets.",
+    "kind","passage",
+    "passage","scf office",
+    "sort",70
+  )))
+}
+
+:: scf place mall visible
+{
+  (if:$pmx_installed is defined)[
+    (set:$registry_visible to false)
+  ]
+}
+
+<!-- Effect icons under the character name. The base emoji bar (`mood status`) ends with
+     ($passage_tags:"mod_status"), which runs every [mod_status] passage inline, so this appends a
+     hover-tooltip emoji whenever a treatment is running (or you are a permanent prize bull). Any
+     dose/wear-off already calls `refresh stats`, which re-renders the bar. Guards are NESTED, never a
+     single eager `and`, so an unset or pre-Phase-4 $scf never reads a missing key. -->
+:: scf status icons [mod_status]
+{
+  (if:$scf is a datamap)[
+    (if:(datanames:$scf) contains "treatment")[
+      (if:$scf's "treatment" is "cow")[
+        (print:" ")
+        (if:(checkdm:$scf,"moother","is",true))[
+          (show_tooltip:[🐄],[<b>Moother™</b> active(nl:1)(print:$scf's "treatment_days") (cond:$scf's "treatment_days" is 1,"day","days") left(nl:1)Lactating: (print:$milk) of 50 full. Express it in the parlour to get paid.(nl:1)In heat: (print:(safeget:$scf,"moother_doses","num",1)) (cond:(safeget:$scf,"moother_doses","num",1) is 1,"dose","doses") deep. You are fertile whatever you are on(if:$pregnancy_chance is a number and $pregnancy_chance > 0)[ ((print:$pregnancy_chance)% right now)], and arousal hits harder for it.])
+        ](else:)[
+          (show_tooltip:[🐄],[<b>Udderly™</b> active(nl:1)(print:$scf's "treatment_days") (cond:$scf's "treatment_days" is 1,"day","days") left(nl:1)Lactating: (print:$milk) of 50 full. Express it in the parlour to get paid.])
+        ]
+      ]
+      (if:$scf's "treatment" is "bull")[
+        (print:" ")
+        (show_tooltip:[🐂],[<b>Stud Muffin™</b> active(nl:1)(print:$scf's "treatment_days") (cond:$scf's "treatment_days" is 1,"day","days") left(nl:1)Hung, fitter, a shade dimmer with it. Backed up: (print:(safeget:$scf,"ballfullness","num",0)) of 50. Work the pen to get paid.])
+      ]
+      (if:$scf's "treatment" is "none")[
+        (if:(datanames:$scf) contains "stud")[
+          (if:$scf's "stud" is true)[
+            (print:" ")
+            (show_tooltip:[🐂],[<b>Prize Bull</b> (permanent)(nl:1)You stay ready on your own now, no top-ups needed. Backed up: (print:(safeget:$scf,"ballfullness","num",0)) of 50.])
+          ]
+        ]
+      ]
+    ]
+  ]
+}
+
+<!-- ─────────────────────────── Ambience & scene audio ───────────────────────────
+     One farm ambience bed (farm.mp3, shipped in the mod's aud/) plays across the whole farm through
+     the BASE $ambience system (audio/play sound.twee), so it honours the mute toggle and de-dupes: a
+     same-source ambience already playing just continues, no restart, which is why it is safe to assert
+     at the top of every farm passage. The two work scenes swap it out. The parlour/Milktris uses the
+     base milk SFX (aud/se/milktris/milkN.mp3, which the Milktris minigame already plays on line clears);
+     the breeding pen uses the base bar-party loops (aud/se/scene/bar/party/…) the user pointed us at.
+
+     Scene sounds ride the exclusive "sex loop" channel, which is a DIFFERENT exclusive slot from
+     ambience, so the two never auto-cancel each other. Therefore: every scene passage silences the
+     ambience explicitly, and every farm passage stops any lingering loop explicitly. All base idioms:
+     ($play:"…",0) is the documented stop for an exclusive channel; the mute guard mirrors "play ambience".
+     Kept to one brace-free [nocollapse] line each (like base "play ambience") so a (display:) of one
+     emits nothing into the calling passage. -->
+:: scf audio farm [nocollapse]
+($play:"sex loop",0)(newtrack:'scf farm','aud/ambience/farm/farm.mp3','ambience')(set:$ambience to "scf farm")(display:"play ambience")
+
+:: scf audio parlour [nocollapse]
+($play:"sex loop",0)(set:$ambience to 0)(display:"play ambience")(set:_m to (random:1,10))(newtrack:'scf milk',"aud/se/milktris/milk" + (text:_m) + ".mp3")(unless:$audio_toggle is "🔇")[($play:"sound","scf milk")]
+
+:: scf audio pen [nocollapse]
+(set:$ambience to 0)(display:"play ambience")(newtrack:'scf pen doggy','aud/se/scene/bar/party/10 doggy 1.mp3')(unless:$audio_toggle is "🔇")[($play:"sex loop","scf pen doggy")]
+
+:: scf audio kiss [nocollapse]
+(newtrack:'scf pen kiss','aud/se/scene/bar/party/04 kiss loop.mp3')(unless:$audio_toggle is "🔇")[($play:"sex loop","scf pen kiss")]
+
+:: scf audio cum [nocollapse]
+(newtrack:'scf pen cum','aud/se/scene/bar/party/15 cum 1.mp3')(unless:$audio_toggle is "🔇")[($play:"sex loop","scf pen cum")]

@@ -1,0 +1,152 @@
+<!--
+  X-Change Life Pets - the thing that comes through the bedroom door.
+
+  Base resolves a failed caught-roll in "sex transactional caught family", which opens
+  with (set:$person to (twirl:"stepdad","stepsis")) and ENDS THE SCENE: the man leaves,
+  relationships drop, and "masculinity crisis link" routes to advance time.
+
+  A dog or a cat is deliberately cheaper than that. No relationship damage to Alexia or
+  your stepdad, a dent in his satisfaction, and the scene RESUMES through base's own
+  "sex transactional caught resume", which is the same passage that runs when you survive
+  the d20. That is what makes owning one a small, honest hedge on the interrupt roll
+  rather than just flavour.
+-->
+
+:: sex transactional caught family [around]
+{
+  (display:"xclp interrupt roll")
+  (if:_xclp_interrupt is true)[
+    (display:"xclp interrupt scene")
+  ](else:)[
+    (display:_around)
+  ]
+}
+
+
+:: xclp interrupt roll
+{
+  <!-- Sets _xclp_interrupt, and on a hit also _xclp_int_rec plus the name and pronoun
+       temps. Everything that is not a plain dog-or-cat interruption falls through to base
+       untouched. -->
+  (display:"xclp active")
+  (set:_xclp_interrupt to false)
+
+  <!-- The threesome route is a different storyline entirely: base redirects it to
+       "bruce fuck stepsis interrupt". Stealing that would break content this mod has
+       nothing to do with. -->
+  (if:$today_events contains "threesome chance")[
+    (set:_xclp_interrupt to "skip")
+  ]
+
+  (if:_xclp_on and _xclp_interrupt is false)[
+    (set:_xclp_int_pool to (a:))
+    (if:$xclp_state's "pets"'s length > 0)[
+      (for: each _xclp_ip, ...$xclp_state's "pets")[
+        <!-- Only something that can open a door and cross a room. A bonded animal is more
+             likely to come looking for you, which is the joke and also the mechanic. -->
+        (if:(a:"dog","cat") contains _xclp_ip's "species")[
+          (if:_xclp_ip's "bond" >= 40)[
+            (set:_xclp_int_pool to it + (a:_xclp_ip))
+          ]
+        ]
+      ]
+    ]
+    (if:_xclp_int_pool's length > 0)[
+      (set:_xclp_int_rec to (twirl:..._xclp_int_pool))
+      <!-- 30% at bond 40, rising to 50% at bond 100. #balance -->
+      (set:_xclp_int_chance to 30 + (round:(_xclp_int_rec's "bond" - 40) / 3))
+      (if:(twist:1,100) <= _xclp_int_chance)[
+        (set:_xclp_interrupt to true)
+        (set:_xclp_raw to _xclp_int_rec's "name")
+        (display:"xclp safe name")
+        (set:_xclp_pro_sex to _xclp_int_rec's "sex")
+        (display:"xclp pronouns")
+      ]
+    ]
+  ]
+  (if:_xclp_interrupt is "skip")[
+    (set:_xclp_interrupt to false)
+  ]
+}
+
+
+:: xclp interrupt scene
+{
+  <!-- Caller has _xclp_int_rec, _xclp_safe and the pronoun temps. -->
+  (display:"xclp achievement interrupt")
+  ($play:"sound","alert")
+  (media:_xclp_int_rec's "art" + "/normal.jpg","left","border xclp-pic")
+  Too late, you hear the bedroom door go.
+  (nl:2)
+  (if:_xclp_int_rec's "species" is "dog")[
+    (twirl:
+      "It is not your stepdad. It is (print:_xclp_safe), who has got the door open with (print:_xclp_hers) nose the way (print:_xclp_she) has been threatening to for weeks, and who now stands in the middle of the rug looking at the pair of you with enormous interest.",
+      "(print:(upperfirst:_xclp_safe)) comes through the gap at speed, ears up, absolutely delighted, under the clear impression that something excellent is happening and (print:_xclp_she) is late for it.",
+      "The door swings and there is (print:_xclp_safe), tail going, holding the rope toy, having decided that whatever this is would be improved by the rope toy."
+    )
+  ](else:)[
+    (twirl:
+      "It is not your stepdad. It is (print:_xclp_safe), who has let (print:_xclp_hers)self in and is now sitting at the end of the bed watching with the flat, unhurried attention of somebody reviewing a performance.",
+      "(print:(upperfirst:_xclp_safe)) arrives on the bed without a sound, walks the length of it, and settles by your head, purring, entirely unbothered by any of it.",
+      "The door was not shut properly. (print:(upperfirst:_xclp_safe)) is on the chest of drawers, and has been for some time, and neither of you knows how long."
+    )
+  ]
+  (nl:2)
+  (set:$his_name to (npc:"name"))
+  (twirl:
+    "$his_name stops. There is a silence in which nobody moves, and then he starts laughing, which is worse and also much better.",
+    "\"Is it going to just sit there?\" $his_name asks. It is going to just sit there.",
+    "$his_name puts his forehead on your shoulder and says something with the word *ridiculous* in it."
+  )
+  (nl:2)
+  <!-- Nowhere near what family costs, which is the entire point of the mechanic, but not
+       free either. #balance -->
+  (set:$gain to -1)
+  (display:"gain his satisfaction")
+  (set:$new_mood to (dm:
+    "mood","flustered",
+    "emoji","😅",
+    "strength",2,
+    "length",2,
+    "cause","Since you got walked in on by an animal.",
+    "charm buff",0,
+    "intellect buff",0
+  ))
+  (display:"new mood")
+  (display:"refresh stats")
+  <div class='options'>
+    (link:(twirl:"Put " + _xclp_safe + " out","Shut the door properly this time","Deal with it"))[
+      <!-- Base's own survived-the-roll path. Single-sourcing the resume means this scene
+           picks up exactly where a passed d20 would have left it, including the pending
+           step in $next. -->
+      (display:"sex transactional caught resume")
+    ]
+  </div>
+}
+
+
+:: xclp interrupt chance [interrupt_chance]
+{
+  <!-- The honest cost of the hedge. An animal that follows you around the house is one
+       more thing that can push a door open, so owning one nudges the caught chance up
+       before the roll is even shown. Small, and visible in the number the player is
+       looking at. #balance -->
+  (display:"xclp active")
+  (if:_xclp_on)[
+    (if:(datatype:$scene) is datamap)[
+      (set:_xclp_nosy to false)
+      (if:$xclp_state's "pets"'s length > 0)[
+        (for: each _xclp_np, ...$xclp_state's "pets")[
+          (if:(a:"dog","cat") contains _xclp_np's "species")[
+            (if:_xclp_np's "bond" >= 40)[
+              (set:_xclp_nosy to true)
+            ]
+          ]
+        ]
+      ]
+      (if:_xclp_nosy)[
+        (set:$scene's "interrupt chance" to it + 2)
+      ]
+    ]
+  ]
+}

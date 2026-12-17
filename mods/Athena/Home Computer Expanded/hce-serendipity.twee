@@ -1,0 +1,261 @@
+:: hce serendipity notes
+<!--
+Serendipity Comics online (serendipity.sc): Serra's back room from the desk. Two rails:
+
+  disks   $porn_list minus what is already in $porn (base's own registry; a mod that appends a disk
+          is on the site with its title, blurb, price and a jewel case built from its clip)
+  cards   the day's second-hand stock, $serendipity_cards (base draws four every morning from
+          GE.trading_card_database, so a mod's cards are in the draw), priced like the counter at
+          1.5x the card's value. A card is reserved at checkout (taken off $serendipity_cards) so the
+          morning refresh cannot sell it twice, and lands in $card_inventory with the parcel.
+
+Selling cards stays at the counter, that is Serra's. The product pages hand a `.hce-sd-stage` to
+hce-shops.js: a CD jewel case for a disk, the card in a toploader.
+
+State: $hce_sd_pick (a disk name or a card id), $hce_sd_kind. Basket and orders are the framework's,
+shop key "Serendipity Comics".
+-->
+
+:: hce serendipity app [hce_apps]
+{
+  <span class="hce-app" data-id="serendipity" data-kind="site" data-label="Serendipity Comics" data-icon="🃏"
+        data-url="serendipity.sc" data-open="hce serendipity" data-minutes="5" data-desktop="1"
+        data-tooltip="Serra's back room online: porn disks and second-hand cards, delivered by X-Press"></span>
+}
+
+:: hce serendipity
+{
+  (display:"hce shop ensure")
+  (if:$hce_sd_pick is 0)[(set:$hce_sd_pick to "")]
+  (if:$hce_sd_kind is 0)[(set:$hce_sd_kind to "")]
+  <div class="hce-rx hce-sd">
+    <div class="hce-rx-appbar">
+      <span class="hce-rx-logo"><i>S</i>Serendipity Comics<small>Serra's back room, online</small></span>
+      <span class="hce-rx-nav">|hcesdnav>[(display:"hce serendipity nav")]</span>
+    </div>
+    <div class="hce-rx-main">|hcesd>[(display:"hce serendipity shop")]</div>
+    <div class="hce-rx-foot">Delivered next morning by <b>X-Press</b>, $15 per order, free over $300. Selling cards is a counter thing; Serra likes to see them.</div>
+  </div>
+}
+
+:: hce serendipity nav
+{
+  (set:_hce_shop to "Serendipity Comics")(display:"hce basket total")
+  (link-repeat:"Shop")[(replace:?hcesd)[(display:"hce serendipity shop")]]
+  (link-repeat:"Basket (" + (text:_hce_count) + ")")[(replace:?hcesd)[(display:"hce serendipity basket")]]
+  (link-repeat:"Orders")[(replace:?hcesd)[(display:"hce serendipity orders")]]
+}
+
+:: hce serendipity refresh nav
+{(replace:?hcesdnav)[(display:"hce serendipity nav")]}
+
+:: hce serendipity disks
+{
+  <!-- _hce_sd_disks out: every $porn_list entry not yet owned, in list order -->
+  (set:_hce_sd_disks to (a:))
+  (if:(datatype:$porn_list) is array)[
+    (for: each _hce_sd_d, ...$porn_list)[
+      (set:_hce_sd_owned to false)
+      (if:(datatype:$porn) is array)[(if:$porn contains _hce_sd_d's "name")[(set:_hce_sd_owned to true)]]
+      (set:_hce_sd_disks to it + (a:_hce_sd_d + (dm:"owned", _hce_sd_owned)))
+    ]
+  ]
+}
+
+:: hce serendipity stock
+{
+  <!-- _hce_sd_stock out: the day's cards with copies counted, from (hce_cards:) -->
+  (set:_hce_sd_stock to (a:))
+  (if:(datatype:$serendipity_cards) is array)[
+    (set:_hce_sd_seen to (a:))
+    (for: each _hce_sd_c, ...(hce_cards:$serendipity_cards))[
+      (unless:_hce_sd_seen contains _hce_sd_c's "id")[
+        (set:_hce_sd_seen to it + (a:_hce_sd_c's "id"))
+        (set:_hce_sd_stock to it + (a:_hce_sd_c + (dm:"copies", (count:$serendipity_cards, _hce_sd_c's "id"))))
+      ]
+    ]
+  ]
+}
+
+:: hce serendipity shop
+{
+  (display:"hce serendipity disks")
+  (display:"hce serendipity stock")
+  <h3 class="hce-rx-h">Porn disks<small>six scenes a disk, yours to keep on the Media Player</small></h3>
+  (if:(length of _hce_sd_disks) is 0)[<p class="hce-rx-muted">The rack is empty.</p>]
+  <div class="hce-rx-grid hce-sd-grid">
+  (for: each _hce_sd_d, ..._hce_sd_disks)[
+    <div class="hce-rx-card">
+      (print:'<span class="hce-sd-case"><b>' + _hce_sd_d's "option" + '</b><small>' + _hce_sd_d's "type" + '</small></span>')
+      <span class="hce-rx-meta">
+        <b>(print:_hce_sd_d's "option")</b>
+        (if:_hce_sd_d's "owned")[<em>On your Media Player</em>](else:)[<em>(currency:_hce_sd_d's "price")</em>]
+        (link-repeat:"View")[(set:$hce_sd_kind to "disk")(set:$hce_sd_pick to _hce_sd_d's "name")(replace:?hcesd)[(display:"hce serendipity product")]]
+      </span>
+    </div>
+  ]
+  </div>
+  <h3 class="hce-rx-h">Second-hand cards<small>today's four from the binder, fresh stock every morning</small></h3>
+  (if:(length of _hce_sd_stock) is 0)[<p class="hce-rx-muted">Serra sold out today. Fresh cards in the morning.</p>]
+  <div class="hce-rx-grid hce-sd-grid">
+  (for: each _hce_sd_c, ..._hce_sd_stock)[
+    <div class="hce-rx-card">
+      (if:_hce_sd_c's "type" is "foil")[(print:'<span class="hce-sd-thumb"><video src="' + _hce_sd_c's "front" + '" autoplay loop muted playsinline></video></span>')]
+      (else:)[(print:'<span class="hce-sd-thumb"><img src="' + _hce_sd_c's "front" + '" alt=""></span>')]
+      <span class="hce-rx-meta">
+        <b>(print:_hce_sd_c's "name")</b>
+        <em>(currency:_hce_sd_c's "price") · (print:_hce_sd_c's "rarity")(if:_hce_sd_c's "type" is "foil")[ · foil](if:_hce_sd_c's "copies" > 1)[ · (print:_hce_sd_c's "copies") copies]</em>
+        (link-repeat:"View")[(set:$hce_sd_kind to "card")(set:$hce_sd_pick to _hce_sd_c's "id")(replace:?hcesd)[(display:"hce serendipity product")]]
+      </span>
+    </div>
+  ]
+  </div>
+}
+
+:: hce serendipity product
+{
+  (display:"hce serendipity disks")
+  (display:"hce serendipity stock")
+  (set:_hce_sd_ok to false)
+  (if:$hce_sd_kind is "disk")[
+    (set:_hce_sd_hit to (find: _d where _d's "name" is $hce_sd_pick, ..._hce_sd_disks))
+    (if:(length of _hce_sd_hit) > 0)[(set:_hce_sd_ok to true)(set:_hce_sd_d to 1st of _hce_sd_hit)]
+  ]
+  (if:$hce_sd_kind is "card")[
+    (set:_hce_sd_hit to (find: _c where _c's "id" is $hce_sd_pick, ..._hce_sd_stock))
+    (if:(length of _hce_sd_hit) > 0)[(set:_hce_sd_ok to true)(set:_hce_sd_c to 1st of _hce_sd_hit)]
+  ]
+  (unless:_hce_sd_ok)[(replace:?hcesd)[(display:"hce serendipity shop")]]
+  (if:_hce_sd_ok and $hce_sd_kind is "disk")[
+    <div class="hce-rx-product">
+      (set:_hce_sd_blurb to (str-replaced:"'", "", (str-replaced:'"', "", _hce_sd_d's "description")))
+      (print:'<div class="hce-sd-stage hce-sd-disk" data-cover="' + _hce_sd_d's "img" + '" data-title="' + _hce_sd_d's "option" + '" data-type="' + _hce_sd_d's "type" + '" data-price="' + (currency:_hce_sd_d's "price") + '" data-blurb="' + _hce_sd_blurb + '"></div>')
+      <div class="hce-rx-leaflet">
+        <span class="hce-rx-eyebrow">Serendipity Comics · (print:_hce_sd_d's "type")</span>
+        <h1>(print:_hce_sd_d's "option")</h1>
+        <div class="hce-rx-price">(if:_hce_sd_d's "owned")[<b>On your Media Player</b><span>You already own this one.</span>](else:)[<b>(currency:_hce_sd_d's "price")</b><span>the counter price</span>]</div>
+        <p class="hce-rx-desc">(print:_hce_sd_d's "description")</p>
+        <p class="hce-rx-desc hce-rx-muted">Install it on the Media Player once it arrives. Serra wipes the disc before it ships. Mostly.</p>
+        <div class="hce-rx-buy">|hcesdbuy>[(display:"hce serendipity buy")]</div>
+        <div class="hce-rx-actions">(link-repeat:"◀ Back to the shop")[(replace:?hcesd)[(display:"hce serendipity shop")]]</div>
+      </div>
+    </div>
+  ]
+  (if:_hce_sd_ok and $hce_sd_kind is "card")[
+    <div class="hce-rx-product">
+      (print:'<div class="hce-sd-stage hce-sd-card" data-front="' + _hce_sd_c's "front" + '" data-back="' + _hce_sd_c's "back" + '" data-price="' + (currency:_hce_sd_c's "price") + '" data-rarity="' + _hce_sd_c's "rarity" + '"></div>')
+      <div class="hce-rx-leaflet">
+        <span class="hce-rx-eyebrow">Serendipity Comics · (print:_hce_sd_c's "set") set · second hand</span>
+        <h1>(print:_hce_sd_c's "name")</h1>
+        <div class="hce-rx-price"><b>(currency:_hce_sd_c's "price")</b><span>(print:_hce_sd_c's "rarity")(if:_hce_sd_c's "type" is "foil")[, animated foil], (print:_hce_sd_c's "copies") in stock today</span></div>
+        <p class="hce-rx-desc">From somebody who took the pill and kept the card until they needed the money. Serra's binder, priced at half again what she paid.</p>
+        <div class="hce-rx-buy">|hcesdbuy>[(display:"hce serendipity buy")]</div>
+        <div class="hce-rx-actions">(link-repeat:"◀ Back to the shop")[(replace:?hcesd)[(display:"hce serendipity shop")]]</div>
+      </div>
+    </div>
+  ]
+}
+
+:: hce serendipity buy
+{
+  (display:"hce serendipity disks")
+  (display:"hce serendipity stock")
+  (set:_hce_shop to "Serendipity Comics")(display:"hce basket total")
+  (set:_hce_sd_lines to (a:))(if:$hce_basket contains _hce_shop)[(set:_hce_sd_lines to $hce_basket's (_hce_shop))]
+  (set:_hce_sd_have to 0)
+  (for: each _l, ...(find: _l where _l's "id" is $hce_sd_pick, ..._hce_sd_lines))[(set:_hce_sd_have to it + _l's "qty")]
+  (if:$hce_sd_kind is "disk")[
+    (set:_hce_sd_hit to (find: _d where _d's "name" is $hce_sd_pick, ..._hce_sd_disks))
+    (if:(length of _hce_sd_hit) is 0)[<span class="hce-rx-muted">Not on the rack.</span>]
+    (else-if:(1st of _hce_sd_hit)'s "owned")[<span class="hce-rx-muted">Already yours.</span>]
+    (else-if:_hce_sd_have > 0)[<span class="hce-rx-added">In your basket.</span> (link-repeat:"View basket")[(replace:?hcesd)[(display:"hce serendipity basket")]]]
+    (else:)[
+      (set:_hce_sd_d to 1st of _hce_sd_hit)
+      (link-repeat:"Add to basket")[
+        (set:_hce_kind to "disk")(set:_hce_id to _hce_sd_d's "name")(set:_hce_label to _hce_sd_d's "option")(set:_hce_qty to 1)(set:_hce_price to _hce_sd_d's "price")
+        (display:"hce basket add")(display:"hce serendipity refresh nav")
+        (replace:?hcesdbuy)[<span class="hce-rx-added">Added to basket.</span> (link-repeat:"View basket")[(replace:?hcesd)[(display:"hce serendipity basket")]]]
+      ]
+    ]
+  ]
+  (if:$hce_sd_kind is "card")[
+    (set:_hce_sd_hit to (find: _c where _c's "id" is $hce_sd_pick, ..._hce_sd_stock))
+    (if:(length of _hce_sd_hit) is 0)[<span class="hce-rx-muted">Gone from the binder.</span>]
+    (else-if:_hce_sd_have >= (1st of _hce_sd_hit)'s "copies")[<span class="hce-rx-added">Every copy is in your basket.</span> (link-repeat:"View basket")[(replace:?hcesd)[(display:"hce serendipity basket")]]]
+    (else:)[
+      (set:_hce_sd_c to 1st of _hce_sd_hit)
+      (link-repeat:"Add to basket")[
+        (set:_hce_kind to "card")(set:_hce_id to _hce_sd_c's "id")(set:_hce_label to _hce_sd_c's "name" + " (card)")(set:_hce_qty to 1)(set:_hce_price to _hce_sd_c's "price")
+        (display:"hce basket add")(display:"hce serendipity refresh nav")
+        (replace:?hcesdbuy)[<span class="hce-rx-added">Added to basket.</span> (link-repeat:"View basket")[(replace:?hcesd)[(display:"hce serendipity basket")]] (link-repeat:"Add another")[(replace:?hcesdbuy)[(display:"hce serendipity buy")]]]
+      ]
+    ]
+  ]
+}
+
+:: hce serendipity basket
+{
+  (set:_hce_shop to "Serendipity Comics")(display:"hce basket total")
+  <h3 class="hce-rx-h">Your basket</h3>
+  (if:_hce_count is 0)[
+    <p class="hce-rx-muted">Nothing in it yet.</p>
+    <div class="hce-rx-actions">(link-repeat:"Back to the shop")[(replace:?hcesd)[(display:"hce serendipity shop")]]</div>
+  ](else:)[
+    <table class="hce-rx-table">
+    (for: each _hce_line, ...($hce_basket's (_hce_shop)))[
+      <tr><td>(print:_hce_line's "qty") x (print:_hce_line's "label")</td><td class="num">(currency:_hce_line's "price" * _hce_line's "qty")</td><td>(link-repeat:"Remove")[(set:_hce_kind to _hce_line's "kind")(set:_hce_id to _hce_line's "id")(display:"hce basket remove")(display:"hce serendipity refresh nav")(replace:?hcesd)[(display:"hce serendipity basket")]]</td></tr>
+    ]
+    <tr class="sum"><td>Subtotal</td><td class="num">(currency:_hce_sub)</td><td></td></tr>
+    <tr class="sum"><td>X-Press delivery, tomorrow morning</td><td class="num">(if:_hce_fee is 0)[Free](else:)[(currency:_hce_fee)]</td><td></td></tr>
+    <tr class="total"><td>Total</td><td class="num">(currency:_hce_total)</td><td></td></tr>
+    </table>
+    <div class="hce-rx-actions">
+      (link-repeat:"Place order")[
+        (set:_hce_sd_reserve to (a:))
+        (for: each _hce_line, ...($hce_basket's (_hce_shop)))[(if:_hce_line's "kind" is "card")[(for: each _i, ...(range:1, _hce_line's "qty"))[(set:_hce_sd_reserve to it + (a:_hce_line's "id"))]]]
+        (display:"hce checkout")
+        (set:_hce_paid to _hce_total)
+        (if:_hce_result is "ok")[
+          <!-- reserve the cards: off Serra's stock now, so tomorrow's refresh cannot resell them -->
+          (for: each _hce_sd_id, ..._hce_sd_reserve)[(display:"hce serendipity take card")]
+        ]
+        (display:"hce serendipity refresh nav")
+        (replace:?hcesd)[
+          (if:_hce_result is "ok")[<h3 class="hce-rx-h">Order placed</h3><p>Paid (currency:_hce_paid). Serra is wrapping it now. At your door tomorrow morning.</p><div class="hce-rx-actions">(link-repeat:"Orders")[(replace:?hcesd)[(display:"hce serendipity orders")]] (link-repeat:"Back to the shop")[(replace:?hcesd)[(display:"hce serendipity shop")]]</div>]
+          (else-if:_hce_result is "poor")[<h3 class="hce-rx-h">Card declined</h3><p>You have (currency:(money:)) and the order is (currency:_hce_paid).</p><div class="hce-rx-actions">(link-repeat:"Back to basket")[(replace:?hcesd)[(display:"hce serendipity basket")]]</div>]
+          (else:)[(display:"hce serendipity basket")]
+        ]
+      ]
+      (link-repeat:"Keep shopping")[(replace:?hcesd)[(display:"hce serendipity shop")]]
+    </div>
+  ]
+}
+
+:: hce serendipity take card
+{
+  <!-- _hce_sd_id in: takes ONE copy off $serendipity_cards (array minus would take every copy) -->
+  (set:_hce_sd_new to (a:))(set:_hce_sd_done to false)
+  (for: each _hce_sd_x, ...$serendipity_cards)[
+    (if:_hce_sd_x is _hce_sd_id and not _hce_sd_done)[(set:_hce_sd_done to true)]
+    (else:)[(set:_hce_sd_new to it + (a:_hce_sd_x))]
+  ]
+  (set:$serendipity_cards to _hce_sd_new)
+}
+
+:: hce serendipity orders
+{
+  (display:"hce shop ensure")
+  <h3 class="hce-rx-h">Your orders</h3>
+  (set:_hce_mine to (find: _o where _o's "shop" is "Serendipity Comics", ...$hce_orders))
+  (if:(length of _hce_mine) is 0)[<p class="hce-rx-muted">No orders yet.</p>]
+  (for: each _hce_o, ...(reversed:..._hce_mine))[
+    <div class="hce-rx-order">
+      <span class="id">(print:_hce_o's "id")</span>
+      <span class="when">Ordered day (print:_hce_o's "day")</span>
+      (print:'<span class="status ' + _hce_o's "status" + '">' + (cond:_hce_o's "status" is "delivered", "Delivered day " + (text:_hce_o's "due"), "Arrives tomorrow morning") + '</span>')
+      <span class="lines">(for: each _hce_line, ...(_hce_o's "items"))[(print:_hce_line's "qty") x (print:_hce_line's "label")(nl:1)]</span>
+      <span class="total">(currency:_hce_o's "total")</span>
+    </div>
+  ]
+  <div class="hce-rx-actions">(link-repeat:"Back to the shop")[(replace:?hcesd)[(display:"hce serendipity shop")]]</div>
+}

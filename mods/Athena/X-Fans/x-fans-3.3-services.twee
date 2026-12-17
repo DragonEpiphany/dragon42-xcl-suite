@@ -1,0 +1,428 @@
+:: x-fans services js [initialize]
+<!-- §3.3b: bridge the base game's cock database (193 catalogued entries, each with a real image AND true
+     stats) into Twee as $xfans_cock_db so Dick Ratings can show a genuine picture and score the player's
+     guess against real numbers. Unsaved config: rebuilt on every load, never persisted into the save. -->
+<script>
+(function(){
+  try{
+    if (!window.GE || !Array.isArray(window.GE.cock_database)) return;
+    var out = window.GE.cock_database.map(function(c){
+      var g = function(k){ return (c && typeof c.get === "function") ? c.get(k) : (c ? c[k] : undefined); };
+      var m = new Map();
+      m.set("img",    String(g("cockimg") || ""));
+      m.set("rating", Number(g("cockrating")) || 5);
+      m.set("length", Number(g("cocklength")) || 5);
+      m.set("fat",    Number(g("cockfatness")) || 5);
+      m.set("balls",  Number(g("ballsize")) || 5);
+      m.set("desc",   String(g("cockdesc") || ""));
+      m.set("tip",    String(g("tipdesc") || ""));
+      m.set("ballsdesc", String(g("ballsdesc") || ""));
+      return m;
+    });
+    Harlowe.API_ACCESS.STATE.variables.xfans_cock_db = out;
+  }catch(e){ console.error("[xfans] cock db bridge failed", e); }
+})();
+</script>
+
+
+:: x-fans services content
+{
+  <!-- §3.3 service content. Registered from "x-fans init". PROVISIONAL wording. -->
+
+  <!-- The four rating ANGLES the player can take. "want" on an order names one of these; matching it pays
+       the bonus. Each carries the line the player sends and how the fan takes it. -->
+  (set:$xfans_rating_angles to (dm:
+    "brutal", (dm:"label","Brutal","icon","🔪",
+      "send",(a:"Honestly? It's underwhelming. You asked.","Not much to work with here, sorry.","I've seen better on a slow day."),
+      "hit",(a:"god. yeah. that's what i needed to hear 😩 thank you","brutal. perfect. i'm keeping that one.","oof. worth every penny."),
+      "miss",(a:"…wow. i wasn't ready for that one.","that was harsher than i wanted, honestly.","ouch. okay. noted.")),
+    "clinical", (dm:"label","Clinical","icon","📋",
+      "send",(a:"Straight numbers, no flattery. Here's where you actually land.","Objectively: this is what you're working with.","No games. Here's the honest read."),
+      "hit",(a:"that's exactly what i wanted. no fluff. thank you","finally someone just tells me straight 🙏","perfect. that's a real answer."),
+      "miss",(a:"that felt a bit cold, honestly.","i was hoping for a bit more… personality.","okay. very clinical. thanks i guess.")),
+    "worshipful", (dm:"label","Worshipful","icon","😍",
+      "send",(a:"Genuinely? This is a good one. You should be proud of it.","That's lovely, and I don't say that often.","You've been holding out on me. That's gorgeous."),
+      "hit",(a:"🥹 okay i'm going to think about that all week. thank you","you have NO idea what that does for me","i needed that more than i can say."),
+      "miss",(a:"you're being nice. i wanted the truth.","that felt like flattery, not a rating.","don't soften it for me. i can take it.")),
+    "teasing", (dm:"label","Teasing","icon","😏",
+      "send",(a:"It's cute. Bless you for asking 😏","Adorable effort. Genuinely.","Oh honey. Look at it go."),
+      "hit",(a:"okay that was mean and i loved it 😩","being made fun of by you is the whole point","😳 do that again"),
+      "miss",(a:"…i was being serious, actually.","not really what i was after.","right. very funny."))
+  ))
+
+  <!-- What the submitting fan is fishing for, in his own words. The player reads THIS to pick the angle. -->
+  (set:$xfans_rating_briefs to (dm:
+    "brutal",     (a:"be honest. brutal, even. i can take it.","don't be nice about it. i want the truth.","rip it apart if you have to. i want a real answer."),
+    "clinical",   (a:"just the honest numbers please. no games.","rate it properly, like a professional would.","i want an objective read, nothing else."),
+    "worshipful", (a:"say something nice about it? i've had a rough week 🥺","i just want to feel good about it for once.","be kind with this one, please."),
+    "teasing",    (a:"make fun of it if you want 😅 i kind of like that","be mean but playful, you know?","tease me about it. that's the whole reason i'm paying.")
+  ))
+
+  <!-- handles for service orders (separate bank so they read like strangers, not your DM regulars) -->
+  (set:$xfans_service_handles to (a:"@quietguy","@justcurious","@anonfan","@longtimelurker","@shy_sub","@bigfan","@newhere","@nervous1","@regular_j","@mrsecret","@nightowl","@subbed4u","@firsttimer","@hopefulguy","@lurkerno7"))
+}
+
+
+:: x-fans title content
+{
+  <!-- §3.4b TITLE STYLES. How you frame a post is a real lever: honest titles pull fewer but stickier
+       subscribers, clickbait front-loads reach and then bleeds it back. "bait" is the rating the economy
+       reads. Registered from "x-fans init". PROVISIONAL wording. -->
+  (set:$xfans_title_styles to (a:
+    (dm:"key","honest","label","Honest","bait",0,
+      "titles",(a:"{t} - Day {d}","Just me, {t}","{t}, nothing fancy","A quiet {t}","{t} for you")),
+    (dm:"key","flirty","label","Flirty","bait",1,
+      "titles",(a:"you're going to like this one 😘","couldn't help myself tonight","thought of you while filming this","a little something for my favourites","hope you've been good 😏")),
+    (dm:"key","thirsty","label","Thirsty","bait",2,
+      "titles",(a:"i went further than i should have 🥵","this one got out of hand","filthiest thing i've posted","i'm going to regret uploading this","absolutely shameless 😳")),
+    (dm:"key","clickbait","label","Clickbait","bait",3,
+      "titles",(a:"I CAN'T BELIEVE I FILMED THIS 😱","MY WILDEST ONE YET (NOT CLICKBAIT)","YOU WON'T LAST 30 SECONDS","THIS ALMOST GOT ME BANNED 🚫","WATCH BEFORE IT'S DELETED ⏰"))
+  ))
+}
+
+
+:: x-fans set title
+{
+  <!-- IN: $xfans_thumb_vid (video id), $xfans_title_key (style key). Applies that style's title + bait. -->
+  (if:(datanames:$x_fans) contains "pending_content" and $x_fans's "pending_content" is an array)[
+    (set:_pc to $x_fans's "pending_content")
+    (if:_pc's length > 0)[
+      (for: each _i, ...(range:1, _pc's length))[
+        (set:_v to _pc's (_i))
+        (if:(text:_v's "id") is $xfans_thumb_vid)[
+          (for: each _st, ...$xfans_title_styles)[
+            (if:_st's "key" is $xfans_title_key)[
+              (set:_t to (either:..._st's "titles"))
+              (set:_t to (str-replaced:"{t}", _v's "type", _t))
+              (set:_t to (str-replaced:"{d}", (text:$day), _t))
+              (set:_v's "title" to _t)
+              (set:_v's "bait" to _st's "bait")
+              (set:_v's "style" to _st's "key")
+            ]
+          ]
+          (set:$x_fans's "pending_content"'s (_i) to _v)
+        ]
+      ]
+    ]
+  ]
+}
+
+
+:: x-fans set thumb
+{
+  <!-- §3.4b: set the chosen thumbnail on a pending capture. IN: $xfans_thumb_vid (video id),
+       $xfans_thumb_path (one of that video's frames). Iterate by index and write back, because Harlowe
+       datamaps inside an array are value copies. -->
+  (if:(datanames:$x_fans) contains "pending_content" and $x_fans's "pending_content" is an array)[
+    (set:_pc to $x_fans's "pending_content")
+    (if:_pc's length > 0)[
+      (for: each _i, ...(range:1, _pc's length))[
+        (set:_v to _pc's (_i))
+        (if:(text:_v's "id") is $xfans_thumb_vid)[
+          (set:_v's "thumb" to $xfans_thumb_path)
+          (set:$x_fans's "pending_content"'s (_i) to _v)
+        ]
+      ]
+    ]
+  ]
+}
+
+
+:: x-fans services init
+{
+  <!-- Ensure a state entry exists for every registered service (idempotent; also retrofits old saves). -->
+  (unless:(datanames:$x_fans) contains "services")[(set:$x_fans's "services" to (dm:))]
+  (if:$xfans_service_registry is a datamap)[
+    (for: each _sk, ...(datanames:$xfans_service_registry))[
+      (set:_sd to $xfans_service_registry's _sk)
+      (unless:(datanames:$x_fans's "services") contains _sk)[
+        (set:$x_fans's "services"'s _sk to (dm:"enabled",false,"price",(cond:(datanames:_sd) contains "price",_sd's "price",0),"queue",(a:),"completed",0,"earned",0,"ext",(dm:)))
+      ]
+      <!-- fields added after a service already existed -->
+      (unless:(datanames:$x_fans's "services"'s _sk) contains "earned")[(set:$x_fans's "services"'s _sk's "earned" to 0)]
+      <!-- PRICE CLAMP MIGRATION (2.0.1): heal any stored price that sits outside the service's band -
+           older builds let the stepper walk prices to broken values, and one seeding path defaulted a
+           price to 0 when the registry had none. Same band derivation as the stepper card in
+           "xf2 screen services" (registry min/max, else max(1,ceil(guide/5))..guide*5), so the two can
+           never disagree. Anything that is not a number at all becomes the guide price. Idempotent:
+           an in-band price is untouched. -->
+      (set:_svp to $x_fans's "services"'s _sk's "price")
+      (set:_svbase to (cond:(datanames:_sd) contains "price", _sd's "price", 25))
+      (set:_svmin to (cond:(datanames:_sd) contains "min", _sd's "min", (max:1, (ceil:_svbase / 5))))
+      (set:_svmax to (cond:(datanames:_sd) contains "max", _sd's "max", _svbase * 5))
+      (unless:_svp is a number)[(set:_svp to _svbase)]
+      <!-- NaN types as a number and fails BOTH range checks below, so it would survive; NaN is the one
+           value that is not equal to itself. -->
+      (if:_svp is not _svp)[(set:_svp to _svbase)]
+      (set:_svp to (round:_svp))
+      (if:_svp < _svmin)[(set:_svp to _svmin)]
+      (if:_svp > _svmax)[(set:_svp to _svmax)]
+      (unless:_svp is $x_fans's "services"'s _sk's "price")[(set:$x_fans's "services"'s _sk's "price" to _svp)]
+    ]
+  ]
+  (unless:$xfans_service_open is a string)[(set:$xfans_service_open to "")]
+  (unless:$xfans_service_neworder is a string)[(set:$xfans_service_neworder to "")]
+  (unless:$xfans_rating_job is a number or $xfans_rating_job is a datamap)[(set:$xfans_rating_job to 0)]
+  (unless:$xfans_rating_result is a number or $xfans_rating_result is a datamap)[(set:$xfans_rating_result to 0)]
+  (unless:$xfans_rating_open_id is a string)[(set:$xfans_rating_open_id to "")]
+  (unless:$xfans_rating_angle is a string)[(set:$xfans_rating_angle to "")]
+  (unless:$xfans_rating_score is a number)[(set:$xfans_rating_score to 0)]
+}
+
+
+:: x-fans services nightly
+{
+  <!-- §3.3e: overnight, enabled services attract orders. Volume scales with fame and falls as you raise your
+       price (fewer but richer customers, mirroring the subscription curve). Called from the daily update. -->
+  (display:"x-fans services init")
+  (if:$x_fans_init is true and $xfans_service_registry is a datamap)[
+    (set:_fame to (cond:(datanames:$x_fans) contains "fame", $x_fans's "fame", 0))
+    (for: each _sk, ...(datanames:$xfans_service_registry))[
+      (set:_sd to $xfans_service_registry's _sk)
+      (set:_st to $x_fans's "services"'s _sk)
+      (set:_req to (cond:(datanames:_sd) contains "fame_req", _sd's "fame_req", 0))
+      <!-- §3.3c sexting and §3.3d GFE are not queue-based: they live as DM threads, so they are handled
+           separately rather than pushing an order. -->
+      (if:_sk is "sexting" and _st's "enabled" is true and _fame >= _req)[
+        (set:_open to (find: _c where _c's "kind" is "sexting", ...$x_fans's "dms")'s length)
+        (if:_open < 2 and (random:1,100) <= (round: 15 + _fame * 0.4))[(display:"x-fans services spawn sexting")]
+      ]
+      <!-- Only live, unlocked, non-full queues generate work.
+           EXCLUSIONS: sexting and gfe run their own nightly passes above. private_show is driven by the
+           §4h whale demand, not by walk-in orders. And custom_video is the STOREFRONT for the DM
+           commission loop (§3.3a) - the orders arrive as DM requests, not here. Without that exclusion it
+           silently accumulated a queue with no button to open it, because only dick_ratings has one. -->
+      (if:_st's "enabled" is true and _fame >= _req and (a:"private_show","sexting","gfe","custom_video") does not contain _sk and (_st's "queue")'s length < 5)[
+        (set:_base to (cond:(datanames:_sd) contains "price", _sd's "price", 25))
+        (set:_price to (max:1, _st's "price"))
+        <!-- demand falls off as you charge above the guide price -->
+        (set:_dem to (max:0.15, (min:1.6, _base / _price)))
+        (set:_chance to (round: (12 + _fame * 0.55) * _dem))
+        (if:(random:1,100) <= _chance)[
+          (set:$xfans_service_neworder to _sk)
+          (display:"x-fans services make order")
+        ]
+      ]
+    ]
+    <!-- §3.3d: bill every active GFE arrangement, recruit a new one, drop the neglected. -->
+    (display:"x-fans services gfe nightly")
+  ]
+}
+
+
+:: x-fans services make order
+{
+  <!-- Build one order for the service named in $xfans_service_neworder and push it onto that queue. -->
+  (set:_sk to $xfans_service_neworder)
+  (set:_st to $x_fans's "services"'s _sk)
+  (set:_reward to (round: (max:1, _st's "price") * ($xfans_scale_mult:)))
+  (set:_o to (dm:
+    "id", (newseed:),
+    "from_handle", (either:...$xfans_service_handles) + (text:(random:2,99)),
+    "reward", _reward,
+    "day", $day,
+    "ext", (dm:)
+  ))
+  (if:_sk is "dick_ratings")[
+    <!-- pick a real catalogued cock: a genuine image plus the true stats to score the guess against -->
+    (if:$xfans_cock_db is an array and $xfans_cock_db's length > 0)[
+      (set:_ci to (random:1, $xfans_cock_db's length))
+      (set:_want to (either:"brutal","clinical","worshipful","teasing"))
+      (set:_o's "cock_index" to _ci)
+      (set:_o's "want" to _want)
+      (set:_o's "brief" to (either:...$xfans_rating_briefs's _want))
+      (set:$x_fans's "services"'s _sk's "queue" to (_st's "queue") + (a:_o))
+      ($xfans_emit: "service_order", (dm:"service", _sk, "handle", _o's "from_handle", "reward", _reward))
+    ]
+  ](else:)[
+    (set:_o's "brief" to "")
+    (set:$x_fans's "services"'s _sk's "queue" to (_st's "queue") + (a:_o))
+    ($xfans_emit: "service_order", (dm:"service", _sk, "handle", _o's "from_handle", "reward", _reward))
+  ]
+  (set:$xfans_service_neworder to "")
+}
+
+
+:: x-fans services spawn sexting
+{
+  <!-- §3.3c PAID SEXTING. Not a queue: a paying customer opens a real DM thread (kind "sexting") and every
+       reply you send bills him at your price. It reuses the whole §3.1 engine, so the personality x tone
+       table still decides whether he warms up and keeps paying or cools off and stops. -->
+  (display:"x-fans dm init")
+  (set:_avail to (cond:$xfans_dm_exchanges is a datamap, (datanames:$xfans_dm_exchanges), (a:)))
+  (if:_avail's length > 0)[
+    (set:_t to (dm:
+      "id", (newseed:),
+      "user", "@" + (either:...$xfans_dm_handle_a) + (either:...$xfans_dm_handle_b),
+      "personality", (either:..._avail),
+      "kind", "sexting",
+      "mood", $xfans_dm_cfg's "mood_start",
+      "bad_streak", 0, "last_score", 0,
+      "messages", (a:), "unread", true, "awaiting", true,
+      "cur_ex", -1, "used_ex", (a:), "req_id", "", "req_type", "",
+      "paid_total", 0, "day", $day
+    ))
+    (set:_t to ($xfans_dm_start_beat: _t))
+    (set:$x_fans's "dms" to it + (a:_t))
+    ($xfans_emit: "service_order", (dm:"service","sexting","handle", _t's "user","reward", $x_fans's "services"'s "sexting"'s "price"))
+  ]
+}
+
+
+:: x-fans services gfe nightly
+{
+  <!-- §3.3d GFE TIER. A warm regular can be upgraded to a paying girlfriend-experience tier: he pays your
+       GFE price EVERY night, but only while you keep him warm. Let his mood rot and he cancels. This is what
+       finally makes tending a fan pay rent rather than tips. -->
+  (set:_gs to $x_fans's "services"'s "gfe")
+  (set:_cfgm to $xfans_dm_cfg)
+  (set:_next to (a:))
+  (set:_paid to 0)(set:_cancelled to (a:))
+  (for: each _t, ...$x_fans's "dms")[
+    (set:_d to _t)
+    (if:(datanames:_d) contains "gfe" and _d's "gfe" is true)[
+      (if:(_d's "mood") >= 45)[
+        (set:_pay to (round:(max:1, _gs's "price") * ($xfans_scale_mult:)))
+        (set:$x_fans's "money" to (round:($x_fans's "money") + _pay))
+        (set:$x_fans's "lifetime_earned" to (round:($x_fans's "lifetime_earned") + _pay))
+        (set:$x_fans's "services"'s "gfe"'s "earned" to it + _pay)
+        (set:_paid to it + _pay)
+        (set:_d's "gfe_days" to (cond:(datanames:_d) contains "gfe_days", _d's "gfe_days", 0) + 1)
+      ](else:)[
+        <!-- neglected: he ends the arrangement -->
+        (set:_d's "gfe" to false)
+        (set:_d's "messages" to (_d's "messages") + (a:(dm:"from","them","text",(either:"i'm cancelling the girlfriend thing. it stopped feeling like one.","i don't think this is worth what i'm paying anymore. sorry.","cancelling. you clearly have better things to do than me."))))
+        (set:_d's "unread" to true)
+        (set:_cancelled to _cancelled + (a:_d's "user"))
+        ($xfans_emit: "gfe_cancelled", (dm:"handle", _d's "user"))
+      ]
+    ]
+    (set:_next to _next + (a:_d))
+  ]
+  (set:$x_fans's "dms" to _next)
+  <!-- RECRUIT: a warm, established regular ASKS to go steady.
+       AUDIT FIX: he used to simply become your boyfriend. The code set gfe true unilaterally and told the
+       player afterwards, so a standing arrangement with a real person appeared in the inbox without anyone
+       agreeing to it. 3.3d says he *offers*. Now he asks and waits, and the player answers in the thread
+       like any other beat - which also means she can say no, and he takes it the way he would take any
+       other no. He can also no longer be a WHALE: stacking girlfriend rent on top of the §3.2 parasocial
+       state machine gave one man two competing relationship models at once. -->
+  (if:_gs's "enabled" is true)[
+    (set:_cand to (find: _c where _c's "mood" >= 70
+      and (not ((datanames:_c) contains "gfe" and _c's "gfe" is true))
+      and (not ((datanames:_c) contains "special" and _c's "special" is a datamap))
+      and _c's "awaiting" is not true
+      and _c's "kind" is "fan", ...$x_fans's "dms"))
+    (if:_cand's length > 0 and (random:1,100) <= 25)[
+      (set:_pick to _cand's (random:1, _cand's length))
+      <!-- posed as a DEMAND-shaped beat: the DM screen already renders "special" as accept/deflect chips
+           (§3.2), so the offer reuses machinery the player already knows how to answer. -->
+      (set:_pick's "special" to (dm:
+        "id","gfe_offer",
+        "npc",(either:
+          "i want the girlfriend tier. not the normal thing - the real one, where i'm yours and i pay for it. can i?",
+          "this is going to sound like a lot. i want to go steady. properly, on the paid tier. every day. will you have me?",
+          "i've been working up to asking. the girlfriend thing. i'd pay it happily. is that something you'd let me do?"),
+        "chips",(a:
+          (dm:"effect","accept","tone","sweet","text","Yes. You're mine, and I'm yours.","reply","yours. i'm actually shaking. thank you 🥹 i'll pay tonight and every night"),
+          (dm:"effect","deflect","tone","reassuring","text","I'd rather keep you as you are.","reply","that's... okay. that's kind, actually. i'll take being a regular."),
+          (dm:"effect","deflect","tone","dismissive","text","No. That's not what this is.","reply","right. sorry for asking. i won't bring it up again."))
+      ))
+      (set:_pick's "messages" to (_pick's "messages") + (a:(dm:"from","them","text",_pick's "special"'s "npc")))
+      (set:_pick's "awaiting" to true)(set:_pick's "unread" to true)
+      (set:_pick's "cur_ex" to -1)(set:_pick's "beat_day" to $day)(set:_pick's "nudged" to false)
+      (set:$x_fans's "dms" to (altered: _x via (cond:_x's "id" is (_pick's "id"), _pick, _x), ...$x_fans's "dms"))
+    ]
+  ]
+  <!-- surface on the overnight report -->
+  (if:(datanames:$x_fans) contains "report" and $x_fans's "report" is a datamap)[
+    (if:_paid > 0)[(set:$x_fans's "report"'s "gfe_income" to _paid)]
+    (if:_cancelled's length > 0)[(set:$x_fans's "report"'s "gfe_cancelled" to _cancelled)]
+  ]
+}
+
+
+:: x-fans dick rating open
+{
+  <!-- Open the queued job named in $xfans_rating_open_id and roll the INTELLECT check that decides whether
+       the stats you are shown are the true ones. Fail is skewed, never absurd: each stat moves by 1-2 and
+       stays in 1-10, so a low-intellect creator misjudges without being told they misjudged. -->
+  (set:_q to $x_fans's "services"'s "dick_ratings"'s "queue")
+  (set:_hit to (find: _o where _o's "id" is $xfans_rating_open_id, ..._q))
+  (if:_hit's length > 0)[
+    (set:_o to _hit's 1st)
+    (set:_c to $xfans_cock_db's (_o's "cock_index"))
+    (set:_pass to ((get_intellect:) + (random:1,6)) > 7)
+    <!-- Skew a stat by 1-2 in either direction, staying inside 1-10. If the roll would push past a bound
+         (a true 10 skewed upward), flip the direction instead of clamping: clamping silently returned the
+         TRUE value, so a failed read on an extreme stat accidentally showed the right answer. -->
+    (set:_sk to (macro: num-type _v, [{
+      (set:_d to (either:1,2))
+      (set:_up to (either:true,false))
+      (if:_v + _d > 10)[(set:_up to false)]
+      (if:_v - _d < 1)[(set:_up to true)]
+      (output-data: (max:1, (min:10, (cond:_up, _v + _d, _v - _d))))
+    }]))
+    (set:$xfans_rating_job to (dm:
+      "id", _o's "id",
+      "handle", _o's "from_handle",
+      "brief", _o's "brief",
+      "want", _o's "want",
+      "reward", _o's "reward",
+      "img", _c's "img",
+      "desc", _c's "desc",
+      "tip", _c's "tip",
+      "ballsdesc", _c's "ballsdesc",
+      "true_rating", _c's "rating",
+      "accurate", _pass,
+      "shown_rating", (cond:_pass, _c's "rating", (_sk: _c's "rating")),
+      "shown_length", (cond:_pass, _c's "length", (_sk: _c's "length")),
+      "shown_fat",    (cond:_pass, _c's "fat",    (_sk: _c's "fat")),
+      "shown_balls",  (cond:_pass, _c's "balls",  (_sk: _c's "balls"))
+    ))
+  ]
+}
+
+
+:: x-fans dick rating resolve
+{
+  <!-- Resolve a submitted rating. Two axes:
+         ACCURACY  - how close the score you gave is to his true rating (the intellect check upstream is what
+                     makes this hard for a dim creator, because the numbers they were shown were off)
+         ANGLE     - whether you gave him the treatment he actually asked for
+       Both pay. Getting the angle right is worth more than being precise, because that is the read-the-fan
+       skill the whole mod is built on. IN: $xfans_rating_job, $xfans_rating_score, $xfans_rating_angle. -->
+  (set:_j to $xfans_rating_job)
+  (if:_j is a datamap)[
+    (set:_gap to (abs: $xfans_rating_score - (_j's "true_rating")))
+    (set:_acc to (cond: _gap <= 1, "spot on", _gap <= 3, "close enough", "way off"))
+    (set:_match to $xfans_rating_angle is (_j's "want"))
+    (set:_pay to _j's "reward")
+    (if:_match)[(set:_pay to (round: _pay * 1.6))]
+    (if:_gap <= 1)[(set:_pay to (round: _pay * 1.25))]
+    (else-if:_gap > 3)[(set:_pay to (round: _pay * 0.6))]
+    (set:$x_fans's "money" to (round:($x_fans's "money") + _pay))
+    (set:$x_fans's "lifetime_earned" to (round:($x_fans's "lifetime_earned") + _pay))
+    (set:$x_fans's "services"'s "dick_ratings"'s "completed" to it + 1)
+    (set:$x_fans's "services"'s "dick_ratings"'s "earned" to it + _pay)
+    <!-- a well-read customer talks about you; a misread one does not -->
+    (if:_match and _gap <= 3)[
+      ($xfans_gain_fame: 1)
+      (if:(random:1,100) <= 40)[
+        (set:$x_fans's "sub_pools"'s "gooners" to it + (random:1,3))
+        (set:$x_fans's "subscribers" to ($x_fans's "sub_pools"'s "male" + $x_fans's "sub_pools"'s "female" + $x_fans's "sub_pools"'s "gooners" + $x_fans's "sub_pools"'s "fetishists"))
+      ]
+    ]
+    <!-- drop the job from the queue -->
+    (set:$x_fans's "services"'s "dick_ratings"'s "queue" to (find: _o where _o's "id" is not (_j's "id"), ...$x_fans's "services"'s "dick_ratings"'s "queue"))
+    (set:$xfans_rating_result to (dm:
+      "pay", _pay, "match", _match, "accuracy", _acc, "gap", _gap,
+      "true_rating", _j's "true_rating", "gave", $xfans_rating_score,
+      "reaction", (either:...($xfans_rating_angles's ($xfans_rating_angle))'s (cond:_match, "hit", "miss")),
+      "sent", (either:...($xfans_rating_angles's ($xfans_rating_angle))'s "send"),
+      "handle", _j's "handle"
+    ))
+    ($xfans_emit: "service_done", (dm:"service","dick_ratings","pay",_pay,"match",_match,"accuracy",_acc))
+    (set:$xfans_rating_job to 0)
+  ]
+}

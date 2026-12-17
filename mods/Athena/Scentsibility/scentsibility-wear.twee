@@ -1,0 +1,120 @@
+<!--
+  Scentsibility - fading, washing off, and what it does to your stats.
+
+  The decay tick carries an idempotency key, copying the pattern the base nail system
+  already uses on this same hook (project/twee/10-systems/presentation/nails wear hooks.twee).
+  Without one, anything that runs the hook twice in a slot ages the scent twice.
+
+  This file deliberately contains no (recall:). A passage on the advance-time hooks that
+  performs a failing (recall:) poisons $memory for the NPC pregnancy call, and the
+  dispatch order that decides who gets hurt is alphabetical by passage name.
+-->
+
+:: scent wear tick [advance_time_pre]
+{
+  (display:"scent active")
+  (if:_scent_on)[
+    (set:_scent_t_key to (text:$day) + "-" + (text:$time))
+    (unless:(safeget:$scent_state,"tick","string","") is _scent_t_key)[
+      (set:$scent_state's "tick" to _scent_t_key)
+      (if:(safeget:$scent_state,"scent","string","none") is not "none")[
+        (set:_scent_t_int to (safeget:$scent_state,"intensity","num",0))
+        (if:_scent_t_int > 0)[
+          (set:$scent_state's "elapsed" to (safeget:$scent_state,"elapsed","num",0) + 1)
+          (set:_scent_t_new to _scent_t_int - (safeget:$scent_state,"step","num",10))
+          (if:_scent_t_new <= 0)[
+            <!-- Gone. Flag it so the morning planner can mention it, since the hooks
+                 that run at the actual moment of fading render nothing the player sees. -->
+            (display:"scent clear")
+            (set:$scent_state's "faded_asleep" to true)
+          ](else:)[
+            (set:$scent_state's "intensity" to _scent_t_new)
+            <!-- Overapplication stops being overapplication once enough of it has
+                 burned off. What is left is just a lot, and then just some. -->
+            (if:_scent_t_new < 6)[
+              (set:$scent_state's "overapplied" to false)
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]
+}
+
+
+<!--
+  ===================================================================
+  Washing it off.
+
+  "remove mark" is the base game's own "you have scrubbed the scent off yourself"
+  passage, and it is displayed by all three canonical shower sites: home, work, and
+  the secretary shower. Advising it means the mod washes off wherever the base game
+  washes off, without touching a single shower passage.
+
+  Note "shower proceed" was NOT used: both Neon Desires and Skin Deep already advise it.
+  ===================================================================
+-->
+
+:: remove mark [around]
+{
+  (display:_around)
+  (display:"scent active")
+  (if:_scent_on)[
+    (display:"scent worn")
+    (if:_scent_worn)[
+      (display:"scent crossed")
+      <div class='options'><mark>(if:_scent_crossed)[(twirl:
+        "The last of it goes down the drain, and with it the argument you were having with yourself about it.",
+        "Whatever was left of it comes off. You are only wearing yourself again, which is a relief."
+      )](else:)[(twirl:
+        "The water takes the rest of it with it. Your skin smells like skin.",
+        "It goes in about four seconds, which is a lot of money per second when you think about it. Best not to."
+      )]</mark></div>
+      (display:"scent clear")
+      (display:"refresh stats")
+    ]
+  ]
+}
+
+
+<!--
+  ===================================================================
+  The stat effect.
+
+  ($buff:) writes the number AND the tooltip line, so the player can always see where
+  a charm change came from. "check buffs" calls (resetbuffs:) and rebuilds everything
+  from scratch on every refresh, which is why this is recomputed here rather than set
+  once at application time.
+
+  This passage must never print. It runs inside "check buffs", which has no hook.
+  ===================================================================
+-->
+
+:: scent buffs [check_buffs]
+{
+  (display:"scent active")
+  (if:_scent_on)[
+    (display:"scent worn")
+    (if:_scent_worn)[
+      (display:"scent stage")
+      (display:"scent crossed")
+      (set:_scent_amt to (cond:
+        _scent_over,-2,
+        _scent_crossed,0,
+        _scent_intensity >= 7 and _scent_stage is not "base",2,
+        _scent_intensity >= 3,1,
+        0
+      ))
+      (set:_scent_note to (cond:
+        _scent_over,"-2 from far too much " + _scent_label + ". You cannot smell it any more. Everyone else can.",
+        _scent_crossed,"No effect from " + _scent_label + " while you are like this. It is still on you, it is just not working for you.",
+        _scent_amt is 2,"+2 from " + _scent_label + ", doing exactly what you paid it to.",
+        _scent_amt is 1,"+1 from what is left of " + _scent_label + ".",
+        ""
+      ))
+      (unless:_scent_note is "")[
+        ($buff:"charm",_scent_amt,_scent_note)
+      ]
+    ]
+  ]
+}

@@ -1,0 +1,114 @@
+<!--
+  X-Change Life Pets - achievement triggers.
+
+  Paired with xclp-achievements.js. Firing an already-unlocked condition is harmless, so
+  none of these need their own "already earned?" guard.
+
+  Most of these are called from the mod's own passages, because the mod already owns the
+  exact moment each achievement describes. The state-derived ones are periodic and hang
+  off the day settle, which is the one place that already walks every animal.
+
+  Every temp is _xclp_ach_*.
+-->
+
+:: xclp achievements tick
+{
+  <!-- Called from the [daily] pass. Everything here is derived from state rather than
+       from an event, so it is safe to re-evaluate every morning. -->
+  (display:"xclp active")
+  (if:_xclp_on)[
+    (if:$xclp_state's "adopted" > 0)[
+      (achievement:"xclp_first_adoption")
+    ]
+    (if:$xclp_state's "walks" >= 100)[
+      (achievement:"xclp_hundred_walks")
+    ]
+    (if:$xclp_state's "streak" >= 14)[
+      (achievement:"xclp_fortnight")
+    ]
+
+    (set:_xclp_ach_species to (a:))
+    (set:_xclp_ach_devoted to false)
+    (set:_xclp_ach_fulltank to false)
+    (if:$xclp_state's "pets"'s length > 0)[
+      (for: each _xclp_ach_p, ...$xclp_state's "pets")[
+        (unless:_xclp_ach_species contains _xclp_ach_p's "species")[
+          (set:_xclp_ach_species to it + (a:_xclp_ach_p's "species"))
+        ]
+        (if:_xclp_ach_p's "bond" >= 100)[
+          (set:_xclp_ach_devoted to true)
+        ]
+        (if:_xclp_ach_p's "tank" is "tropical")[
+          (if:_xclp_ach_p's "stock"'s length >= ($xclp_tanks's "tropical")'s "capacity")[
+            (set:_xclp_ach_fulltank to true)
+          ]
+        ]
+      ]
+    ]
+    (if:_xclp_ach_devoted)[(achievement:"xclp_devoted")]
+    (if:_xclp_ach_fulltank)[(achievement:"xclp_full_tank")]
+
+    <!-- A reptile counts either way round, so this is four categories rather than five
+         species: something furry that barks, something furry that does not, something
+         behind glass under a lamp, and something behind glass in water. -->
+    (set:_xclp_ach_cats to _xclp_ach_species contains "cat")
+    (set:_xclp_ach_dogs to _xclp_ach_species contains "dog")
+    (set:_xclp_ach_fish to _xclp_ach_species contains "fish")
+    (set:_xclp_ach_rept to false)
+    (if:_xclp_ach_species contains "snake")[(set:_xclp_ach_rept to true)]
+    (if:_xclp_ach_species contains "lizard")[(set:_xclp_ach_rept to true)]
+    (if:_xclp_ach_dogs and _xclp_ach_cats and _xclp_ach_rept and _xclp_ach_fish)[
+      (achievement:"xclp_full_house")
+    ]
+  ]
+}
+
+
+:: xclp achievement adopted
+{
+  <!-- From "xclp adopt commit" and "xclp tank apply", so the notification lands on the
+       screen the player is already looking at rather than the next morning. -->
+  (achievement:"xclp_first_adoption")
+}
+
+
+:: xclp achievement walked
+{
+  <!-- From "xclp park leave", where _xclp_wp is the animal that was walked. -->
+  (if:_xclp_wp's "species" is "cat")[
+    (achievement:"xclp_cat_walk")
+  ]
+  (if:$xclp_state's "walks" >= 100)[
+    (achievement:"xclp_hundred_walks")
+  ]
+}
+
+
+:: xclp achievement gift pill
+{
+  (achievement:"xclp_gift_pill")
+}
+
+
+:: xclp achievement comfort
+{
+  (achievement:"xclp_comfort")
+}
+
+
+:: xclp achievement interrupt
+{
+  (achievement:"xclp_interrupt")
+}
+
+
+:: xclp achievement surrender
+{
+  (achievement:"xclp_surrender")
+}
+
+
+:: xclp achievement seized
+{
+  (achievement:"xclp_seized")
+}

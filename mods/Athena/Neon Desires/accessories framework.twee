@@ -1,0 +1,912 @@
+:: accessories init [initialize]
+{
+    (set:$accessories to (dm:
+        "neck", "",
+        "pussy", "",
+        "asshole", "",
+        "cock", ""
+    ))
+    (set:$wearable_active to "")
+    (set:$x_fans_choker_stuck to "")
+    (set:$x_fans_choker_sent to "")
+    <!-- Restore the player's persisted choices ([initialize] runs every load, so hard-setting the default
+         here reverted the setting every load and defeated the _setting_button storage-restore). -->
+    (set:$x_fans_choker_break_enabled to (get_storage:"local","x_fans_choker_break_enabled","Chokers Can Break: Yes"))
+    (set:$x_fans_choker_break_chance to (get_storage:"local","x_fans_choker_break_chance","Choker Break Chance: Normal"))
+    (set:$neon_dna_shuffled to "")
+    (set:$neon_mention_ctx to "")
+    (set:$neon_mention_armed to false)
+    <!-- The CATALOGUE is separate (see "accessories catalogue"), because this passage also hard-sets the
+         player's equipped slots - so it can only ever run on a new game, while the catalogue has to be
+         rebuildable on load. -->
+    (display:"accessories catalogue")
+}
+
+
+:: neon desires catalogue version
+{
+    <!-- THE ONE PLACE THE CATALOGUE VERSION LIVES. Passage source always comes from the BUILD, never from
+         the save, so displaying this tells a guard what the running build expects, while
+         $neon_acc_version holds whatever the save was last stamped with. Comparing the two is what makes
+         a catalogue change reach an existing save.
+
+         BUMP THIS whenever an $accessory_db entry changes - a price, a "pill", a name, a new key.
+         2: the Cum-Cure choker became the Shuffle choker (pill "Basic" + "dna","random").
+         3: the four toys gained "bonus type"/"bonus pools" for X-Fans 2.0, and their blurbs were reworded.
+         4: the four toys gained "descriptions" (scene mentions).
+         5: the Show Off choker's "pill" corrected from "Show Off" to "Show-Off" so it matches $pills_db.
+            The bump is the load-bearing half of that fix: the entry lives in save data, so without it
+            every existing player keeps the broken choker. -->
+    (set:$neon_acc_expected_version to 5)
+}
+
+
+:: accessories catalogue
+{
+    <!-- Rebuilt from passage source on a new game AND whenever the stamped version moves, so edits here
+         reach saves that already exist. Touches NOTHING but the catalogue: no equipped slots, no choker
+         state. That separation is the point - the old code re-ran "accessories init" to repair a missing
+         key, which would have wiped the player's equipped accessories along with it. -->
+    (display:"neon desires catalogue version")
+    (display:"neon desires hidden toys")
+    (set:$accessory_db to (dm:
+        <!-- §X-FANS 2.0. "bonus type"/"bonus pools" are read by X-Con's "x-con toy multipliers", which is
+             GENERIC over $accessory_db and runs on every upload - not just on convention toys. Without
+             these keys these four were economically inert on the platform, while the tail plug's blurb
+             promised "+25% fetish subs": a claim with no mechanic behind it at all.
+             "bonus pools" multiplies the video's APPEAL in that pool, not subscribers. Appeal decides your
+             share of a finite pool, so it converts to subs non-linearly and the appeal term is clamped at
+             its ceiling before trend and bait apply - which is why the wording carries relative strength
+             instead of a percentage, matching the X-Con toy copy. Deliberately gentler than the X-Con
+             exclusives (1.20-1.40): those are earned at the convention, these are off the mall shelf.
+             #balance - provisional until a tuning pass. -->
+        "dildo", (dm:
+            "name", "Galaxy Swirl Dildo",
+            "slot", "pussy",
+            "requires", "female",
+            "bonus", "Extra pleasure on solo orgasm. Your solo videos land a little better with gooners",
+            "icon", "🌀",
+            "descriptions", (dm:
+                "shower",  "You ease it out to wash it. Putting it back afterwards takes considerably longer than washing it did.",
+                "undress", "He gets your underwear off and stops, because you did not turn up empty.",
+                "male",    "He finds it already in you and laughs, low and delighted, like you have saved him a job.",
+                "female",  "Her hand is barely halfway there before she finds it, and the look she gives you is pure approval.",
+                "solo",    "It is already exactly where you want it. Tonight you barely have to do anything but move.",
+                "mirror",  "You look perfectly ordinary. You know precisely what is inside you, and nobody else does."
+            ),
+            "bonus type", "Female Solo",
+            "bonus pools", (dm:"gooners",1.15)
+        ),
+        "butt plug", (dm:
+            "name", "Glass Butt Plug",
+            "slot", "asshole",
+            "requires", "any",
+            "bonus", "Extra pleasure when getting fucked (female). Wearing it on camera reads a little filthier",
+            "icon", "🔮",
+            "descriptions", (dm:
+                "shower",  "Hot water outside, cool glass inside. The contrast keeps catching you off guard.",
+                "undress", "You bend to step out of your underwear, the glass shifts, and you have to stop for a second.",
+                "male",    "He turns you over, finds the flat glass base, and the sound he makes is not quite a word.",
+                "female",  "Her fingers find the base and press, just to watch what your face does about it.",
+                "solo",    "Every time you move it moves too. You are not doing much of the work tonight.",
+                "mirror",  "You turn, and catch the glint of it. Such a small thing to feel this obvious about."
+            ),
+            "bonus type", "any",
+            "bonus pools", (dm:"gooners",1.10,"fetishists",1.15)
+        ),
+        "cock ring", (dm:
+            "name", "Silicone Cock Ring",
+            "slot", "cock",
+            "requires", "male",
+            "bonus", "Bonus to partner pleasure during sex. Women watch your solo videos a little more closely",
+            "icon", "⭕",
+            "descriptions", (dm:
+                "shower",  "The ring stays on under the water. Everything below it takes its time settling down.",
+                "undress", "Your underwear comes off and the ring is right there, being anything but subtle.",
+                "male",    "He clocks the ring before he clocks anything else, and does not pretend otherwise.",
+                "female",  "She gets a hand round you, finds the ring, and grins like she has won something.",
+                "solo",    "The ring keeps you going long past the point your hand alone would have finished.",
+                "mirror",  "You look down at it and think, honestly, that it rather suits you."
+            ),
+            "bonus type", "Male Solo",
+            "bonus pools", (dm:"female",1.15)
+        ),
+        <!-- The one that used to promise "+25% fetish subs on X-Fans" and deliver nothing. It is now the
+             strongest fetish pull of the four, and it also puts a "petplay" tag on anything recorded while
+             it is worn (see "neon xfans capture tags"), so the claim is finally true twice over. -->
+        "tail butt plug", (dm:
+            "name", "Pink Fluffy Tail Plug",
+            "slot", "asshole",
+            "requires", "any",
+            "bonus", "The kink crowd notice this one. Anything you film wearing it plays to them hard",
+            "icon", "🎀",
+            "descriptions", (dm:
+                "shower",  "You wash around the tail rather than take it out. It is going to take an age to dry.",
+                "undress", "You turn to fold your clothes, the tail swings, and you hear him stop breathing.",
+                "male",    "He takes hold of the tail. You had a feeling he was going to.",
+                "female",  "She tugs the tail once, gently, and watches your whole body answer it.",
+                "solo",    "The tail brushes the backs of your thighs every time you shift. You keep shifting.",
+                "mirror",  "You turn side on, and there it is. Pink, ridiculous, and doing exactly what you bought it for."
+            ),
+            "bonus type", "any",
+            "bonus pools", (dm:"gooners",1.10,"fetishists",1.25)
+        ),
+        "choker basic", (dm:
+            "name", "X-Change Basic Choker",
+            "slot", "neck",
+            "requires", "male",
+            "bonus", "Transforms you (Basic pill effect while worn)",
+            "icon", "📿",
+            "pill", "Basic",
+            "price", 18000 
+        ),
+        "choker resistance", (dm:
+            "name", "X-Change Resistance Choker",
+            "slot", "neck",
+            "requires", "male",
+            "bonus", "Transforms you (Resistance effect while worn)",
+            "icon", "📿",
+            "pill", "Resistance",
+            "price", 16500
+        ),
+        "choker breeder", (dm:
+            "name", "X-Change Breeder Choker",
+            "slot", "neck",
+            "requires", "male",
+            "bonus", "Transforms you (Breeder effect while worn)",
+            "icon", "📿",
+            "pill", "Breeder",
+            "price", 15500
+        ),
+        <!-- The id stays "choker cumcure" on purpose: it is an internal key, it is already in players'
+             $items, $accessories and $x_fans_choker_stuck, and renaming it would mean migrating all
+             three for something no player ever sees. The player-facing name and effect are what changed.
+             Carries "dna","random" - the flag the shuffle reads, so a future choker can opt in by data
+             rather than by another special case. -->
+        "choker cumcure", (dm:
+            "name", "X-Change Shuffle Choker",
+            "slot", "neck",
+            "requires", "male",
+            "bonus", "Transforms you (Basic pill effect while worn), in a different body every time",
+            "icon", "🎲",
+            "pill", "Basic",
+            "dna", "random",
+            "price", 15000
+        ),
+        "choker bimbo", (dm:
+            "name", "X-Change Bimbo Choker",
+            "slot", "neck",
+            "requires", "male",
+            "bonus", "Transforms you (Bimbo effect while worn)",
+            "icon", "📿",
+            "pill", "Bimbo",
+            "price", 16500
+        ),
+        "choker compliant", (dm:
+            "name", "X-Change Compliant Choker",
+            "slot", "neck",
+            "requires", "male",
+            "bonus", "Transforms you (Compliant effect while worn)",
+            "icon", "📿",
+            "pill", "Compliant",
+            "price", 14500
+        ),
+        "choker showoff", (dm:
+            "name", "X-Change Show Off Choker",
+            "slot", "neck",
+            "requires", "male",
+            "bonus", "Transforms you (Show Off effect while worn)",
+            "icon", "📿",
+            <!-- MUST match a $pills_db key exactly. The base pill is hyphenated, "Show-Off", and this
+                 carried the spaced form since the choker was added - so ($pills_db contains $select) was
+                 always false: the duration fell through to the 4-tick default instead of the pill's real
+                 56-64, its "Exhibitionist temp" side effect (100% chance) was never granted, and
+                 $pill_taken was stamped "Show Off" so every (pill:"Show-Off") check in the game read
+                 false. Silent in play - no error, just a $15,000 choker that only changed your gender. -->
+            "pill", "Show-Off",
+            "price", 15000
+        )
+    ))
+    (set:$neon_acc_version to $neon_acc_expected_version)
+}
+
+:: neon choker intellect snapshot
+{
+    <!-- WHY THIS EXISTS. Base restores the Bimbo intellect cap through "clear temp bimbo", which is
+         guarded (unless: side effects contains "bimbo") so that a PERMANENT bimbo stays capped. That
+         guard is correct on its own terms, but a player who carries the permanent side effect while
+         their cap has been lifted elsewhere (a Potion Shop treatment, New-U, cheats) sits in a state
+         where the guard blocks a restore that genuinely should happen. Wearing a Bimbo choker then
+         re-caps them to 3 and nothing puts it back: $intellect_pre_bimbo stays populated and the max
+         stays at 3. Reported from the field against 1.1.11, reproduced exactly.
+
+         The rule this implements: THE CHOKER UNDOES EXACTLY WHAT THE CHOKER DID. Recorded here,
+         before "take pill register core" caps anything, so the value is an honest "what were you
+         before this". Only the Bimbo choker caps intellect today; every choker records anyway,
+         because it is free and a modded choker carrying a capping pill gets the same protection. -->
+    (set:_neon_snap_perma to false)
+    (if:$character's "side effects" is an array)[
+        (if:$character's "side effects" contains "bimbo")[(set:_neon_snap_perma to true)]
+    ]
+    (set:$neon_pre_choker_int to (dm:
+        "max", (get_intellect:"maximum level"),
+        "level", (max:(get_intellect:"level"),(get_intellect:"target")),
+        "perma bimbo", _neon_snap_perma
+    ))
+}
+
+
+:: neon choker intellect restore
+{
+    <!-- Runs straight after "remove current pill" in both revert paths, so base gets first refusal:
+         where base's own restore fired, our max is already correct and the comparison below is a
+         no-op. This only does anything where base declined.
+
+         Deliberately SKIPPED when the player became a permanent bimbo while wearing the choker. That
+         cap is theirs to keep, and restoring it would launder a permanent side effect away through a
+         wearable. Someone who was already capped at 3 when they equipped recorded 3 and returns to 3,
+         so there is no exploit in either direction. -->
+    (if:$neon_pre_choker_int is a datamap)[
+        (if:(datanames:$neon_pre_choker_int) contains "max")[
+            (set:_neon_perma_now to false)
+            (if:$character's "side effects" is an array)[
+                (if:$character's "side effects" contains "bimbo")[(set:_neon_perma_now to true)]
+            ]
+            (set:_neon_perma_then to false)
+            (if:(datanames:$neon_pre_choker_int) contains "perma bimbo")[
+                (if:$neon_pre_choker_int's "perma bimbo" is true)[(set:_neon_perma_then to true)]
+            ]
+            (unless:_neon_perma_now is true and _neon_perma_then is false)[
+                (if:$neon_pre_choker_int's "max" > (get_intellect:"maximum level"))[
+                    (set_intellect:"maximum level", $neon_pre_choker_int's "max")
+                    (set_intellect:"target", (max:(get_intellect:"level"), $neon_pre_choker_int's "level"))
+                    <!-- Base's snapshot is stale once we have restored. Left populated it would stop the
+                         NEXT "register bimbo intellect" taking a fresh one, which is the poisoned-save
+                         shape that sticks a player at 3 forever. Clear it exactly as "clear bimbo" does. -->
+                    (set:$intellect_pre_bimbo to 0)
+                ]
+            ]
+            (set:$neon_pre_choker_int to 0)
+        ]
+    ]
+}
+
+
+:: neon desires hidden toys
+{
+    <!-- SINGLE SOURCE OF TRUTH for what the Neon Desires toy counters must NOT sell. Any toy id here
+         still lives in $accessory_db (so it equips and applies its bonus once obtained elsewhere), it
+         just never shows up for sale at the mall. Everything else with a pussy/asshole/cock slot is
+         listed automatically, so third-party mods that register toys into $accessory_db appear with
+         no changes on their side. To add/remove an exclusion, edit this list only.
+
+         Currently: the five X-Con exclusive toys (bought at the convention, not the mall). -->
+    (set:$accessory_db_hidden to (a:
+        "fantasy dildo",
+        "rose-gold luxe vibe",
+        "hypno-wand",
+        "behemoth plug",
+        "auto-stroker sleeve"
+    ))
+}
+
+:: accessories init check [init_new]
+{
+    (unless:$accessories is a datamap and (datanames:$accessories) contains "neck")[
+        (set:$accessories to (dm:
+            "neck", "",
+            "pussy", "",
+            "asshole", "",
+            "cock", ""
+        ))
+    ]
+    (unless:$wearable_active is a string)[(set:$wearable_active to "")]
+    (unless:$x_fans_choker_stuck is a string)[(set:$x_fans_choker_stuck to "")]
+    <!-- Refresh the store-hidden toy list on every load, so edits to it apply to existing saves too. -->
+    (display:"neon desires hidden toys")
+    (unless:$neon_dna_shuffled is a string)[(set:$neon_dna_shuffled to "")]
+    (unless:$neon_mention_ctx is a string)[(set:$neon_mention_ctx to "")]
+    (unless:$neon_mention_armed is a boolean)[(set:$neon_mention_armed to false)]
+    <!-- SELF-HEAL. Invariant: a worn choker always implies an active pill, because equipping one IS taking
+         a pill. If a save says the player is wearing one with $pill_taken "none" and no snapped choker,
+         the equip was interrupted somewhere between the slot being written and the transformation
+         registering - and left alone it would pin $pill_timer forever and hand a later unequip a revert
+         that has nothing to revert. Restore first (the restore self-gates on the flag), then clear.
+         A Resistance choker is NOT caught by this: it keeps the player male but $pill_taken is
+         "Resistance", not "none". -->
+    (if:$wearable_active is a string and $wearable_active is not "" and $pill_taken is "none" and $x_fans_choker_stuck is "")[
+        (display:"neon choker dna restore")
+        (set:$accessories's "neck" to "")
+        (set:$wearable_active to "")
+    ]
+    <!-- CATALOGUE REBUILD, version-gated. This replaces three key-presence guards that could never fire
+         again: they re-ran the catalogue only if "choker basic" or "choker bimbo" were MISSING, and both
+         exist on every save that has ever loaded this mod - so no edit to a price, a name or a "pill"
+         ever reached an existing save. (Same trap X-Fans solved with a content-version stamp.)
+         They also called "accessories init", which hard-sets $accessories, so had one ever fired it would
+         have silently unequipped everything the player was wearing. -->
+    (display:"neon desires catalogue version")
+    (if:(not:($accessory_db is a datamap)) or (not:($neon_acc_version is a number)) or $neon_acc_version is not $neon_acc_expected_version)[
+        (display:"accessories catalogue")
+    ]
+    <!-- The variable used to sit INSIDE the string ("$x_fans_choker_break_enabled" is "0"), so this
+         compared the literal text against "0" and was never true; only the is "" half ever worked. -->
+    (if:(not:($x_fans_choker_break_enabled is a string)) or $x_fans_choker_break_enabled is "" or $x_fans_choker_break_enabled is "0")[
+        (set:$x_fans_choker_break_enabled to "Chokers Can Break: Yes")
+    ]
+    (unless:$x_fans_choker_break_chance is a string and $x_fans_choker_break_chance contains "Choker Break Chance:")[
+        (set:$x_fans_choker_break_chance to "Choker Break Chance: Normal")
+    ]
+}
+
+
+:: accessories gender check [advance_time_pre]
+{
+    <!-- Auto-unequip incompatible accessories on gender change (except choker which CAUSES the gender change) -->
+    (if:(is_fem:) and $accessories's "cock" is not "")[
+        ($passage_tags:"af_removed_cock_accessory")(set:$accessories's "cock" to "")
+    ]
+    (if:(is_male:) and $accessories's "pussy" is not "")[
+        ($passage_tags:"af_removed_pussy_accessory")(set:$accessories's "pussy" to "")
+    ]
+    <!-- Keep choker pill timer from ever expiring -->
+    (if:$wearable_active is not "" and $accessories's "neck" is not "")[
+        (set:$pill_timer to 9999)
+        (set:$pill_timer_orig to 9999)
+    ]
+    <!-- If a choker broke and the matrix is stuck, lock the timer permanently -->
+    (if:$x_fans_choker_stuck is not "")[
+        (set:$pill_timer to 9999)
+        (set:$pill_timer_orig to 9999)
+    ]
+}
+
+
+:: inventory separate buttons [around]
+{
+    (display:_around)
+    (if:$items contains any of (datanames:$accessory_db))[
+        (link:"Accessories")[
+            (display:"click")
+            (display:"go forward")
+            (cs:"accessories manage page")
+        ]
+    ]
+}
+
+
+:: accessories manage page
+{
+    (screen:"location and time", [{
+        |acc_display>[](display:"accessories manage display")
+    }])
+}
+
+:: accessories manage display
+{
+    (replace:?acc_display)[{
+        <h2>Accessories</h2>
+        
+        <b>Equipment Slots</b>
+        (nl:1)
+        
+        <!-- Neck Slot -->
+        👤 <b>Neck:</b> (if:$accessories's "neck" is not "")[(print:$accessory_db's ($accessories's "neck")'s "icon") (print:$accessory_db's ($accessories's "neck")'s "name") — (link:"Unequip")[($passage_tags:"af_removed_neck_accessory")(display:"accessories unequip neck")]]
+        (else:)[<i>Empty</i> (display:"accessories slot options neck")]
+        (nl:1)
+        
+        <!-- Pussy Slot -->
+        🌸 <b>Pussy:</b> (if:$accessories's "pussy" is not "")[(print:$accessory_db's ($accessories's "pussy")'s "icon") (print:$accessory_db's ($accessories's "pussy")'s "name") — (link:"Unequip")[($passage_tags:"af_removed_pussy_accessory")(set:$accessories's "pussy" to "")(display:"accessories manage display")]]
+        (else:)[<i>Empty</i>(if:(is_fem:))[ (display:"accessories slot options pussy")]]
+        (nl:1)
+        
+        <!-- Asshole Slot -->
+        🍑 <b>Asshole:</b> (if:$accessories's "asshole" is not "")[(print:$accessory_db's ($accessories's "asshole")'s "icon") (print:$accessory_db's ($accessories's "asshole")'s "name") — (link:"Unequip")[($passage_tags:"af_removed_asshole_accessory")(set:$accessories's "asshole" to "")(display:"accessories manage display")]]
+        (else:)[<i>Empty</i> (display:"accessories slot options asshole")]
+        (nl:1)
+        
+        <!-- Cock Slot -->
+        🍆 <b>Cock:</b> (if:$accessories's "cock" is not "")[(print:$accessory_db's ($accessories's "cock")'s "icon") (print:$accessory_db's ($accessories's "cock")'s "name") — (link:"Unequip")[($passage_tags:"af_removed_cock_accessory")(set:$accessories's "cock" to "")(display:"accessories manage display")]]
+        (else:)[(if:(is_male:))[<i>Empty</i> (display:"accessories slot options cock")](else:)[<i>N/A (female)</i>]]
+        
+        (nl:2)
+        <b>Owned Accessories</b>
+        (nl:1)
+        (set:_has_any to false)
+        (for:each _accessoryId, ...(datanames:$accessory_db))[
+          (set:_accessory to $accessory_db's _accessoryId)
+          (if:_accessory's "slot" is "pussy")[
+            (if:$items contains _accessoryId)[
+                (set:_has_any to true)(print:_accessory's "icon") <b>(print:_accessory's "name")</b>(if:$accessories's "pussy" is _accessoryId)[ ✅](nl:1)(font-size:0.85)[(color:grey)[(print:_accessory's "bonus")]](nl:1)
+            ]
+          ]
+        ]
+        (for:each _accessoryId, ...(datanames:$accessory_db))[
+          (set:_accessory to $accessory_db's _accessoryId)
+          (if:_accessory's "slot" is "asshole")[
+            (if:$items contains _accessoryId)[
+                (set:_has_any to true)(print:_accessory's "icon") <b>(print:_accessory's "name")</b>(if:$accessories's "asshole" is _accessoryId)[ ✅](nl:1)(font-size:0.85)[(color:grey)[(print:_accessory's "bonus")]](nl:1)
+            ]
+          ]
+        ]
+        (for:each _accessoryId, ...(datanames:$accessory_db))[
+          (set:_accessory to $accessory_db's _accessoryId)
+          (if:_accessory's "slot" is "cock")[
+            (if:$items contains _accessoryId)[
+                (set:_has_any to true)(print:_accessory's "icon") <b>(print:_accessory's "name")</b>(if:$accessories's "cock" is _accessoryId)[ ✅](nl:1)(font-size:0.85)[(color:grey)[(print:_accessory's "bonus")]](nl:1)
+            ]
+          ]
+        ]
+        (for:each _choker, ...(datanames:$accessory_db))[
+          (set:_accessory to $accessory_db's _choker)
+          (if:_accessory's "slot" is "neck")[
+            (if:$items contains _choker)[
+                (set:_has_any to true)(print:_accessory's "icon") <b>(print:_accessory's "name")</b>(if:$accessories's "neck" is _choker)[ ✅](nl:1)(font-size:0.85)[(color:grey)[(print:_accessory's "bonus")]](nl:1)
+            ]
+          ]
+        ]
+        (unless:_has_any)[
+            <i>None. Visit Neon Desires to buy accessories.</i>
+        ]
+        
+        <div class='options'>
+            (link:"Back")[(display:"go back")]
+        </div>
+    }]
+}
+
+
+:: accessories slot options pussy
+{
+    (for:each _accessoryId, ...(datanames:$accessory_db))[
+      (set:_accessory to $accessory_db's _accessoryId)
+      (if:_accessory's "slot" is "pussy")[
+        (if:$items contains _accessoryId and $accessories's "pussy" is not _accessoryId)[
+            (link:"[Equip " + _accessory's "name" + "]")[
+                (achievement:"accessorize-xfans")
+                (set:$accessories's "pussy" to _accessoryId)
+                ($passage_tags:"af_changed_pussy_accessory")
+                (display:"accessories manage display")
+            ]
+        ]
+      ]
+    ]
+}
+
+:: accessories slot options asshole
+{
+    (for:each _accessoryId, ...(datanames:$accessory_db))[
+      (set:_accessory to $accessory_db's _accessoryId)
+      (if:_accessory's "slot" is "asshole")[
+        (if:$items contains _accessoryId and $accessories's "asshole" is not _accessoryId)[
+            (link:"[Equip " + _accessory's "name" + "]")[
+                (achievement:"accessorize-xfans")
+                (set:$accessories's "asshole" to _accessoryId)
+                ($passage_tags:"af_changed_asshole_accessory")
+                (display:"accessories manage display")
+            ]
+        ]
+      ]
+    ]
+}
+
+:: accessories slot options cock
+{
+    (for:each _accessoryId, ...(datanames:$accessory_db))[
+      (set:_accessory to $accessory_db's _accessoryId)
+      (if:_accessory's "slot" is "cock")[
+        (if:$items contains _accessoryId and $accessories's "cock" is not _accessoryId)[
+            (link:"[Equip " + _accessory's "name" + "]")[
+                (achievement:"accessorize-xfans")
+                (set:$accessories's "cock" to _accessoryId)
+                ($passage_tags:"af_changed_cock_accessory")
+                (display:"accessories manage display")
+            ]
+        ]
+      ]
+    ]
+}
+
+:: accessories slot options neck
+{
+    <!-- Only show choker equip options if male and not already on a pill -->
+    (if:(is_male:))[
+        (if:$pill_taken is not "none")[
+            <i>(Already on a pill — cannot equip choker)</i>
+        ](else:)[
+            (for:each _accessoryId, ...(datanames:$accessory_db))[
+              (set:_accessory to $accessory_db's _accessoryId)
+              (if:_accessory's "slot" is "neck")[
+                (if:$items contains _accessoryId)[
+                    (link:"[Equip " + _accessory's "name" + "]")[
+                        (set:$accessories's "neck" to _accessoryId)
+                        (set:$wearable_active to _accessoryId)
+                        <!-- Read via the LOOP BINDING, never the _accessory temp: a (set:) temp in a loop
+                             body holds its LAST value by the time a click hook fires, and the last
+                             $accessory_db entry is a toy with no "pill" key - so $select silently kept its
+                             previous value and "take pill register core" stamped a garbage pill id.
+                             The Shuffle and expiry paths already derive from the db by id, which is why
+                             only the plain chokers were affected. -->
+                        (set:$select to $accessory_db's _accessoryId's "pill")
+                        ($passage_tags:"af_changed_neck_accessory")
+                        (display:"go forward")
+                        (cs:"accessories choker equip")
+                    ]
+                ]
+              ]
+            ]
+        ]
+    ](else:)[
+        <i>(Must be male to equip)</i>
+    ]
+}
+
+:: accessories choker equip
+{
+    (achievement:"accessorize-xfans")
+    (achievement:"choker-hold-xfans")
+    (display:"neon choker intellect snapshot")
+    (set:$global_events to it - (a:"take pill"))
+    (set:$global_events to it + (a:"take pill"))
+    (set:$pill_known to "true")
+    <!-- SHUFFLE CHOKER: roll the body BEFORE the art is chosen. "pill transform select video img" picks
+         $img from $character, and (media:$img) below renders it, so rolling afterwards showed the player
+         the transformation art of the body they were LEAVING. Data-driven on the "dna" key rather than on
+         the choker's id, so another choker can opt in without touching this passage. -->
+    (if:(datanames:$accessory_db's ($wearable_active)) contains "dna")[
+        (if:$accessory_db's ($wearable_active)'s "dna" is "random")[
+            (display:"neon choker dna shuffle")
+            <!-- The roll ends by pointing $select at the new BODY (it mirrors "New-U change back"), and
+                 "take pill register core" below reads $select to decide which pill was taken. Put it back,
+                 or $pill_taken becomes a body id. -->
+            (set:$select to $accessory_db's ($wearable_active)'s "pill")
+        ]
+    ]
+    (display: "pill transform select video img")
+
+    (if:$global_events contains "xchange transformation" or (masc:) < 66 or 1 is 1)[
+        (media:$img)
+        (nl:1)
+        (twirl:
+            "You clasp the intricate choker around your neck. Almost immediately, you feel a surge of heat radiating from the gem.",
+            "The choker locks into place. A pulsating energy flows from the central gem, spreading rapidly through your veins.",
+            "As the choker's cool material touches your skin, the gem flares to life. Building pressure signals the start of the change."
+        )
+        (display:"take pill register core")
+        <!-- The sidebar portrait is drawn from $character and the pill path does not redraw it, so a rolled
+             body kept showing the previous face until the next time advance happened to refresh the bar.
+             Same three calls the unequip revert already makes for the same reason. -->
+        (if:$neon_dna_shuffled is not "")[
+            (updatepalette:)
+            (display:"show portrait")
+            (display:"refresh stats")
+        ]
+        <!-- GET CAGED COMPAT: the X-Cage is male-only, so a choker transforming you female must power it
+             down. The choker reaches `take pill register core` directly, bypassing the `take pill card`
+             pipeline Get Caged suspends through, so we call its suspend explicitly here. Guarded on the
+             "xcaged" character key, which only exists when Get Caged is installed, so this is a clean
+             no-op otherwise. We SUSPEND (it reforms when the choker comes off), matching Get Caged's
+             temp-pill lore rather than permanently dissolving the cage. -->
+        (if:(datanames:$character) contains "xcaged")[(if:$character's "xcaged" is "true")[(display:"X Cage Suspend Self")]]
+        (if:$neon_dna_shuffled is not "")[
+            (nl:2)
+            (twirl:
+                "The heat does not fade where you expect it to. When it finally settles, the body it leaves behind is not the one you have worn before.",
+                "It goes further than a choker should. The face and the shape that settle into place belong to someone else entirely.",
+                "The change overshoots, and keeps going. Whoever is standing here now, she is a stranger to you."
+            )
+        ]
+        (nl:2)
+        <div class='options'>
+            (link:"Next")[(display:"go back")]
+        </div>
+    ](else:)[
+        <!-- Fallback if this is somehow their very first transformation ever -->
+        (set:$global_events to it + (a:"xchange transformation"))
+        (set:$old_next to $next)
+        (display:"transformation first time")
+    ]
+}
+
+:: accessories unequip neck
+{
+    <!-- Block removal if pregnant -->
+    (if:(is_preg:))[
+        (if:$character's "pregnancy known" is "true")[
+            *You reach for the clasp of your choker, but hesitate. Reverting back while pregnant could be dangerous for you and the baby. You'll need to keep it on until after the pregnancy.*
+        ](else:)[
+            *You try to unclasp the choker, but something feels wrong. A wave of nausea and dizziness washes over you the moment you start to pull it away. Your body is telling you this is a bad idea right now. You let go.*
+        ]
+    <!-- Block removal under Pelican Trust's Compliance Program (base 0.25.5): the bank's serum keeps you
+         female until the debt clears, and the base pill-expiry honours that. Removing the choker would
+         revert you male through our clone of that flow, so the clasp stays shut instead. Same shape as
+         the pregnancy block above. -->
+    ](else-if:(is_free_use:))[
+        *You reach for the clasp, then stop. The bank's serum hums under your skin, patient and absolute. Whatever the choker is doing, Pelican Trust's Compliance Program is doing it harder, and until your debt is settled you stay exactly as you are. The choker stays on.*
+    ](else:)[
+        <!-- Unequipping a choker triggers immediate pill expiry -->
+        (if:$wearable_active is not "")[
+            (set:$acc_pill_name to $accessory_db's ($wearable_active)'s "pill")
+            <!-- Before the revert, not after: "pill expires effect wearable" rebuilds the portrait and
+                 stats at the end, so the body has to be back to normal by the time it does. -->
+            (display:"neon choker dna restore")
+            (set:$accessories's "neck" to "")
+            (set:$wearable_active to "")
+            (display:"go forward")
+            (cs:"pill expires effect wearable")
+        ](else:)[
+            (set:$accessories's "neck" to "")
+            (display:"accessories manage display")
+        ]
+    ]
+}
+
+:: pill expires effect wearable
+{
+    (screen:"location and time", [{
+        (set:_pill_taken to $acc_pill_name)
+        <!-- Steps below track base 0.25.5's "pill expires effect": timer zeroed first (ours was left at
+             the 9999 pin), face debris cleared and nail access enforced on the male reset. Re-sync this
+             clone whenever the base revert grows a step. -->
+        (set:$pill_timer to 0)
+        (display:"remove current pill")
+        (display:"neon choker intellect restore")
+        (set:$pill_taken to "none")
+        (set:$pill_known to "true")
+        (set:$hairstyle to 0)
+        (set:$hairstyle_timer to 0)
+        (set:$bimbo_timer to 0)
+        (display:"clear face debris")
+        (set:$character's "real gender" to "male")
+        (set:$character's "gender" to "male")
+        <!-- GET CAGED COMPAT: back to male means a cage the choker suspended reforms now. `X Cage Reform
+             On Male` self-guards (checks is_male + a suspended tracker), and the "xcaged" key only exists
+             with Get Caged installed, so this is a no-op otherwise. -->
+        (if:(datanames:$character) contains "xcaged")[(display:"X Cage Reform On Male")]
+        (set:$current_look to "none")
+        (set:$character's "status" to "male")
+        (enforcenailaccess:"pill expires")
+        (display:"update name")
+        (updatepalette:)
+        (display:"apply mens clothes")
+        (display:"reset mood")
+        (display:"show portrait")
+        (display:"refresh stats")
+        (rerun:?masculinity_icon)
+        (rerun:?masculinity)
+        (display:"starting positions")
+        (display:"calculate pregnancy chance")
+        (display:"calculate alcohol tolerance")
+        (display:"check for mens watch")
+        (display:"exhibitionist expires")
+        (display:"reset exhib statuses")
+
+        (twirl:
+            "You unclasp the choker and feel a familiar tingling sensation as the transformation begins to reverse.",
+            "The moment the choker leaves your neck, a wave of heat rushes through your body as it starts shifting back.",
+            "You remove the choker and your body immediately begins reverting. The transformation unwinds rapidly."
+        )
+        (nl:2)
+        Your _pill_taken choker's effect (twirl:"fades","wears off","reverses") instantly.
+        (nl:2)
+        (twirl:
+            "Your chest flattens, your hips narrow, and you feel your masculine form return.",
+            "Within moments, your curves recede and your male body reasserts itself.",
+            "The familiar weight and shape of your male body settles back into place."
+        )
+        <div class='options'>
+            (link:"Next")[(display:"go back")]
+        </div>
+    }])
+}
+
+:: pill expires effect wearable choker broken
+{
+        <!-- A Shuffle choker that SNAPPED left the player in a rolled body, so Bruce's signal emitter has
+             to put it back as well as reverting their gender. Without this the body would stay shuffled
+             and every later transformation would use the stranger's stats. -->
+        (display:"neon choker dna restore")
+        (set:_pill_taken to $acc_pill_name)
+        <!-- Same base-0.25.5 sync as "pill expires effect wearable": timer zeroed, face debris cleared,
+             nail access enforced. -->
+        (set:$pill_timer to 0)
+        (display:"remove current pill")
+        (display:"neon choker intellect restore")
+        (set:$pill_taken to "none")
+        (set:$pill_known to "true")
+        (set:$hairstyle to 0)
+        (set:$hairstyle_timer to 0)
+        (set:$bimbo_timer to 0)
+        (display:"clear face debris")
+        (set:$character's "real gender" to "male")
+        (set:$character's "gender" to "male")
+        <!-- GET CAGED COMPAT: back to male means a cage the choker suspended reforms now. `X Cage Reform
+             On Male` self-guards (checks is_male + a suspended tracker), and the "xcaged" key only exists
+             with Get Caged installed, so this is a no-op otherwise. -->
+        (if:(datanames:$character) contains "xcaged")[(display:"X Cage Reform On Male")]
+        (set:$current_look to "none")
+        (set:$character's "status" to "male")
+        (enforcenailaccess:"pill expires")
+        (display:"update name")
+        (updatepalette:)
+        (display:"apply mens clothes")
+        (display:"reset mood")
+        (display:"show portrait")
+        (display:"refresh stats")
+        (rerun:?masculinity_icon)
+        (rerun:?masculinity)
+        (display:"starting positions")
+        (display:"calculate pregnancy chance")
+        (display:"calculate alcohol tolerance")
+        (display:"check for mens watch")
+        (display:"exhibitionist expires")
+        (display:"reset exhib statuses")
+        (nl:2)
+        Your _pill_taken choker's effect (twirl:"fades","wears off","reverses") instantly.
+        (nl:2)
+}
+
+
+:: pill inventory [around]
+{
+    <!-- Wraps the pill inventory, blocking pill use if wearing a choker -->
+    (if:$wearable_active is not "")[
+        *You can't take a pill while wearing an X-Change choker. Unequip it first.*
+    ](else:)[
+        (display:_around)
+    ]
+}
+
+
+:: accessories choker timer refresh [advance_time_pre]
+{
+    <!-- Redundant safety: keep pill from naturally expiring while choker is on -->
+    (if:$wearable_active is not "" and $accessories's "neck" is not "")[
+        (set:$pill_timer to 9999)
+    ]
+}
+
+
+<!-- ==================== BONUS HOOKS ==================== -->
+
+:: acc dildo bonus [orgasm_solo]
+{
+    <!-- Dildo equipped: extra pleasure on solo orgasm -->
+    (if:$accessories's "pussy" is "dildo" and (is_fem:))[
+        (gain_arousal:3)
+    ]
+}
+
+:: acc butt plug bonus [position_your_pleasure]
+{
+    <!-- Butt plug equipped + female: increase your pleasure from sex positions -->
+    (if:$accessories's "asshole" is "butt plug" and (is_fem:))[
+        (set:$select_position's "your pleasure" to it + 1)
+    ]
+}
+
+:: acc cock ring bonus [position_his_pleasure]
+{
+    <!-- Cock ring equipped: increase partner pleasure (helps satisfy bar girls) -->
+    (if:$accessories's "cock" is "cock ring" and (is_male:))[
+        (set:$select_position's "his pleasure" to it + 1)
+    ]
+}
+
+:: acc choker snap check [position_his_pleasure]
+{
+    <!-- Active / bedroom oral: roll a snap whenever the partner gains pleasure from a blowjob position -->
+    (if:$select_position's "skill" is "blowjob")[
+        (display:"acc choker snap try")
+    ]
+}
+
+:: blowjob transactional result [around]
+{
+    <!-- Passive / street oral: "blowjob transactional result" is the shared climax passage that
+         ALL transactional blowjob scenes resolve through (propositions, club, job interviews,
+         call-the-father, performance reviews, etc). Roll a snap, then run the original result. -->
+    (display:"acc choker snap try")
+    (display:_around)
+    <!-- The "male" accessory mention rides this same wrapper rather than a second one: passage NAMES must
+         be unique within a mod, so wrapping this twice from Neon Desires would be a collision. -->
+    (set:$neon_mention_ctx to "male")(display:"neon accessory mention fire")
+}
+
+:: gloryhole blowjob result [around]
+{
+    <!-- Hook for Bar Whore Gloryhole -->
+    (display:"acc choker snap try")
+    (display:_around)
+}
+
+:: gloryhole begin [around]
+{
+    <!-- Hook for BBC Club Gloryhole -->
+    (display:_around)
+    (display:"acc choker snap try")
+}
+
+:: bb club girl interview deepthroat result [around]
+    <!-- Hook for BBC Club tryout -->
+    (display:"acc choker snap try")
+    (display:_around)
+
+:: acc choker snap try
+{
+    <!-- Shared choker-snap roll, used by both active (bedroom) and passive oral.
+         Big girth/length + low blowjob skill = high snap chance. The mod option
+         $x_fans_choker_break_chance adds a flat bonus to the roll. -->
+    (if:$wearable_active is not "" and $x_fans_choker_break_enabled is not "Chokers Can Break: No")[
+        (set:_breakBonus to 0)
+        (if:$x_fans_choker_break_chance is "Choker Break Chance: High")[(set:_breakBonus to 10)]
+        (else-if:$x_fans_choker_break_chance is "Choker Break Chance: Very High")[(set:_breakBonus to 20)]
+        (else-if:$x_fans_choker_break_chance is "Choker Break Chance: Extreme")[(set:_breakBonus to 35)]
+
+        (set:_bjSkill to $blowjob_talent's level)
+        (set:_snap_chance to ((cock:"girth","npc") * 2) + ((cock:"length","npc") * 2) - (_bjSkill * 2) + (random:1,20) + _breakBonus)
+
+        (if:_snap_chance > 45)[
+            <br><br><mark><b>*SNAP!*</b></mark>
+            (print:$npc's "name") massive cock stretches your jaw and throat to the absolute limit. Your neck muscles bulge against the tight leather of your (print:$accessory_db's ($wearable_active)'s "name").
+
+            The pressure is too much—with a sharp crunch, the choker’s casing fractures, revealing the circuitry inside. The choker falls away, but you don't change back. You realise you're stuck like this now! Maybe Candy can help?
+            <br><br>
+            (achievement:"snap-my-choker-xfans")
+            (set:$acc_pill_name to $accessory_db's ($wearable_active)'s "pill")
+            (set:$x_fans_choker_stuck to $accessories's "neck")
+            (set:$items to it - (a:$accessories's "neck"))
+            (set:$accessories's "neck" to "")
+            (set:$wearable_active to "")
+            (set:$pill_timer to 9999)
+            (set:$pill_timer_orig to 9999)
+        ]
+    ]
+}
+
+:: accessories mod options [mod_options]
+{
+  <div class='options'>Neon Desires Options:</div>
+  (_setting_button: "$x_fans_choker_break_enabled", (a:"Chokers Can Break: Yes", "Chokers Can Break: No"), "If disabled, giving a blowjob while wearing an X-Change Wearable Choker will never cause it to break.")
+  (_setting_button: "$x_fans_choker_break_chance", (a:"Choker Break Chance: Normal", "Choker Break Chance: High", "Choker Break Chance: Very High", "Choker Break Chance: Extreme"), "How likely an X-Change choker is to snap during oral with a well-hung partner. Higher settings add a flat bonus to the snap roll, applied to both bedroom and passive oral scenes.")
+}
+
+
+<!-- ==================== OTHER ITEMS SHOP FRAMEWORK ====================
+
+     A data-driven, mod-extensible catalog of simple one-use / consumable shop
+     items (condoms, lube, etc.), sold under "Other Items" in Neon Desires.
+     Kept separate from the accessory system, which already has its own registry.
+
+     $neon_other_items is an ARRAY of datamaps. To add your own items from another
+     mod, tag a passage [neon_other_items] and append one or more datamaps. Fields:
+        "name"  (required) - display name, e.g. "Condom"
+        "price" (required) - cost in dollars (a number)
+        "img"   (required) - pic path, e.g. "places/mall/neon desires/condom.png"
+        "id"    (optional) - inventory key added to $items on purchase (defaults to "name")
+        "desc"  (optional) - description shown on the buy screen
+
+     Example (in your own mod):
+        :: my mod other items [neon_other_items]
+        {
+            (set:$neon_other_items to it + (a:
+                (dm:"id","my potion","name","Mystery Potion","price",99,
+                    "img","places/mall/neon desires/interior.png","desc","Who knows?")
+            ))
+        }
+     The catalog is rebuilt from scratch each time the shop opens, so items from
+     newly-installed mods always appear. Buying is a plain money check + add-to-$items;
+     handle what the item actually does from your own mod.
+-->
+
+:: neon other items init [initialize init_new]
+{
+    (unless:$neon_other_return is a string)[(set:$neon_other_return to "Neon Desires Browse")]
+    (display:"neon other items refresh")
+}
+
+:: neon other items refresh
+{
+    (set:$neon_other_items to (a:))
+    ($passage_tags:"neon_other_items")
+}

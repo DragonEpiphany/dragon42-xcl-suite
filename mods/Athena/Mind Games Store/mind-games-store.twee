@@ -1,0 +1,243 @@
+<!-- Rendered through base's (screen:) macro, NOT by hand.
+     The inherited version was [fullscreen] and built its own three panes - a "character status"
+     hook, a div.center_screen and a div.top_right. That is how the original mod did it in 2023 and
+     it no longer matches what base produces: the shop came out visibly different from every other
+     mall store, and squeezed at narrower widths, because none of base's current layout work
+     applies to panes a mod assembles itself. (screen:) is what Neon Desires and the rest of the
+     mall mods use, and it is the supported way in. -->
+:: mindgames
+{
+  (display:"mindgames identity")
+  (display:"mindgames stock check")
+  (screen:"location and time", [{
+    (display:"mindgames banner")
+    (display:"mindgames greeting")
+    <div class='options'>(display:"mindgames options")</div>
+  }])
+}
+
+
+<!-- Entering the shop is the mod's other choke point, so the ensure runs here too. The two stock
+     generators are each guarded by their own flag rather than by first-visit, so a save that
+     already holds one batch does not regenerate it, and a batch added in a later version backfills
+     on the next visit instead of never. -->
+:: mindgames stock check
+{
+  (display:"mindgames ensure")
+  (if:$mg_firstvisit is true)[(set:$mg_firstvisit to false)]
+  (if:$mg_firststock is true)[(display:"mindgames stock generate")]
+  (if:$mg_secondstock is true)[(display:"mindgames stock generate 2")]
+}
+
+
+:: mindgames greeting
+{
+(if:$mg_firstvisit_f is true and $mg_firstvisit_m is true)[You walk into the store for the first time and are first greeted by a cardboard cutout of some videogame character with a fat speech bubble saying "Welcome to Mind Games! The home of great entertainment!"(print:"
+
+")](else:)[(either:"You walk into the store and see the same giant cardboard cutout character greeting you.","You enter Mind Games, seeing the same shelves full of game cases and walls covered in videogame posters.","As you walk into the store, a nerd exits clutching their latest purchase excitedly.","Mind Games seems fairly busy today, a few teens are browsing the shelves and some dude is finishing up at the register.")(print:"
+
+")]
+(if:$mg_mika is a datamap)[(if:$mg_mika's "met")[(twirl:"Mika is up a stepladder near the back, wrestling with a shelf.","Mika lifts her chin at you from behind the counter.","Mika is re-facing a shelf of cases and does not appear to be enjoying it.")(nl:2)]]
+(if:$character's "gender" is "female" and $mg_firstvisit_f is true)[(set:$mg_firstvisit_f to false)One shop assistant is carrying an armload of game boxes for restocking the shelves, while a slightly greasy guy with thick glasses does a double take from behind the counter as you walk into his eyeline. He waves awkwardly and says "Hi there... um... welcome to Mind Games. If you need any help, I'd be happy to help. I mean... let me know if you need some good tips... for good games."(print:"
+
+")You give an embarassed little smile and nod back. He's definitely overheating at the sight of a girl as good looking as you are right now.](else-if:$character's "gender" is "male" and $mg_firstvisit_m is true)[(set:$mg_firstvisit_m to false)Neither of the two employees pay you much mind, the nerdy looking one at the counter barely acknowledges your presence while his colleague struggles alone to put up a fresh poster advertising the latest release.](else-if:$character's "gender" is "female")[(set:$mg_random to (random:1,4))(if:$mg_random is 1)[When the greasy clerk spots you from his sedentary position at the register he nudges his colleague beside him hard in the ribs. There's an unsubtle display of whispering which you reckon is probably about you.](else-if:$mg_random is 2)[The same guy is at the desk, and he engages in some slack-jawed staring before coming to his senses and attempting a nervous smile instead. He just about manages to get out a "Welcome back."](else-if:$mg_random is 3)[The guy with thick glasses notices your entrance and sidles up to you. "Do you need any help today? From me? I'm more than happy to help... to help you out... if you need anything." he stumbles over his words. You politely say you're fine browsing by yourself and he returns sadly to his position.](else-if:$mg_random is 4)[The shop assistant nearly bumps into you, unable to see over the big cardboard box they're carrying. Instead they give a startled yelp and drop it. They then just stare at the box, then back up to you, a little like a deer in headlights.]](else:)[(either:"You are left to your own devices as the employees assume you know what you're looking for.","Nobody pays you any attention.","You're free to browse to your heart's content.","The shop assistant briefly glances up at you and then goes back to whatever he was doing.")]
+}
+
+:: mindgames back
+{
+  (display:"mindgames identity")
+  (screen:"location and time", [{
+    (display:"mindgames banner")
+    (if:$mg_purchase)[(set:$mg_purchase to false)(set:$se to "kaching")(display:"play sound")(if:$mg_mika_sold_pick)[(set:$mg_mika_sold_pick to false)Mika takes your payment. She does not say anything about it being her recommendation, but she does not have to, because she is visibly pleased with herself the entire time she is bagging it.](else:)[The clerk takes your payment and hands you your purchase.](unless:$items contains "mindgames joystick")[ Of course you still need to buy the joystick(unless:$items contains "computer")[ and a computer]...]](else:)[You are in Mind Games.]<div class='options'>(display:"mindgames options")</div>
+  }])
+}
+
+
+:: mindgames options
+{
+  (unless:$items contains "mindgames joystick")[
+    (link:"Buy Mind Games Joystick")[
+      (set:$next to "mindgames buy joystick")
+      (display:"change screen")
+    ]
+  ]
+    (link:"Browse Videogames")[
+      (set:$next to "mindgames buy games")
+      (display:"change screen")
+    ]
+    (link:"PC Games")[
+      (set:$next to "mindgames pc games")
+      (display:"change screen")
+    ]
+    (link:"18+ Area")[
+      (set:$next to "mindgames adult section")
+      (display:"change screen")
+    ]
+    (link:"Talk to the shop assistant")[
+      (set:$mg_mika_next to "mika talk")
+      (cs:"mika screen")
+    ]
+    (link:"Tech Help")[
+      (set:$next to "mindgames tech help")
+      (display:"change screen")
+    ]
+    (link:"Leave")[
+      <!-- Hand the header back. The icon is a global, so leaving without clearing it would show
+           the Mind Games logo above whatever location the player walked into next. -->
+      (set:$current_location_icon to 0)
+      <!-- Leave through the location system, never by naming a passage.
+           This used to be (cs:"mall screen"), which is only the mall's RENDER passage: it does not
+           rebuild $location_params, so the player was dropped onto the base mall screen while the
+           params still described wherever they had come from. With Paradise Mall Expanded that is
+           the East Wing floor, so the option list was wrong and the mall's arrival flavour fired a
+           second time, handing out a random encounter and arousal on the way out of a game shop.
+           PMX also wraps "mall screen" in an [around], so calling it directly is doubly wrong.
+           The "home" key rebuilds the params properly, and it is what every other mall mod uses. -->
+      (set:_mg_leave to "Go shopping")
+      (if:$location_params is a datamap and (datanames:$location_params) contains "home")[
+        (set:_mg_leave to (safeget:$location_params,"home","string","Go shopping"))
+      ]
+      (cs:_mg_leave)
+    ]
+  
+}
+
+
+:: mindgames buy joystick
+{
+  (media:"mindgames/joystick.jpg")
+The proprietary joystick of Mind Games Incorporated, required to play any of their licensed video games. The price tag says $300.(print:"
+
+")*Looks a little phallic... but this is Summer City, I guess.*(print:"
+
+")(if:$items contains "computer")[It should just plug straight into your Silicon Graphics Commander.](else:)[You'll need a computer to plug it into, though.]
+
+<div class='options'>(link:"Buy")[(if:$character's "money" > 299)[(set:$items to $items + (a:"mindgames joystick"))(set:$character's "money" to $character's "money" - 300)(display:"refresh stats")(cs:"mika joystick sale")](else:)[*Not enough money.* ]](link:"Back")[(set:$next to "mindgames back")(display:"next")]</div>
+}
+
+:: mindgames tech help
+{
+  (media:"mindgames/shop.jpg")
+  There's a poster labelled "Tech Help for Idiots".
+  It spells out the need to own a computer, a joystick, and at least one videogame before you can actually play anything. Seems very obvious.
+  It also mentions loading up and playing a game isn't something you should do right before sleeping, but that you need to dedicate time to it as an activity.
+  (link:"Back")[(set:$next to "mindgames back")(display:"next")]
+
+}
+
+:: mindgames buy games
+{
+[(media:"mindgames/shop.jpg")
+You walk among the shelves, looking at the various games available.]<text|<div class='options'>[(display:"mindgames list games")]<options|</div>
+}
+
+
+:: mindgames list games
+{
+(replace:?options)[
+  (for:each _id, ...(datanames:$mg_database))[(set:$game_to_load to _id)(display:"mindgames load game")(unless:$mg_owned contains $game's "name" or $game's "genre" is "Adult" or (safeget:$game,"pc","boolean",false) is true)[(print:"(link:$game's 'name')[(set:$game_to_load to '" + $game's id + "')(display:'mindgames load game')(set:$mg_select to $game's 'name')(set:$mg_delayed to 'mindgames list games')(display:'mindgames game select')]")]]
+  (print:"
+  ")(link:"Back")[((set:$next to "mindgames back")(display:"next"))]
+]
+}
+
+
+:: mindgames game select
+{
+(replace:?text)[(display:"mindgames game image")<div class='options'><span class='chromatic'>(css:"font-size:4vmin")[(print:$game's "name")]</span></div>
+(print:$game's "blurb")
+<div class='options'>
+(css:"font-size:3vmin")[<span class='shadow'>Price: $(print:($game's "price"))]</span>]
+(replace:?options)[(link:"Buy")[(if:$character's "money" >= $game's "price")[(set:$character's "money" to $character's "money" - $game's "price")(set:$mg_owned to it + (a:$mg_select))(display:"mika purchase check")(display:"refresh stats")(set:$mg_purchase to true)(set:$next to "mindgames back")(display:"next")](else:)[*Not enough money.*]](link:"Keep Browsing")[(replace:?text)[](replace:?options)[(display:$mg_delayed)]]</div>]
+}
+
+:: mindgames save game
+{
+  (set:("id" of $game) of $mg_database to $game)
+}
+
+
+:: mindgames load game
+{
+(if:(datanames:$mg_database) contains (text:$game_to_load))[(set:$game to $game_to_load of $mg_database)(set:$found to "true")](else:)[(set:$found to "false")]
+}
+
+
+:: mindgames adult section
+{
+  (display:"mindgames adult stock check")[(media:"mindgames/adult section.jpg")
+(display:"mindgames adult greeting")]<text|<div class='options'>[(display:"mindgames list adult games")]<options|</div>
+}
+
+
+:: mindgames adult stock check
+{
+  (if:$mg_adult_firststock is true)[(display:"mindgames adult stock generate")]
+}
+
+
+:: mindgames adult greeting
+{
+  (if:$mg_adultvisited is false)[(set:$mg_adultvisited to true)For the first time, you approach the curtained off adult section of Mind Games. As you push through the fabric, you realise the room is fairly small and cramped, with only a handful of games and other... *items* for sale. Things range from goofy, sexualized videogame parody to full on pornographic material.(print:"
+
+  ")](else:)[(unless:$places_visited contains "mindgames adult section")[(either:"You walk through the curtain and are confronted with the same barrage of sexual imagery.","You enter the Mind Games adult section, seeing the same shelves with erotic games and paraphernalia, and walls covered in lewd posters.","As you walk into the section, a red-faced man sees you and exits quickly, clutching something tightly to his chest.","The adult section is in its usual quiet, empty state.")](else:)[(either:"You return through the curtain to the adult section.","You walk into the den of lust once more.","You are back in the adult section of Mind Games.")](print:"
+
+")](unless:$places_visited contains "mindgames adult section")[(set:$places_visited to $places_visited + (a:"mindgames adult section"))]
+}
+
+
+:: mindgames list adult games
+{
+(replace:?options)[
+  (for:each _id, ...(datanames:$mg_database))[(set:$game_to_load to _id)(display:"mindgames load game")(unless:$mg_owned contains $game's "name" or $game's "genre" is not "Adult")[(print:"(link:$game's 'name')[(set:$game_to_load to '" + $game's id + "')(display:'mindgames load game')(set:$mg_select to $game's 'name')(set:$mg_delayed to 'mindgames list adult games')(display:'mindgames game select')]")]]
+  (print:"
+  ")(link:"Back")[((set:$next to "mindgames back")(display:"next"))]
+]
+}
+
+
+<!-- The clip a game ships for its minigame backdrop, reused as its shop listing image. Multi-part
+     records only have numbered files, so the unnumbered path must not be built for them. -->
+:: mindgames game image
+{
+  <!-- A record that DECLARES its backdrop is taken at its word, including declaring it empty. Only
+       the built-in catalogue gets a path derived from the game name - doing that for a third-party
+       game requests a file that cannot exist, and the shop listing 404s before the player has even
+       bought it. This was the third place building the same path from a name; the other two are in
+       the session. -->
+  (if:(datanames:$game) contains "backdrop")[
+    (set:_mg_shot to (safeget:$game,"backdrop","string",""))
+  ](else:)[
+    (set:_mg_shot to "mindgames/games/" + $game's "name")
+    (if:(safeget:$game,"parts","number",1) > 1)[
+      (set:_mg_shot to it + " " + (text:(safeget:$game,"current part","number",1)))
+    ]
+    (set:_mg_shot to it + ".mp4")
+  ]
+  (if:_mg_shot is not "")[(media:_mg_shot)]
+}
+
+<!-- What this shop IS, in one place. The ambience, the banner, the location name and the header
+     icon were written out in full in BOTH entry passages, so changing the shop meant remembering
+     to change it twice - and the two had already drifted apart once.
+
+     Only the non-layout parts are extracted on purpose. The surrounding <div> and <status| hook
+     cannot move into a displayed passage: (display:) splices content inline, so an unclosed tag
+     inside it gets auto-closed and the wrapper stops wrapping - which is exactly the bug that left
+     every arcade game painting its background on an empty strip. -->
+<!-- STATE only, and called BEFORE (screen:). It used to also print the banner and display
+     "location and time"; (screen:) renders the sidebar itself, so doing it here as well drew the
+     location twice. The banner moved to "mindgames banner" so it can sit inside the screen hook
+     where the rest of the shop's content is. -->
+:: mindgames identity
+{
+  (set:$ambience to "mall muffled ambience")(display:"play ambience")
+  (set:$current_location to "Mind Games")
+  (set:$current_location_icon to "mindgames/shopicon.png")
+}
+
+
+:: mindgames banner
+{
+  (media:"mindgames/shop.jpg")
+}

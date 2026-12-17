@@ -1,0 +1,103 @@
+:: bad habits achievement triggers [mod_status]
+{
+    <!--
+      One periodic trigger rather than (achievement:) calls scattered through the content.
+      [mod_status] fires on every sidebar refresh, and re-firing an already-unlocked
+      condition is harmless, so every condition that can be derived from persistent state is
+      derived here. Two moments cannot be (they leave no trace), so those passages set a
+      $global_events flag and this reads it.
+
+      Every read is type-guarded: $stats and $status are datamaps that other code may not
+      have built yet, and "contains" on the number 0 throws.
+    -->
+    <div style='display:none;'>
+    <!--
+      $nicotine_addiction is only recomputed when the player smokes or the withdrawal tick
+      runs, so reading it raw made the stage 3 and stage 5 achievements wait for the NEXT
+      cigarette rather than firing when the count was reached. Confirmed in-engine: at 120
+      lifetime cigarettes the variable still read "stage 1" until this call. It is idempotent
+      and cheap, and it also picks up the addiction-speed setting, so the thresholds do not
+      have to be duplicated here.
+    -->
+    (display:"check nicotine addiction")
+    (if:$stats is a datamap)[
+        (if:(safeget:$stats,"cigarettes smoked","num",0) >= 1)[(achievement:"bh_first_cigarette")]
+        (if:(safeget:$stats,"joints smoked","num",0) >= 1)[(achievement:"bh_first_joint")]
+    ]
+
+    (if:$nicotine_addiction is "stage 1" or $nicotine_addiction is "stage 2" or $nicotine_addiction is "stage 3" or $nicotine_addiction is "stage 4" or $nicotine_addiction is "stage 5")[
+        (achievement:"bh_nicotine_stage_1")
+    ]
+    (if:$nicotine_addiction is "stage 3" or $nicotine_addiction is "stage 4" or $nicotine_addiction is "stage 5")[
+        (achievement:"bh_nicotine_stage_3")
+    ]
+    (if:$nicotine_addiction is "stage 5")[(achievement:"bh_nicotine_stage_5")]
+
+    (if:(checkdm:$status,"status","is","nauseous"))[(achievement:"bh_nauseous")]
+
+    (if:$character is a datamap)[
+        (if:(safeget:$character,"weed status","num",0) >= 4)[(achievement:"bh_baked")]
+    ]
+
+    (if:$met_weed_dealer is "true")[(achievement:"bh_met_dealer")]
+
+    (if:$global_events is an array)[
+        (if:$global_events contains "visited weed dealer")[(achievement:"bh_visited_dealer")]
+        (if:$global_events contains "weed dealer reveal")[(achievement:"bh_dealer_reveal")]
+        (if:$global_events contains "bh gave a cig")[(achievement:"bh_gave_cigarette")]
+        (if:$global_events contains "bh stoned reject fail")[(achievement:"bh_stoned_reject_fail")]
+        (if:$global_events contains "bh coke money")[(achievement:"bh_coke_money")]
+        (if:$global_events contains "bh all grades")[(achievement:"bh_all_grades")]
+        (if:$global_events contains "bh quitter")[(achievement:"bh_quitter")]
+        (if:$global_events contains "bh white knuckles")[(achievement:"bh_white_knuckles")]
+        (if:$global_events contains "bh relapse")[(achievement:"bh_relapse")]
+        (if:$global_events contains "bh clean hands")[(achievement:"bh_clean_hands")]
+    ]
+
+    <!-- Cocaine. Same rule: derive from persistent state wherever possible. -->
+    (if:$stats is a datamap)[
+        (if:(safeget:$stats,"lines done","num",0) >= 1)[(achievement:"bh_first_line")]
+    ]
+    (if:$character is a datamap)[
+        (if:(safeget:$character,"coke status","num",0) >= 3)[(achievement:"bh_wired")]
+    ]
+    (if:(checkdm:$status,"status","is","crashing"))[(achievement:"bh_crash")]
+    (if:(checkdm:$status,"status","is","hollowed out"))[(achievement:"bh_hollowed")]
+
+    <!-- Mushrooms. -->
+    (if:$stats is a datamap)[
+        (if:(safeget:$stats,"trips taken","num",0) >= 1)[(achievement:"bh_first_trip")]
+    ]
+    (if:$character is a datamap)[
+        (if:(safeget:$character,"shroom status","num",0) >= 4)[(achievement:"bh_shroom_peak")]
+    ]
+    (if:$shroom_afterglow_active is "true")[(achievement:"bh_afterglow")]
+    (if:$global_events is an array)[
+        (if:$global_events contains "bh shroom tolerance")[(achievement:"bh_shroom_tolerance")]
+    ]
+
+    <!-- Ecstasy. Derived from persistent state, same rule as the rest. -->
+    (if:$stats is a datamap)[
+        (if:(safeget:$stats,"pills dropped","num",0) >= 1)[(achievement:"bh_first_pill")]
+    ]
+    (if:$character is a datamap)[
+        (if:(safeget:$character,"ecstasy status","num",0) >= 3)[(achievement:"bh_ecstasy_peak")]
+    ]
+    (if:$global_events is an array)[
+        (if:$global_events contains "bh ecstasy comedown survived")[(achievement:"bh_comedown_survived")]
+        (if:$global_events contains "bh ecstasy tolerance")[(achievement:"bh_ecstasy_tolerance")]
+        (if:$global_events contains "bh all pills")[(achievement:"bh_all_pills")]
+    ]
+
+    <!--
+      Cash. "bh_cash_short" fires off $bh_cash_debt rather than a global, because reaching for
+      something unaffordable is worth marking even when she then walks away from the offer.
+    -->
+    (if:$bh_cash_debt > 0)[(achievement:"bh_cash_short")]
+    (if:$global_events is an array)[
+        (if:$global_events contains "cash traded")[(achievement:"bh_cash_gangbang")(achievement:"bh_cash_madi")]
+        (if:$global_events contains "cash real name")[(achievement:"bh_cash_realname")]
+    ]
+    (if:$bh_cash_times >= 2)[(achievement:"bh_cash_repeat")]
+    </div>
+}

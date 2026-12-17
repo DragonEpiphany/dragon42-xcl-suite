@@ -1,0 +1,173 @@
+:: backpage detective notes
+{
+<!-- ═══════════════════════ PHASE 5 — THE VICE DETECTIVE ═══════════════════════
+     Self-inflicted: Detective Marsh only appears if you slip up (get busted). The FIRST bust he just
+     clocks you; the SECOND escalates into a confrontation where you choose how to deal with him. Three
+     resolutions, and the arc ENDS either way, no forever-tax:
+       BRIBE  — pay the file away (clean, but pricey; scales with your exposure).
+       EVADE  — refuse; lay low with no busts for a week and he can't build the case (clean). Get
+                busted inside that window and he nails you (bad).
+       SEDUCE — a charm check. Win: he's a compromised protector who waves busts for ~10 days, then
+                he's gone. Lose: a trap, a hard hit, and he's gone.
+     State (in $backpage): "det_stage" (0 none / 1 confronted / 2 evading / 3 done clean / 4 protector
+     / 5 done bad), "det_heat" (busts toward the confront), "det_day" (day-stamp for the evade window +
+     the protection window). One arc per playthrough. The bust (`backpage night bust`) routes through
+     this: protector waves it, mid-evade he nails you, otherwise a normal bust that ratchets his heat. -->
+}
+
+<!-- The confrontation, reached from the second bust. He lays out the file and the choice. -->
+:: backpage detective confront
+{
+  (set:$backpage's "det_stage" to 1)
+  (set:$current_location to "Downtown")
+  (screen:"location and time", [{
+    [(pic:"places/downtown/downtown_night.jpg")]<image|
+    [
+      (pic:"scenes/backpage/npcs/detective.jpg","left")
+      <h3>Detective Marsh</h3>
+      Twice now. The unmarked car rolls up beside you and the window drops on the same tired eyes and cheap tie. "Get in. We both know how this goes if I write it up a third time."(nl:1)
+      Inside, he sets a folder on his knee, thick with your name. "Vice has a file on you. Citations, a pattern, a face. All I have to do is decide you're worth an afternoon." He lets that sit. "So. How do you want to play this?"
+    ]<text|
+    [<div class='options'>
+      (link:"Offer to make it worth his while 💵")[(cs:"backpage detective bribe")]
+      (link:"Tell him he's got nothing")[(cs:"backpage detective evade")]
+      (link:"Give him a reason to lose the file 💋")[(cs:"backpage detective seduce")]
+    </div>]<options|
+  }])
+}
+
+<!-- BRIBE: pay the file away. Price scales with exposure. Clears it AND drops your exposure. -->
+:: backpage detective bribe
+{
+  (set:_bpv_exp to (cond: $backpage is a datamap and (datanames:$backpage) contains "exposure" and $backpage's "exposure" is a number, $backpage's "exposure", 0))
+  (set:_bpv_price to (round: (max:400, _bpv_exp * 12) / 50) * 50)
+  (set:$current_location to "Downtown")
+  (screen:"location and time", [{
+    [(pic:"scenes/backpage/npcs/detective.jpg","left")]<image|
+    [
+      <h3>An arrangement</h3>
+      He names a number without blinking: <b>(currency:_bpv_price)</b>. "Cash, tonight. The file gets misfiled and I forget your face. Miss it and the number doubles, and then it's out of my hands."
+    ]<text|
+    [<div class='options'>
+      (if:(money:) >= _bpv_price)[(link:"Pay him off 💵")[(pay_money:_bpv_price)(set:$backpage's "det_stage" to 3)(set:$bp_rep_axis to "exposure")(set:$bp_rep_amount to -20)(display:"backpage rep change")(display:"refresh stats")(cs:"backpage detective bribe done")]]
+      (if:(money:) < _bpv_price)[<small>You don't have (currency:_bpv_price) on you.</small>(nl:1)]
+      (link:"Refuse and take your chances")[(cs:"backpage detective evade")]
+    </div>]<options|
+  }])
+}
+
+:: backpage detective bribe done
+{
+  (set:$current_location to "Downtown")
+  (screen:"location and time", [{
+    [(pic:"places/downtown/downtown_night.jpg")]<image|
+    [<h3>Handled</h3>He counts it in the dark, tucks it away, and the folder goes back in the glovebox. "Never met you." The car pulls off, and the record that was building against you goes with it. He won't be back. Costly, but clean.]<text|
+    [<div class='options'>(link:"Back to it")[(cs:"backpage downtown")]</div>]<options|
+  }])
+}
+
+<!-- EVADE: refuse to deal. Sets a 7-day window; a bust inside it triggers `backpage detective evade fail`. -->
+:: backpage detective evade
+{
+  (set:$backpage's "det_stage" to 2)
+  (set:$backpage's "det_day" to $day)
+  (set:$current_location to "Downtown")
+  (screen:"location and time", [{
+    [(pic:"scenes/backpage/npcs/detective.jpg","left")]<image|
+    [<h3>His terms, then</h3>He smiles like he expected it. "Bold. But understand, a citation isn't a case. I need to catch you dirty to make it stick, and I will be looking. Slip once more this week and you won't like how it goes." The window rolls up.(nl:2)<small>Lay low. Get through <b>seven days</b> with no more busts and he can't build the case. Get caught in that window and he'll nail you for good.</small>]<text|
+    [<div class='options'>(link:"Watch your back")[(cs:"backpage downtown")]</div>]<options|
+  }])
+}
+
+<!-- Caught during the evade window: the hard ending. -->
+:: backpage detective evade fail
+{
+  (set:$backpage's "det_stage" to 5)
+  (set:_bpv_fine to (min:(money:), 800))
+  (pay_money: _bpv_fine)
+  (set:$bp_rep_axis to "exposure")(set:$bp_rep_amount to 30)(display:"backpage rep change")
+  (if:$bp_night is a datamap and (datanames:$bp_night) contains "energy")[(set:$bp_night's "energy" to 0)]
+  (set:$current_location to "Downtown")
+  (screen:"location and time", [{
+    [(pic:"scenes/backpage/npcs/detective.jpg","left")]<image|
+    [
+      <h3>He was waiting</h3>
+      "There she is." Marsh doesn't even look surprised. No citation this time, just a car ride, a night in a cell, and a charge that sticks to your name for good. He got exactly what he needed.(nl:1)
+      <small>Lost <b>(currency: _bpv_fine)</b>, your exposure spikes, and the night's done. But he's made his case and moved on. He's finished with you now.</small>
+      (set:$new_mood to (dm:"mood","shaken","emoji","😨","strength",6,"length",3,"cause","after the law finally caught up with you.","charm buff",-2,"intellect buff",-1))(display:"new mood")(display:"refresh stats")
+    ]<text|
+    [<div class='options'>(link:"That's that")[(if:$bp_night is a datamap)[(set:$bp_night's "ended" to true)](cs:"advance time")]</div>]<options|
+  }])
+}
+
+<!-- SEDUCE: a charm check. Win = compromised protector; lose = a trap. -->
+:: backpage detective seduce
+{
+  (set:_bpv_charm to (get_charm:))
+  (set:_bpv_chance to (max:15, (min:90, 30 + _bpv_charm * 6)))
+  (set:$current_location to "Downtown")
+  (screen:"location and time", [{
+    [(pic:"scenes/backpage/npcs/detective.jpg","left")]<image|
+    [<h3>Change his mind</h3>You lean into the window, let your voice drop, and make him an offer that isn't in any rulebook. His jaw works. He's tempted. You can see it.(nl:2)<small>Your charm right now: <b>(print:_bpv_charm)</b>. Pull this off and he's yours, a badge in your pocket. Botch it and he takes what he wants anyway, and keeps the file.</small>]<text|
+    [<div class='options'>(link:"Give him everything (" + (text:_bpv_chance) + "%)")[(set:$bp_det_roll to (twist:1,100))(cs:"backpage detective seduce result")]</div>]<options|
+  }])
+}
+
+:: backpage detective seduce result
+{
+  (set:_bpv_charm to (get_charm:))
+  (set:_bpv_chance to (max:15, (min:90, 30 + _bpv_charm * 6)))
+  (set:_bpv_win to $bp_det_roll <= _bpv_chance)
+  (set:$current_location to "Downtown")
+  (if:_bpv_win)[
+    (set:$backpage's "det_stage" to 4)
+    (set:$backpage's "det_day" to $day)
+    (set:$bp_rep_axis to "corruption")(set:$bp_rep_amount to 4)(display:"backpage rep change")(display:"refresh stats")
+    (screen:"location and time", [{
+      [(vid:"places/home/bedroom/bedroom 1.mp4")]<image|
+      [<h3>Bought and paid for</h3>Whatever you did in the back of that car, it worked. Marsh finishes red-faced and unsteady, and the file is your leverage now as much as his. "This... didn't happen," he mutters. It did. And now he owes you.(nl:1)<small>He's compromised. For a while a bust just gets quietly waved away, he can't afford to book the girl who could sink him. Strings attached, and it won't last forever.</small>]<text|
+      [<div class='options'>(link:"Well, then")[(display:"backpage redress")(cs:"backpage downtown")]</div>]<options|
+    }])
+  ]
+  (unless:_bpv_win)[
+    (set:$backpage's "det_stage" to 5)
+    (set:$bp_rep_axis to "corruption")(set:$bp_rep_amount to 3)(display:"backpage rep change")
+    (set:$bp_rep_axis to "exposure")(set:$bp_rep_amount to 15)(display:"backpage rep change")(display:"refresh stats")
+    (screen:"location and time", [{
+      [(pic:"scenes/backpage/npcs/detective.jpg","left")]<image|
+      [<h3>He played you</h3>He takes everything you offer, and when you're spent he pats the folder still sitting on his knee. "Cute. That's evidence too, now." A free ride and he kept his case. You gave it all up for nothing.(nl:1)<small>Your exposure climbs and you feel that bit dirtier. He got what he wanted, and he's done with you now.</small>(set:$new_mood to (dm:"mood","shaken","emoji","😨","strength",5,"length",2,"cause","after a cop used you and walked.","charm buff",-1,"intellect buff",0))(display:"new mood")(display:"refresh stats")]<text|
+      [<div class='options'>(link:"Get out of the car")[(display:"backpage redress")(cs:"backpage downtown")]</div>]<options|
+    }])
+  ]
+}
+
+<!-- While he's your protector, a bust gets waved away instead of booked. -->
+:: backpage detective protect wave
+{
+  (set:$current_location to "Downtown")
+  (screen:"location and time", [{
+    [(pic:"scenes/backpage/npcs/detective.jpg","left")]<image|
+    [<h3>Handled</h3>The uniform reaching for his cuffs catches a look from an unmarked car across the street and thinks better of it. Marsh, still paying his debt, waves you off before it's even a thing. Being owed by the law has its perks.(nl:1)<small>The bust is quietly made to disappear.</small>]<text|
+    [<div class='options'>(link:"Keep working")[(cs:"backpage night work")]</div>]<options|
+  }])
+}
+
+<!-- Daily resolutions (a [daily] mark so they actually show): the EVADE window survived clean after a
+     week, and the PROTECTOR debt paid off after ~10 days. Both end the arc for good. -->
+:: backpage detective daily [daily]
+{
+  (if:$backpage is a datamap)[(if:(datanames:$backpage) contains "det_stage")[
+    (if:$backpage's "det_stage" is 2)[
+      (if:$day - $backpage's "det_day" >= 7)[
+        (set:$backpage's "det_stage" to 3)
+        <div class="options"><mark>A week clean, and no sign of Detective Marsh. Whatever case he was building fell apart without a fresh bust to hang it on. You slipped the net.</mark></div>
+      ]
+    ]
+    (if:$backpage's "det_stage" is 4)[
+      (if:$day - $backpage's "det_day" >= 10)[
+        (set:$backpage's "det_stage" to 3)
+        <div class="options"><mark>Word is Detective Marsh put in for a transfer out of Vice. Whatever hold you had on him goes with him, and so does his protection. You're on your own with the law again.</mark></div>
+      ]
+    ]
+  ]]
+}

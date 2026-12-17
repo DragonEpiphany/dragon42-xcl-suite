@@ -1,0 +1,131 @@
+:: x-fans achievement money
+{
+  <!-- §5a THE EARNINGS LADDER. Money is the one number a player watches all game, so it is the only
+       achievement here that ladders; everything else is a distinct thing that happened rather than a
+       counter going up.
+
+       Read from "lifetime_earned" rather than the current balance, because the balance goes DOWN every
+       time the player cashes out and a milestone you can un-earn by spending is not a milestone.
+
+       Called from several places (nightly income, a stream ending, a whale tipping) instead of living on
+       one of them: earnings arrive from all three and a ladder that only checks after uploads would sit
+       one day behind the number the player is looking at. (achievement:) is idempotent, so calling it
+       often costs nothing. -->
+  (if:$x_fans is a datamap)[
+    (if:(datanames:$x_fans) contains "lifetime_earned")[
+      (set:_le to $x_fans's "lifetime_earned")
+      (if:_le >= 1000)[(achievement:"rent-money-xfans")]
+      (if:_le >= 10000)[(achievement:"full-time-xfans")]
+      (if:_le >= 100000)[(achievement:"generational-wealth-xfans")]
+    ]
+  ]
+}
+
+
+:: x-fans achievement rank
+{
+  <!-- §5a TOP OF THE PILE. ($xfans_rank_of:) counts how many creators beat a given sub total, so asking
+       it about the player's own count returns their position. Rank 1 means nobody is above them.
+       Guarded on having any subscribers at all: on a fresh save every rival is also at zero and the
+       player would "win" the pool war on day one without posting anything. -->
+  (if:$x_fans is a datamap and $xfans_api_version is a number)[
+    (if:($x_fans's "subscribers") > 0)[
+      (if:($xfans_rank_of: $x_fans's "subscribers") is 1)[(achievement:"number-one-xfans")]
+    ]
+  ]
+}
+
+
+:: x-fans achievements nightly [advance_day_pre]
+{
+  <!-- Same tag as "x-fans daily update" and for the same reason: [nightly] fires when the player ARRIVES
+       at night, before their night's actions. These two checks read standings that the nightly pass has
+       just settled, so they must run on the same boundary or they read yesterday's numbers. -->
+  <!-- §5a The two achievements that are about a STANDING, not an event: how much you have earned in
+       total, and where you sit against the rivals. Both are only true or false once the night's churn
+       and income have settled, so they are checked here rather than at any single earning site. -->
+  (if:$x_fans_init is true)[(if:$x_fans is a datamap)[
+    <!-- No account, no standings to check. Both are inert at zero anyway, but the whole nightly layer
+         now waits for signup ("x-fans daily update"), and this should not be the one exception. -->
+    (if:$x_fans's "username" is not "")[
+      (display:"x-fans achievement money")
+      (display:"x-fans achievement rank")
+    ]
+  ]]
+}
+
+
+:: x-fans achievements on upload [xfans_on_upload]
+{
+  <!-- §5a Presentation. "bait" is the rating carried by the title style the player chose at upload:
+       0 is honest, 3 is the most shameless option in $xfans_title_styles. Read the top of the registry
+       rather than hardcoding 3, so a mod that registers a baitier style still trips this correctly. -->
+  (set:_maxbait to 3)
+  (if:$xfans_title_styles is an array)[
+    (for: each _st, ...$xfans_title_styles)[
+      (if:(datanames:_st) contains "bait")[(if:(_st's "bait") > _maxbait)[(set:_maxbait to _st's "bait")]]
+    ]
+  ]
+  (if:$xfans_event is a datamap)[
+    (set:_pl to $xfans_event's "payload")
+    (if:(datanames:_pl) contains "bait")[
+      (if:(_pl's "bait") >= _maxbait)[(achievement:"clickbait-xfans")]
+    ]
+  ]
+  (display:"x-fans achievement money")
+}
+
+
+:: x-fans achievements on whale spawn [xfans_on_whale_spawn]
+{
+  (achievement:"whale-watching-xfans")
+}
+
+
+:: x-fans achievements on whale state [xfans_on_whale_state]
+{
+  <!-- §5a The two ends of a parasocial relationship. PATRON is the reward for feeding someone who was
+       always going to want more; HATER is what happens when you stop. Hater is hidden, because it is a
+       thing that happens TO you rather than a thing to go and collect. -->
+  (if:$xfans_event is a datamap)[
+    (set:_pl to $xfans_event's "payload")
+    (if:(datanames:_pl) contains "to")[
+      (if:(_pl's "to") is "patron")[(achievement:"patron-xfans")]
+      (if:(_pl's "to") is "hater")[(achievement:"whale-hater-xfans")]
+    ]
+  ]
+}
+
+
+:: x-fans achievements on gfe [xfans_on_gfe_started]
+{
+  (achievement:"gfe-xfans")
+}
+
+
+:: x-fans achievements on service [xfans_on_service_done]
+{
+  (achievement:"service-done-xfans")
+  (display:"x-fans achievement money")
+}
+
+
+:: x-fans achievements on stream [xfans_on_stream_end]
+{
+  <!-- §5a Streaming. Going live at all is the first one; the rest are about how the night ended.
+       "finished" is the natural end - his bar filled - and is the only ending the player neither chooses
+       nor loses, which is why it is the one worth marking rather than a tier or a tip total.
+       "walked" is its opposite and is hidden: nobody sets out to earn it. -->
+  (achievement:"on-air-xfans")
+  (if:$xfans_event is a datamap)[
+    (set:_pl to $xfans_event's "payload")
+    (set:_end to (cond:(datanames:_pl) contains "ending", _pl's "ending", ""))
+    (set:_priv to ((datanames:_pl) contains "private" and (_pl's "private") is true))
+    (if:_end is "finished")[(achievement:"standing-ovation-xfans")]
+    (if:_priv)[
+      (if:(a:"finished","clean") contains _end)[(achievement:"private-show-xfans")]
+      (if:_end is "walked")[(achievement:"whale-walked-xfans")]
+    ]
+  ]
+  (display:"x-fans achievement money")
+}

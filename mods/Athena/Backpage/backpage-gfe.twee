@@ -1,0 +1,233 @@
+:: backpage gfe notes
+{
+<!-- GFE (girlfriend experience): a four-beat date, then bedroom sex at his place.
+
+     LAYOUT — the base two-column screen `(screen: RIGHT, CENTRE)`:
+       • CENTRE = the venue image (backpage_gfe_venue_img) + narration + choices, in the
+         standard <image|/<text|/<options| scaffold (same as the bedroom/sex scenes).
+       • RIGHT  = `backpage gfe rightbar` (backpage-status.twee): day + location, then the
+         client's portrait and the live chemistry meter stacked under "Out on a Date".
+
+     CHEMISTRY — $backpage_gfe_chem (0–100, starts 50) is swung each beat by how well your
+     approach fits his archetype (backpage_gfe_chem_delta: +14 liked / +5 neutral / −12 disliked).
+     Each choice redraws the sidebar meter in place via (replace:?chemmeter). At the end it seeds
+     his STARTING satisfaction in the sex (chem 80 → starts at 8), handled in `backpage sex start`.
+
+     Beats: 1 arrival → 2 over drinks → SIGNATURE (archetype set piece, cash/gift/regular bonus on
+     a win) → 3 the spark → his place → `backpage sex start`.
+     Fail: chem ≤ 15 after any beat → `backpage gfe fail` (he leaves, no pay, 1★, rep −4).
+
+     Links read the story var $backpage_gfe_arch and literal traits only (no temp-var closures).
+     Each beat sets $backpage_gfe_next; every "Continue" routes through `backpage gfe advance`,
+     which does the fail check then jumps to the next beat via (cs:). -->
+}
+
+:: backpage gfe start
+{
+  (set:$backpage_gfe_chem to 50)
+  (set:$backpage_gfe_bonus to 0)
+  (set:$backpage_gfe_regular_won to false)
+  (set:$backpage_gfe_active to true)
+  <!-- Nested guards (not an eager `and`) so (datanames:) never runs on a non-datamap. -->
+  (set:$backpage_gfe_arch to "gentleman")
+  (if:$backpage_active is a datamap)[(if:(datanames:$backpage_active) contains "archetype")[(set:$backpage_gfe_arch to $backpage_active's "archetype")]]
+  <!-- Time of day for every line of this date's prose. A GFE booking can be daytime or
+       evening, and the whole scene used to be written as an evening regardless, so a
+       daytime booking advertised (and narrated) a night out that wasn't happening.
+       Frontpage dates deliberately stay on the evening wording: they occupy the daytime
+       planner slot but are written as the dinner-date fantasy, and re-toning the dating
+       mod is a separate call. -->
+  (set:$backpage_gfe_slot to "evening")
+  (unless:$fp_date_active is true)[
+    (if:$backpage_active is a datamap)[(if:(datanames:$backpage_active) contains "slot")[(set:$backpage_gfe_slot to $backpage_active's "slot")]]
+  ]
+  (set:$current_location to "Out on a Date")
+  (cs:"backpage gfe scene 1")
+}
+
+<!-- Shared fail-check + router. Called by every beat's "Continue" link. -->
+:: backpage gfe advance
+{
+  (if:$backpage_gfe_chem <= 15)[
+    (cs:(cond:$fp_date_active is true, "frontpage date fail", "backpage gfe fail"))
+  ](else:)[
+    (cs:$backpage_gfe_next)
+  ]
+}
+
+<!-- ─────────────────────────── BEAT 1: arrival ─────────────────────────── -->
+:: backpage gfe scene 1
+{
+  (set:$backpage_gfe_next to "backpage gfe scene 2")
+  (screen: "backpage gfe rightbar", [{
+    [(pic:(cond:$fp_date_active is true, $fp_date_venue_img, (backpage_gfe_venue_img: $backpage_gfe_arch)))]<image|
+    [
+      <mark>(print:$npc's "name")</mark>, your date for the (print:(cond:$backpage_gfe_slot is "daytime","afternoon","evening")).(nl:1)
+      (print:(backpage_gfe_narration: $backpage_gfe_arch, 1, $backpage_gfe_slot))
+    ]<text|
+    [|gfeopts>[<div class='options'>
+      (link:"Ask about him and really listen")[
+        (set:$backpage_gfe_chem to (max:0, (min:100, $backpage_gfe_chem + (backpage_gfe_chem_delta: $backpage_gfe_arch, "attentive"))))(replace:?chemmeter)[(display:"backpage gfe chem bar")]
+        (replace:?gfeopts)[(nl:1)(print:(backpage_gfe_line: $backpage_gfe_arch, "attentive", $backpage_gfe_slot))(nl:2)<div class='options'>(link:"Continue")[(display:"backpage gfe advance")]</div>]
+      ]
+      (link:"Own the room — poised and self-assured")[
+        (set:$backpage_gfe_chem to (max:0, (min:100, $backpage_gfe_chem + (backpage_gfe_chem_delta: $backpage_gfe_arch, "confident"))))(replace:?chemmeter)[(display:"backpage gfe chem bar")]
+        (replace:?gfeopts)[(nl:1)(print:(backpage_gfe_line: $backpage_gfe_arch, "confident", $backpage_gfe_slot))(nl:2)<div class='options'>(link:"Continue")[(display:"backpage gfe advance")]</div>]
+      ]
+      (link:"Be warm, sweet, a little shy")[
+        (set:$backpage_gfe_chem to (max:0, (min:100, $backpage_gfe_chem + (backpage_gfe_chem_delta: $backpage_gfe_arch, "sweet"))))(replace:?chemmeter)[(display:"backpage gfe chem bar")]
+        (replace:?gfeopts)[(nl:1)(print:(backpage_gfe_line: $backpage_gfe_arch, "sweet", $backpage_gfe_slot))(nl:2)<div class='options'>(link:"Continue")[(display:"backpage gfe advance")]</div>]
+      ]
+    </div>]]<options|
+  }])
+}
+
+<!-- ────────────────────────── BEAT 2: over drinks ────────────────────────── -->
+:: backpage gfe scene 2
+{
+  (set:$backpage_gfe_next to "backpage gfe signature")
+  (screen: "backpage gfe rightbar", [{
+    [(pic:(cond:$fp_date_active is true, $fp_date_venue_img, (backpage_gfe_venue_img: $backpage_gfe_arch)))]<image|
+    [(print:(backpage_gfe_narration: $backpage_gfe_arch, 2, $backpage_gfe_slot))]<text|
+    [|gfeopts>[<div class='options'>
+      (link:"Tease him, keep it playful")[
+        (set:$backpage_gfe_chem to (max:0, (min:100, $backpage_gfe_chem + (backpage_gfe_chem_delta: $backpage_gfe_arch, "flirty"))))(replace:?chemmeter)[(display:"backpage gfe chem bar")]
+        (replace:?gfeopts)[(nl:1)(print:(backpage_gfe_line: $backpage_gfe_arch, "flirty", $backpage_gfe_slot))(nl:2)<div class='options'>(link:"Continue")[(display:"backpage gfe advance")]</div>]
+      ]
+      (link:"Draw him out, hang on his words")[
+        (set:$backpage_gfe_chem to (max:0, (min:100, $backpage_gfe_chem + (backpage_gfe_chem_delta: $backpage_gfe_arch, "attentive"))))(replace:?chemmeter)[(display:"backpage gfe chem bar")]
+        (replace:?gfeopts)[(nl:1)(print:(backpage_gfe_line: $backpage_gfe_arch, "attentive", $backpage_gfe_slot))(nl:2)<div class='options'>(link:"Continue")[(display:"backpage gfe advance")]</div>]
+      ]
+      (link:"Get suggestive about later")[
+        (set:$backpage_gfe_chem to (max:0, (min:100, $backpage_gfe_chem + (backpage_gfe_chem_delta: $backpage_gfe_arch, "forward"))))(replace:?chemmeter)[(display:"backpage gfe chem bar")]
+        (replace:?gfeopts)[(nl:1)(print:(backpage_gfe_line: $backpage_gfe_arch, "forward", $backpage_gfe_slot))(nl:2)<div class='options'>(link:"Continue")[(display:"backpage gfe advance")]</div>]
+      ]
+    </div>]]<options|
+  }])
+}
+
+<!-- ─────────────────── BEAT 3: the signature moment ─────────────────────
+     Archetype-specific set piece. Three approaches map to a hidden tier (win / ok / fail); the
+     slot→tier arrangement varies per archetype so the winning line isn't always in the same
+     place. A win banks a bonus (cash, a gift, or making him a regular) and a big chemistry swing. -->
+:: backpage gfe signature
+{
+  (set:$backpage_gfe_next to "backpage gfe scene 3")
+  (screen: "backpage gfe rightbar", [{
+    [(pic:(cond:$fp_date_active is true, $fp_date_venue_img, (backpage_gfe_venue_img: $backpage_gfe_arch)))]<image|
+    [(print:(backpage_gfe_sig_intro: $backpage_gfe_arch, $backpage_gfe_slot))]<text|
+    [|gfeopts>[<div class='options'>
+      (link:(backpage_gfe_sig_label: $backpage_gfe_arch, 1))[(set:$backpage_gfe_sig_pick to 1)(display:"backpage gfe sig resolve")]
+      (link:(backpage_gfe_sig_label: $backpage_gfe_arch, 2))[(set:$backpage_gfe_sig_pick to 2)(display:"backpage gfe sig resolve")]
+      (link:(backpage_gfe_sig_label: $backpage_gfe_arch, 3))[(set:$backpage_gfe_sig_pick to 3)(display:"backpage gfe sig resolve")]
+    </div>]]<options|
+  }])
+}
+
+:: backpage gfe sig resolve
+{
+  (set:_bpv_tier to (backpage_gfe_sig_tier: $backpage_gfe_arch, $backpage_gfe_sig_pick))
+  (set:_bpv_d to (cond: _bpv_tier is "win", 20, _bpv_tier is "ok", 6, -16))
+  (set:$backpage_gfe_chem to (max:0, (min:100, $backpage_gfe_chem + _bpv_d)))
+  (if:_bpv_tier is "win")[
+    (set:$backpage_gfe_bonus to $backpage_gfe_bonus + (backpage_gfe_sig_bonus: $backpage_gfe_arch))
+    (if:(backpage_gfe_sig_regular: $backpage_gfe_arch))[(display:"backpage gfe make regular")]
+  ]
+  (replace:?chemmeter)[(display:"backpage gfe chem bar")]
+  (replace:?gfeopts)[
+    (nl:1)(print:(backpage_gfe_sig_line: $backpage_gfe_arch, _bpv_tier, $backpage_gfe_slot))(nl:2)
+    <div class='options'>(link:"Continue")[(display:"backpage gfe advance")]</div>
+  ]
+}
+
+<!-- Record him as a regular on a connection-win (forward-compatible with the regulars system).
+     Dedup by name; keep the client's name + archetype for later. -->
+:: backpage gfe make regular
+{
+  (if:$backpage is a datamap)[
+    (unless:(datanames:$backpage) contains "regulars")[(set:$backpage's "regulars" to (a:))]
+    (set:_bpv_nm to (cond:(datanames:$npc) contains "name", $npc's "name", ""))
+    (set:_bpv_dupe to false)
+    (for: each _r, ...$backpage's "regulars")[(if:(datanames:_r) contains "name" and _r's "name" is _bpv_nm)[(set:_bpv_dupe to true)]]
+    (unless:_bpv_dupe or _bpv_nm is "")[
+      (set:$backpage's "regulars" to it + (a:(dm:"name", _bpv_nm, "archetype", $backpage_gfe_arch, "since_day", $day)))
+      (set:$backpage_gfe_regular_won to true)
+    ]
+  ]
+}
+
+<!-- ───────────────────────── BEAT 4: the spark ───────────────────────── -->
+:: backpage gfe scene 3
+{
+  <!-- A Frontpage date ends the night as a DATE (→ affection), not a paid his-place hookup. -->
+  (set:$backpage_gfe_next to (cond:$fp_date_active is true, "frontpage date finish", "backpage gfe his place"))
+  (screen: "backpage gfe rightbar", [{
+    [(pic:(cond:$fp_date_active is true, $fp_date_venue_img, (backpage_gfe_venue_img: $backpage_gfe_arch)))]<image|
+    [(print:(backpage_gfe_narration: $backpage_gfe_arch, 3, $backpage_gfe_slot))]<text|
+    [|gfeopts>[<div class='options'>
+      (link:"Look up at him and let him lead")[
+        (set:$backpage_gfe_chem to (max:0, (min:100, $backpage_gfe_chem + (backpage_gfe_chem_delta: $backpage_gfe_arch, "deferential"))))(replace:?chemmeter)[(display:"backpage gfe chem bar")]
+        (replace:?gfeopts)[(nl:1)(print:(backpage_gfe_line: $backpage_gfe_arch, "deferential", $backpage_gfe_slot))(nl:2)<div class='options'>(link:"Continue")[(display:"backpage gfe advance")]</div>]
+      ]
+      (link:"Whisper exactly what you want to do to him")[
+        (set:$backpage_gfe_chem to (max:0, (min:100, $backpage_gfe_chem + (backpage_gfe_chem_delta: $backpage_gfe_arch, "flirty"))))(replace:?chemmeter)[(display:"backpage gfe chem bar")]
+        (replace:?gfeopts)[(nl:1)(print:(backpage_gfe_line: $backpage_gfe_arch, "flirty", $backpage_gfe_slot))(nl:2)<div class='options'>(link:"Continue")[(display:"backpage gfe advance")]</div>]
+      ]
+      (link:"Tell him you've had a wonderful " + (cond:$backpage_gfe_slot is "daytime", "afternoon", "night"))[
+        (set:$backpage_gfe_chem to (max:0, (min:100, $backpage_gfe_chem + (backpage_gfe_chem_delta: $backpage_gfe_arch, "sweet"))))(replace:?chemmeter)[(display:"backpage gfe chem bar")]
+        (replace:?gfeopts)[(nl:1)(print:(backpage_gfe_line: $backpage_gfe_arch, "sweet", $backpage_gfe_slot))(nl:2)<div class='options'>(link:"Continue")[(display:"backpage gfe advance")]</div>]
+      ]
+    </div>]]<options|
+  }])
+}
+
+<!-- ─────────────────────────── his place → bedroom ─────────────────────────── -->
+:: backpage gfe his place
+{
+  (set:$current_location to "His Place")
+  (screen: "backpage gfe rightbar", [{
+    [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+    [
+      (set:_bpv_c to $backpage_gfe_chem)
+      <!-- Set inside the hook, not before the (screen:), or they die on the way in.
+           Two words, not one: the evening path has to keep the exact wording it shipped
+           with, so a line that said "night" still says "night" and only the daytime
+           variant is new. -->
+      (set:_bpv_span to (cond:$backpage_gfe_slot is "daytime", "afternoon", "evening"))
+      (set:_bpv_period to (cond:$backpage_gfe_slot is "daytime", "afternoon", "night"))
+      (if:_bpv_c >= 78)[The (print:_bpv_period) was electric. He can barely keep his hands off you as he leads you inside, already half-gone for you.]
+      (if:_bpv_c >= 55 and _bpv_c < 78)[The date went beautifully; he's warm and eager, a hand at the small of your back as he shows you in.]
+      (if:_bpv_c >= 32 and _bpv_c < 55)[It was a pleasant enough (print:_bpv_span), and he's plainly keen as he unlocks the door.]
+      (if:_bpv_c < 32)[It was a stiff, slightly awkward (print:_bpv_period), but he still wants what he paid for as he lets you in.]
+    ]<text|
+    [<div class='options'>(link:"Take him to bed 🛏️")[(set:$backpage_gfe_active to false)(cs:"backpage sex start")]</div>]<options|
+  }])
+}
+
+<!-- ─────────────────────── date collapses (chem too low) ─────────────────────── -->
+:: backpage gfe fail
+{
+  (set:$backpage_gfe_active to false)
+  (set:$backpage_gfe_bonus to 0)
+  (set:$backpage_gfe_regular_won to false)
+  (set:$current_location to "Out on a Date")
+  (set:$backpage_stars to 1)
+  (if:$backpage is a datamap)[
+    (set:$backpage's "gigs_done" to it + 1)
+    (set:$backpage's "rating" to (cond: $backpage's "gigs_done" <= 1, 1, ($backpage's "rating" * 4 + 1) / 5))
+    (set:$backpage's "rep" to (max:0, $backpage's "rep" - 4))
+    (set:$backpage's "active" to "")
+  ]
+  (screen: "backpage gfe rightbar", [{
+    [(pic:(cond:$fp_date_active is true, $fp_date_venue_img, (backpage_gfe_venue_img: $backpage_gfe_arch)))]<image|
+    [
+      (print:(backpage_gfe_fail_line: $backpage_gfe_arch, $backpage_gfe_slot))(nl:2)
+      The (print:(cond:$backpage_gfe_slot is "daytime","afternoon","evening"))'s over before it began. No second location, no envelope, just the walk home.(nl:2)
+      <div class='bp-card bp-card--req'>
+        <span class='bp-card-h'>💔 Date over</span>
+        <span>He walked. You earned nothing and picked up a ★☆☆☆☆ review.</span>
+      </div>
+    ]<text|
+    [<div class='options'>(link:"Head home")[(set:$backpage_active to "")(cs:"advance time")]</div>]<options|
+  }])
+}

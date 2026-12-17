@@ -1,0 +1,264 @@
+:: backpage plaza notes
+{
+<!-- PHASE 5 / INCREMENT 5 - Aphrodite Plaza sub-hub. Reached by travelling to the park venue
+     (backpage venue routes "park" here). Aphrodite is Summer City's governing AI; here she's the
+     working girls' patron and her statue is their shrine.
+       plaza    - the hub (statue / toilets / jog by day / work after dark)
+       statue   - the nightly BLESSING (halves cop + bad-client odds this shift; the night loop reads
+                  $bp_night's "blessing") + the evolving shrine wall (backpage_shrine_wall macro)
+       toilets  - the gloryhole (anonymous, cheap, low exposure, HIGH corruption) + handbag outfit-change
+       jog      - a daytime fitness-XP activity
+     The treeline is a cheap outdoor work destination (a "treeline" token on the park venue). -->
+}
+
+:: backpage plaza
+{
+  (set:$current_location to "Aphrodite Plaza")
+  (set:$bp_here to "park")
+  (display:"bp ambience outdoor")
+  (set:_bpv_night to $time >= 3)
+  (set:_bpv_img to (cond:_bpv_night, "places/downtown/aphrodite_plaza/plaza_night.jpg", "places/downtown/aphrodite_plaza/plaza_day.jpg"))
+  (set:_bpv_blessed to false)
+  (if:$backpage is a datamap)[(if:(datanames:$backpage) contains "blessing")[(if:$backpage's "blessing" is true)[(set:_bpv_blessed to true)]]]
+  (if:$bp_night is a datamap)[(if:(datanames:$bp_night) contains "blessing")[(if:$bp_night's "blessing" is true)[(set:_bpv_blessed to true)]]]
+  (set:_bpv_canwork to _bpv_night and (get_escort:) >= 1)
+  <!-- First night at the plaza, Raven finds you here (the girls' turf) and inducts you. Tied to THIS
+       place, not to arriving Downtown, so a legit job never trips her intro. She sets met_raven. -->
+  (set:_bpv_metraven to false)
+  (if:$backpage is a datamap)[(if:$backpage's "met_raven" is true)[(set:_bpv_metraven to true)]]
+  <!-- Raven only inducts a girl. A male player at night just sees the square (his girl/Raven/work
+       links below are all gated), never the first-meeting cutscene. -->
+  (if:_bpv_night and not _bpv_metraven and (bp_dosed:))[(gt:"backpage raven intro")]
+  (if:_bpv_metraven or not _bpv_night or not (bp_dosed:))[(screen:"location and time", [{
+    [(pic:_bpv_img)]<image|
+    [
+      <h3>Aphrodite Plaza</h3>
+      <small>The city's AI goddess presides over the square from her fountain. By day it's just a park. After dark it's where the working girls gather, leave their marks, and look out for one another under her gaze.(if:_bpv_blessed)[ Her blessing is on you tonight.]</small>
+    ]<text|
+    [
+      <div class='options'>
+        (link:"Approach the statue")[(cs:"backpage plaza statue")]
+        (link:"The toilets 🚻")[(cs:"backpage plaza toilets")]
+        (link:"The free clinic 🩺")[(cs:"backpage clinic")]
+        (if:not _bpv_night)[(if:$backpage's "jog_day" is $day)[<small>You've already had your run today; your legs are done.</small>](else:)[(link:"Jog the park 🏃")[(cs:"backpage plaza jog")]]]
+        (if:_bpv_canwork)[(link:"Work the plaza after dark 🌙")[(set:$bp_venue_id to "park")(cs:"backpage night begin")]]
+        <!-- The working girls gather at the fountain after dark: gossip, the word on the street, and
+             camaraderie you can build. -->
+        (if:_bpv_night)[(link:"Catch up with the girls 💬")[(cs:"backpage plaza girls")]]
+        <!-- Raven's ongoing arc: catch up with her after dark once she's inducted you; head to The Roost
+             once you two have opened it. -->
+        (if:_bpv_metraven and _bpv_night)[(link:"Find Raven 🖤")[(cs:"backpage raven hangout")]]
+        (if:_bpv_metraven)[(if:$backpage's "club_open" is true)[(link:"Head to The Roost 🕊️")[(set:$bp_venue_id to "club")(cs:"backpage raven club")]]]
+        (link:"Back to Downtown")[(cs:"backpage downtown")]
+      </div>
+    ]<options|
+  }])]
+}
+
+:: backpage plaza statue
+{
+  (display:"bp ambience outdoor")
+  (set:_bpv_night to $time >= 3)
+  (set:_bpv_img to (cond:_bpv_night, "places/downtown/aphrodite_plaza/statue_night.jpg", "places/downtown/aphrodite_plaza/statue_day.jpg"))
+  (set:_bpv_blessed to false)
+  (if:$backpage is a datamap)[(if:(datanames:$backpage) contains "blessing")[(if:$backpage's "blessing" is true)[(set:_bpv_blessed to true)]]]
+  (if:$bp_night is a datamap)[(if:(datanames:$bp_night) contains "blessing")[(if:$bp_night's "blessing" is true)[(set:_bpv_blessed to true)]]]
+  (screen:"location and time", [{
+    [(pic:_bpv_img)]<image|
+    [
+      <h3>The Statue of Aphrodite</h3>
+      <small>(if:_bpv_night)[After dark she wakes: the marble shimmers into a hologram, violet hair drifting like a nebula, watching over her girls.](else:)[Marble and chrome, serene above the fountain. Offerings and folded notes crowd her feet.]</small>
+      (print:(backpage_shrine_wall:))
+    ]<text|
+    [
+      <div class='options'>
+        (if:_bpv_blessed)[<small>You already carry her blessing tonight.</small>(nl:1)]
+        (if:not _bpv_blessed)[(link:"Leave an offering ($30) for her blessing 💋")[(cs:"backpage plaza bless")]]
+        (link:"Back to the plaza")[(cs:"backpage plaza")]
+      </div>
+    ]<options|
+  }])
+}
+
+:: backpage plaza bless
+{
+  (set:_bpv_cost to 30)
+  (if:(money:) < _bpv_cost)[
+    (screen:"location and time", [{
+      [(pic:"places/downtown/aphrodite_plaza/statue_night.jpg")]<image|
+      [<h3>Not enough</h3>You dig through your bag but come up short. She only smiles.]<text|
+      [<div class='options'>(link:"Back to the statue")[(cs:"backpage plaza statue")]</div>]<options|
+    }])
+  ]
+  (if:(money:) >= _bpv_cost)[
+    (pay_money: _bpv_cost)
+    <!-- Set the blessing for the next fresh night (begin consumes it), AND for a live night in
+         progress so it takes effect this shift. -->
+    (if:$backpage is a datamap)[(set:$backpage's "blessing" to true)]
+    (if:$bp_night is a datamap)[(if:(datanames:$bp_night) contains "day")[(if:$bp_night's "day" is $day)[(if:not ($bp_night's "ended" is true))[(set:$bp_night's "blessing" to true)]]]]
+    (screen:"location and time", [{
+      [(pic:"places/downtown/aphrodite_plaza/statue_night.jpg")]<image|
+      [
+        <h3>Blessed</h3>
+        You tuck the notes under the lip of her fountain and press two fingers to your lips, then to her cold marble foot. Something in your chest loosens. Tonight the wrong ones look right past you, and luck runs your way.(nl:1)
+        <small>Aphrodite's blessing is on you: cops and dangerous johns are far less likely this shift.</small>
+      ]<text|
+      [<div class='options'>(link:"Back to the plaza")[(cs:"backpage plaza")]</div>]<options|
+    }])
+  ]
+}
+
+<!-- Status icon by the NAME, next to the 💊 / Strain icons (the [mod_status] tag renders right after
+     the base emoji row). Shows a blessing marker while one is active; hover for what it does. -->
+:: backpage blessing status [mod_status]
+{
+  (set:_bpv_bless to false)
+  (if:$backpage is a datamap)[(if:(datanames:$backpage) contains "blessing")[(if:$backpage's "blessing" is true)[(set:_bpv_bless to true)]]]
+  (if:$bp_night is a datamap)[(if:(datanames:$bp_night) contains "blessing")[(if:$bp_night's "blessing" is true)[(set:_bpv_bless to true)]]]
+  (if:_bpv_bless)[
+    (print:" ")
+    (show_tooltip:[🙏],[Aphrodite's blessing is on you tonight. Cops and dangerous johns keep their distance this shift.])
+  ]
+}
+
+<!-- A blessing lasts only the night you buy it. Sleeping clears any leftover blessing so it never
+     lingers into the next day (the live-night copy would otherwise read stale by morning, showing you
+     blessed when you're not). -->
+:: backpage blessing daily [advance_day_pre]
+{
+  (if:$backpage is a datamap)[(if:(datanames:$backpage) contains "blessing")[(set:$backpage's "blessing" to false)]]
+  (if:$bp_night is a datamap)[(if:(datanames:$bp_night) contains "blessing")[(set:$bp_night's "blessing" to false)]]
+}
+
+:: backpage plaza toilets
+{
+  (set:$bp_amb to "city ambience")(display:"bp ambience")
+  (set:_bpv_night to $time >= 3)
+  (set:_bpv_hasbag to not ($handbag is 0 or $handbag is "none" or $handbag is ""))
+  (set:_bpv_tired to false)
+  (if:$bp_night is a datamap)[(if:(datanames:$bp_night) contains "energy")[(if:$bp_night's "energy" < 2)[(set:_bpv_tired to true)]]]
+  (screen:"location and time", [{
+    [(pic:"places/downtown/aphrodite_plaza/toilets_interior.jpg")]<image|
+    [
+      <h3>The Plaza Toilets</h3>
+      <small>A grim concrete block: one bulb, cracked tiles, and a hole worked through the partition of the end stall. Anonymous, cheap, and nobody's watching. The girls change in here between clients.</small>
+      (if:$backpage is a datamap and $backpage's "corruption" >= 10)[(nl:1)<small><i>(print:(backpage_corr_line: "hole", $backpage's "corruption"))</i></small>]
+    ]<text|
+    [
+      <div class='options'>
+        (if:_bpv_night)[(link:"Work the hole 🕳️")[(cs:"backpage plaza gloryhole begin")]]
+        (if:_bpv_hasbag)[(link:"Change your outfit 👜")[(set:$location_params to (dm:"home","backpage plaza toilets","change clothes",true))(cs:"handbag wardrobe enter")]]
+        (link:"Back to the plaza")[(cs:"backpage plaza")]
+      </div>
+    ]<options|
+  }])
+}
+
+<!-- ══════════════════════ THE HOLE — a bj-only work loop ══════════════════════
+     Work the gloryhole like a street venue: an energy-capped run of anonymous blowjobs. Reuses the
+     night's fitness-derived energy tank (shared with the street loop, so it persists across the
+     evening) and the shipped bj act; the settle routes back here to serve the next one. -->
+
+<!-- Start or continue a hole session (same fresh/continue rules as `backpage night begin`). -->
+:: backpage plaza gloryhole begin
+{
+  <!-- Female-only: the hole is escort work like any other. -->
+  (if:not (bp_dosed:))[(set:$bp_gate_kind to "work")(set:$bp_gate_back to "backpage plaza toilets")(gt:"bp female gate")]
+  (set:_bpv_fresh to true)
+  (if:$bp_night is a datamap)[(if:(datanames:$bp_night) contains "day")[(if:$bp_night's "day" is $day)[
+    (set:_bpv_ended to false)
+    (if:(datanames:$bp_night) contains "ended")[(if:$bp_night's "ended" is true)[(set:_bpv_ended to true)]]
+    (if:not _bpv_ended)[(set:_bpv_fresh to false)]
+  ]]]
+  (if:_bpv_fresh)[
+    (set:_bpv_bless to false)
+    (if:$backpage is a datamap)[(if:(datanames:$backpage) contains "blessing")[(if:$backpage's "blessing" is true)[(set:_bpv_bless to true)(set:$backpage's "blessing" to false)]]]
+    (set:_bpv_emax to (max:4, (get_fitness:"level") + 2))
+    (set:$bp_night to (dm:
+      "day", $day, "venue", "park", "clients", 0,
+      "energy", _bpv_emax, "energy_max", _bpv_emax, "ended", false,
+      "look", (backpage_look_tier:), "blessing", _bpv_bless
+    ))
+  ]
+  (set:$bp_night's "venue" to "park")
+  (cs:"backpage plaza gloryhole work")
+}
+
+<!-- The hub: kneel for the next one, or get up. Energy is the cap (each gig spends it in the settle). -->
+:: backpage plaza gloryhole work
+{
+  (set:$current_location to "The Plaza Toilets")
+  (set:$bp_amb to "city ambience")(display:"bp ambience")
+  (set:_bpv_energy to (cond: $bp_night is a datamap and (datanames:$bp_night) contains "energy", $bp_night's "energy", 0))
+  (set:_bpv_clients to (cond: $bp_night is a datamap and (datanames:$bp_night) contains "clients", $bp_night's "clients", 0))
+  (set:_bpv_spent to _bpv_energy < 2)
+  (screen:"location and time", [{
+    [(pic:"places/downtown/aphrodite_plaza/toilets_interior.jpg")]<image|
+    [
+      <h3>🕳️ The Hole</h3>
+      <small>Energy: <b>(print:_bpv_energy)</b> ⚡(if:_bpv_clients > 0)[ &nbsp;·&nbsp; <b>(print:_bpv_clients)</b> served at the wall tonight].</small>(nl:2)
+      <small><i>(print:(backpage_corr_line: "hole", $backpage's "corruption"))</i></small>
+    ]<text|
+    [
+      (if:_bpv_spent)[
+        <small>Your jaw aches and your knees are done. Time to get up.</small>(nl:1)
+        <div class='options'>(link:"Get up and go 💤")[(cs:"backpage plaza toilets")]</div>
+      ]
+      (unless:_bpv_spent)[
+        <div class='options'>
+          (link:"Kneel for the next one 🕳️")[(cs:"backpage plaza gloryhole gig")]
+          (link:"Get up and leave")[(cs:"backpage plaza toilets")]
+        </div>
+      ]
+    ]<options|
+  }])
+}
+
+<!-- One anonymous, faceless bj: no screening, no portrait. Cheap fee, low exposure, HIGH corruption.
+     Reuses the shipped blowjob act; the settle handles the "gloryhole" destination and loops back here. -->
+:: backpage plaza gloryhole gig
+{
+  (set:$npc_type to "single")
+  (display:"generate random guy")
+  (set:$npc's "tags" to it + (a:"fuckboy"))
+  <!-- Corruption payoff: the more shameless you've gotten, the harder you work the hole (faster turnover,
+       no hesitation), so the anonymous money climbs with your corruption tier. -->
+  (set:_bpv_gh_fee to 25 + ((backpage_corr_tier: $backpage's "corruption") * 6))
+  (set:$bp_client to (dm:
+    "arch", "fuckboy", "cop", false, "bad", false, "price", _bpv_gh_fee,
+    "condom", false, "haggled", true, "walked", false,
+    "dest", "gloryhole", "act", "bj", "tells", ""
+  ))
+  (set:$backpage_active to (dm:
+    "id", "street", "archetype", "fuckboy", "act", "bj", "fee", _bpv_gh_fee,
+    "generosity", (backpage_arch_generosity: "fuckboy")
+  ))
+  (set:$scene_events_bp to (a:))
+  (set:$bp_street_gig to true)
+  (set:$backpage_gfe_bonus to 0)
+  (set:$backpage_gfe_regular_won to false)
+  (cs:"backpage bj start")
+}
+
+:: backpage plaza jog
+{
+  (display:"bp ambience outdoor")
+  (set:_bpv_xp to (twist:30,50))
+  <!-- Once per day; the plaza hub hides the link after this. "float" so the +XP card renders into the
+       notification stack and survives the (screen:) redraw below. -->
+  (set:$backpage's "jog_day" to $day)
+  (gainxp:"fitness", _bpv_xp, "float")
+  (screen:"location and time", [{
+    [(pic:"places/downtown/aphrodite_plaza/plaza_day.jpg")]<image|
+    [
+      <h3>A lap of the park</h3>
+      You leave your heels in your bag, tie your hair back off your face, and set off along the shaded paths that ring the square. (either:
+        "The morning air is still cool under the trees, and for a while it's just your breath and the slap of your feet on the path.",
+        "Sprinklers hiss over the grass and a couple of joggers nod as they pass, the city not quite awake yet.",
+        "The fountain throws up a fine mist as you loop past it, and Aphrodite's holographic gaze seems to follow you all the way around the square."
+      )(nl:2)
+      You push until your lungs burn and the endless noise in your head finally goes quiet, until there's nothing left but the rhythm of it, one stride after another. By the time you slow to a walk you're soaked through and grinning, blood singing in your ears. Whatever else the day holds, you've earned this much: a body that's yours, doing exactly what you ask of it.
+    ]<text|
+    [<div class='options'>(link:"Back to the plaza")[(cs:"backpage plaza")]</div>]<options|
+  }])
+}

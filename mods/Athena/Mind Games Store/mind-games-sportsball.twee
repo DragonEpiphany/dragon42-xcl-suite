@@ -1,0 +1,117 @@
+<!-- Sportsball: the fifth bespoke Mind Games minigame, and the FIRST real-time one. Frame, skip
+     links, keyboard, the rAF lifecycle, the accessibility fallback and the win / lose hand-back all
+     come from the arcade harness.
+
+     The record's joke is that the game has no idea what sport it is. Everything is "sports points"
+     on the "sportsfield" against "the other sports team", and the blurb manages an entire paragraph
+     of sports enthusiasm without naming a single rule. The commentary keeps that up.
+
+     Its interrupt passage - since removed with the rest, see the 1.4.0 changelog - was all
+     split-second judgement: "Initiate a well-timed defensive move" against "Initiate a mistimed
+     defensive move". That is what told us the game is timing, and the bespoke version is built
+     around it.
+
+     First game to declare "realtime", so the harness withholds the play link when base's
+     "Real Time Minigames: Disabled" is set and sends the player through the skill check instead.
+
+     Also the first to hang its skill check on FITNESS rather than intellect. A sports game whose
+     stat is book learning would be odd, and fitness widens the target band, so the stat the check
+     advertises is the stat that helps you play. -->
+:: play videogames sportsball
+{
+  (set:$blackjack_params to (dm:
+    "challenge","The other sports team.",
+    "skill check","fitness",
+    "skill check difficulty",(cond:$game's "difficulty" is "easy",30,$game's "difficulty" is "medium",50,$game's "difficulty" is "hard",80,50),
+    "bad icon","😖",
+    "good icon","🏆",
+    "good action","win at sports",
+    "bad action","lose at sports",
+    "difficulty factor","your fitness, and your sense of timing",
+    "result passage","play videogames result"
+  ))
+  (set:$mg_sb_config to (dm:
+    "plays",(cond:$game's "difficulty" is "easy",10,$game's "difficulty" is "hard",14,12),
+    "fitness",(get_fitness:)
+  ))
+  (cs:"mind games sportsball initialize")
+}
+
+
+:: mind games sportsball initialize
+{
+<style id="mgsb-style">
+  .mg-arcade-sportsball {
+    background: radial-gradient(ellipse at 50% 0%, #14431f 0%, #0c2a14 55%, #05130a 100%);
+  }
+  .mg-arcade-sportsball #mg-arcade-title {
+    letter-spacing:0.2em;
+    background:linear-gradient(180deg,#eaffe6 0%,#7ce08a 55%,#2f7a3f 100%);
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+  }
+
+  .mgsb-scoreboard {
+    display:flex; justify-content:space-between; align-items:center; gap:0.6em;
+    font-weight:800; letter-spacing:0.06em; margin-bottom:0.5em;
+    background:linear-gradient(180deg,rgba(10,40,18,0.9),rgba(4,20,9,0.9));
+    border:2px solid rgba(150,230,160,0.4); border-radius:var(--border-radius-xcl-sm);
+    padding:0.4em 0.7em; font-size:clamp(0.85rem,2.6vmin,1.15rem);
+  }
+  .mgsb-you { color:#a8f5b6; }
+  .mgsb-them { color:#f5b6a8; }
+  .mgsb-plays { font-weight:600; opacity:0.75; font-size:0.8em; letter-spacing:0.02em; }
+
+  .mgsb-call {
+    text-align:center; font-weight:900; letter-spacing:0.18em;
+    font-size:clamp(1.1rem,4vmin,1.9rem); min-height:1.4em; margin:0.3em 0 0.45em 0;
+    color:#eaffe6; text-shadow:0 0 16px rgba(120,255,150,0.45);
+  }
+
+  /* The bar. A sweeping needle, a band to hit, and a smaller band inside it worth more. */
+  .mgsb-bar {
+    position:relative; height:3.1em; cursor:pointer; user-select:none;
+    border:2px solid rgba(150,230,160,0.45); border-radius:var(--border-radius-xcl-sm);
+    background:linear-gradient(180deg,#0d2c16,#061a0c); overflow:hidden;
+  }
+  .mgsb-band  { position:absolute; top:0; bottom:0; background:rgba(90,220,120,0.30); }
+  .mgsb-perfect { position:absolute; top:0; bottom:0; background:rgba(255,215,110,0.55); }
+  .mgsb-needle {
+    position:absolute; top:-2px; bottom:-2px; width:4px; margin-left:-2px;
+    background:#ffffff; box-shadow:0 0 12px rgba(255,255,255,0.9);
+  }
+  .mgsb-bar.mgsb-hit  { border-color:#8ef58e; box-shadow:0 0 18px rgba(140,245,140,0.5); }
+  .mgsb-bar.mgsb-miss { border-color:#ff8a8a; box-shadow:0 0 18px rgba(255,140,140,0.45); }
+
+  .mgsb-verdict {
+    text-align:center; font-weight:800; min-height:1.6em; margin-top:0.45em;
+    font-size:clamp(0.95rem,2.8vmin,1.25rem);
+  }
+  .mgsb-good { color:#8ef58e; }
+  .mgsb-bad  { color:#ff9a9a; }
+  .mgsb-perf { color:#ffd166; text-shadow:0 0 14px rgba(255,210,100,0.6); }
+
+  .mgsb-commentary { text-align:center; opacity:0.72; font-style:italic; min-height:1.4em; margin-top:0.3em; font-size:0.9rem; }
+  .mgsb-btnrow { display:grid; grid-template-columns:1fr; gap:0.4em; margin-top:0.6em; }
+  .mgsb-btn {
+    font-size:clamp(0.9rem,2.6vmin,1.05rem); font-weight:800; padding:0.6em 0.3em; cursor:pointer;
+    border-radius:var(--border-radius-xcl-sm); color:#eaffe6;
+    border:2px solid rgba(150,230,160,0.5);
+    background:linear-gradient(180deg,#1d5c2c 0%,#0e2f16 100%);
+    transition:transform 0.08s ease, filter 0.12s ease;
+  }
+  .mgsb-btn:hover:not(:disabled) { transform:translateY(-2px); filter:brightness(1.25); }
+  .mgsb-btn:disabled { cursor:default; opacity:0.4; }
+  .mgsb-keyhint { text-align:center; font-size:0.74rem; opacity:0.55; margin-top:0.5em; }
+</style>
+
+  (set:$mg_arcade to (dm:
+    "id","sportsball",
+    "title","SPORTSBALL",
+    "subtitle","THE SPORTS GAME",
+    "hint","The needle sweeps. Stop it in the green for a sports point, in the gold for two. Miss and the other sports team gets one. Space or click.",
+    "enter","Take the sportsfield",
+    "realtime",true,
+    "win achievement","Mind Games Sportsball Trigger"
+  ))
+  (display:"mind games arcade frame")
+}

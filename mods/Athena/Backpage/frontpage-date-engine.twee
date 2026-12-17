@@ -1,0 +1,246 @@
+:: frontpage date engine notes
+{
+<!-- ═══════════════ FRONTPAGE — the branching date engine (Phase 6.2) ═══════════════
+     A bespoke, varied date (replaces the shared GFE wrapper for Frontpage dates). Five phases:
+       ARRIVAL   — venue setting + his archetype greeting; how you open.
+       ACTIVITY  — what you do at the venue.
+       MOMENT    — ONE random event from his archetype's pool (the variety driver).
+       TURN      — a beat that BRANCHES on current chemistry (romantic / easy / awkward).
+       FAREWELL  — a chemistry-flavoured goodbye → affection (frontpage date finish/fail).
+     Chemistry lives in $backpage_gfe_chem (0-100) so we reuse `backpage gfe chem bar` + the existing
+     finish/fail. Choice valence reuses $fp_arch_likes/$fp_arch_dislikes and reactions reuse
+     $fp_arch_react (all from frontpage convo data). State: $fp_date_arch, $fp_date_venue,
+     $fp_date_name, $fp_date_event (which random moment). -->
+}
+
+<!-- Random-moment content: 3 events per archetype, each a setup + three {appr,text} replies. -->
+:: frontpage date data
+{
+  (set:$fp_date_moments to (dm:
+    "rich",(a:
+      (dm:"setup","His phone lights up mid-sentence, some deal with a lot of zeros. He silences it without a glance. \"It can wait. You're more interesting.\"",
+          "c1a","warm","c1t","that's sweet, but take it if you need to",
+          "c2a","smooth","c2t","good answer. keep me interesting, then 😏",
+          "c3a","bold","c3t","it had better wait. I don't share attention."),
+      (dm:"setup","He orders for the table without asking, the best thing on the menu and a bottle you can't pronounce. \"Trust me. I have taste.\"",
+          "c1a","smooth","c1t","I'm in good hands, clearly",
+          "c2a","witty","c2t","bold, ordering for me. lucky I'm curious",
+          "c3a","geeky","c3t","okay but what IS it, I need to know"),
+      (dm:"setup","\"Tell me something,\" he says, swirling his glass. \"What do you actually want out of life? And don't say something boring.\"",
+          "c1a","bold","c1t","everything. and I usually get it.",
+          "c2a","warm","c2t","honestly? someone who feels like home.",
+          "c3a","mysterious","c3t","wouldn't you like to know 😉")
+    ),
+    "jock",(a:
+      (dm:"setup","He challenges you to something dumb and competitive, a bet on the game, who can name more songs. \"Loser buys the next round.\"",
+          "c1a","witty","c1t","oh, you are SO going down",
+          "c2a","warm","c2t","I love that you're a big kid",
+          "c3a","bold","c3t","make it interesting. loser owes way more than a round."),
+      (dm:"setup","Some guy across the room clocks you, and he notices, going a little territorial. \"That guy botherin' you? say the word.\"",
+          "c1a","warm","c1t","relax, tough guy. I'm here with you",
+          "c2a","witty","c2t","careful, jealousy's a good look on you",
+          "c3a","mysterious","c3t","maybe I like a little attention 😏"),
+      (dm:"setup","He gets animated telling you about the best day of his life, hands flying, grinning ear to ear. He's completely, boyishly alive.",
+          "c1a","warm","c1t","your face right now is adorable",
+          "c2a","witty","c2t","okay show-off, that's a good story",
+          "c3a","geeky","c3t","wait, tell me every single detail")
+    ),
+    "nerd",(a:
+      (dm:"setup","You mention something he loves and he LIGHTS UP, tumbling into an excited ramble before catching himself. \"Sorry, I do that. Tell me to stop.\"",
+          "c1a","geeky","c1t","don't you dare stop, this is great",
+          "c2a","warm","c2t","it's so cute when you get excited",
+          "c3a","witty","c3t","keep going, there's a quiz later"),
+      (dm:"setup","There's a lull, and he panics a little, blurting the first thing in his head. It comes out oddly, accidentally sweet.",
+          "c1a","warm","c1t","that was really lovely, actually",
+          "c2a","witty","c2t","smooth. we'll work on the delivery 😊",
+          "c3a","bold","c3t","relax. I already like you."),
+      (dm:"setup","He shyly admits he almost cancelled tonight, sure you'd find him boring. \"You're kind of out of my league, if I'm honest.\"",
+          "c1a","warm","c1t","hey. I'm exactly where I want to be.",
+          "c2a","smooth","c2t","maybe I like being chased 😏",
+          "c3a","geeky","c3t","leagues are made up. now impress me.")
+    ),
+    "gentleman",(a:
+      (dm:"setup","He asks, genuinely, about your day, then actually listens, drawing out the details, remembering the names.",
+          "c1a","warm","c1t","you're a good listener, you know that?",
+          "c2a","smooth","c2t","careful, a girl could get used to this",
+          "c3a","mysterious","c3t","you first. I'm a bit of a mystery 😉"),
+      (dm:"setup","The waiter is rude to you, and without raising his voice he sets it right, quietly, then turns back like nothing happened.",
+          "c1a","warm","c1t","that was quietly very attractive",
+          "c2a","bold","c2t","I can handle myself... but I liked that",
+          "c3a","witty","c3t","my hero. you're enjoying this 🙄"),
+      (dm:"setup","\"May I be honest?\" he says softly. \"I've been alone a while. Tonight's the first time in a long time I've felt hopeful.\"",
+          "c1a","warm","c1t","me too. this feels different.",
+          "c2a","smooth","c2t","don't get ahead of yourself, charmer 😊",
+          "c3a","mysterious","c3t","hope's a dangerous thing to hand me")
+    ),
+    "everyman",(a:
+      (dm:"setup","You both reach for the same thing and knock heads, and it dissolves into stupid, easy laughter neither of you can stop.",
+          "c1a","witty","c1t","okay, that was YOUR fault",
+          "c2a","warm","c2t","god, this is nice. easy.",
+          "c3a","bold","c3t","come here, clumsy."),
+      (dm:"setup","He sheepishly admits he googled \"good first date questions\" beforehand, and owns it, grinning.",
+          "c1a","warm","c1t","that's genuinely so sweet",
+          "c2a","witty","c2t","ha! okay, hit me with the best one",
+          "c3a","bold","c3t","points for honesty. now wing it."),
+      (dm:"setup","He tells a joke SO bad you groan out loud, and he's delighted by your reaction, immediately doubling down.",
+          "c1a","witty","c1t","that was terrible. do another.",
+          "c2a","warm","c2t","you're such a dork. I love it.",
+          "c3a","bold","c3t","I'm leaving. ...okay, one more.")
+    )
+  ))
+}
+
+<!-- Apply a chosen approach: valence vs his archetype → chemistry swing + his reaction line ($fp_d_react).
+     Reads the temp var _appr set by the choice link. -->
+:: frontpage date apply
+{
+  (display:"frontpage convo data")
+  (set:_bpv_arch to (cond:(datanames:$fp_arch_likes) contains $fp_date_arch, $fp_date_arch, "everyman"))
+  (set:_bpv_liked to $fp_arch_likes's (_bpv_arch))
+  (set:_bpv_disliked to $fp_arch_dislikes's (_bpv_arch))
+  (set:_bpv_val to (cond:_bpv_liked contains _appr, "good", _bpv_disliked contains _appr, "bad", "neutral"))
+  (set:_bpv_d to (cond:_bpv_val is "good", 12, _bpv_val is "bad", -12, 4))
+  (set:$backpage_gfe_chem to (max:0,(min:100, $backpage_gfe_chem + _bpv_d)))
+  (set:$fp_d_react to (either:...$fp_arch_react's (_bpv_arch)'s (_bpv_val)))
+}
+
+<!-- Right column for the date: day/location, then his portrait with the CHEMISTRY meter under it
+     (in ?chemmeter, so a choice can redraw just the meter). Mirrors `backpage gfe rightbar`. -->
+:: frontpage date rightbar
+(replace:?right_screen)[(display:"day display")(display:"location")|right_pre_options>[(nl:1)(if:$fp_date_img is a string and $fp_date_img is not "")[(pic:$fp_date_img)](nl:1)|chemmeter>[(display:"backpage gfe chem bar")]]|right_options>[]|right_post_options>[]]
+
+<!-- PHASE 1 — arrival: venue setting + his archetype greeting + how you open. -->
+:: frontpage date arrival
+{
+  (display:"frontpage date data")
+  (set:$current_location to "Out on a Date")
+  (set:_bpv_arch to $fp_date_arch)(set:_bpv_venue to $fp_date_venue)
+  (set:_bpv_setting to (cond:
+    _bpv_venue is "cafe", "The bell over the door jingles as you step into The Daily Grind, all warm light and roasting beans and mismatched armchairs.",
+    _bpv_venue is "fastfood", "Shadowspawn's Wings is neon and grease and unapologetic fun, a basket of wings already calling your name.",
+    _bpv_venue is "mid_rest", "The Brass Tap hums with easy chatter and low gold light, a proper little dinner spot.",
+    _bpv_venue is "dive", "The Bottom Dollar is sticky floors, cheap beer, and a jukebox that only knows the classics.",
+    _bpv_venue is "fancy_rest", "Belvedere is white tablecloths and a wine list thicker than a novel. You feel eyes on you as you walk in.",
+    _bpv_venue is "rooftop", "The Aviary opens onto the whole city glittering below, cocktails and cold, clean air.",
+    "Aphrodite Plaza glows in the soft evening light, the fountain murmuring, couples drifting past."
+  ))
+  (set:_bpv_greet to (cond:
+    _bpv_arch is "rich", "He's already there, effortlessly dressed, and rises with a smile used to being looked at. \"You came. Good. I was starting to think you had taste.\"",
+    _bpv_arch is "jock", "He spots you and breaks into a huge grin, half out of his seat. \"THERE she is. okay, wow, you look unreal.\"",
+    _bpv_arch is "nerd", "He shoots up from his chair, nearly knocking it over, going pink. \"Hi. Hi. Wow. Um. You look... yeah. Hi.\"",
+    _bpv_arch is "gentleman", "He stands the moment he sees you and pulls out your chair, warm and unhurried. \"You look absolutely radiant. I'm the luckiest man here.\"",
+    "He waves you over with an easy smile. \"Hey, you. Man, I'm glad you came, you look great.\""
+  ))
+  (screen:"frontpage date rightbar", [{
+    [(pic:$fp_date_venue_img)]<image|
+    [
+      <h3>💘 A date with (print:$fp_date_name)</h3>
+      (print:_bpv_setting)(nl:2)(print:_bpv_greet)(nl:2)
+      |dchoices>[<div class='options'>
+        (link:"Smile warmly, tell him he scrubs up well too")[(set:_appr to "warm")(display:"frontpage date apply")(replace:?chemmeter)[(display:"backpage gfe chem bar")](replace:?dchoices)[(nl:1)<i>(print:$fp_d_react)</i>(nl:2)<div class='options'>(link:"Continue")[(cs:"frontpage date activity")]</div>]]
+        (link:"Hold his gaze and let him take you in")[(set:_appr to "bold")(display:"frontpage date apply")(replace:?chemmeter)[(display:"backpage gfe chem bar")](replace:?dchoices)[(nl:1)<i>(print:$fp_d_react)</i>(nl:2)<div class='options'>(link:"Continue")[(cs:"frontpage date activity")]</div>]]
+        (link:"Tease him, nervous, are we?")[(set:_appr to "witty")(display:"frontpage date apply")(replace:?chemmeter)[(display:"backpage gfe chem bar")](replace:?dchoices)[(nl:1)<i>(print:$fp_d_react)</i>(nl:2)<div class='options'>(link:"Continue")[(cs:"frontpage date activity")]</div>]]
+      </div>]
+    ]<text|
+    [ ]<options|
+  }])
+}
+
+<!-- PHASE 2 — settling in: what you do at the venue. -->
+:: frontpage date activity
+{
+  (set:_bpv_venue to $fp_date_venue)
+  (set:_bpv_act to (cond:
+    _bpv_venue is "cafe", "You fold into a corner table with your drinks, knees almost touching under the small table.",
+    _bpv_venue is "fastfood", "You split a basket of wings, sauce on your fingers, trading fries and terrible opinions.",
+    _bpv_venue is "mid_rest", "A waiter brings menus and you settle in over a shared bottle, the night unspooling slow.",
+    _bpv_venue is "dive", "You grab two beers and claim a battered booth in the back, thighs close in the dark.",
+    _bpv_venue is "fancy_rest", "The maitre d' seats you at the best table, candlelight throwing gold across his face.",
+    _bpv_venue is "rooftop", "You take a table right against the glass, the skyline spread out under your feet.",
+    "You walk the shaded paths together, unhurried, shoulders brushing."
+  ))
+  (screen:"frontpage date rightbar", [{
+    [(pic:$fp_date_venue_img)]<image|
+    [
+      <h3>💘 Settling in</h3>
+      (print:_bpv_act)(nl:2)
+      |dchoices>[<div class='options'>
+        (link:"Lean in, drop your voice, make it just the two of you")[(set:_appr to "smooth")(display:"frontpage date apply")(replace:?chemmeter)[(display:"backpage gfe chem bar")](replace:?dchoices)[(nl:1)<i>(print:$fp_d_react)</i>(nl:2)<div class='options'>(link:"Continue")[(cs:"frontpage date moment")]</div>]]
+        (link:"Relax into it and let the talk flow")[(set:_appr to "warm")(display:"frontpage date apply")(replace:?chemmeter)[(display:"backpage gfe chem bar")](replace:?dchoices)[(nl:1)<i>(print:$fp_d_react)</i>(nl:2)<div class='options'>(link:"Continue")[(cs:"frontpage date moment")]</div>]]
+        (link:"Steer it somewhere fun, dares, secrets")[(set:_appr to "bold")(display:"frontpage date apply")(replace:?chemmeter)[(display:"backpage gfe chem bar")](replace:?dchoices)[(nl:1)<i>(print:$fp_d_react)</i>(nl:2)<div class='options'>(link:"Continue")[(cs:"frontpage date moment")]</div>]]
+      </div>]
+    ]<text|
+    [ ]<options|
+  }])
+}
+
+<!-- PHASE 3 — the moment: ONE random event from his archetype's pool (the variety driver). -->
+:: frontpage date moment
+{
+  (display:"frontpage date data")
+  (set:_bpv_arch to (cond:(datanames:$fp_date_moments) contains $fp_date_arch, $fp_date_arch, "everyman"))
+  (set:_bpv_pool to $fp_date_moments's (_bpv_arch))
+  (set:_bpv_ei to (cond:$fp_date_event is a number and $fp_date_event >= 1 and $fp_date_event <= (length of _bpv_pool), $fp_date_event, 1))
+  (set:_bpv_e to _bpv_pool's (_bpv_ei))
+  (screen:"frontpage date rightbar", [{
+    [(pic:$fp_date_venue_img)]<image|
+    [
+      <h3>💘 (print:$fp_date_name)</h3>
+      (print:_bpv_e's "setup")(nl:2)
+      |dchoices>[<div class='options'>
+        (link:_bpv_e's "c1t")[(set:_appr to _bpv_e's "c1a")(display:"frontpage date apply")(replace:?chemmeter)[(display:"backpage gfe chem bar")](replace:?dchoices)[(nl:1)<i>(print:$fp_d_react)</i>(nl:2)<div class='options'>(link:"Continue")[(cs:"frontpage date turn")]</div>]]
+        (link:_bpv_e's "c2t")[(set:_appr to _bpv_e's "c2a")(display:"frontpage date apply")(replace:?chemmeter)[(display:"backpage gfe chem bar")](replace:?dchoices)[(nl:1)<i>(print:$fp_d_react)</i>(nl:2)<div class='options'>(link:"Continue")[(cs:"frontpage date turn")]</div>]]
+        (link:_bpv_e's "c3t")[(set:_appr to _bpv_e's "c3a")(display:"frontpage date apply")(replace:?chemmeter)[(display:"backpage gfe chem bar")](replace:?dchoices)[(nl:1)<i>(print:$fp_d_react)</i>(nl:2)<div class='options'>(link:"Continue")[(cs:"frontpage date turn")]</div>]]
+      </div>]
+    ]<text|
+    [ ]<options|
+  }])
+}
+
+<!-- PHASE 4 — the turn: branches on current chemistry. -->
+:: frontpage date turn
+{
+  (set:_bpv_chem to $backpage_gfe_chem)
+  (set:_bpv_tier to (cond:_bpv_chem >= 65, "high", _bpv_chem >= 40, "mid", "low"))
+  (set:_bpv_setup to (cond:
+    _bpv_tier is "high", "The night's gone soft and golden. There's a beat where you both just stop, and look, and his hand finds yours on the table.",
+    _bpv_tier is "mid", "It's been an easy, pleasant evening, comfortable if not quite electric. He smiles at you over the last of the drinks.",
+    "There's a stiffness you can't shake. He's trying, you can see it, but the rhythm's just off."))
+  (set:_bpv_c1a to "warm")
+  (set:_bpv_c1t to (cond:_bpv_tier is "high","lean in and close the gap",_bpv_tier is "mid","tell him you'd love to do this again","be kind, and gently salvage the night"))
+  (set:_bpv_c2a to (cond:_bpv_tier is "high","bold",_bpv_tier is "mid","witty","geeky"))
+  (set:_bpv_c2t to (cond:_bpv_tier is "high","kiss him first, why wait",_bpv_tier is "mid","keep it light and fun","find the one thing you two DO click on"))
+  (set:_bpv_c3a to (cond:_bpv_tier is "high","mysterious",_bpv_tier is "mid","smooth","mysterious"))
+  (set:_bpv_c3t to (cond:_bpv_tier is "high","pull back a little, make him chase 😏",_bpv_tier is "mid","turn the warmth up a notch","hand him a little intrigue to chase"))
+  (screen:"frontpage date rightbar", [{
+    [(pic:$fp_date_venue_img)]<image|
+    [
+      <h3>💘 The turn</h3>
+      (print:_bpv_setup)(nl:2)
+      |dchoices>[<div class='options'>
+        (link:_bpv_c1t)[(set:_appr to _bpv_c1a)(display:"frontpage date apply")(replace:?chemmeter)[(display:"backpage gfe chem bar")](replace:?dchoices)[(nl:1)<i>(print:$fp_d_react)</i>(nl:2)<div class='options'>(link:"Continue")[(cs:"frontpage date farewell")]</div>]]
+        (link:_bpv_c2t)[(set:_appr to _bpv_c2a)(display:"frontpage date apply")(replace:?chemmeter)[(display:"backpage gfe chem bar")](replace:?dchoices)[(nl:1)<i>(print:$fp_d_react)</i>(nl:2)<div class='options'>(link:"Continue")[(cs:"frontpage date farewell")]</div>]]
+        (link:_bpv_c3t)[(set:_appr to _bpv_c3a)(display:"frontpage date apply")(replace:?chemmeter)[(display:"backpage gfe chem bar")](replace:?dchoices)[(nl:1)<i>(print:$fp_d_react)</i>(nl:2)<div class='options'>(link:"Continue")[(cs:"frontpage date farewell")]</div>]]
+      </div>]
+    ]<text|
+    [ ]<options|
+  }])
+}
+
+<!-- PHASE 5 — farewell: a chemistry-flavoured goodbye → affection (finish) or a bust (fail). -->
+:: frontpage date farewell
+{
+  (set:_bpv_chem to $backpage_gfe_chem)
+  (screen:"frontpage date rightbar", [{
+    [(pic:$fp_date_venue_img)]<image|
+    [
+      <h3>💘 Saying goodnight</h3>
+      (cond:
+        _bpv_chem >= 78, "He walks you out into the night and there's no hesitation at all. He kisses you like he's been waiting all evening for the chance, and you melt into it.",
+        _bpv_chem >= 55, "He walks you out grinning, tucks a strand of hair behind your ear, and kisses you softly. \"When can I see you again?\"",
+        _bpv_chem >= 32, "He sees you out with a warm, slightly shy smile and a quick hug. \"This was nice. Really.\" No fireworks, but no disasters either.",
+        "He sees you out with a stiff, polite little smile. \"Well. Thanks for coming.\" You both know it didn't land.")
+    ]<text|
+    [<div class='options'>(link:"Continue")[(cs:(cond:$backpage_gfe_chem <= 15, "frontpage date fail", "frontpage date finish"))]</div>]<options|
+  }])
+}

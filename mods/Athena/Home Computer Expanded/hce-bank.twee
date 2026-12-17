@@ -1,0 +1,240 @@
+:: hce bank notes
+<!--
+Pelican Trust Online (pelicantrust.sc), always on: the bank on your desktop.
+
+ACCOUNT     balance, this week's household contributions, the loan, and the investment lines.
+HOUSEHOLD   rent to your stepdad and Alexia's allowance, the base game's own transfers
+            (`transfer initiate`, `transfer initiate allowance`) with its recurring toggles, so the
+            morning ledger and every scene that reads $rent_this_week / $stepsis_allowance_this_week
+            see exactly what the kitchen icons would have done.
+LOANS       the Pelican Personal Compliance Loan: status, pay the interest (defers 30 days),
+            settle in full (`pelican trust loan clear` does the side effect bookkeeping). Applying
+            stays at the branch: the dose is administered in person.
+INVESTMENTS Silent Partner's board when that mod is loaded, read only (its guide forbids other
+            mods writing $svp; buying and divesting stay at Sterling's desk), and the Foam note:
+            base does not allow retail trading from home.
+
+State: $hce_pt_tab. Nothing else; every number on the page is the game's own.
+-->
+
+:: hce bank app [hce_apps]
+{
+  <span class="hce-app" data-id="bank" data-kind="site" data-label="Pelican Trust" data-icon="🏦"
+        data-url="pelicantrust.sc" data-open="hce bank" data-minutes="2" data-desktop="1"
+        data-tooltip="Your bank: balance, rent and allowance, the loan, and your investments"></span>
+}
+
+:: hce bank ensure
+{
+  (if:$hce_pt_tab is 0)[(set:$hce_pt_tab to "account")]
+  (if:$rent_recurring is 0)[(set:$rent_recurring to false)]
+  (if:$stepsis_allowance_recurring is 0)[(set:$stepsis_allowance_recurring to false)]
+}
+
+:: hce bank
+{
+  (display:"hce bank ensure")
+  <div class="hce-rx hce-pt">
+    <div class="hce-rx-appbar">
+      <span class="hce-rx-logo"><i>P</i>Pelican Trust<small>online banking, Summer City</small></span>
+      <span class="hce-rx-nav">|hceptnav>[(display:"hce bank nav")]</span>
+    </div>
+    <div class="hce-rx-main">|hcept>[(display:"hce bank view")]</div>
+    <div class="hce-rx-foot">Pelican Trust is a federally insured institution. Trading is available at any branch terminal. Loan applications are taken in person, with a nurse present.</div>
+  </div>
+}
+
+:: hce bank nav
+{
+  (for: each _hce_pt_t, "account", "household", "loans", "investments")[
+    (set:_hce_pt_l to (cond:_hce_pt_t is "account", "Account", _hce_pt_t is "household", "Household", _hce_pt_t is "loans", "Loans", "Investments"))
+    (if:_hce_pt_t is $hce_pt_tab)[<span class="hce-rx-tab-on">(print:_hce_pt_l)</span>]
+    (else:)[(link-repeat:_hce_pt_l)[(set:$hce_pt_tab to _hce_pt_t)(replace:?hcept)[(display:"hce bank view")]]]
+  ]
+}
+
+:: hce bank view
+{
+  (display:"hce bank ensure")
+  (if:$hce_pt_tab is "household")[(display:"hce bank household")]
+  (else-if:$hce_pt_tab is "loans")[(display:"hce bank loans")]
+  (else-if:$hce_pt_tab is "investments")[(display:"hce bank investments")]
+  (else:)[(display:"hce bank account")]
+}
+
+:: hce bank account
+{
+  (set:_hce_pt_rent to (max:0, $rent_this_week - $bonus_rent))
+  <div class="hce-pt-hero">
+    <span class="hce-rx-eyebrow">Current account · (print:$your_name)</span>
+    <div class="hce-pt-balance"><span>Available balance</span><b>(currency:(money:))</b></div>
+    <p>(if:(money:) < 100)[The account is thin, (print:$your_name). The bank has noticed and would like to talk to you about a loan, which is not the same as wanting to help.](else-if:(money:) < 1000)[A working balance. Rent is easy at this level; a habit is not.](else-if:(money:) < 10000)[Comfortable. Pelican Trust thanks you for banking with us and would remind you that money sitting still is money the bank is using.](else:)[A serious balance for this city. Sterling Vance at the private placements desk has your name on a list he keeps in his jacket.]</p>
+  </div>
+  <div class="hce-pt-cards">
+    <div class="hce-rx-card"><span class="hce-rx-meta"><b>Rent this week</b><em>(currency:_hce_pt_rent)(if:$bonus_rent > 0)[ + (currency:$bonus_rent) credit]</em><span class="hce-rx-muted">(if:$rent_recurring is true)[Recurring, (currency:(cond:(datatype:$rent_recurring_amount) is number, $rent_recurring_amount, _hce_pt_rent)) every Sunday.](else:)[Not recurring. Your stepdad counts.]</span>(link-repeat:"Manage")[(set:$hce_pt_tab to "household")(display:"hce bank refresh nav")(replace:?hcept)[(display:"hce bank view")]]</span></div>
+    <div class="hce-rx-card"><span class="hce-rx-meta"><b>Alexia's allowance</b>(if:(datatype:$stepsis) is datamap and (safeget:$stepsis,"events","array",(a:)) contains "allowance")[<em>(currency:$stepsis_allowance_this_week) this week</em><span class="hce-rx-muted">(if:$stepsis_allowance_recurring is true)[Recurring every Sunday.](else:)[Not recurring. She has noticed.]</span>](else:)[<em>Not set up</em><span class="hce-rx-muted">Talk to Alexia first. The bank cannot introduce you.</span>](link-repeat:"Manage")[(set:$hce_pt_tab to "household")(display:"hce bank refresh nav")(replace:?hcept)[(display:"hce bank view")]]</span></div>
+    <div class="hce-rx-card"><span class="hce-rx-meta"><b>Compliance Loan</b>(if:(datatype:$loan) is datamap)[<em>(currency:$loan's "payoff") outstanding</em><span class="hce-rx-muted">(if:$loan's "free_use" is "true")[Compliance Program active. (print:$loan's "credits_earned") of (print:$loan's "credits_needed") service credits.](else:)[Due day (print:$loan's "due_day"), (print:(max:0, $loan's "due_day" - $day)) days away.]</span>](else:)[<em>No active loan</em><span class="hce-rx-muted">(if:(datatype:$pelican_loans_settled) is number and $pelican_loans_settled > 0)[(print:$pelican_loans_settled) settled. The bank remembers you fondly.](else:)[Applications are taken at the branch. Bring identification and a strong stomach.]</span>](link-repeat:"Details")[(set:$hce_pt_tab to "loans")(display:"hce bank refresh nav")(replace:?hcept)[(display:"hce bank view")]]</span></div>
+    <div class="hce-rx-card"><span class="hce-rx-meta"><b>Investments</b>(if:(passages: where its name is "svp refresh")'s length > 0)[(display:"hce bank svp summary")<em>(print:_hce_pt_svp_n) position(if:_hce_pt_svp_n is not 1)[s]</em><span class="hce-rx-muted">(if:_hce_pt_svp_n > 0)[About (currency:_hce_pt_svp_weekly) on Sunday.](else:)[Sterling Vance has a laminated page for you.]</span>](else:)[<em>Foam Market</em><span class="hce-rx-muted">Watch your holdings on FoamView. Trade at a branch terminal.</span>](link-repeat:"Details")[(set:$hce_pt_tab to "investments")(display:"hce bank refresh nav")(replace:?hcept)[(display:"hce bank view")]]</span></div>
+  </div>
+}
+
+:: hce bank refresh nav
+{(replace:?hceptnav)[(display:"hce bank nav")]}
+
+:: hce bank household
+{
+  (set:_hce_pt_rent to (max:0, $rent_this_week - $bonus_rent))
+  <h3 class="hce-rx-h">Rent and household<small>paid to your stepdad, counted by the week</small></h3>
+  <div class="hce-pt-panel">
+    <div class="hce-pt-row"><span>Paid this week</span><b>|hceptrent>[(currency:_hce_pt_rent)](if:$bonus_rent > 0)[ <small>+ (currency:$bonus_rent) credit</small>]</b></div>
+    <p class="hce-rx-muted">Your stepdad appreciates a contribution toward rent and the household, and it comes back to you in small ways through the week. Fifty dollars keeps the chores off your morning.</p>
+    <div class="hce-rx-actions hce-pt-pay">
+      (link-repeat:"+$25")[(set:$hce_pt_amt to 25)(display:"hce bank pay rent")]
+      (link-repeat:"+$50")[(set:$hce_pt_amt to 50)(display:"hce bank pay rent")]
+      (link-repeat:"+$100")[(set:$hce_pt_amt to 100)(display:"hce bank pay rent")]
+      (link-repeat:"+$250")[(set:$hce_pt_amt to 250)(display:"hce bank pay rent")]
+    </div>
+    <div class="hce-pt-note">|hceptnote>[(if:(money:) < 25)[<span class="hce-rx-muted">Not enough in the account for a transfer.</span>]]</div>
+    <div class="hce-pt-toggle">(checkbox: 2bind $rent_recurring, "Make this week's amount recurring, every Sunday")</div>
+  </div>
+  <h3 class="hce-rx-h">Alexia's allowance<small>your stepsister's spending money</small></h3>
+  <div class="hce-pt-panel">
+    (if:(datatype:$stepsis) is datamap and ((safeget:$stepsis,"events","array",(a:)) contains "allowance" or (safeget:$stepsis,"events","array",(a:)) contains "allowance discussed"))[
+      <div class="hce-pt-row"><span>Given this week</span><b>|hceptallow>[(currency:$stepsis_allowance_this_week)]</b></div>
+      <p class="hce-rx-muted">Alexia would like at least (currency:(alexia:"happy amount")) this week. What she does with it is her business, which is the phrase she uses.</p>
+      <div class="hce-rx-actions hce-pt-pay">
+        (link-repeat:"+$25")[(set:$hce_pt_amt to 25)(display:"hce bank pay allowance")]
+        (link-repeat:"+$50")[(set:$hce_pt_amt to 50)(display:"hce bank pay allowance")]
+        (link-repeat:"+$100")[(set:$hce_pt_amt to 100)(display:"hce bank pay allowance")]
+        (link-repeat:"+$250")[(set:$hce_pt_amt to 250)(display:"hce bank pay allowance")]
+      </div>
+      <div class="hce-pt-note">|hceptanote>[]</div>
+      <div class="hce-pt-toggle">(checkbox: 2bind $stepsis_allowance_recurring, "Make this week's amount recurring, every Sunday")</div>
+    ](else:)[
+      <p class="hce-rx-muted">You have not talked to Alexia about an allowance. The bank cannot set one up for a person who has not asked; that conversation happens at home.</p>
+    ]
+  </div>
+}
+
+:: hce bank pay rent
+{
+  <!-- $hce_pt_amt in: the kitchen icon's own transfer, with the site's receipt -->
+  (if:(money:) >= $hce_pt_amt)[
+    (set:$amount to $hce_pt_amt)(display:"transfer initiate")
+    (replace:?hceptrent)[(currency:(max:0, $rent_this_week - $bonus_rent))]
+    (replace:?hceptnote)[<span class="hce-rx-added">Transferred (currency:$hce_pt_amt). Balance (currency:(money:)).</span>]
+  ](else:)[(replace:?hceptnote)[<span class="hce-rx-muted">Not enough in the account for (currency:$hce_pt_amt).</span>]]
+}
+
+:: hce bank pay allowance
+{
+  (if:(money:) >= $hce_pt_amt)[
+    (set:_allowance_update_recurring to true)(set:$amount to $hce_pt_amt)(display:"transfer initiate allowance")
+    (replace:?hceptallow)[(currency:$stepsis_allowance_this_week)]
+    (replace:?hceptanote)[<span class="hce-rx-added">Sent (currency:$hce_pt_amt) to Alexia. Balance (currency:(money:)).</span>]
+  ](else:)[(replace:?hceptanote)[<span class="hce-rx-muted">Not enough in the account for (currency:$hce_pt_amt).</span>]]
+}
+
+:: hce bank loans
+{
+  <h3 class="hce-rx-h">Pelican Personal Compliance Loan™<small>funded today, repaid the easy way or the fun way</small></h3>
+  (if:(datatype:$loan) is datamap)[
+    <div class="hce-pt-panel">
+      <div class="hce-pt-row"><span>Original principal</span><b>(currency:$loan's "amount")</b></div>
+      <div class="hce-pt-row"><span>Payoff balance, principal plus 50%</span><b>(currency:$loan's "payoff")</b></div>
+      (if:$loan's "free_use" is "true")[
+        <div class="hce-pt-row"><span>Account status</span><b class="hce-pt-bad">Compliance Program, active</b></div>
+        <div class="hce-pt-row"><span>Service progress</span><b>(print:$loan's "credits_earned") of (print:$loan's "credits_needed") Approved Payback Participants</b></div>
+        <p class="hce-rx-muted">Per section 4(b), the principal is satisfied either by full cash repayment or by completion of every qualifying service encounter. Our Participants are patient.</p>
+      ](else:)[
+        <div class="hce-pt-row"><span>Balance due</span><b>Day (print:$loan's "due_day"), (print:(max:0, $loan's "due_day" - $day)) days from now</b></div>
+        <div class="hce-pt-row"><span>Interest deferral fee</span><b>(currency:$loan's "interest") rolls the due date 30 days</b></div>
+        <p class="hce-rx-muted">On the due date an unsatisfied account is enrolled in the Compliance Program automatically. That is not a threat, it is a term.</p>
+      ]
+      <div class="hce-rx-actions">|hceptloan>[(display:"hce bank loan actions")]</div>
+    </div>
+  ](else:)[
+    <div class="hce-pt-panel">
+      <p>No active loan on this account.(if:(datatype:$pelican_loans_settled) is number and $pelican_loans_settled > 0)[ (print:$pelican_loans_settled) settled to date, which the bank counts as a relationship.]</p>
+      <p class="hce-rx-muted">Pelican Trust offers short-term unsecured loans to residents of Summer City: principal plus 50% within 30 days, or section 4(b). Applications are taken at the branch, because the dose is administered at the point of disbursement and the bank likes to watch.</p>
+    </div>
+  ]
+}
+
+:: hce bank loan actions
+{
+  (if:(datatype:$loan) is datamap)[
+    (if:(money:) >= $loan's "payoff")[
+      (link-repeat:"Settle in full, " + (currency:$loan's "payoff"))[
+        (pay_money:$loan's "payoff")
+        (set:_hce_pt_free to $loan's "free_use" is "true")
+        (display:"pelican trust loan clear")
+        (display:"hce bank refresh nav")
+        (replace:?hcept)[<h3 class="hce-rx-h">Account closed</h3><div class="hce-pt-panel"><p>Payment posted. (if:_hce_pt_free)[Your Compliance Program enrollment is terminated effective immediately; our Participants will be notified, and some of them will be disappointed.](else:)[Your bioactive dosage has been flushed from our records. Most of our customers do not settle this way, and the bank would like you to know it noticed.]</p><p class="hce-rx-muted">Thank you for choosing Pelican Trust.</p><div class="hce-rx-actions">(link-repeat:"Back to the account")[(set:$hce_pt_tab to "account")(display:"hce bank refresh nav")(replace:?hcept)[(display:"hce bank view")]]</div></div>]
+      ]
+    ](else:)[<span class="hce-rx-muted">Insufficient funds to settle: (currency:$loan's "payoff") needed.</span>]
+    (if:$loan's "free_use" is not "true")[
+      (if:(money:) >= $loan's "interest")[
+        (link-repeat:"Pay " + (currency:$loan's "interest") + " interest, defer 30 days")[
+          (pay_money:$loan's "interest")
+          (set:$loan's "due_day" to $day + 30)
+          (replace:?hcept)[(display:"hce bank loans")]
+        ]
+      ](else:)[<span class="hce-rx-muted">Insufficient funds for the deferral fee.</span>]
+    ]
+  ]
+}
+
+:: hce bank svp summary
+{
+  <!-- _hce_pt_svp_n, _hce_pt_svp_weekly, _hce_pt_svp_life out, from Silent Partner's own state -->
+  (set:_hce_pt_svp_n to 0)(set:_hce_pt_svp_weekly to 0)(set:_hce_pt_svp_life to 0)(set:_hce_pt_svp_inv to 0)
+  (if:(passages: where its name is "svp refresh")'s length > 0)[
+    (display:"svp refresh")
+    (if:(datatype:$svp) is datamap and (datatype:$svp_cfg) is datamap and (datatype:$svp_cfg_order) is array)[
+      (for: each _hce_pt_id, ...$svp_cfg_order)[
+        (if:$svp's "venues" contains _hce_pt_id)[
+          (set:_hce_pt_s to $svp's "venues"'s (_hce_pt_id))
+          (if:_hce_pt_s's "stake" > 0)[
+            (set:_hce_pt_v to $svp_cfg's (_hce_pt_id))
+            (set:_hce_pt_svp_n to it + 1)
+            (set:_hce_pt_svp_weekly to it + (svp_dividend:_hce_pt_v's "base profit", _hce_pt_s's "stake", _hce_pt_s's "health", (safeget:_hce_pt_v,"t1 cut","num",0)))
+            (set:_hce_pt_svp_life to it + _hce_pt_s's "lifetime")
+            (set:_hce_pt_svp_inv to it + _hce_pt_s's "invested")
+          ]
+        ]
+      ]
+    ]
+  ]
+}
+
+:: hce bank investments
+{
+  (if:(passages: where its name is "svp refresh")'s length > 0)[
+    (display:"hce bank svp summary")
+    <h3 class="hce-rx-h">Private placements<small>Sterling Vance, the corner desk</small></h3>
+    <div class="hce-pt-panel">
+      (if:_hce_pt_svp_n > 0)[
+        <div class="hce-pt-row"><span>Positions held</span><b>(print:_hce_pt_svp_n)</b></div>
+        <div class="hce-pt-row"><span>Invested to date</span><b>(currency:_hce_pt_svp_inv)</b></div>
+        <div class="hce-pt-row"><span>Collected to date</span><b>(currency:_hce_pt_svp_life)</b></div>
+        <div class="hce-pt-row"><span>Next Sunday pays about</span><b class="hce-pt-good">(currency:_hce_pt_svp_weekly)</b></div>
+      ](else:)[<p class="hce-rx-muted">You hold no positions. Dividends pay every Sunday, scaled by each venue's condition.</p>]
+    </div>
+    <div class="hce-pt-board">
+    (for: each _hce_pt_id, ...$svp_cfg_order)[
+      (if:$svp's "venues" contains _hce_pt_id)[
+        (set:_hce_pt_v to $svp_cfg's (_hce_pt_id))(set:_hce_pt_s to $svp's "venues"'s (_hce_pt_id))(set:_hce_pt_h to _hce_pt_s's "health")
+        <div class="hce-rx-card"><span class="hce-rx-meta">
+          <b>(print:(safeget:_hce_pt_v,"icon","string","🏪")) (print:_hce_pt_v's "label")</b>
+          (if:_hce_pt_s's "stake" is 0)[<em>No position · opening stake (currency:_hce_pt_v's "buyins"'s 1)</em>]
+          (else:)[<em>(print:(cond:_hce_pt_s's "stake" is 3, "Majority Holder (51%)", _hce_pt_s's "stake" is 2, "Serious Money (28%)", "Silent Partner (12%)")) · (print:(cond:_hce_pt_h >= 80, "Thriving", _hce_pt_h >= 60, "Steady", _hce_pt_h >= 40, "Coasting", _hce_pt_h >= 20, "Slipping", "Failing"))</em><span class="hce-rx-muted">Sunday pays about (currency:(svp_dividend:_hce_pt_v's "base profit", _hce_pt_s's "stake", _hce_pt_h, (safeget:_hce_pt_v,"t1 cut","num",0))).(if:_hce_pt_s's "event" is not "")[ <b class="hce-pt-bad">Trouble at the venue.</b>]</span>]
+        </span></div>
+      ]
+    ]
+    </div>
+    <p class="hce-rx-muted">Buying in, divesting and dealing with trouble are done at the desk, in person. Sterling does not do email.</p>
+  ]
+  <h3 class="hce-rx-h">Foam Market<small>FoamView on this computer, trading at the branch</small></h3>
+  <div class="hce-pt-panel"><p class="hce-rx-muted">FoamView can watch your holdings but cannot send trade instructions; Aphrodite permits retail trading only through bank terminals and branch kiosks. Too many people make terrible decisions in bed.</p><div class="hce-rx-actions"><a class="hce-wk-jump hce-rx-btn" data-open="foam">Open FoamView</a></div></div>
+}

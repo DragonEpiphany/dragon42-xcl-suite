@@ -1,0 +1,182 @@
+<!-- The Mind Games arcade harness.
+
+     Everything two bespoke minigames turned out to have in common, extracted once Numberwang and
+     Finale Fantasia both existed to diff against. A bespoke game should now contain its own rules
+     and nothing else.
+
+     What lives here:
+       - the screen frame (wrap, board, base's ?xp_display and ?score slots)
+       - the ?right_options block: hint line, enter link, base's skill check
+       - the scalar (live:) bridge, and the win / lose passages behind it
+       - the hand-back through $blackjack_params's "result passage"
+
+     What stays in each game:
+       - its own <style> block, keyed off the id below
+       - its $blackjack_params strings, which are content rather than plumbing
+       - its rules, in its own .js
+
+     A game drives all of this by setting $mg_arcade before displaying "mind games arcade frame":
+
+       (set:$mg_arcade to (dm:
+         "id","numberwang",                     <!-- also the wrapper's CSS class, and the JS key -->
+         "title","NUMBERWANG",
+         "subtitle","THE MAKER OF NUMBERS",
+         "hint","Pick the number that is Numberwang.",
+         "enter","Play Numberwang",
+         "win achievement","Mind Games Soapiroth Trigger",  <!-- optional -->
+         "realtime",true                                    <!-- optional; see below -->
+       ))
+
+     ONE state variable is shared by every arcade game, $mg_arcade_state, because (live:) cannot
+     poll a name chosen at runtime. It is a plain string on purpose: a datamap mutated by reference
+     from JS would never be seen by the poll. -->
+:: mind games arcade frame
+{
+  (set:$mg_arcade_state to "ready")
+  (set:$style to "mind games arcade")
+
+
+<style id="mg-arcade-style">
+  /* Structure only. Each game paints itself through its own .mg-arcade-<id> class, which is why
+     two games can share this frame and still look nothing like each other. */
+  #mg-arcade-wrap {
+    width: 100%;
+    border-radius: var(--border-radius-xcl-sm);
+    padding: 0.6em 0.6em 1em 0.6em;
+    box-shadow: inset 0 0 0 2px rgba(255,255,255,0.07);
+  }
+  #mg-arcade-title {
+    text-align:center; font-weight:900; letter-spacing:0.14em;
+    font-size:clamp(1.2rem, 4vmin, 2.4rem);
+    text-shadow:0 2px 0 rgba(0,0,0,0.35); margin-bottom:0.12em;
+  }
+  #mg-arcade-sub {
+    text-align:center; opacity:0.62; font-size:0.74rem;
+    letter-spacing:0.23em; margin-bottom:0.7em;
+  }
+  #mg-arcade-board { display:block; }
+</style>
+
+  <!-- X-Lowe does not evaluate a macro inside a raw HTML attribute, so the per-game class has to be
+       baked into the string rather than written as class="(print:...)". -->
+  <!-- ONE (print:), whole element, children included. Printing just the opening <div> does not open
+       a container: the parser auto-closes the fragment, so the wrapper closed immediately and the
+       title, subtitle and board all became its SIBLINGS. Every game was painting its themed
+       background on an empty 38px strip above the title while the game itself sat on the bare page
+       - visible in any screenshot as a dark bar, and invisible to anything that reads the canvas. -->
+  (print:'<div id="mg-arcade-wrap" class="mg-arcade-' + (safeget:$mg_arcade,"id","string","generic") + '">' +
+         '<div id="mg-arcade-title">' + (safeget:$mg_arcade,"title","string","") + '</div>' +
+         '<div id="mg-arcade-sub">' + (safeget:$mg_arcade,"subtitle","string","") + '</div>' +
+         '<div id="mg-arcade-board"></div>' +
+         '</div>')
+
+  <div class="xp-display-slot">|xp_display>[]</div>
+  <div class='options'>[]<score|</div>
+
+  (replace:?right_options)[{
+    (print:'<div class="shadow">' + (safeget:$mg_arcade,"hint","string","") + '</div>')
+    <!-- A game that declares "realtime" respects base's accessibility toggle: with real-time
+         minigames switched off the play link is withheld and the player goes through on the skill
+         check instead. A turn-based game declares nothing and is always playable, because a clock
+         is the only thing the toggle is about. Written here so eight real-time games do not each
+         get it slightly wrong. -->
+    (if:(safeget:$mg_arcade,"realtime","boolean",false) and $mobile_mode is "Real Time Minigames: Disabled")[
+      <div class='shadow'>*Real Time Minigames are Disabled.*</div>
+    ](else:)[
+      |enter>[
+        (link:(safeget:$mg_arcade,"enter","string","Start"))[(display:"mind games arcade begin")]
+      ]
+    ]
+    <!-- No "Skip (win)" / "Skip (lose)" here, deliberately, even when base's own
+         "Skippable Minigames" setting is on. These are bespoke games rather than an abstract
+         timing engine, and a one-click win sitting next to the game undercuts the thing the
+         player came for. The skill check above remains and always renders, so there is still a
+         route through for a player who does not want to play, cannot play, or has real-time
+         minigames switched off: it resolves the game on a d20 against the record's own
+         difficulty. That route is the accessibility guarantee; the skip links were only ever a
+         convenience on top of it. -->
+    (display:"blackjack skill check link")
+  }]
+}
+
+
+:: mind games arcade begin
+{
+  (replace:?right_options)[]
+  {
+    <script after>
+    try { window.GE && window.GE.mgArcade && window.GE.mgArcade.start(); } catch (e) {}
+    </script>
+  }
+  (live:0.5s)[
+    (if:$mg_arcade_state is "won" or $mg_arcade_state is "lost")[
+      (replace:?right_options)[(display:"mind games arcade finish")]
+      (stop:)
+    ]
+  ]
+}
+
+
+:: mind games arcade finish
+{
+  (if:$mg_arcade_state is "won")[(display:"mind games arcade win")]
+  (if:$mg_arcade_state is "lost")[(display:"mind games arcade lose")]
+}
+
+
+:: mind games arcade win
+{
+  (set:$result to "pass")
+  <!-- Only reachable by actually winning, so the skill check and an action point conversion both
+       correctly fail to award whatever hangs off this. Achievements are for playing the game. -->
+  (if:(safeget:$mg_arcade,"win achievement","string","") is not "")[
+    (display:$mg_arcade's "win achievement")
+  ]
+  (replace:?score)[($highlight:[(font-size:1.6)[<span class='shadow'>You (print:$blackjack_params's "good action").</span>]])]
+  (replace:?xp_display)[(display:"blackjack gain xp")]
+  (replace:?right_options)[
+    (link:"Next")[{
+      (display:"mind games arcade teardown")
+      (set:$result to "pass")
+      (replace:?right_options)[]
+      (cs:$blackjack_params's "result passage")
+    }]
+  ]
+}
+
+
+:: mind games arcade lose
+{
+  (set:$result to "fail")
+  <!-- A game that lost for a specific reason says so; anything else falls back to the record's own
+       "bad action". See A.lost(reason) in the harness JS. -->
+  (set:_mg_bad to (cond:$mg_arcade_reason is a string and $mg_arcade_reason is not "", $mg_arcade_reason, $blackjack_params's "bad action"))
+  (replace:?score)[(font-size:1.6)[<span class='shadow'>You (print:_mg_bad).</span>]]
+  (replace:?xp_display)[(display:"blackjack gain xp")]
+  (replace:?right_options)[
+    (link:"Next")[{
+      (display:"mind games arcade teardown")
+      (set:$result to "fail")
+      (replace:?right_options)[]
+      (cs:$blackjack_params's "result passage")
+    }]
+    (if:$action_points > 0)[
+      (link:"Use Action Point")[
+        (set:$action_params to (dm:
+          "cost",1,
+          "result",$blackjack_params's "result passage",
+          "type","minigame"
+        ))
+        (display:"use action point")
+      ]
+    ]
+  ]
+}
+
+
+:: mind games arcade teardown
+{
+  <script after>
+  try { window.GE && window.GE.mgArcade && window.GE.mgArcade.destroy(); } catch (e) {}
+  </script>
+}

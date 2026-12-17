@@ -1,0 +1,146 @@
+<!--
+  Scentsibility - what THEY are wearing, and what it does to you.
+
+  The player's own scent lives in scentsibility-react.twee. This file is the other
+  direction: the man who arrives already smelling of something, and the fact that a
+  well-groomed stranger is a small pull while the one wearing the unlabelled Mutatio
+  bottle is a considerable one.
+
+  Descriptions are deliberately impressionistic. The player does not get to name the
+  bottle, because learning to read a family off someone else is its own mechanic and the
+  "known" key is reserved for it. You get "something woody and expensive", not a label.
+
+  Every temp is _scent_w_* or _scent_wx_*.
+-->
+
+:: scent worn describe
+{
+  <!-- Expects _scent_w_family and _scent_w_quality (and _scent_w_class for the rare
+       case). Sets _scent_wx_text. "coverup" ignores the family entirely: the point of
+       that case is the problem underneath, not the note on top. -->
+
+  (if:_scent_w_class is "pheromone")[
+    (set:_scent_wx_text to (twirl:
+      "There is something on him you cannot place at all. It is not aftershave, or it is not only aftershave, and the longer you stand in it the less you want to move out of it.",
+      "Whatever he has on does not smell of anything in particular. It smells of him, turned up, and your body has an opinion about it before you do.",
+      "Something about him goes straight past your nose and lands somewhere lower down, and you cannot name one note of it."
+    ))
+  ](else-if:_scent_w_quality is "coverup")[
+    (set:_scent_wx_text to (twirl:
+      "He has put a great deal of something cheap over a problem that needed a shower, and both halves of that reach you at once.",
+      "There is a wall of body spray around him, and underneath it, undefeated, the reason for the body spray.",
+      "Whatever he emptied over himself this morning is losing, and you can smell exactly what it is losing to."
+    ))
+  ](else-if:_scent_w_quality is "cheap")[
+    (set:_scent_wx_text to (cond:
+      _scent_w_family is "woody",(twirl:
+        "He smells like a green bottle from a pharmacy shelf, which is not an insult so much as a fact about him.",
+        "There is a cheap woody thing on him that half the men in this city are also wearing."),
+      _scent_w_family is "citrus",(twirl:
+        "Something sharp and lemony, applied hours ago and mostly gone.",
+        "He smells faintly of supermarket citrus, clean enough and no more than that."),
+      _scent_w_family is "amber",(twirl:
+        "Something warm and synthetic, sold in a bottle shaped like a grenade.",
+        "There is a cheap sweetness on him that is trying to be expensive and not getting there."),
+      _scent_w_family is "gourmand",(twirl:
+        "He smells like a gold bottle full of cinnamon, the kind sold by a shop window.",
+        "Something sugary hangs around him, more confectionery than person."),
+      (twirl:
+        "Something floral and drugstore, put on in a hurry.",
+        "There is a soft cheap flower thing on her that smells like being fifteen.")
+    ))
+  ](else:)[
+    (set:_scent_wx_text to (cond:
+      _scent_w_family is "woody",(twirl:
+        "He smells like cedar and something smoky underneath, and it was not cheap.",
+        "There is a dark woody thing on him, worn properly, in exactly the amount it wants to be worn."),
+      _scent_w_family is "citrus",(twirl:
+        "Something bright and clean off him, expensive in the way that is hard to notice and impossible to miss.",
+        "He smells of bergamot and cold water, and he has clearly thought about it."),
+      _scent_w_family is "amber",(twirl:
+        "Something warm and resinous, close to the skin, and worn by somebody who knows what it is doing.",
+        "There is amber on him, deep and unhurried, and it stays with you a moment after he moves."),
+      _scent_w_family is "gourmand",(twirl:
+        "Something sweet and dark, vanilla with an edge on it, and far better than that sounds.",
+        "He smells faintly of something you would want to eat, which is presumably the entire idea."),
+      (twirl:
+        "Something floral and quietly expensive, sitting exactly where it should.",
+        "There is a soft, well-made flower note on her, and it is doing a great deal of work.")
+    ))
+  ]
+}
+
+
+:: scent worn effect
+{
+  <!-- The pull. Athena's rule: it depends on what they have on, with the pheromone case
+       by far the biggest and everything else slight.
+
+       Ordinary scent only moves arousal at skin distance. Firing a nudge on every catcall
+       in the game would be noise, and a stranger smelling nice across a pavement is not
+       an event. The pheromone case is the exception and reaches you at both ranges,
+       because being unable to account for it is the whole point of the product.
+
+       Tuned for 1.0: only the pheromone reaches you across a pavement, and only a
+       properly worn scent reaches you in bed. -->
+  (set:_scent_wx_gain to 0)
+  (if:_scent_w_class is "pheromone")[
+    (set:_scent_wx_gain to (cond:_scent_wx_surface is "sex",3,2))
+  ](else-if:_scent_wx_surface is "sex" and _scent_w_quality is "good")[
+    (set:_scent_wx_gain to 1)
+  ]
+  (if:_scent_wx_gain > 0)[
+    <!-- (gain_arousal:) not ($gain_arousal:). They are two different things: the dollar
+         form is a custom macro that applies the gain AND prints a stat-change line
+         ("You feel a slight twitch..."), which would land in the middle of the scene
+         description this passage is already writing. The plain macro applies it silently.
+         Verified in engine: (gain_arousal:2) moved the level from 4 to 6 and printed
+         nothing at all. -->
+    (gain_arousal:_scent_wx_gain)
+  ]
+}
+
+
+:: scent worn run
+{
+  <!-- Shared body for both hooks. Expects _scent_wx_surface. -->
+  (display:"scent active")
+  (if:_scent_on)[
+    (set:_scent_w_id to (safeget:$npc,"id","string","stranger"))
+    (display:"scent npc wears")
+    (if:_scent_w_has)[
+      (display:"scent worn describe")
+      (display:"scent worn effect")
+    ]
+  ]
+}
+
+
+<!--
+  ===================================================================
+  The hooks. Separate passages from the player-scent ones on the same tags,
+  so the two directions stay independent.
+  ===================================================================
+-->
+
+:: scent street npc react [male_npc_approach]
+{
+  (set:_scent_wx_surface to "street")
+  (display:"scent worn run")
+  (if:_scent_w_has)[
+    (print:_scent_wx_text)(nl:2)
+  ]
+}
+
+
+:: scent sex npc react [sex_insert]
+{
+  <!-- Appends into ?text for the same reason as the player-scent hook: this tag fires
+       inside "sex transactional insert check"'s (replace:?options)[{ ... }] wrapper, so a
+       bare print would put the line in the button box instead of the scene. -->
+  (set:_scent_wx_surface to "sex")
+  (display:"scent worn run")
+  (if:_scent_w_has)[
+    (append:?text)[(nl:1)(print:_scent_wx_text)]
+  ]
+}

@@ -1,0 +1,961 @@
+<!--
+  X-Change Life Pets - the Summer City Animal Shelter, in Paradise Mall.
+
+  Registered as a [register_places] entry with "kind","passage", so the mall menu
+  renders the link and its tooltip with nothing injected into "mall options".
+
+  Every screen in here is entered by (cs:), which replaces the centre only, so
+  each one rebuilds its own screen with (screen:"location and time",[...]) the way
+  "registered store" does. None of them touch $location_params: the mall's copy has
+  to survive, or the Leave link and the sidebar both come apart.
+-->
+
+:: xclp shelter place [register_places]
+{
+  (set:$registered_places to it + (a:(dm:
+    "id","xclp_shelter",
+    "parent","mall",
+    "label","Summer City Animal Shelter",
+    "tooltip","Dogs, cats, reptiles and a wall of fish tanks. Adoptions, and everything you need before they will let you sign.",
+    "kind","passage",
+    "passage","xclp shelter",
+    "visit flag","xclp shelter",
+    "sort",68,
+    "visible passage","xclp shelter visible"
+  )))
+}
+
+<!-- Paradise Mall Expanded support. PME is NOT required.
+
+     Under PME the parent "mall" still means the Entrance Hall, so the entry above
+     keeps working untouched: this mod was never broken there, only unthemed. What
+     changes is that the shelter belongs on a shopping floor rather than in the
+     lobby, so it registers a SECOND time against the West Wing Lower Level, among
+     the everyday retail.
+
+     Both entries then decide at RENDER time which of them is real, via their
+     "visible passage" and $pmx_installed. That matters: registration order between
+     mods is alphabetical, so a registration-time check could run before PME had set
+     its flag and pin the wrong answer into save state. Visibility is re-evaluated
+     every time the floor draws, so it cannot go stale.
+
+     Without PME the wing entry is inert anyway, because no base hub renders a
+     "mall_west_lower" parent. The guard is belt and braces. -->
+
+:: xclp shelter west wing place [register_places]
+{
+  (set:$registered_places to it + (a:(dm:
+    "id","xclp_shelter:west_lower",
+    "parent","mall_west_lower",
+    "label","Summer City Animal Shelter",
+    "tooltip","Dogs, cats, reptiles and a wall of fish tanks. Adoptions, and everything you need before they will let you sign.",
+    "kind","passage",
+    "passage","xclp shelter",
+    "visit flag","xclp shelter",
+    "sort",68,
+    "visible passage","xclp shelter visible wing"
+  )))
+}
+
+
+:: mall options [around]
+{
+  <!-- A registry repair, and the only reason this mod advises a base passage at all.
+
+       "initialize mod registries" is tagged [initialize init_new]. [initialize] is
+       new-game only and [init_new] is dispatched from "initialize new variables
+       saved games", which runs only on the SAVE-SCREEN load path. A player who
+       installs this mod and then reaches the game by a page refresh auto-resume
+       runs neither, so $registered_places comes back out of the save without the
+       shelter in it and the mall menu is simply missing an entry, with no error.
+
+       Re-firing our own registration is idempotent because the guard below checks
+       for the id first, and it cannot disturb any other mod's rows. -->
+  (display:"xclp registry repair")
+  (display:_around)
+}
+
+
+:: xclp registry repair
+{
+  <!-- The registries are built by "initialize mod registries [initialize init_new]",
+       which runs on a New Game and on the save-screen load path and NOT on an auto
+       resume. So a player who updates the mod and carries on with the save they were
+       already in keeps whatever list they registered under the old version, and anything
+       added since is simply absent for them. That is how the autofeeders and Vera's
+       stock would have reached nobody who already owned the mod.
+
+       XCLP REGISTRY VERSION. Bump whenever a registered place, storefront, item,
+       activity or encounter is added, removed or renamed. On a mismatch every entry this
+       mod owns is stripped and rebuilt, which is idempotent: re-running the register
+       passages without the strip would double every item on the shelf. -->
+  (set:_xclp_registry_version to "3")
+  (display:"xclp active")
+  (if:_xclp_on)[
+    (display:"ensure mod registries")
+    (set:_xclp_registered to false)
+    (if:$registered_places's length > 0)[
+      (for: each _xclp_pl, ...$registered_places)[
+        (if:(safeget:_xclp_pl,"id","string","") is "xclp_shelter")[
+          (set:_xclp_registered to true)
+        ]
+      ]
+    ]
+    (if:_xclp_registered is false or $xclp_registry_stamp is not _xclp_registry_version)[
+      (display:"xclp registry strip")
+      (display:"xclp shelter place")
+      (display:"xclp shelter west wing place")
+      (display:"xclp storefronts")
+      (display:"xclp shop kit")
+      (display:"xclp shop food")
+      (display:"xclp aquarium tanks")
+      (display:"xclp aquarium stock")
+      <!-- The park registers its own place through the activities hook rather than
+           [register_places], so only its encounters need rebuilding here. -->
+      (display:"xclp park encounters")
+      (set:$xclp_registry_stamp to _xclp_registry_version)
+    ]
+  ]
+}
+
+
+:: xclp registry strip
+{
+  <!-- Removes every registry entry this mod owns, by id prefix, so the register passages
+       can be run again without doubling anything. Other mods' entries are matched by the
+       same prefix test and are never touched. -->
+  (set:_xclp_keep_items to (a:))
+  (if:$registered_store_items's length > 0)[
+    (for: each _xclp_ri, ...$registered_store_items)[
+      (unless:(safeget:_xclp_ri,"id","string","") contains "xclp_")[
+        (set:_xclp_keep_items to it + (a:_xclp_ri))
+      ]
+    ]
+  ]
+  (set:$registered_store_items to _xclp_keep_items)
+
+  (set:_xclp_keep_places to (a:))
+  (if:$registered_places's length > 0)[
+    (for: each _xclp_rp, ...$registered_places)[
+      (unless:(safeget:_xclp_rp,"id","string","") contains "xclp_")[
+        (set:_xclp_keep_places to it + (a:_xclp_rp))
+      ]
+    ]
+  ]
+  (set:$registered_places to _xclp_keep_places)
+
+  (set:_xclp_keep_enc to (a:))
+  (if:$registered_location_encounters's length > 0)[
+    (for: each _xclp_re, ...$registered_location_encounters)[
+      (unless:(safeget:_xclp_re,"id","string","") contains "xclp_")[
+        (set:_xclp_keep_enc to it + (a:_xclp_re))
+      ]
+    ]
+  ]
+  (set:$registered_location_encounters to _xclp_keep_enc)
+
+  <!-- A datamap cannot be subtracted from: "it - (dm:key,value)" throws "I can't use -
+       on a datamap" and named every OTHER mod's storefront in the message, which reads
+       like somebody else's bug and is not. The entries are rebuilt into a fresh datamap
+       instead, which is the only way to drop a key. -->
+  (if:(datatype:$registered_storefronts) is datamap)[
+    (set:_xclp_keep_fronts to (dm:))
+    (for: each _xclp_sk, ...(datanames:$registered_storefronts))[
+      (unless:_xclp_sk contains "xclp_")[
+        (set:_xclp_keep_fronts to it + (dm:_xclp_sk,$registered_storefronts's (_xclp_sk)))
+      ]
+    ]
+    (set:$registered_storefronts to _xclp_keep_fronts)
+  ]
+}
+
+
+:: xclp shelter visible
+{
+  <!-- The Entrance Hall entry. Real only when PME is absent, or the shelter would
+       be offered twice: once in the lobby and once in the West Wing. -->
+  (display:"xclp active")
+  (unless:_xclp_on)[
+    (set:$registry_visible to false)
+  ]
+  (if:$pmx_installed)[
+    (set:$registry_visible to false)
+  ]
+}
+
+
+:: xclp shelter visible wing
+{
+  <!-- The West Wing entry. The mirror image of the above. -->
+  (display:"xclp active")
+  (unless:_xclp_on)[
+    (set:$registry_visible to false)
+  ]
+  (unless:$pmx_installed)[
+    (set:$registry_visible to false)
+  ]
+}
+
+
+:: xclp shelter
+{
+  (display:"xclp roster ensure")
+  (set:$xclp_state's "shelter seen" to true)
+  (set:$current_location to "Animal Shelter")
+  (set:$current_location_icon to 0)
+  (screen:"location and time",[{
+    (media:"xclp/shelter/front.jpg")
+    (display:"xclp shelter intro")
+    <div class='options'>
+      (show_tooltip:[(link:"Kennels")[(set:$xclp_room to "dog")(cs:"xclp shelter room")]],[The dogs. Loud, and entirely aware that you have walked in.])
+      (show_tooltip:[(link:"Cattery")[(set:$xclp_room to "cat")(cs:"xclp shelter room")]],[The cats. Quieter, and judging you from several angles at once.])
+      (show_tooltip:[(link:"Reptile Room")[(set:$xclp_room to "reptile")(cs:"xclp shelter room")]],[Snakes and lizards, behind glass, under lamps.])
+      (show_tooltip:[(link:"Aquarium")[(cs:"xclp shelter aquarium")]],[A wall of tanks and a laminated sheet about which fish can live with which.])
+      (show_tooltip:[(link:"Front desk")[(cs:"xclp shop store")]],[Beds, bowls, leads, vivariums, lamps and food.])
+      (display:"xclp shelter surrender link")
+      (link:"Leave")[(display:"navigate to home location")]
+    </div>
+  }])
+}
+
+
+:: xclp shelter intro
+{
+  (if:$xclp_state's "pets"'s length > 0)[
+    (twirl:
+      "The girl on the desk recognises you and does the small nod that means she is not going to make you sign in again.",
+      "The bleach smell hits first, then the noise from the kennels, then the girl on the desk lifting a hand without looking up.",
+      "Somebody has taped a new photograph to the corkboard by the door, of a dog in a garden, with THANK YOU written under it in marker."
+    )
+  ](else:)[
+    (twirl:
+      "It is at the quiet end of the mall, past the shutters of two units that never reopened, and you can hear it from the escalator. The doors are propped with a fire extinguisher and there is a laminated sign about not putting fingers through the wire.",
+      "You were not looking for it. It is wedged between a phone repair kiosk and an empty unit, and the noise coming out of it is unmistakable even over the mall music.",
+      "The unit still has the last tenant's tiling, running out under the doors and halfway across the walkway. The sign above the glass is the only new thing about the place, and behind it the whole back wall is photographs of animals that have already gone home."
+    )
+  ]
+  (nl:2)
+  (if:$xclp_state's "pets"'s length is 0)[
+    A volunteer in a fleece with a bandaged thumb tells you that everything is secondhand, that the animals are not, and that you are welcome to walk round as long as you like.
+  ](else:)[
+    (display:"xclp shelter household line")
+  ]
+}
+
+
+:: xclp shelter household line
+{
+  <!-- Reads the household back to the player so the shelter is also the place you
+       go to find out how many animals you have talked yourself into. -->
+  (set:_xclp_sh_names to (a:))
+  (for: each _xclp_sh_p, ...$xclp_state's "pets")[
+    (set:_xclp_sh_names to it + (a:_xclp_sh_p's "name"))
+  ]
+  (if:_xclp_sh_names's length is 1)[
+    You have (verbatim-print:_xclp_sh_names's 1st) at home already, which is a thing you can now say about yourself.
+  ](else:)[
+    (print:"You have ")(print:(text:_xclp_sh_names's length))(print:" animals at home already: ")
+    (for: each _xclp_sh_n, ..._xclp_sh_names)[(verbatim-print:_xclp_sh_n)(print:". ")]
+  ]
+}
+
+
+<!--
+  ===================================================================
+  The rooms.
+  $xclp_room is a global rather than a temp because the room passage is
+  a (cs:) target, and it holds "dog", "cat" or "reptile". The reptile
+  room shows snakes and lizards together, which is how it is laid out.
+  ===================================================================
+-->
+
+:: xclp shelter room
+{
+  (display:"xclp roster ensure")
+  (set:_xclp_room_label to (cond:
+    $xclp_room is "dog","Kennels",
+    $xclp_room is "cat","Cattery",
+    "Reptile Room"
+  ))
+  (set:_xclp_room_art to (cond:
+    $xclp_room is "dog","xclp/shelter/kennels.jpg",
+    $xclp_room is "cat","xclp/shelter/cattery.jpg",
+    "xclp/shelter/reptile room.jpg"
+  ))
+  (set:$current_location to _xclp_room_label)
+  (set:$current_location_icon to 0)
+  (screen:"location and time",[{
+    (media:_xclp_room_art)
+    (display:"xclp shelter room text")
+    <div class='options'>
+      (display:"xclp shelter room list")
+      (link:"Back to the front")[(cs:"xclp shelter")]
+    </div>
+  }])
+}
+
+
+:: xclp shelter room text
+{
+  (if:$xclp_room is "dog")[
+    (twirl:
+      "Six runs down one side, concrete underfoot, and a noise that arrives all at once and does not stop. Two of them have their paws up on the wire before you are properly through the door.",
+      "The corridor smells of disinfectant and wet dog, and the sound bounces off everything. There are laminated cards clipped to each door with a name and an estimated age and, in most cases, a question mark."
+    )
+  ](else-if:$xclp_room is "cat")[
+    (twirl:
+      "Pens along two walls with a shelf and a blanket in each, and a radio playing quietly on the windowsill because somebody read that it helps. Nothing here reacts to the door except by opening one eye.",
+      "It is warmer in here and much quieter, and there is a handwritten sign asking you not to tap on the glass. Somebody has ignored it recently enough that the tabby is still watching the corner."
+    )
+  ](else:)[
+    (twirl:
+      "A long bench of glass boxes under a row of lamps, and the only sound is the fans. The temperature is different at each end of every enclosure, which the card by the door explains in some detail.",
+      "The lamps make the whole room orange. The cards here are longer than the ones in the kennels, and most of them are about heat."
+    )
+  ]
+  (nl:2)
+}
+
+
+:: xclp shelter room list
+{
+  (set:_xclp_room_species to (cond:
+    $xclp_room is "dog",(a:"dog"),
+    $xclp_room is "cat",(a:"cat"),
+    (a:"snake","lizard")
+  ))
+  (set:_xclp_room_any to false)
+  (for: each _xclp_sp2, ..._xclp_room_species)[
+    (set:_xclp_want_species to _xclp_sp2)
+    (display:"xclp roster for species")
+    (if:_xclp_shown's length > 0)[
+      (set:_xclp_room_any to true)
+      (for: each _xclp_r, ..._xclp_shown)[
+        (set:_xclp_raw to _xclp_r's "name")
+        (display:"xclp safe name")
+        (set:_xclp_row to _xclp_safe + ", " + _xclp_r's "label")
+        <!-- Only the loop BINDING is read inside the hook. A (set:) temp from the
+             loop body would hold its last value by the time the link is clicked. -->
+        (link:_xclp_row)[
+          (set:$xclp_view_rid to _xclp_r's "rid")
+          (cs:"xclp shelter card")
+        ]
+      ]
+    ]
+  ]
+  (unless:_xclp_room_any)[
+    *(twirl:"There is nobody in here this week. The staff say that is a good sign and look tired anyway.","Every pen in here is empty and hosed down. It happens sometimes, and it is the best kind of empty.")*
+    (nl:1)
+  ]
+}
+
+
+<!--
+  ===================================================================
+  One animal's card, and the signing.
+  ===================================================================
+-->
+
+:: xclp shelter card
+{
+  (set:_xclp_want_rid to $xclp_view_rid)
+  (display:"xclp roster record")
+  (if:(datanames:_xclp_card)'s length is 0)[
+    (cs:"xclp shelter")
+  ](else:)[
+    (set:$current_location to "Animal Shelter")
+    (set:_xclp_card_name to _xclp_card's "name")
+    (set:_xclp_raw to _xclp_card_name)
+    (display:"xclp safe name")
+    (set:_xclp_card_label to _xclp_safe)
+    (set:_xclp_card_temp to $xclp_temperaments's (_xclp_card's "temperament"))
+    (set:_xclp_card_fee to _xclp_card's "fee")
+    (screen:"location and time",[{
+      (media:_xclp_card's "art" + "/normal.jpg","left","border xclp-pic")
+      <span class='shadow'>(verbatim-print:_xclp_card_name)</span>, (print:_xclp_card's "label")
+      (nl:1)
+      *(print:(cond:_xclp_card's "sex" is "male","Male","Female")), (print:_xclp_card's "age").*
+      (nl:2)
+      (print:_xclp_card's "blurb")
+      (nl:2)
+      (print:_xclp_card_temp's "card") (print:_xclp_card's "care")
+      (nl:2)
+      <mark>Adoption fee: (currency:_xclp_card_fee)</mark>
+      (nl:1)
+      (display:"xclp kit line")
+      <div class='options'>
+        <!-- $xclp_view_rid already holds this animal: it is what got us here. The
+             hook deliberately reads NOTHING from a temp, because a click resolves
+             whenever the player gets round to it and the temp namespace is shared
+             with every installed mod's sidebar in the meantime. -->
+        (link:"Adopt " + _xclp_card_label)[(cs:"xclp shelter adopt")]
+        (link:"Back")[(cs:"xclp shelter room")]
+      </div>
+    }])
+  ]
+}
+
+
+:: xclp kit line
+{
+  <!-- Caller has _xclp_card. Prints what the shelter still wants to see before it
+       will sign, so the player learns the requirement on the card rather than on
+       a refusal. -->
+  (display:"xclp ensure")
+  (display:"xclp data ensure")
+  (set:_xclp_need to $xclp_kit_needed's (_xclp_card's "species"))
+  (set:_xclp_missing to (a:))
+  (for: each _xclp_k, ..._xclp_need)[
+    (if:(safeget:$xclp_kit,_xclp_k,"num",0) < 1)[
+      (set:_xclp_missing to it + (a:$xclp_kit_labels's (_xclp_k)))
+    ]
+  ]
+  (if:_xclp_missing's length is 0)[
+    <mark>You have everything they will ask you for.</mark>
+  ](else:)[
+    (display:"xclp missing phrase")
+    <mark>They will not sign until you have (print:_xclp_missing_phrase). The front desk sells all of it.</mark>
+  ]
+  (nl:1)
+}
+
+
+:: xclp missing phrase
+{
+  <!-- Caller has _xclp_missing, a non-empty array of labels. Joins them into
+       "a bed", "a bed and a bowl", "a bed, a bowl and a lead and collar".
+
+       Built by walking the array rather than by indexing from 2, because
+       (range:2,1) counts DOWN and yields (a:2,1), which would read past the end of
+       a one-item list. -->
+  (set:_xclp_missing_phrase to "")
+  (set:_xclp_missing_at to 0)
+  (for: each _xclp_m, ..._xclp_missing)[
+    (set:_xclp_missing_at to it + 1)
+    (if:_xclp_missing_at is 1)[
+      (set:_xclp_missing_phrase to _xclp_m)
+    ](else-if:_xclp_missing_at is _xclp_missing's length)[
+      (set:_xclp_missing_phrase to it + " and " + _xclp_m)
+    ](else:)[
+      (set:_xclp_missing_phrase to it + ", " + _xclp_m)
+    ]
+  ]
+}
+
+
+:: xclp shelter adopt
+{
+  (set:_xclp_want_rid to $xclp_view_rid)
+  (display:"xclp roster record")
+  (if:(datanames:_xclp_card)'s length is 0)[
+    (cs:"xclp shelter")
+  ](else:)[
+    (display:"xclp adopt check")
+    (if:_xclp_adopt_ok)[
+      (set:$xclp_name_entry to _xclp_card's "name")
+      (set:$current_location to "Animal Shelter")
+      (screen:"location and time",[{
+        (media:"xclp/shelter/front desk.jpg")
+        (display:"xclp adopt paperwork text")
+        (nl:2)
+        <span class='name-input'>(input-box: bind $xclp_name_entry, "X", 1, $xclp_name_entry)</span>
+        (nl:1)
+        <div class='options'>
+          (link:"Sign")[(cs:"xclp shelter adopt confirm")]
+          (link:"Not today")[(cs:"xclp shelter card")]
+        </div>
+      }])
+    ](else:)[
+      (set:$current_location to "Animal Shelter")
+      (screen:"location and time",[{
+        (media:"xclp/shelter/front desk.jpg")
+        (display:"xclp adopt refusal text")
+        (nl:2)
+        <div class='options'>
+          (link:"Front desk")[(cs:"xclp shop store")]
+          (link:"Back")[(cs:"xclp shelter card")]
+        </div>
+      }])
+    ]
+  ]
+}
+
+
+:: xclp adopt check
+{
+  <!-- Caller has _xclp_card. Sets _xclp_adopt_ok and _xclp_adopt_block.
+       Order matters: the cheapest and most fixable refusal is given first, so a
+       player is never told they cannot afford something they are also not allowed. -->
+  (display:"xclp ensure")
+  (display:"xclp data ensure")
+  (set:_xclp_adopt_ok to true)
+  (set:_xclp_adopt_block to "none")
+  (set:_xclp_adopt_species to _xclp_card's "species")
+
+  <!-- The refusal is recorded as a CODE and its prose is rendered from that code in
+       "xclp adopt refusal text". Building the sentence here would mean concatenating
+       (currency:) into a string, and a "$" immediately before a digit inside a string
+       that later gets rendered is read as a variable. -->
+
+  (if:$day < $xclp_state's "freeze until")[
+    (set:_xclp_adopt_ok to false)
+    (set:_xclp_adopt_block to "frozen")
+  ]
+
+  (if:_xclp_adopt_ok)[
+    (set:_xclp_q_species to _xclp_adopt_species)
+    (display:"xclp species owned")
+    (if:_xclp_species_owned)[
+      (set:_xclp_adopt_ok to false)
+      (set:_xclp_adopt_block to "species")
+    ]
+  ]
+
+  (if:_xclp_adopt_ok)[
+    (set:_xclp_need to $xclp_kit_needed's (_xclp_adopt_species))
+    (set:_xclp_missing to (a:))
+    (for: each _xclp_k, ..._xclp_need)[
+      (if:(safeget:$xclp_kit,_xclp_k,"num",0) < 1)[
+        (set:_xclp_missing to it + (a:$xclp_kit_labels's (_xclp_k)))
+      ]
+    ]
+    (if:_xclp_missing's length > 0)[
+      (set:_xclp_adopt_ok to false)
+      (set:_xclp_adopt_block to "kit")
+    ]
+  ]
+
+  (if:_xclp_adopt_ok)[
+    (if:(money:) < _xclp_card's "fee")[
+      (set:_xclp_adopt_ok to false)
+      (set:_xclp_adopt_block to "money")
+    ]
+  ]
+}
+
+
+:: xclp adopt refusal text
+{
+  <!-- Caller has _xclp_card, _xclp_adopt_block and, for the kit case, _xclp_missing. -->
+  (if:_xclp_adopt_block is "frozen")[
+    The volunteer types your name in, reads the screen for a moment longer than she needs to, and says that they cannot process anything for you at the minute. She does not say why and she does not have to.
+  ](else-if:_xclp_adopt_block is "species")[
+    She asks what you have at home, and when you tell her she puts the pen down. One at a time, she says. That is not a rule about you, it is a rule about the last four people who said it would be fine.
+  ](else-if:_xclp_adopt_block is "kit")[
+    (display:"xclp missing phrase")
+    She goes through the checklist on the clipboard and stops partway down. You do not have (print:_xclp_missing_phrase) yet, and they will not sign an animal over to a house that is not ready for it. The front desk sells everything on the list.
+  ](else:)[
+    The fee is (currency:_xclp_card's "fee"), and you do not have it. She says it covers the vet work and the chip, that they have no room to move on it, and she is apologetic enough that you believe her.
+  ]
+}
+
+
+:: xclp species owned
+{
+  <!-- Caller sets _xclp_q_species. Fish are excluded on purpose: a tank is bought
+       rather than adopted and its own precheck handles the one-per-type rule. -->
+  (display:"xclp ensure")
+  (set:_xclp_species_owned to false)
+  (if:$xclp_state's "pets"'s length > 0)[
+    (for: each _xclp_op, ...$xclp_state's "pets")[
+      (if:_xclp_op's "species" is _xclp_q_species)[
+        (set:_xclp_species_owned to true)
+      ]
+    ]
+  ]
+}
+
+
+:: xclp pronouns
+{
+  <!-- Caller sets _xclp_pro_sex. Every animal's sex comes from its breed row and its
+       blurb is written to match, so scene prose has to agree with both. -->
+  (set:_xclp_she to (cond:_xclp_pro_sex is "male","he","she"))
+  (set:_xclp_her to (cond:_xclp_pro_sex is "male","him","her"))
+  (set:_xclp_hers to (cond:_xclp_pro_sex is "male","his","her"))
+}
+
+
+:: xclp adopt paperwork text
+{
+  There is more of it than you expected. A home check waived because the shelter is three volunteers and a van, a page about what happens if it does not work out, and a box for the name you are going to use, which she says you can change now and cannot change on the chip afterwards.
+  (nl:2)
+  (set:_xclp_pro_sex to _xclp_card's "sex")
+  (display:"xclp pronouns")
+  (if:_xclp_card's "species" is "dog")[
+    The dog is in the room with you while you do it, leaning on your leg with (print:_xclp_hers) whole weight, and the volunteer pretends not to notice that this is the part that decides it.
+  ](else-if:_xclp_card's "species" is "cat")[
+    The carrier is already on the counter with a towel in the bottom of it, which feels presumptuous until you realise she does this eight times a week.
+  ](else:)[
+    She talks you through the temperature gradient twice while you fill it in, and asks you to repeat the numbers back.
+  ]
+}
+
+
+:: xclp shelter adopt confirm
+{
+  (set:_xclp_want_rid to $xclp_view_rid)
+  (display:"xclp roster record")
+  (if:(datanames:_xclp_card)'s length is 0)[
+    (cs:"xclp shelter")
+  ](else:)[
+    (display:"xclp adopt check")
+    (if:_xclp_adopt_ok is false)[
+      (cs:"xclp shelter adopt")
+    ](else:)[
+      (display:"xclp adopt commit")
+      (set:$current_location to "Animal Shelter")
+      (screen:"location and time",[{
+        (media:_xclp_card's "art" + "/happy.jpg","left","border xclp-pic")
+        (display:"xclp adopt result text")
+        <div class='options'>
+          (link:"Back to the front")[(cs:"xclp shelter")]
+          (link:"Leave")[(display:"navigate to home location")]
+        </div>
+      }])
+    ]
+  ]
+}
+
+
+:: xclp adopt commit
+{
+  <!-- Caller has _xclp_card and has already passed "xclp adopt check". -->
+  (display:"xclp ensure")
+  (if:$xclp_name_entry is a string)[
+    (if:$xclp_name_entry is not "")[
+      (set:_xclp_final_name to $xclp_name_entry)
+    ](else:)[
+      (set:_xclp_final_name to _xclp_card's "name")
+    ]
+  ](else:)[
+    (set:_xclp_final_name to _xclp_card's "name")
+  ]
+  (pay_money:_xclp_card's "fee")
+  (set:$se to "kaching")
+  (display:"play sound")
+  (set:$xclp_state's "pets" to it + (a:(dm:
+    "id","xclp" + (text:$xclp_state's "next id"),
+    "species",_xclp_card's "species",
+    "breed",_xclp_card's "breed",
+    "tank","none",
+    "label",_xclp_card's "label",
+    "name",_xclp_final_name,
+    "sex",_xclp_card's "sex",
+    "art",_xclp_card's "art",
+    "temperament",_xclp_card's "temperament",
+    "stock",(a:),
+    "bond",($xclp_temperaments's (_xclp_card's "temperament"))'s "start",
+    "adopted day",$day,
+    "room",(cond:
+      _xclp_card's "species" is "dog","Living Room",
+      _xclp_card's "species" is "cat","Living Room",
+      "Your Bedroom"
+    ),
+    "fed today",0,
+    "fed slot","",
+    <!-- Present from the start. The migration adds it to older records, but a record
+         built here has not been through the migration yet, and the interval branch of
+         "xclp feed plan" reads it: a missing key throws, the caller keeps whatever
+         _xclp_req held from a previous call, and every snake arrived pre-fed. -->
+    "last fed",0,
+    "autofeeder",false,
+    "petted today",0,
+    "missed days",0,
+    "walked",0,
+    "gift day",0,
+    "warned",0
+  )))
+  <!-- Adoption happens in the DAYTIME slot, so the morning feed is already gone. An
+       animal that eats twice a day is therefore brought home having had one of them,
+       and only the evening bowl is the player's to fill. Without this the care screen
+       tells a player who did everything available to them that their new dog has only
+       been fed once, which reads as a telling-off for a window that never existed. -->
+  (set:_xclp_new_idx to $xclp_state's "pets"'s length)
+  (set:_xclp_new_rec to $xclp_state's "pets"'s (_xclp_new_idx))
+  (set:_xclp_plan_rec to _xclp_new_rec)
+  (display:"xclp feed plan")
+  (if:_xclp_req >= 2)[
+    (set:_xclp_new_rec's "fed today" to 1)
+    (set:_xclp_new_rec's "fed slot" to "morning")
+    (set:_xclp_new_rec's "last fed" to $day)
+    (set:$xclp_state's "pets"'s (_xclp_new_idx) to _xclp_new_rec)
+  ]
+  (set:$xclp_last_pet to "xclp" + (text:$xclp_state's "next id"))
+  (set:$xclp_state's "next id" to it + 1)
+  (set:$xclp_state's "adopted" to it + 1)
+  (set:_xclp_want_rid to $xclp_view_rid)
+  (display:"xclp roster remove")
+  (display:"xclp achievement adopted")
+  (display:"refresh stats")
+}
+
+
+:: xclp adopt result text
+{
+  (set:_xclp_raw to _xclp_final_name)
+  (display:"xclp safe name")
+  ($notification_still:"You have adopted " + _xclp_safe + ".")
+  (nl:1)
+  (set:_xclp_pro_sex to _xclp_card's "sex")
+  (display:"xclp pronouns")
+  (if:_xclp_card's "species" is "dog")[
+    (print:(upperfirst:_xclp_she)) will not settle in the taxi. (print:(upperfirst:_xclp_she)) stands on the seat the whole way with (print:_xclp_hers) nose against the gap in the window, and every time the car slows down (print:_xclp_she) looks at you to check.
+  ](else-if:_xclp_card's "species" is "cat")[
+    The carrier does not make a sound the entire journey, which is somehow worse. You get it into the living room, open the door, and then sit on the floor a long way away and wait.
+  ](else-if:_xclp_card's "species" is "snake")[
+    The box has air holes and a heat pack taped inside the lid and weighs almost nothing. Setting the vivarium up properly takes until the evening, and you check the thermometer four times before you go to bed.
+  ](else:)[
+    The box is warm from the pack and there is a faint scratching from inside it the whole way home. You get the lamp positioned, let it settle, and then stand there watching a glass tank for forty minutes like it is television.
+  ]
+  (nl:2)
+  (verbatim-print:_xclp_final_name) is yours now, which is a much larger sentence than it looked on the form.
+  (nl:2)
+}
+
+
+<!--
+  ===================================================================
+  The aquarium, and the two shop counters.
+  ===================================================================
+-->
+
+:: xclp shelter aquarium
+{
+  (display:"xclp roster ensure")
+  (set:$current_location to "Aquarium")
+  (set:$current_location_icon to 0)
+  (screen:"location and time",[{
+    (media:"xclp/shelter/aquarium.jpg")
+    (display:"xclp aquarium text")
+    <div class='options'>
+      (link:"Look at the stock")[(cs:"xclp aquarium store")]
+      (display:"xclp aquarium tank links")
+      (link:"Back to the front")[(cs:"xclp shelter")]
+    </div>
+  }])
+}
+
+
+:: xclp aquarium text
+{
+  (twirl:
+    "Two racks of tanks along the back wall, lit from inside, and the whole corner of the room moves. It is the only quiet part of the building and there is a chair in front of it that is clearly not there for customers.",
+    "The filters make a noise like distant rain. Somebody has written the temperature of each rack on the glass in marker, and the coldwater end is the one with nothing on it."
+  )
+  (nl:2)
+  The laminated sheet says the goldfish live on their own, because they get large and they foul the water, and that everything on the heated rack will live together quite happily.
+  (nl:2)
+  (display:"xclp aquarium owned line")
+}
+
+
+:: xclp aquarium owned line
+{
+  (set:_xclp_tank_type to "coldwater")
+  (display:"xclp tank index")
+  (set:_xclp_cold_idx to _xclp_tank_idx)
+  (set:_xclp_tank_type to "tropical")
+  (display:"xclp tank index")
+  (set:_xclp_trop_idx to _xclp_tank_idx)
+  (if:_xclp_cold_idx is 0 and _xclp_trop_idx is 0)[
+    You do not have anything to put a fish in yet, which is the first thing she asks.
+  ](else:)[
+    (if:_xclp_cold_idx > 0)[
+      (set:_xclp_cold_rec to $xclp_state's "pets"'s (_xclp_cold_idx))
+      (print:"Your coldwater tank has ")(print:(text:_xclp_cold_rec's "stock"'s length))(print:" of a possible ")(print:(text:($xclp_tanks's "coldwater")'s "capacity"))(print:" in it. ")
+    ]
+    (if:_xclp_trop_idx > 0)[
+      (set:_xclp_trop_rec to $xclp_state's "pets"'s (_xclp_trop_idx))
+      (print:"Your tropical tank has ")(print:(text:_xclp_trop_rec's "stock"'s length))(print:" of a possible ")(print:(text:($xclp_tanks's "tropical")'s "capacity"))(print:" in it.")
+    ]
+  ]
+}
+
+
+:: xclp aquarium tank links
+{
+  (set:_xclp_tank_type to "coldwater")
+  (display:"xclp tank index")
+  (if:_xclp_tank_idx > 0)[
+    (link:"Name your coldwater tank")[
+      (set:$xclp_rename_target to ($xclp_state's "pets"'s (_xclp_tank_idx))'s "id")
+      (set:$xclp_rename_return to "xclp shelter aquarium")
+      (cs:"xclp name pet")
+    ]
+  ]
+  (set:_xclp_tank_type to "tropical")
+  (display:"xclp tank index")
+  (if:_xclp_tank_idx > 0)[
+    (link:"Name your tropical tank")[
+      (set:$xclp_rename_target to ($xclp_state's "pets"'s (_xclp_tank_idx))'s "id")
+      (set:$xclp_rename_return to "xclp shelter aquarium")
+      (cs:"xclp name pet")
+    ]
+  ]
+}
+
+
+:: xclp shop store
+{
+  (display:"xclp ensure")
+  (set:$registry_store_id to "xclp_shelter_shop")
+  (cs:"registered store")
+}
+
+
+:: xclp aquarium store
+{
+  (display:"xclp ensure")
+  (set:$registry_store_id to "xclp_aquarium")
+  (cs:"registered store")
+}
+
+
+<!--
+  ===================================================================
+  Renaming, and giving one back.
+  ===================================================================
+-->
+
+:: xclp name pet
+{
+  (set:_xclp_q_id to $xclp_rename_target)
+  (display:"xclp pet index")
+  (if:_xclp_pet_idx is 0)[
+    (cs:$xclp_rename_return)
+  ](else:)[
+    (set:_xclp_rn_rec to $xclp_state's "pets"'s (_xclp_pet_idx))
+    (set:$xclp_name_entry to _xclp_rn_rec's "name")
+    (set:$current_location to "Animal Shelter")
+    (screen:"location and time",[{
+      (media:_xclp_rn_rec's "art" + "/normal.jpg","left","border xclp-pic")
+      Names are harder than they look when the thing is standing in front of you.
+      (nl:2)
+      <span class='name-input'>(input-box: bind $xclp_name_entry, "X", 1, $xclp_name_entry)</span>
+      (nl:1)
+      <div class='options'>
+        (link:"That will do")[(cs:"xclp name pet save")]
+        (link:"Leave it")[(cs:$xclp_rename_return)]
+      </div>
+    }])
+  ]
+}
+
+
+:: xclp name pet save
+{
+  (set:_xclp_q_id to $xclp_rename_target)
+  (display:"xclp pet index")
+  (if:_xclp_pet_idx > 0)[
+    (if:$xclp_name_entry is a string)[
+      (if:$xclp_name_entry is not "")[
+        <!-- Datamaps are value copies: pull the record, change it, write it back. -->
+        (set:_xclp_rn_rec to $xclp_state's "pets"'s (_xclp_pet_idx))
+        (set:_xclp_rn_rec's "name" to $xclp_name_entry)
+        (set:$xclp_state's "pets"'s (_xclp_pet_idx) to _xclp_rn_rec)
+      ]
+    ]
+  ]
+  (cs:$xclp_rename_return)
+}
+
+
+:: xclp shelter surrender link
+{
+  (display:"xclp has pets")
+  (if:_xclp_any)[
+    (show_tooltip:[(link:"Ask about giving one back")[(cs:"xclp shelter surrender")]],[Nobody here will tell you off. They would still rather you did not.])
+  ]
+}
+
+
+:: xclp shelter surrender
+{
+  (display:"xclp has pets")
+  (set:$current_location to "Animal Shelter")
+  (screen:"location and time",[{
+    (media:"xclp/shelter/front desk.jpg")
+    (unless:_xclp_any)[
+      There is nothing to talk about.
+      (nl:2)
+    ]
+    (if:_xclp_any)[
+      She does not react at all, which is worse than if she had. She says people do it, that it is better than the alternative, and that they will need the paperwork and about twenty minutes. She does not mention the fee, because there is no fee coming back.
+      (nl:2)
+    ]
+    <div class='options'>
+      (if:_xclp_any)[
+        (for: each _xclp_sp3, ...$xclp_state's "pets")[
+          (set:_xclp_raw to _xclp_sp3's "name")
+          (display:"xclp safe name")
+          (set:_xclp_sur_row to _xclp_safe + ", " + _xclp_sp3's "label")
+          (link:_xclp_sur_row)[
+            (set:$xclp_surrender_target to _xclp_sp3's "id")
+            (cs:"xclp shelter surrender confirm")
+          ]
+        ]
+      ]
+      (link:"Back")[(cs:"xclp shelter")]
+    </div>
+  }])
+}
+
+
+:: xclp shelter surrender confirm
+{
+  (set:_xclp_q_id to $xclp_surrender_target)
+  (display:"xclp pet index")
+  (if:_xclp_pet_idx is 0)[
+    (cs:"xclp shelter")
+  ](else:)[
+    (set:_xclp_sur_rec to $xclp_state's "pets"'s (_xclp_pet_idx))
+    (set:_xclp_sur_name to _xclp_sur_rec's "name")
+    (set:$current_location to "Animal Shelter")
+    (screen:"location and time",[{
+      (media:_xclp_sur_rec's "art" + "/unhappy.jpg","left","border xclp-pic")
+      Are you sure about (verbatim-print:_xclp_sur_name)?
+      (nl:2)
+      <mark>There is no refund, and they will not be held for you.</mark>
+      (nl:2)
+      <div class='options'>
+        (link:"Sign the form")[(cs:"xclp shelter surrender done")]
+        (link:"No")[(cs:"xclp shelter surrender")]
+      </div>
+    }])
+  ]
+}
+
+
+:: xclp shelter surrender done
+{
+  (set:_xclp_q_id to $xclp_surrender_target)
+  (display:"xclp pet index")
+  (if:_xclp_pet_idx is 0)[
+    (cs:"xclp shelter")
+  ](else:)[
+    (set:_xclp_sur_rec to $xclp_state's "pets"'s (_xclp_pet_idx))
+    (set:_xclp_sur_name to _xclp_sur_rec's "name")
+    (set:_xclp_sur_bond to _xclp_sur_rec's "bond")
+    (display:"xclp pet remove")
+    (display:"xclp achievement surrender")
+    (set:$current_location to "Animal Shelter")
+    (screen:"location and time",[{
+      (media:"xclp/shelter/front.jpg")
+      (print:(cond:
+        _xclp_sur_bond >= 70,"The handover takes four minutes. The worst part is that there is no struggle at all, because you are the one holding the lead and that has always been enough.",
+        _xclp_sur_bond >= 40,"You do the paperwork at the counter with your back to the corridor, which is deliberate, and then you walk out through the car park rather than the mall.",
+        "It is easier than you thought it would be, and you spend the escalator ride down deciding what that says about you."
+      ))
+      (nl:2)
+      (set:$gain to -2)
+      (set:$custom_message to "exact")
+      (display:"gain identity")
+      (display:"refresh stats")
+      <div class='options'>
+        (link:"Back to the front")[(cs:"xclp shelter")]
+        (link:"Leave")[(display:"navigate to home location")]
+      </div>
+    }])
+  ]
+}

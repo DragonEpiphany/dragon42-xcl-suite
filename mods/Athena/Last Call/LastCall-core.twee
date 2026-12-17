@@ -1,0 +1,223 @@
+:: xclo setup [initialize init_new]
+{
+    (display:"xclo ensure state")
+}
+
+
+:: xclo ensure state
+{
+    <!-- Called from the lifecycle tags AND from every entry point that writes
+         to the state map, because [init_new] does not fire on an auto-resume
+         and a write into a map that was never built throws. It is idempotent,
+         so calling it on every bar visit costs nothing. -->
+    <!-- One datamap holds every persistent thing this mod knows. Guarding on
+         "is not a datamap" rather than "is not defined" matters: a New Game
+         reset can leave the variable set to the number 0, which IS defined, and
+         a definedness guard would then never rebuild it. -->
+    (if:(datatype:$xclo) is not datamap)[
+        (set:$xclo to (dm:))
+    ]
+
+    <!-- Field-level backfills. A whole-map guard only runs on saves that never
+         had the map, so every key added in a later version needs its own
+         idempotent restore or players on an existing save never get it. -->
+    (unless:$xclo contains "version")[(set:$xclo's "version" to 1)]
+    (unless:$xclo contains "stage")[(set:$xclo's "stage" to "none")]
+    (unless:$xclo contains "shifts")[(set:$xclo's "shifts" to 0)]
+    (unless:$xclo contains "perfect")[(set:$xclo's "perfect" to 0)]
+    (unless:$xclo contains "sloppy")[(set:$xclo's "sloppy" to 0)]
+    (unless:$xclo contains "failed")[(set:$xclo's "failed" to 0)]
+    (unless:$xclo contains "recipes perfected")[(set:$xclo's "recipes perfected" to (a:))]
+    (unless:$xclo contains "lifetime tips")[(set:$xclo's "lifetime tips" to 0)]
+    (unless:$xclo contains "spiked on shift")[(set:$xclo's "spiked on shift" to 0)]
+    (unless:$xclo contains "numbers")[(set:$xclo's "numbers" to (a:))]
+    (unless:$xclo contains "took home")[(set:$xclo's "took home" to 0)]
+    (unless:$xclo contains "best night")[(set:$xclo's "best night" to 0)]
+    (unless:$xclo contains "escalations")[(set:$xclo's "escalations" to 0)]
+
+    <!-- 1.1.0: hiring is per venue. The course stays a single global thing you
+         learn once, so "stage" narrows to none / asked / learned and the old
+         "hired" value migrates into the map under the Broken Drum's id. -->
+    (unless:$xclo contains "hired")[(set:$xclo's "hired" to (dm:))]
+    (if:(datatype:$xclo's "hired") is not datamap)[(set:$xclo's "hired" to (dm:))]
+    (if:$xclo's "stage" is "hired")[
+        (set:$xclo's "stage" to "learned")
+        (set:$xclo's "hired"'s "brokendrum" to true)
+    ]
+
+    <!-- The venue registry is configuration, not player state. It is thrown
+         away and rebuilt from the tag every time this runs, so a venue another
+         mod adds later reaches every existing save immediately and there is
+         nothing to version. The Broken Drum registers itself the same way. -->
+    (set:$xclo_venues to (dm:))
+    ($passage_tags:"xclo_register_venues")
+
+    <!-- Repair anything a bad save left holding the wrong type. -->
+    (if:(datatype:$xclo's "recipes perfected") is not array)[
+        (set:$xclo's "recipes perfected" to (a:))
+    ]
+    (if:(datatype:$xclo's "numbers") is not array)[
+        (set:$xclo's "numbers" to (a:))
+    ]
+
+    (unless:$xclo_handoff is a string)[(set:$xclo_handoff to "")]
+
+    (display:"xclo settings init")
+}
+
+
+:: xclo settings init
+{
+    <!-- Restore each toggle from its own storage key instead of hard-setting a
+         default. (_setting_button:) only restores a saved choice while the
+         variable is still 0, so an init that assigns a default defeats it and
+         the setting silently reverts on every load. Guarding on "is not a
+         string" keeps this idempotent and lets the stored value win. -->
+    (unless:$xclo_timer is a string)[
+        (set:$xclo_timer to (get_storage:"local","xclo_timer","Cocktail Timer: Normal"))
+    ]
+    (unless:$xclo_escalation is a string)[
+        (set:$xclo_escalation to (get_storage:"local","xclo_escalation","Bartending Escalations: Enabled"))
+    ]
+}
+
+
+:: xclo options [mod_options]
+{
+    <!-- The options screen can open before any shift has run its own init. -->
+    (display:"xclo settings init")
+
+    (css:"color: #e0a35c; font-weight: bold; padding: 2px;")[LAST ORDERS] Settings:(nl:1)
+
+    (_setting_button:
+        "$xclo_timer",(a:
+            "Cocktail Timer: Normal",
+            "Cocktail Timer: Relaxed",
+            "Cocktail Timer: Off"
+        ), "How much clock you get to build a drink. Normal is the intended pressure. Relaxed adds half again as long, for a calmer shift or a slower pointing device. Off removes the clock entirely, so a drink is judged only on whether you poured it in the right order, and a shift becomes a memory game rather than a race."
+    )
+    (nl:1)
+    (_setting_button:
+        "$xclo_escalation",(a:
+            "Bartending Escalations: Enabled",
+            "Bartending Escalations: Disabled"
+        ), "Whether a ruined drink can turn sexual. Enabled, a customer you have let down may want paying in something other than money, and a male bartender can be handed his own spiked drink to taste. Disabled, a bad drink costs you the tip and nothing more, and the job stays a job. Your Non-con setting is still respected on top of this."
+    )
+}
+
+
+:: xclo has job
+{
+    <!-- "Somebody has hired you", across every registered venue. Sal's own
+         option at the Broken Drum checks his venue specifically. -->
+    (display:"xclo ensure state")
+    (set:$xclo_hired to (xclo_any_hired:))
+}
+
+
+:: refresh possible activities [around]
+{
+    (display:_around)
+    (display:"xclo has job")
+    <!-- One planner entry per venue that has hired you and names an activity.
+         The activity name is also the name of a passage the venue's mod writes,
+         because the planner launches an activity by going to the passage of
+         that name; this mod cannot create passages for other people. -->
+    (for: each _xclo_vid, ...(datanames:$xclo_venues))[
+        (set:_xclo_v to $xclo_venues's _xclo_vid)
+        (set:_xclo_act to (safeget:_xclo_v,"activity","string",""))
+        (if:_xclo_act is not "")[
+            (activities:(xclo_is_hired:_xclo_vid) is true,_xclo_act,"evening",false,"none",(safeget:_xclo_v,"emoji","string","🍸"),false)
+        ]
+    ]
+}
+
+
+:: outfit type [around]
+{
+    (display:_around)
+    <!-- A bartending shift is a night at the bar as far as the wardrobe is
+         concerned, and the base map has no entry for a mod activity, so
+         without this you would turn up to work in whatever "casual" picks. -->
+    (set:_xclo_night to false)
+    <!-- The registry is rebuilt at this mod's choke points, which the planner
+         has usually already crossed by now; guard anyway, because this passage
+         also runs on paths that never touched a shift. -->
+    (if:(datatype:$xclo_venues) is not datamap)[(display:"xclo ensure state")]
+    (for: each _xclo_vid, ...(datanames:$xclo_venues))[
+        (if:(safeget:$xclo_venues's _xclo_vid,"activity","string","") is $next)[
+            (set:_xclo_night to true)
+        ]
+    ]
+    (if:_xclo_night)[
+        (set:$filter to "stylin")
+        (set:$clothing_type to "stylin")
+    ]
+}
+
+
+:: view other stats [around]
+{
+    (display:_around)
+    (display:"xclo has job")
+    <!-- Only worth the player's attention once Sal has actually taught them. -->
+    (if:(safeget:$xclo,"stage","string","none") is not "none")[
+        <div class="options xclo-stat-block">
+            <span>How good you are behind a bar. (color:"bisque")[Train this by working shifts at the Broken Drum.]</span>
+            (showxp:"mixology")
+        </div>
+        {
+            <script after>
+            /* The base passage ends with its Back link, so an appended block
+               would land underneath it. Lift ours above that link instead.
+               If anything here fails the block simply stays where it was. */
+            try {
+                var block = document.querySelector(".xclo-stat-block");
+                if (block) {
+                    var back = null;
+                    document.querySelectorAll(".options tw-link").forEach(function (link) {
+                        if (!back && (link.textContent || "").trim() === "Back") {
+                            back = link.closest(".options");
+                        }
+                    });
+                    if (back && back !== block && back.parentNode) {
+                        back.parentNode.insertBefore(block, back);
+                    }
+                }
+            } catch (e) {}
+            </script>
+        }
+    ]
+}
+
+
+:: xclo register the broken drum [xclo_register_venues]
+{
+    <!-- Sal's bar, registered exactly the way any other mod registers a venue,
+         so the API is used by its own author and nothing in the shift engine
+         knows this one is special. -->
+    (set:$xclo_venues's "brokendrum" to (dm:
+        "id", "brokendrum",
+        "name", "The Broken Drum",
+        "short name", "the Drum",
+        "barkeep", "Sal",
+        "barkeep gender", "male",
+        "activity", "Bartend at the Broken Drum",
+        "emoji", "🍸",
+        "backdrop", "places/bar/wide.jpg",
+        "mix backdrop", "places/bar/wide vignette.jpg",
+        "icon", "places/bar/icon.png",
+        "ambience", "bar ambience",
+        "song", "bar",
+        "crowd passage", "bar current patrons",
+        "bj location passage", "bar bj room",
+        "sex location passage", "bar sex room",
+        "bj location name", "one of the *Broken Drum*'s private rooms",
+        "sex location name", "one of the back rooms",
+        "bj location pic", "places/bar/private room.jpg",
+        "sex location pic", "places/bar/private room.jpg",
+        "changing location pic", "places/mall/bathroom.jpg",
+        "registry parent", "bar",
+        "tags", (a:"indoors","bar","nightlife")
+    ))
+}

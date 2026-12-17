@@ -1,0 +1,197 @@
+:: hce bonwit notes
+<!--
+Bonwit Teller online (bonwit.sc): the counter's rack, sold from the desk. The catalogue is read
+live through (hce_bonwit_catalog:) in hce-shops.js, which asks GE.BonwitTeller for the same ids and
+prices the flagship shows (Pink Privilege included), so nothing is copied into the save. The same
+rule as the counter applies: Bonwit fits women only ((hce_bonwit_can:) returns the reason).
+
+No 3D here (Athena): the product page is the outfit image presented as a virtual fitting, rendered
+"from your Summer City ID". Clothes and handbags online; makeup, household and maternity stay at
+the counter. Delivery mirrors the counter's sale writes in `hce deliver item` (hce-shop.twee).
+
+State: $hce_bt_pick (outfit id on the product page), $hce_bt_cat (category filter). Basket and
+orders are the framework's, shop key "Bonwit Teller".
+-->
+
+:: hce bonwit app [hce_apps]
+{
+  <span class="hce-app" data-id="bonwit" data-kind="site" data-label="Bonwit Teller" data-icon="👗"
+        data-url="bonwit.sc" data-open="hce bonwit" data-minutes="5" data-desktop="1"
+        data-tooltip="Bonwit Teller online. Fitted from your Summer City ID, delivered by X-Press"></span>
+}
+
+:: hce bonwit categories
+{
+  (set:_hce_bt_cats to (a:
+    (a:"casual","Casual"), (a:"office","Officewear"), (a:"stylin","Evening"), (a:"lounge","Loungewear"),
+    (a:"gym","Activewear"), (a:"beach","Beach"), (a:"lingerie","Intimates"), (a:"fetish","After Dark")
+  ))
+}
+
+:: hce bonwit
+{
+  (display:"hce shop ensure")
+  (if:$hce_bt_pick is 0)[(set:$hce_bt_pick to "")]
+  (if:$hce_bt_cat is 0)[(set:$hce_bt_cat to "casual")]
+  <div class="hce-rx hce-bt">
+    <div class="hce-rx-appbar">
+      <span class="hce-rx-logo"><i>B</i>Bonwit Teller<small>Summer City · est. 1926</small></span>
+      <span class="hce-rx-nav">|hcebtnav>[(display:"hce bonwit nav")]</span>
+    </div>
+    <div class="hce-rx-main">|hcebt>[(display:"hce bonwit shop")]</div>
+    <div class="hce-rx-foot">Every garment is fitted to your Summer City ID before it leaves the shop. Delivered next morning by <b>X-Press</b>, $15 per order, free over $300. Makeup, household and maternity are at the counter.</div>
+  </div>
+}
+
+:: hce bonwit nav
+{
+  (set:_hce_shop to "Bonwit Teller")(display:"hce basket total")
+  (link-repeat:"Shop")[(replace:?hcebt)[(display:"hce bonwit shop")]]
+  (link-repeat:"Basket (" + (text:_hce_count) + ")")[(replace:?hcebt)[(display:"hce bonwit basket")]]
+  (link-repeat:"Orders")[(replace:?hcebt)[(display:"hce bonwit orders")]]
+}
+
+:: hce bonwit refresh nav
+{(replace:?hcebtnav)[(display:"hce bonwit nav")]}
+
+:: hce bonwit shop
+{
+  (display:"hce bonwit categories")
+  (set:_hce_bt_why to (hce_bonwit_can:))
+  (set:_hce_bt_all to (hce_bonwit_catalog:))
+  (if:_hce_bt_why is not "")[<p class="hce-rx-banner">(print:_hce_bt_why)</p>]
+  <div class="hce-rx-tabs">
+  (for: each _hce_bt_c, ..._hce_bt_cats)[
+    (set:_hce_bt_n to (length of (find: _o where _o's "category" is _hce_bt_c's 1st, ..._hce_bt_all)))
+    (if:_hce_bt_n > 0)[
+      (if:$hce_bt_cat is _hce_bt_c's 1st)[<span class="hce-rx-tab-on">(print:_hce_bt_c's 2nd)</span>]
+      (else:)[(link-repeat:_hce_bt_c's 2nd)[(set:$hce_bt_cat to _hce_bt_c's 1st)(replace:?hcebt)[(display:"hce bonwit shop")]]]
+    ]
+  ]
+  </div>
+  (set:_hce_bt_list to (sorted: _o via "price" of _o, ...(find: _o where _o's "category" is $hce_bt_cat, ..._hce_bt_all)))
+  (if:(length of _hce_bt_list) is 0)[<p class="hce-rx-muted">Nothing on this rail today.</p>]
+  <div class="hce-rx-grid hce-bt-grid">
+  (for: each _hce_bt_o, ..._hce_bt_list)[
+    <div class="hce-rx-card">
+      (print:'<span class="hce-bt-photo" style="background-image:url(&quot;' + _hce_bt_o's "img" + '&quot;)"></span>')
+      <span class="hce-rx-meta">
+        <b>(print:(upperfirst:_hce_bt_o's "name"))</b>
+        (if:_hce_bt_o's "owned")[<em>In your wardrobe</em>]
+        (else-if:_hce_bt_o's "price" < _hce_bt_o's "base")[<em><s>(currency:_hce_bt_o's "base")</s> (currency:_hce_bt_o's "price") · Pink Privilege</em>]
+        (else:)[<em>(currency:_hce_bt_o's "price")</em>]
+        (link-repeat:"View")[(set:$hce_bt_pick to _hce_bt_o's "id")(replace:?hcebt)[(display:"hce bonwit product")]]
+      </span>
+    </div>
+  ]
+  </div>
+}
+
+:: hce bonwit product
+{
+  (set:_hce_bt_all to (hce_bonwit_catalog:))
+  (set:_hce_bt_hit to (find: _o where _o's "id" is $hce_bt_pick, ..._hce_bt_all))
+  (if:(length of _hce_bt_hit) is 0)[(replace:?hcebt)[(display:"hce bonwit shop")]]
+  (if:(length of _hce_bt_hit) > 0)[
+    (set:_hce_bt_o to 1st of _hce_bt_hit)
+    (set:_hce_bt_why to (hce_bonwit_can:))
+    <div class="hce-rx-product">
+      <div class="hce-bt-fitting">
+        (print:'<img src="' + _hce_bt_o's "img" + '" alt="">')
+        <span class="hce-bt-fit-tag">Virtual fitting</span>
+        <span class="hce-bt-fit-note">Rendered from your Summer City ID. Fit confirmed for your measurements.</span>
+      </div>
+      <div class="hce-rx-leaflet">
+        <span class="hce-rx-eyebrow">Bonwit Teller · (print:(upperfirst:_hce_bt_o's "category"))</span>
+        <h1>(print:(upperfirst:_hce_bt_o's "name"))</h1>
+        <div class="hce-rx-price">
+          (if:_hce_bt_o's "price" < _hce_bt_o's "base")[<s>(currency:_hce_bt_o's "base")</s><b>(currency:_hce_bt_o's "price")</b><span>Pink Privilege, half off for a girl in pink</span>]
+          (else:)[<b>(currency:_hce_bt_o's "price")</b><span>the counter price, no markup</span>]
+        </div>
+        <div class="hce-rx-facts">
+          <div class="hce-rx-fact"><span>Sluttiness</span><b>(print:_hce_bt_o's "sluttiness")</b>(print:'<div class="hce-rx-meter"><i class="' + (cond:_hce_bt_o's "sluttiness" >= 7, "hi", "") + '" style="width:' + (text:(min:100, _hce_bt_o's "sluttiness" * 10)) + '%"></i></div>')</div>
+          <div class="hce-rx-fact"><span>Comfort</span><b>(print:_hce_bt_o's "comfort")</b>(print:'<div class="hce-rx-meter"><i class="lo" style="width:' + (text:(min:100, _hce_bt_o's "comfort" * 10)) + '%"></i></div>')</div>
+        </div>
+        <p class="hce-rx-desc">This is you in it. Bonwit's fitting room reads your Summer City ID, drapes the garment on your measurements and sends the render before a single thread is cut. What you see is what X-Press brings.</p>
+        <div class="hce-rx-buy">|hcebtbuy>[(display:"hce bonwit buy")]</div>
+        <div class="hce-rx-actions">(link-repeat:"◀ Back to the rail")[(replace:?hcebt)[(display:"hce bonwit shop")]]</div>
+      </div>
+    </div>
+  ]
+}
+
+:: hce bonwit buy
+{
+  (set:_hce_bt_all to (hce_bonwit_catalog:))
+  (set:_hce_bt_hit to (find: _o where _o's "id" is $hce_bt_pick, ..._hce_bt_all))
+  (set:_hce_bt_why to (hce_bonwit_can:))
+  (if:(length of _hce_bt_hit) is 0)[<span class="hce-rx-muted">Not on the rail today.</span>]
+  (else-if:_hce_bt_why is not "")[<span class="hce-rx-muted">(print:_hce_bt_why)</span>]
+  (else-if:(1st of _hce_bt_hit)'s "owned")[<span class="hce-rx-muted">Already in your wardrobe.</span>]
+  (else:)[
+    (set:_hce_bt_o to 1st of _hce_bt_hit)
+    (set:_hce_shop to "Bonwit Teller")(display:"hce basket total")
+    (set:_hce_bt_lines to (a:))(if:$hce_basket contains _hce_shop)[(set:_hce_bt_lines to $hce_basket's (_hce_shop))]
+    (if:(length of (find: _l where _l's "id" is _hce_bt_o's "id", ..._hce_bt_lines)) > 0)[
+      <span class="hce-rx-added">In your basket.</span> (link-repeat:"View basket")[(replace:?hcebt)[(display:"hce bonwit basket")]]
+    ](else:)[
+      (link-repeat:"Add to basket")[
+        (set:_hce_kind to "outfit")(set:_hce_id to _hce_bt_o's "id")(set:_hce_label to (upperfirst:_hce_bt_o's "name"))
+        (set:_hce_qty to 1)(set:_hce_price to _hce_bt_o's "price")
+        (display:"hce basket add")
+        (display:"hce bonwit refresh nav")
+        (replace:?hcebtbuy)[<span class="hce-rx-added">Added to basket.</span> (link-repeat:"View basket")[(replace:?hcebt)[(display:"hce bonwit basket")]]]
+      ]
+    ]
+  ]
+}
+
+:: hce bonwit basket
+{
+  (set:_hce_shop to "Bonwit Teller")(display:"hce basket total")
+  <h3 class="hce-rx-h">Your basket</h3>
+  (if:_hce_count is 0)[
+    <p class="hce-rx-muted">Nothing in it yet.</p>
+    <div class="hce-rx-actions">(link-repeat:"Back to the rail")[(replace:?hcebt)[(display:"hce bonwit shop")]]</div>
+  ](else:)[
+    <table class="hce-rx-table">
+    (for: each _hce_line, ...($hce_basket's (_hce_shop)))[
+      <tr><td>(print:_hce_line's "label")</td><td class="num">(currency:_hce_line's "price")</td><td>(link-repeat:"Remove")[(set:_hce_kind to _hce_line's "kind")(set:_hce_id to _hce_line's "id")(display:"hce basket remove")(display:"hce bonwit refresh nav")(replace:?hcebt)[(display:"hce bonwit basket")]]</td></tr>
+    ]
+    <tr class="sum"><td>Subtotal</td><td class="num">(currency:_hce_sub)</td><td></td></tr>
+    <tr class="sum"><td>X-Press delivery, tomorrow morning</td><td class="num">(if:_hce_fee is 0)[Free](else:)[(currency:_hce_fee)]</td><td></td></tr>
+    <tr class="total"><td>Total</td><td class="num">(currency:_hce_total)</td><td></td></tr>
+    </table>
+    <div class="hce-rx-actions">
+      (link-repeat:"Place order")[
+        (display:"hce checkout")
+        (set:_hce_paid to _hce_total)
+        (display:"hce bonwit refresh nav")
+        (replace:?hcebt)[
+          (if:_hce_result is "ok")[<h3 class="hce-rx-h">Order placed</h3><p>Paid (currency:_hce_paid). Fitted tonight, at your door tomorrow morning.</p><div class="hce-rx-actions">(link-repeat:"Orders")[(replace:?hcebt)[(display:"hce bonwit orders")]] (link-repeat:"Back to the rail")[(replace:?hcebt)[(display:"hce bonwit shop")]]</div>]
+          (else-if:_hce_result is "poor")[<h3 class="hce-rx-h">Card declined</h3><p>You have (currency:(money:)) and the order is (currency:_hce_paid).</p><div class="hce-rx-actions">(link-repeat:"Back to basket")[(replace:?hcebt)[(display:"hce bonwit basket")]]</div>]
+          (else:)[(display:"hce bonwit basket")]
+        ]
+      ]
+      (link-repeat:"Keep shopping")[(replace:?hcebt)[(display:"hce bonwit shop")]]
+    </div>
+  ]
+}
+
+:: hce bonwit orders
+{
+  (display:"hce shop ensure")
+  <h3 class="hce-rx-h">Your orders</h3>
+  (set:_hce_mine to (find: _o where _o's "shop" is "Bonwit Teller", ...$hce_orders))
+  (if:(length of _hce_mine) is 0)[<p class="hce-rx-muted">No orders yet.</p>]
+  (for: each _hce_o, ...(reversed:..._hce_mine))[
+    <div class="hce-rx-order">
+      <span class="id">(print:_hce_o's "id")</span>
+      <span class="when">Ordered day (print:_hce_o's "day")</span>
+      (print:'<span class="status ' + _hce_o's "status" + '">' + (cond:_hce_o's "status" is "delivered", "Delivered day " + (text:_hce_o's "due"), "Arrives tomorrow morning") + '</span>')
+      <span class="lines">(for: each _hce_line, ...(_hce_o's "items"))[(print:_hce_line's "qty") x (print:_hce_line's "label")(nl:1)]</span>
+      <span class="total">(currency:_hce_o's "total")</span>
+    </div>
+  ]
+  <div class="hce-rx-actions">(link-repeat:"Back to the rail")[(replace:?hcebt)[(display:"hce bonwit shop")]]</div>
+}

@@ -1,0 +1,2317 @@
+:: x-fans expected version
+{
+  <!-- THE ONE PLACE THE CONTENT VERSION LIVES for comparison purposes.
+       Passage source always comes from the BUILD, never from the save, so displaying this gives a guard
+       the version the running build expects - while $xfans_content_version holds whatever the save was
+       last stamped with. Comparing the two is what makes a content bump reach an existing save.
+
+       It exists because the literal used to be repeated at each guard, and a bump to 19 left two of them
+       still testing 18: they could never match again, so they re-ran the full init on every economy tick
+       and every comment generation. Bump the number in "x-fans init" and here, and every guard follows. -->
+  <!-- 28: the capture record gained "custom_u_code" (Custom-U build behind a video, for X-Fans requests).
+       ($xfans_capture:) is a MACRO HELD IN A SAVE VARIABLE, so editing its source changes nothing on an
+       existing save until this stamp moves - the field was simply absent from every new video until the
+       bump. Caught end-to-end: a probe capture stamped player_pill correctly and custom_u_code not at all. -->
+  <!-- 27: §6.6 rival pools are audience-side (men serve Women, women serve Men). Rivals live in the SAVE,
+       so existing rosters carry the old masks and need the one-time swap in "x-fans migrate audience pools". -->
+  <!-- 26: commissions can finally be delivered (new upload scratch keys; stale request path deleted).
+       25: §6.5d signature combos (new registry + registration macro + combos_found key).
+       24: §6.4 relaxed mode ($xfans_relaxed_on macro + cfg) and §6.5b pool loyalty (cfg + backfill).
+       23: §5.3 rival trajectories (new traj_day key + config).
+       22: §5.2 Alexia arc. New state keys, and she is no longer a seeded rival.
+       21: the "partner_race" stamp gained a roster fallback for scenes that leave $npc unset.
+       20: ($xfans_capture:) stamps "partner_race". It HAD to move, and this is why: the capture macro is
+       a macro VALUE stored in $xfans_capture, built once by "x-fans api init". A resumed save keeps the
+       macro it was saved with, so editing the API source changes nothing until this number moves and the
+       init re-runs. Verified the hard way: a fresh capture on a save at 19 produced a record with no
+       partner_race on it, while the loaded passage source plainly had the field. Bump this on ANY change
+       to a stored macro or registry, not just on new content. -->
+  <!-- 36: two things that live in the SAVE rather than in the source, so a resumed save keeps the old
+       copy until this number changes and editing the source alone would ship to new games only.
+       ($xfans_capture:) now refreshes the clip mirror before reading it, and it is a macro held in a save
+       variable. $xfans_collab_db now carries per-standing blurbs, and it is a registry rebuilt by init. -->
+  <!-- 37: ($xfans_scene_tags:) stopped reading "public" off the Exhibitionist side effect and now derives
+       it from where the scene happened. It is a macro held in a save variable, and saves already exist at
+       36, so without this bump those saves would keep tagging bedroom videos public forever. -->
+  <!-- 38: ($xfans_capture:) now actually consumes the take. Its take() call sat inside the macro's (out:)
+       hook, where a <script> never executes, so the mark only advanced when a recording was armed and any
+       capture that does not arm first accumulated every clip since the last one that did. -->
+  <!-- 39: the audience-pool migration fired on fresh games (unset version reads 0, 0 < 27), unseating the
+       four men from the female pool on every save started since it shipped. The bump makes resumed
+       damaged saves run init, where the §6.6c repair puts them back. -->
+  <!-- 40: ($xfans_scene_tags:) reads "public" from the armed stamp instead of live location params
+       (which go stale the moment a scene leaves its venue), and ($xfans_capture:) consumes the stamp.
+       Both are save-stored macros. -->
+  <!-- 41: ($xfans_scene_tags:) and ($xfans_capture:) now gate the pregnancy and pill tags on what the
+       character actually knows. Both are save-stored macros. -->
+  (set:$xfans_expected_version to 41)
+}
+
+
+:: start new game from title [around]
+{
+  <!-- NEW GAME MUST MEAN A NEW ACCOUNT. Base's "clear variables" only clears base variables (and runs
+       nightly and on save-load besides, so it cannot be our hook), while our [initialize] init is
+       deliberately guarded (unless:$x_fans is a datamap) so loading a save never wipes it. The gap:
+       load a save, return to title, start a New Game in the same session, and the guard keeps the OLD
+       account - username, subscribers, the whole pending queue - alive into day 1. This passage runs
+       exactly once per New Game click (title screen only, covers both the creator and surprise-start
+       routes), so killing the state here lets the normal init cycle rebuild it fresh.
+       $xfans_girl_clips is deliberately KEPT: it caches which clips each installed girl ships - a fact
+       about the mod library, not the save - and carrying it spares the new game the full discovery
+       probe storm. Its probe-generation stamps handle staleness. -->
+  (set:$x_fans to 0)
+  (set:$x_fans_init to false)
+  (set:$x_fans_collab_active to false)
+  (set:$x_fans_consent_refused to false)
+  (set:$xfans_take_ctx to "")
+  (set:$x_fans_npc to 0)
+  (set:$xf2_tab to "feed")
+  (set:$xf2_feed_page to 1)
+  (set:$xf2_up_page to 1)
+  (set:$xf2_up_filter to "")
+  (set:$xfans_live to 0)
+  (set:$xfans_dm_reqthread to 0)
+  <script>try{ if(window.GE && window.GE.xfansClips){ window.GE.xfansClips.reset(); } }catch(e){}</script>
+  (display:_around)
+}
+
+
+:: x-fans init [initialize init_new]
+{
+  (unless:$x_fans_init is true)[
+     (set:$x_fans to (dm:
+        "username", "",
+        "subscribers", 0,
+        "money", 0,
+        "rating", 0,
+        "fame", 0,
+        "sub_pools", (dm: "male", 0, "female", 0, "gooners", 0, "fetishists", 0),
+        "last_upload", $day,
+        "content_rating_avg", 0,
+        "videos_uploaded", 0,
+        "camera_owned", false,
+        "handheld_camera_owned", false,
+        "auto_record", true,
+        "pending_content", (a:),
+        "requests", (a:),
+        "requests_completed", 0,
+        <!-- §2.5 A recorder is a thing you switch ON. This shipped as true, which armed the camera from
+             day one and made the first capturable scene film itself with nobody ever asking - the root
+             of the "it records things it shouldn't" bug. Armed only by the consent asks, the record
+             buttons, and a collab appointment. -->
+        "recording_active", false,
+        "secret_subs", (a:),
+        "prev_subscribers", 0,
+        "consec_disliked", (dm: "male", 0, "female", 0, "gooners", 0, "fetishists", 0),
+        "bedroom_recordings", 0,
+        "guy_recordings", 0,
+        "girl_recordings", 0,
+        <!-- §5.2 Alexia's creator arc: "none" -> "asked" (she walked in on a shoot and asked about
+             X-Fans) -> "announced" (she has told you she is setting one up) -> "joined" (she is on the
+             board). alexia_arc_day stamps whichever beat last fired, and the next beat is measured from
+             it. She is deliberately NOT a seeded rival: she reaches the board through this arc. -->
+        "alexia_arc", "none",
+        "alexia_arc_day", 0,
+        <!-- Where she stands against the player once she is on the board, re-read weekly:
+             "rival" (close), "mentor" (you are well ahead), "overtaken" (she is). Each stance has one
+             scene, fired the first time it is reached and remembered in alexia_beats_seen so a gap that
+             wobbles across the threshold cannot replay it. -->
+        "alexia_stance", "none",
+        "alexia_stance_day", 0,
+        "alexia_beats_seen", (a:),
+        "alexia_beat_pending", "",
+        <!-- §5.3 when the rival trajectory machine last rolled -->
+        "traj_day", 0
+     ))
+     (set:$x_fans_consent_refused to false)
+     (set:$x_fans_npc to (a:))
+     (set:$x_fans_npc_mem to (dm:))
+     (set:$x_fans_exhib_side_effect_chance to 0)
+     <!-- Restore the player's persisted choice (the _setting_button storage key) instead of hard-defaulting;
+          hard-setting a non-0 string here defeats the button's own (if:$var is 0) storage-restore. -->
+     (set:$x_fans_request_chance to (get_storage:"local","x_fans_request_chance","Request Chance: Default (40%)"))
+     (set:$xfans_income_scale to (get_storage:"local","xfans_income_scale","Earnings Scale: Balanced (~11k/mo)"))
+     <!-- §6.4 Same storage-restore pattern: the button persists the choice, this puts it back. Restoring
+          via (get_storage:) rather than hard-setting a default is what lets the button's own
+          (if:$var is 0) restore work; hard-setting defeats it. -->
+     (set:$xfans_difficulty to (get_storage:"local","xfans_difficulty","Competition: Standard"))
+     (set:$xfans_comment_volume to (get_storage:"local","xfans_comment_volume","Comment Volume: Default (3-8)"))
+     (set:$xfans_fame_gain to (get_storage:"local","xfans_fame_gain","Fame Gain: Default"))
+     (set:$xfans_bargirl_share to (get_storage:"local","xfans_bargirl_share","Bar Girl Creators: Default (15%)"))
+     (set:$xfans_exhib_effect to (get_storage:"local","xfans_exhib_effect","Exhibitionist Side Effect: On"))
+     (set:$xfans_post_return to (get_storage:"local","xfans_post_return","After Posting: Feed"))
+     <!-- Guard so a value the player set at character creation (before this new-game init runs) isn't clobbered. -->
+     (unless:$x_fans_pill_weights is a datamap)[(set:$x_fans_pill_weights to (dm: "Compliant", 1, "Basic", 1, "Bimbo", 1, "Any", 1, "Breeder", 1, "Custom-U", 1))]
+     (set:$x_fans_init to true)
+  ]
+  
+  <!-- MIGRATION: Exhaustive key-by-key check for players on ANY old version -->
+  (if:$x_fans_init is true and $x_fans is a datamap)[
+     <!-- Core keys (v1.0.0) -->
+     (unless:(datanames:$x_fans) contains "username")[(set:$x_fans's "username" to "")]
+     (unless:(datanames:$x_fans) contains "subscribers")[(set:$x_fans's "subscribers" to 0)]
+     (unless:(datanames:$x_fans) contains "money")[(set:$x_fans's "money" to 0)]
+     (unless:(datanames:$x_fans) contains "rating")[(set:$x_fans's "rating" to 0)]
+     (unless:(datanames:$x_fans) contains "last_upload")[(set:$x_fans's "last_upload" to $day)]
+     (unless:(datanames:$x_fans) contains "content_rating_avg")[(set:$x_fans's "content_rating_avg" to 0)]
+     (unless:(datanames:$x_fans) contains "videos_uploaded")[(set:$x_fans's "videos_uploaded" to 0)]
+     (unless:(datanames:$x_fans) contains "camera_owned")[(set:$x_fans's "camera_owned" to false)]
+     (unless:(datanames:$x_fans) contains "handheld_camera_owned")[(set:$x_fans's "handheld_camera_owned" to false)]
+     <!-- §1.1 tiered camera gear. Per type the owned tier: 0=none, 1/2/3 = cheapest/middle/expensive
+          (ceilings 2/4/5). webcam = streaming only (Phase 2); handheld films OUTSIDE the house; standard
+          films INSIDE. Migrate the old booleans: basic camera -> Standard T1, HandyCam -> Handheld T2. -->
+     (unless:(datanames:$x_fans) contains "gear")[(set:$x_fans's "gear" to (dm:"webcam",0,"handheld",0,"standard",0))]
+     <!-- Two names for "do you own a camera": the legacy booleans and the 2.0 gear tiers. The migration
+          below only ever ran legacy -> gear, so anything that raised a gear tier without also setting the
+          boolean left the legacy screens insisting you still need a camera. Sync BOTH ways so the two
+          cannot drift apart, whichever one a code path happens to write. -->
+     (if:$x_fans's "camera_owned" is true and $x_fans's "gear"'s "standard" is 0)[(set:$x_fans's "gear"'s "standard" to 1)]
+     (if:$x_fans's "handheld_camera_owned" is true and $x_fans's "gear"'s "handheld" is 0)[(set:$x_fans's "gear"'s "handheld" to 2)]
+     (if:$x_fans's "gear"'s "standard" > 0)[(set:$x_fans's "camera_owned" to true)]
+     (if:$x_fans's "gear"'s "handheld" > 0)[(set:$x_fans's "handheld_camera_owned" to true)]
+     <!-- §1.1/balance: acting skill fills the gear ceiling; livestream skill (the §3.7 / Phase 4 live-stream
+          skill, registered like the base talents) is set up early here so training can level it now. Both cap
+          at level 10 and scale like base-game skills (escalating XP ramp via $xfans_skill_cost). Levelled by
+          posting/streaming performance AND the in-app X-Fans training module. -->
+     <!-- §1.1/§3.7 acting and livestream are BASE TALENTS now ($acting_talent / $livestream_talent,
+          registered in x-fans-skills.js). $x_fans keeps these datamaps for one reason only: "trained_day",
+          the once-a-day in-app training cooldown, which is an X-Fans rule the base skill system has no
+          concept of. Level and xp on them are legacy and no longer read.
+
+          MIGRATION, once per save: a player who levelled acting or livestreaming under the old system has
+          that progress in the legacy datamap and nothing in the base talent. Push it across the first time
+          only, taking the HIGHER of the two so re-running can never demote anyone. -->
+     (unless:(datanames:$x_fans) contains "acting")[(set:$x_fans's "acting" to (dm:"level",1,"xp",0,"max level",10,"trained_day",-1))]
+     (unless:(datanames:$x_fans's "acting") contains "trained_day")[(set:$x_fans's "acting"'s "trained_day" to -1)]
+     (unless:(datanames:$x_fans) contains "livestream")[(set:$x_fans's "livestream" to (dm:"level",1,"xp",0,"max level",10,"trained_day",-1))]
+     (unless:(datanames:$x_fans's "livestream") contains "trained_day")[(set:$x_fans's "livestream"'s "trained_day" to -1)]
+     (unless:(datanames:$x_fans) contains "skills_migrated")[
+       (for: each _sk, ...(a:"acting","livestream"))[
+         (if:(datanames:$x_fans's (_sk)) contains "level")[
+           (set:_old to $x_fans's (_sk)'s "level")
+           (if:_old > (xfans_skill_level: _sk))[(xfans_set_skill_level: _sk, _old)]
+         ]
+       ]
+       (set:$x_fans's "skills_migrated" to true)
+     ]
+     (unless:(datanames:$x_fans) contains "auto_record")[(set:$x_fans's "auto_record" to true)]
+     (unless:(datanames:$x_fans) contains "pending_content")[(set:$x_fans's "pending_content" to (a:))]
+     <!-- §2.5 HARD RESET on every load, not a missing-key backfill. This key shipped defaulting TRUE
+          (here and in the new-game datamap), so every existing save is carrying an armed recorder; the
+          key exists on those saves, so a backfill can never heal them - only an unconditional reset can.
+          Accepted tradeoff: a save made mid-scene after a consent ask loses its armed flag on reload and
+          that one scene records nothing. A recorder must load switched off. -->
+     (set:$x_fans's "recording_active" to false)
+     (set:$xfans_take_ctx to "")
+     (set:$x_fans_consent_refused to false)
+     <!-- Fame system keys -->
+     (unless:(datanames:$x_fans) contains "fame")[(set:$x_fans's "fame" to 0)]
+     (unless:(datanames:$x_fans) contains "walkin_done")[(set:$x_fans's "walkin_done" to false)]
+     (unless:(datanames:$x_fans) contains "prev_subscribers")[(set:$x_fans's "prev_subscribers" to $x_fans's "subscribers")]
+     <!-- Subscriber pool keys -->
+     (unless:(datanames:$x_fans) contains "sub_pools")[(set:$x_fans's "sub_pools" to (dm: "male", $x_fans's "subscribers", "female", 0, "gooners", 0, "fetishists", 0))]
+     (if:(datanames:$x_fans) contains "sub_pools" and $x_fans's "sub_pools" is a datamap)[
+         (unless:(datanames:$x_fans's "sub_pools") contains "male")[(set:$x_fans's "sub_pools"'s "male" to 0)]
+         (unless:(datanames:$x_fans's "sub_pools") contains "female")[(set:$x_fans's "sub_pools"'s "female" to 0)]
+         (unless:(datanames:$x_fans's "sub_pools") contains "gooners")[(set:$x_fans's "sub_pools"'s "gooners" to 0)]
+         (unless:(datanames:$x_fans's "sub_pools") contains "fetishists")[(set:$x_fans's "sub_pools"'s "fetishists" to 0)]
+     ]
+     <!-- Request system keys -->
+     (unless:(datanames:$x_fans) contains "requests")[(set:$x_fans's "requests" to (a:))]
+     (unless:(datanames:$x_fans) contains "requests_completed")[(set:$x_fans's "requests_completed" to 0)]
+     <!-- Consecutive disliked tracking -->
+     (unless:(datanames:$x_fans) contains "consec_disliked")[(set:$x_fans's "consec_disliked" to (dm: "male", 0, "female", 0, "gooners", 0, "fetishists", 0))]
+     (if:(datanames:$x_fans) contains "consec_disliked" and $x_fans's "consec_disliked" is a datamap)[
+         (unless:(datanames:$x_fans's "consec_disliked") contains "male")[(set:$x_fans's "consec_disliked"'s "male" to 0)]
+         (unless:(datanames:$x_fans's "consec_disliked") contains "female")[(set:$x_fans's "consec_disliked"'s "female" to 0)]
+         (unless:(datanames:$x_fans's "consec_disliked") contains "gooners")[(set:$x_fans's "consec_disliked"'s "gooners" to 0)]
+         (unless:(datanames:$x_fans's "consec_disliked") contains "fetishists")[(set:$x_fans's "consec_disliked"'s "fetishists" to 0)]
+     ]
+     <!-- Discovery & recording keys -->
+     (unless:(datanames:$x_fans) contains "secret_subs")[(set:$x_fans's "secret_subs" to (a:))]
+     (unless:(datanames:$x_fans) contains "bedroom_recordings")[(set:$x_fans's "bedroom_recordings" to 0)]
+     (unless:(datanames:$x_fans) contains "guy_recordings")[(set:$x_fans's "guy_recordings" to 0)]
+     (unless:(datanames:$x_fans) contains "girl_recordings")[(set:$x_fans's "girl_recordings" to 0)]
+     <!-- §5.2 Alexia's arc. A save made before 5.2 has her seeded on the board already, so it starts at
+          "joined" rather than "none": replaying her arrival for someone who has been collabing with her
+          for a fortnight would be nonsense, and setting it to "none" would also queue a walk-in beat that
+          announces a creator already sitting on their Creators tab. -->
+     (unless:(datanames:$x_fans) contains "alexia_arc")[
+       <!-- ORDER HAZARD: the "rivals" backfill lives ~50 lines BELOW this block, so a save with neither
+            key (pre-2.0) reached this read of a missing key and the whole init passage DIED here -
+            taking the macro definitions further down with it, which is fatal on an engine that will not
+            re-run init on the next load. Guarded read instead of reordering the migration, so the
+            established key order stays untouched. -->
+       (set:_xfa_seen to false)
+       (if:(datanames:$x_fans) contains "rivals")[
+         (if:$x_fans's "rivals" is an array)[
+           (set:_xfa_seen to (find: _r where _r's "id" is "alexia", ...$x_fans's "rivals")'s length > 0)
+         ]
+       ]
+       (set:$x_fans's "alexia_arc" to (cond: _xfa_seen, "joined", "none"))
+     ]
+     (unless:(datanames:$x_fans) contains "alexia_arc_day")[(set:$x_fans's "alexia_arc_day" to 0)]
+     (unless:(datanames:$x_fans) contains "alexia_stance")[(set:$x_fans's "alexia_stance" to "none")]
+     (unless:(datanames:$x_fans) contains "alexia_stance_day")[(set:$x_fans's "alexia_stance_day" to 0)]
+     (unless:(datanames:$x_fans) contains "alexia_beats_seen")[(set:$x_fans's "alexia_beats_seen" to (a:))]
+     (unless:(datanames:$x_fans) contains "alexia_beat_pending")[(set:$x_fans's "alexia_beat_pending" to "")]
+     (unless:(datanames:$x_fans) contains "traj_day")[(set:$x_fans's "traj_day" to 0)]
+     <!-- §6.5d which signatures the player has seen fire, so a new one can be marked as new -->
+     (unless:(datanames:$x_fans) contains "combos_found")[(set:$x_fans's "combos_found" to (a:))]
+     <!-- §6 commission delivery: the id/reward the Post-as-commission button carries, and the fee the
+          posted screen reports. Standalones rather than $x_fans keys because they are per-post scratch,
+          not saved progress, but they still need to exist before anything reads them. -->
+     (unless:$x_fans_upload_req_id is a string)[(set:$x_fans_upload_req_id to "")]
+     (unless:$x_fans_upload_reward is a number)[(set:$x_fans_upload_reward to 0)]
+     (unless:$xfans_commission_paid is a number)[(set:$xfans_commission_paid to 0)]
+     <!-- Heal float dirt in the stored subscription price. The stepper adjusted a .99 price by raw 1s
+          with no rounding, and binary floats accumulate: a few clicks up and down stored
+          5.990000000000002 and the profile printed it raw. The stepper now rounds on write; this rounds
+          what saves already carry. Idempotent - a clean price rounds to itself. -->
+     (if:(datanames:$x_fans) contains "sub_price")[(if:$x_fans's "sub_price" is a number)[
+       (set:$x_fans's "sub_price" to (round:$x_fans's "sub_price" * 100) / 100)
+     ]]
+     <!-- §6.4 The difficulty setting is restored in the new-game block too, but that block never runs
+          again on an existing save, so a setting added in a version bump would stay undefined there
+          forever. Restored here as well, guarded, so it reaches saves that predate it. -->
+     (unless:$xfans_difficulty is a string)[
+       (set:$xfans_difficulty to (get_storage:"local","xfans_difficulty","Competition: Standard"))
+     ]
+     <!-- Same storage-restore pattern for the comment volume tier: restore, never hard-set, so the
+          button's own persisted choice survives a save that predates the option. -->
+     (unless:$xfans_comment_volume is a string)[
+       (set:$xfans_comment_volume to (get_storage:"local","xfans_comment_volume","Comment Volume: Default (3-8)"))
+     ]
+     (unless:$xfans_fame_gain is a string)[
+       (set:$xfans_fame_gain to (get_storage:"local","xfans_fame_gain","Fame Gain: Default"))
+     ]
+     (unless:$xfans_bargirl_share is a string)[
+       (set:$xfans_bargirl_share to (get_storage:"local","xfans_bargirl_share","Bar Girl Creators: Default (15%)"))
+     ]
+     <!-- Added after release, so an existing save has never seen it. Restored here rather than hard-set for
+          the same reason as the rest: hard-setting a default defeats the button's own storage restore. -->
+     (unless:$xfans_exhib_effect is a string)[
+       (set:$xfans_exhib_effect to (get_storage:"local","xfans_exhib_effect","Exhibitionist Side Effect: On"))
+     ]
+     <!-- Added after release, restored rather than hard-set so the button's own stored choice survives. -->
+     (unless:$xfans_post_return is a string)[
+       (set:$xfans_post_return to (get_storage:"local","xfans_post_return","After Posting: Feed"))
+     ]
+     <!-- Standalone variables -->
+     (unless:$x_fans_consent_refused is a boolean)[(set:$x_fans_consent_refused to false)]
+     (unless:$xfans_take_public is a boolean)[(set:$xfans_take_public to false)]
+     (unless:$xfans_at_computer is a boolean)[(set:$xfans_at_computer to false)]
+     (unless:$xfans_ask_private is a boolean)[(set:$xfans_ask_private to false)]
+     (unless:$x_fans_consent_refused_id is a string)[(set:$x_fans_consent_refused_id to "")]
+     <!-- §2.5 WHICH ROUTE ARMED THE RECORDER: "scene" (a consent ask), "collab" (an appointment),
+          "solo" (a record button), "milking" (the milking button); "" = nothing armed. Every capture
+          only fires when the armed context matches its own route, so a flag leaked by an interrupted
+          scene can never be picked up by a different kind of scene later and filmed as something the
+          player never agreed to. Cleared wherever the flag itself is cleared. -->
+     (unless:$xfans_take_ctx is a string)[(set:$xfans_take_ctx to "")]
+     (unless:$x_fans_npc is an array)[(set:$x_fans_npc to (a:))]
+     (unless:$x_fans_npc_mem is a datamap)[(set:$x_fans_npc_mem to (dm:))]
+     (unless:$x_fans_exhib_side_effect_chance is a number)[(set:$x_fans_exhib_side_effect_chance to 0)]
+     <!-- Mod options -->
+     (unless:$x_fans_request_chance is a string)[(set:$x_fans_request_chance to "Request Chance: Default (40%)")]
+     (unless:$x_fans_pill_weights is a datamap)[(set:$x_fans_pill_weights to (dm: "Compliant", 1, "Basic", 1, "Bimbo", 1, "Any", 1, "Breeder", 1, "Custom-U", 1))]
+     (if:$x_fans_pill_weights is a datamap)[
+         (unless:(datanames:$x_fans_pill_weights) contains "Compliant")[(set:$x_fans_pill_weights's "Compliant" to 1)]
+         (unless:(datanames:$x_fans_pill_weights) contains "Basic")[(set:$x_fans_pill_weights's "Basic" to 1)]
+         (unless:(datanames:$x_fans_pill_weights) contains "Bimbo")[(set:$x_fans_pill_weights's "Bimbo" to 1)]
+         (unless:(datanames:$x_fans_pill_weights) contains "Any")[(set:$x_fans_pill_weights's "Any" to 1)]
+         (unless:(datanames:$x_fans_pill_weights) contains "Breeder")[(set:$x_fans_pill_weights's "Breeder" to 1)]
+         (unless:(datanames:$x_fans_pill_weights) contains "Custom-U")[(set:$x_fans_pill_weights's "Custom-U" to 1)]
+     ]
+
+     <!-- ============================================================================
+          2.0.0 PHASE 0 SCHEMA (idempotent add-if-missing; runs for new games AND on load, so it
+          retrofits onto 1.5.x saves - §11.12). Old video records enrich LAZILY on read (readers default
+          missing fields) to avoid a save-churning array rewrite; new captures get the fields directly.
+          PROVISIONAL seed/tuning values are flagged for a Phase 1 balance pass. See "X-Fans 2.0.0 Design.md" §11.
+          ============================================================================ -->
+     (unless:(datanames:$x_fans) contains "schema_version")[(set:$x_fans's "schema_version" to 0)]
+     (unless:(datanames:$x_fans) contains "rivals")[(set:$x_fans's "rivals" to (a:))]
+     (unless:(datanames:$x_fans) contains "pools_meta")[(set:$x_fans's "pools_meta" to (dm:))]
+     (unless:(datanames:$x_fans) contains "appeal")[(set:$x_fans's "appeal" to (dm: "male",0, "female",0, "gooners",0, "fetishists",0))]
+     (unless:(datanames:$x_fans) contains "whales")[(set:$x_fans's "whales" to (a:))]
+     (unless:(datanames:$x_fans) contains "services")[(set:$x_fans's "services" to (dm:))]
+     (unless:(datanames:$x_fans) contains "trends")[(set:$x_fans's "trends" to (dm: "current", (dm: "trait","", "kind","", "mult",1, "started_day",0, "decay",0), "history", (a:)))]
+     (unless:(datanames:$x_fans) contains "lifetime_stats")[(set:$x_fans's "lifetime_stats" to (dm: "archived_count",0, "by_pool", (dm: "male",(dm:"views",0,"revenue",0), "female",(dm:"views",0,"revenue",0), "gooners",(dm:"views",0,"revenue",0), "fetishists",(dm:"views",0,"revenue",0)), "total_views",0, "total_revenue",0))]
+     (unless:(datanames:$x_fans) contains "ext")[(set:$x_fans's "ext" to (dm:))]
+     <!-- "posted" is normally created by the comments init, which can run AFTER the app opens on a fresh
+          game; guarantee it here so Feed/Profile never hit a missing-dataname error. -->
+     (unless:(datanames:$x_fans) contains "posted")[(set:$x_fans's "posted" to (a:))]
+     (unless:(datanames:$x_fans) contains "sub_price")[(set:$x_fans's "sub_price" to 9.99)]
+     <!-- PPV REMOVED. It was never built: ppv_price had an init default, a profile chip and a Settings
+          stepper, and nothing anywhere charged anyone for anything. The UI was advertising a feature that
+          did not exist, which is worse than not having it. The key is deliberately NOT deleted from
+          existing saves - an orphan number is harmless and stripping player data to tidy up is not. -->
+     <!-- §2.2 revenue engine bookkeeping: last night's payout (for the Settings readout) and lifetime take. -->
+     (unless:(datanames:$x_fans) contains "first_post_seed")[(set:$x_fans's "first_post_seed" to 0)]
+     (unless:(datanames:$x_fans) contains "last_income")[(set:$x_fans's "last_income" to 0)]
+     (unless:(datanames:$x_fans) contains "lifetime_earned")[(set:$x_fans's "lifetime_earned" to 0)]
+     (unless:(datanames:$x_fans) contains "avatar")[(set:$x_fans's "avatar" to "")]
+     (unless:(datanames:$x_fans) contains "report")[(set:$x_fans's "report" to (dm:))]
+     (unless:(datanames:$x_fans) contains "today_score")[(set:$x_fans's "today_score" to (dm: "male",0, "female",0, "gooners",0, "fetishists",0))]
+     (unless:(datanames:$x_fans) contains "tag_fatigue")[(set:$x_fans's "tag_fatigue" to (dm:))]
+     <!-- §3.4b: outstanding retention debt owed by clickbait titles. Paid off as churn, decays nightly. -->
+     (unless:(datanames:$x_fans) contains "bait_debt")[(set:$x_fans's "bait_debt" to 0)]
+     <!-- fractional subscribers bait still owes, carried between nights so small pools can't round it away -->
+     (unless:(datanames:$x_fans) contains "bait_carry")[(set:$x_fans's "bait_carry" to 0)]
+     <!-- §3.4c UI/bridge globals. $xfans_js_clips is written by x-fans-clips.js; seed it as an empty array
+          so a capture taken before the recorder has seen anything reads cleanly instead of as 0. -->
+     (unless:$xfans_js_clips is an array)[(set:$xfans_js_clips to (a:))]
+     <!-- §3.5: discovered bar-girl footage, {id: {bbc:[paths], bwc:[paths]}}, filled by x-fans-clips.js -->
+     (unless:$xfans_girl_clips is a datamap)[(set:$xfans_girl_clips to (dm:))]
+     (unless:$xfans_donors is an array)[(set:$xfans_donors to (a:))]
+     (unless:$xfans_locked_girls is an array)[(set:$xfans_locked_girls to (a:))]
+     (unless:$xfans_rival_posts is a datamap)[(set:$xfans_rival_posts to (dm:))]
+     (unless:$xfans_title_key is a string)[(set:$xfans_title_key to "honest")]
+     <!-- §5.1: set by a capturing scene when the PARTNER is currently packing, so the tag scorer can call
+          the scene futa instead of lesbian. Defaults false and is cleared right after each capture. -->
+     (unless:$xfans_partner_has_cock is a boolean)[(set:$xfans_partner_has_cock to false)]
+     <!-- §3.6 Who the partner is, when they are famous enough for it to be the point of the video.
+          Empty for everyone else. Same lifecycle as the flag above: set by the capturing scene, consumed
+          and cleared by the capture. -->
+     (unless:$xfans_partner_celebrity is a string)[(set:$xfans_partner_celebrity to "")]
+     <!-- §5.1 collab payoff readout, consumed and cleared by the post screen -->
+     (unless:$xfans_collab_moved is a number)[(set:$xfans_collab_moved to 0)]
+     (unless:$xfans_collab_dir is a string)[(set:$xfans_collab_dir to "none")]
+     (unless:$xfans_collab_scene is a string)[(set:$xfans_collab_scene to "")]
+     (unless:$xfans_collab_ret is a string)[(set:$xfans_collab_ret to "")]
+     (unless:$xfans_collab_gate_ok is a boolean)[(set:$xfans_collab_gate_ok to false)]
+     <!-- §5c screen plumbing: which rival's profile is open, and the post-upload comment roll's
+          identity/backstop counters. Scalars only - the LLM signals completion through
+          $xfans_comment_signal because a (live:) cannot see its by-reference write into the video. -->
+     (unless:$xfans_rival_id is a string)[(set:$xfans_rival_id to "")]
+     (unless:$xfans_roll_id is a string)[(set:$xfans_roll_id to "")]
+     (unless:$xfans_just_posted is a boolean)[(set:$xfans_just_posted to false)]
+     (unless:$xfans_comment_signal is a string)[(set:$xfans_comment_signal to "")]
+     (unless:$xfans_roll_ticks is a number)[(set:$xfans_roll_ticks to 0)]
+     (unless:$xfans_co_tips is a number)[(set:$xfans_co_tips to 0)]
+     (unless:$xf2_renaming is a boolean)[(set:$xf2_renaming to false)]
+     (unless:(datanames:$x_fans) contains "history")[(set:$x_fans's "history" to (dm: "male",(a:), "female",(a:), "gooners",(a:), "fetishists",(a:)))]
+     (unless:(datanames:$x_fans) contains "bargirl_creators")[(set:$x_fans's "bargirl_creators" to (a:))]
+     <!-- §1.4d: npc ids of bar-girl creators the (male) player has floated an X-Fans collab with in the bar.
+          Social hook now; the Phase 5 collab mechanic reads this to know which creators are already warm. -->
+     (unless:(datanames:$x_fans) contains "collab_hooks")[(set:$x_fans's "collab_hooks" to (a:))]
+     <!-- pools_meta: {total, free, trend_boost, loyalty} per pool. total/free are PROVISIONAL baselines
+          (slice value); Phase 1 recomputes total = slice x N_capable and drives free. -->
+     (if:$x_fans's "pools_meta" is a datamap)[
+        (for: each _pm, ...(a: (a:"male",1000), (a:"female",600), (a:"gooners",400), (a:"fetishists",300)))[
+           (unless:(datanames:$x_fans's "pools_meta") contains (_pm's 1st))[
+              (set:$x_fans's "pools_meta"'s (_pm's 1st) to (dm: "total", _pm's 2nd, "free", (max:0, (_pm's 2nd) - ($x_fans's "sub_pools"'s (_pm's 1st))), "trend_boost", 1, "loyalty", 1))
+           ]
+           <!-- §6.5b The pool record itself may predate "loyalty" - the guard above only fires when the
+                whole pool is missing, so a save from before that key existed keeps a pool record without
+                it. Backfilled per pool at neutral, which is also what the churn falls back to, so an
+                un-migrated save behaves identically rather than oddly. -->
+           (if:(datanames:$x_fans's "pools_meta") contains (_pm's 1st))[
+              (unless:(datanames:$x_fans's "pools_meta"'s (_pm's 1st)) contains "loyalty")[
+                 (set:$x_fans's "pools_meta"'s (_pm's 1st)'s "loyalty" to 1)
+              ]
+           ]
+        ]
+     ]
+     <!-- UNSAVED config registry (Appendix A tunables) - refreshed every load, never persisted. PROVISIONAL. -->
+     (set:$xfans_cfg to (dm:
+        <!-- balance: slices x3 vs the original 1000/600/400/300 so a dedicated creator reaches low-thousands
+             per pool over ~a month (a top creator's focus pool settles ~1600). PROVISIONAL. -->
+        "slice", (dm: "male",3000, "female",1800, "gooners",1200, "fetishists",900),
+        "lambda", 0.15, "gamma", 1.5, "f0", 0.5, "decay", 0.5, "trend_mult", 2,
+        <!-- §5b advertising: cost per campaign, and the share of a pool's UNCLAIMED audience it converts.
+             It can only ever take from Free, never from a rival, so conservation holds. PROVISIONAL. -->
+        "promo_cost", 100, "promo_take", 0.12,
+        <!-- §5c most tip comments one video can attract. PROVISIONAL. -->
+        "tip_cap", 3,
+        <!-- §1.6 what a view is worth in the back-catalogue long tail. PROVISIONAL, balance pass. -->
+        "view_revenue", 0.05,
+        <!-- §1.7 the comeback: how close to the loyal-core floor counts as near-collapse, how many losing
+             nights in a row it takes, and what the rallying core is worth. PROVISIONAL. -->
+        "comeback_band", 1.35, "comeback_streak", 3, "comeback_days", 3, "comeback_reach", 1.5,
+        "posted_cap", 50, "raw_cap", 5, "rival_noise", 0.05, "fatigue_gain", 1, "fatigue_decay", 0.5,
+        "sub_value", (dm: "male",1, "female",1, "gooners",0.6, "fetishists",0.5),
+        <!-- §1.6 trends + lifecycle. trend_period days per trend; trend_sat = saturation constant (higher =
+             slower to burn out); trend_post_sat/trend_rival_sat = how much a player/rival on-trend post adds
+             to saturation. Lifecycle: viral_quality gates viral; peak_fresh/peak_viral = growth-window days;
+             view_base per quality-star per night; evergreen_mult = the long-tail trickle fraction. -->
+        "trend_period", 7, "trend_sat", 4, "trend_post_sat", 1, "trend_rival_sat", 0.5,
+        "viral_quality", 4, "peak_fresh", 2, "peak_viral", 5, "view_base", 12, "viral_boost", 2.2, "evergreen_mult", 0.12,
+        <!-- §1.7 fame: reach = 1 + (fame/100) x fame_reach (modest, up to ~x1.4). loyal_k = fame-scaled soft
+             floor per pool (fame x loyal_k subs a loyal core keeps, so you can't be poached to zero). -->
+        "fame_reach", 0.4, "loyal_k", 2, "fame_per_post", 0.6,
+        <!-- §3.5g RIVAL FAME. Their name relaxes nightly (fame_decay, high = reputation lags the numbers)
+             toward a target read off their subscriber count against the count they started with:
+             fame_base x (1 + fame_growth_w x (ratio - 1)), plus a fame_traj nudge for the run they are
+             on. Clamped to fame_band_lo..fame_band_hi around their own base, with at least fame_headroom
+             points of room on top so a small name like a freshly joined Alexia is not pinned in place by
+             a multiplier on 4. See "x-fans rival fame shift". PROVISIONAL. #balance -->
+        "fame_decay", 0.88, "fame_growth_w", 0.8, "fame_band_lo", 0.6, "fame_band_hi", 1.4, "fame_headroom", 5,
+        "fame_traj", (dm: "rising",4, "plateaued",0, "declining",-5, "comeback",7),
+        <!-- §6.5b POOL LOYALTY. pools_meta's "loyalty" was seeded to 1 and read by nothing, the same dead
+             field "trajectory" was before §5.3. It now scales that pool's loyal floor: an audience you are
+             winning digs in and gets harder to poach back, one you are losing lets go more easily. Drifts
+             by loyalty_step a night in the direction the pool moved, clamped to the band, so it is a slow
+             lean rather than a swing. The band floor is deliberately below 1 so a scandal (§6.5c) has
+             somewhere to push it. PROVISIONAL. -->
+        "loyalty_step", 0.03, "loyalty_min", 0.6, "loyalty_max", 1.5,
+        <!-- §6.4 RELAXED MODE. What the gentler setting multiplies: how fast subscribers move at all
+             (lambda, which slows losses AND gains, for both the player and rivals), how much of the
+             loyal core is protected, and how fast rival appeal drifts on its weekly trajectory roll.
+             All 1 at Standard, so the setting is a no-op unless the player asks for it. PROVISIONAL. -->
+        "relaxed_lambda", 0.6, "relaxed_floor", 1.5, "relaxed_rival_growth", 0.5,
+        <!-- §6.3 WORLD RECOGNITION. Minimum fame before anyone clocks you in public, the per-arrival
+             chance as fame x recog_chance_k capped at recog_chance_max, and the payoff. Capped at once a
+             day regardless. Arousal only lands when the upload compulsion is live, and harder when it is
+             actually craving. Small on purpose: fame should be felt in the world, not farmed in it.
+             PROVISIONAL. -->
+        "recog_fame_min", 20, "recog_chance_k", 0.35, "recog_chance_max", 35,
+        <!-- AROUSAL IS A 0..10 STAT. These were first written as 6 and 14, which was a misread of the
+             scale: tested from arousal 2, a single encounter in a bar took the player straight to maximum.
+             A stranger recognising you in public is a flicker, not a scene, so it is worth about one point,
+             two or three when the posting habit is already itching. The base applies its own modifiers on
+             top of whatever is asked for, so these are a floor rather than the final number. -->
+        "recog_fame_gain", 1, "recog_arousal", 1, "recog_arousal_craving", 3,
+        <!-- §3.4b bait: a clickbait title buys reach on the night you post it (bait_pull per bait point)
+             and repays it as churn over the following nights (bait_churn per point of accrued debt). -->
+        "bait_pull", 0.12, "bait_churn", 0.025, "bait_decay", 0.72,
+        <!-- §3.5e Rivals respond to what they post, like the player does. Their seeded appeal becomes an
+             IDENTITY baseline they orbit rather than a fixed number: rival_base_w is how much of a night's
+             target is who they are (0.65) versus what they just posted (0.35), and rival_decay is how
+             slowly they move toward it. Keeping most of the weight on identity stops a roster of
+             carefully-shaped creators drifting into the same generic blob after a few weeks. -->
+        "rival_decay", 0.6, "rival_base_w", 0.65,
+        "free_decay", 0.97, "f0_floor", 0.05,
+        "train_cost", 50, "train_xp", 45,
+        "platform_cut", 0.2, "price_ref", 9.99, "price_elasticity", 0.5, "income_cap", 650, "income_k", 2000,
+        <!-- §2.4 whales (income spikes, data layer; parasocial management is Phase 3). Spawn: nightly chance
+             whale_spawn_base + fame x whale_fame_factor, gated by a soft cap whale_cap_base + fame x whale_cap_fame.
+             Tiers 1-3 (weighted toward low tier, high tiers need fame). Tips are RARE big spikes: each whale
+             tips with prob whale_tip_chance/night, amount whale_tip_base x tier x (0.7..1.3), x earnings scale.
+             Bounded by the soft cap so whale income can't run away. PROVISIONAL. -->
+        "whale_spawn_base", 0.04, "whale_fame_factor", 0.006, "whale_cap_base", 1, "whale_cap_fame", 0.06,
+        "whale_tip_chance", 0.25, "whale_tip_base", 40, "whale_tier_fame", (dm: "t2",30, "t3",65),
+        <!-- §3.2 whale parasocial state machine. AFFECTION IS THE DM THREAD'S MOOD (single source of truth);
+             JEALOUSY is a separate 0-100 counter that climbs while they are left on read and falls when you
+             answer them well. States: new -> loyal -> needy/jealous -> hater, or -> patron.
+             Escalation: sustained high affection AND heavy spend makes a whale feel entitled and start making
+             demands; satisfying them builds toward patron, refusing or ignoring them feeds jealousy.
+             A hater unsubscribes AND does real damage (fame hit + souring a slice of their pool).
+             All values PROVISIONAL. -->
+        "wh_loyal_mood", 65, "wh_patron_mood", 80, "wh_jealous_at", 55, "wh_hater_at", 85,
+        "wh_jealousy_per_day", 12, "wh_jealousy_relief", 18,
+        "wh_demand_mood", 75, "wh_demand_spend", 250, "wh_demand_cooldown", 5, "wh_demand_chance", 45,
+        "wh_patron_demands", 2, "wh_patron_income", 55,
+        "wh_hater_fame", 8, "wh_hater_pool_frac", 0.12
+     ))
+     <!-- Seed the rival roster once (retrofits onto existing saves too, per §11.12). -->
+     (if:$x_fans's "rivals" is an array and $x_fans's "rivals"'s length is 0)[(display:"x-fans seed roster")]
+     <!-- Build the extension API (registries + validated macros) and let mods register (§11.11). -->
+     (display:"x-fans api init")
+     <!-- §3.1: register the DM engine config + scoring macros + conversation library, and ensure state. -->
+     (display:"x-fans dm config")
+     (display:"x-fans dm content")
+     <!-- §3.2: whale demand + state-change dialogue -->
+     (display:"x-fans whale content")
+     <!-- §3.3: service angles/briefs + per-service state -->
+     (display:"x-fans services content")
+     <!-- §3.4b: title styles + their bait ratings -->
+     (display:"x-fans title content")
+     <!-- §3.5: male-rival footage lanes, filename token map, title shapes -->
+     (display:"x-fans rival clips content")
+     <!-- §3.5b: race-matched face-free footage (pregnancy, milking) for female creators -->
+     (display:"x-fans race content")
+     <!-- §3.5c: Bruce / Bree footage + the generated preset clip manifest -->
+     (display:"x-fans bruce content")
+     (display:"x-fans preset clips content")
+     <!-- §3.5d: Alexia's seven content types, Purpled gated on her dosed state -->
+     (display:"x-fans alexia content")
+     <!-- §4a/§4f: live-streaming tiers (roughness caps), tuning and the two-bar thresholds -->
+     (display:"x-fans stream content")
+     <!-- §4b/§4f: the chat itself - position asks, refusals, ambient chatter, tips, reactions, endings -->
+     (display:"x-fans stream chat content")
+     <!-- §5c: the comment banks (handles, reactions, hater lines, named lines, TIP lines) live in a passage
+          tagged [initialize init_new], which does NOT re-run on a resumed save - so a bank added in a
+          version bump was simply absent, and the tip generator would have spread an empty variable. The
+          passage's own fallback only fires when $xfans_handles is missing entirely, which is never true on
+          a save that has run once. Call it from here instead: it is idempotent (settings use (unless:),
+          banks hard-(set:)), so the entry guard's forced re-init now rebuilds the banks like every other
+          registry above. -->
+     (display:"x-fans comments init")
+     <!-- Same reason: the collab partner registry is its own [initialize init_new] passage. -->
+     (display:"x-fans collab init")
+     <!-- §5.1 the collab partner registry + its per-save booking state. The registry is rebuilt every
+          init (it is pure config, and a partner added in a version bump must reach existing saves);
+          the booking is add-if-missing so a save mid-appointment keeps it. -->
+     (display:"x-fans collab state")
+     <!-- §4e: partner invite odds, accept/refuse lines, mid-stream balk lines -->
+     (display:"x-fans stream partner content")
+     (display:"x-fans stream state")
+     <!-- CONTENT VERSION STAMP. Everything above this line is UNSAVED CONFIG - clip pools, title banks,
+          tag weights, macros - rebuilt from the passages on every init. But those variables ARE persisted
+          into the save, and the re-init guards used to fire only when $xfans_api_version was missing
+          entirely. So on any existing save the registries kept whatever the OLD build wrote and no
+          amount of rebuilding could replace them: content added in a version bump silently never
+          appeared. (Cost several builds chasing a missing "motel" key that was correct in source the
+          whole time.)
+          BUMP THIS whenever registry content changes. The entry guards compare against it and re-init
+          once when it differs. -->
+     <!-- STAMP WHAT WE ACTUALLY BUILT, never a second copy of the number. This was a hardcoded 19 while
+          "x-fans expected version" held the real literal, so the two could disagree - and the moment the
+          expected version was bumped to 20 they did. Init ran, re-stamped 19, and the guard found a
+          mismatch again on the very next check, so the full registry rebuild fired on every app open,
+          every churn and every post: exactly the 341ms startup cost the guard exists to avoid, only now
+          permanent. "x-fans expected version" is the single source; this reads it. -->
+     <!-- Reads the literal itself rather than trusting the caller: init also runs from
+          [initialize init_new] on a new game, where nothing has displayed that passage yet. -->
+     <!-- §6.6 MUST come before the stamp below: it gates on the version the SAVE was written with, and
+          the next line overwrites that. -->
+     (display:"x-fans migrate audience pools")
+     (display:"x-fans expected version")(set:$xfans_content_version to $xfans_expected_version)
+     (display:"x-fans services init")
+     (display:"x-fans dm init")
+     <!-- PRE-SIGNUP LEAK CLEANUP. Before the nightly pass was gated on the username, whales could spawn
+          for a player who had never signed up, each bringing a DM thread with it. Nothing legitimate can
+          create either without an account (every spawn path needs one), so with no username they can only
+          be artifacts of that bug. Cleared here so a pre-fix save loads clean; the moment a username
+          exists this never touches anything again. The signup button clears them too, for a resumed
+          session this init never saw. -->
+     (if:$x_fans's "username" is "")[
+       (set:$x_fans's "whales" to (a:))
+       (set:$x_fans's "dms" to (a:))
+     ]
+     <!-- §1.4c: pick the random bar-girl creators once $npcs is ready (self-guards; retries each init). -->
+     <!-- No longer gated on the list being EMPTY: the pick passage now self-guards with top-up
+          semantics (it computes the "Bar Girl Creators" share target and picks only the shortfall),
+          so it must run every init for a raised share or newly installed girls to reach the board. -->
+     (if:(datanames:$x_fans) contains "bargirl_creators")[(display:"x-fans pick bargirls")]
+     <!-- §5.1 AFTER the bar girls are picked, not before. The collab registry derives its bar-girl rows
+          from the rival roster, and on a FRESH game that roster has no bar girls until the line above
+          runs - so building the registry earlier produced a table with only the three men and Alexia, and
+          a booked bar-girl collab then failed its lookup and reported "fallen through" on the day.
+          It never showed up in testing because a resumed save already had the girls registered. -->
+     (display:"x-fans collab registry")
+     <!-- §3.5: start probing the donor girls' folders now (async) so their clips are known by the time the
+          men need footage tonight. Idempotent: already-discovered girls are skipped. -->
+     (display:"x-fans rival discover")
+  ]
+
+  (if:$x_fans_request_chance is 0)[(set:$x_fans_request_chance to "Request Chance: Default (40%)")]
+  (if:$x_fans_pill_weights is 0)[(set:$x_fans_pill_weights to (dm: "Compliant", 1, "Basic", 1, "Bimbo", 1, "Any", 1, "Breeder", 1, "Custom-U", 1))]
+}
+:: x-fans exhibitionist gain
+{
+  <!-- THE ONE PLACE X-FANS GRANTS EXHIBITIONIST. It used to be eight copies of this block, one per capture
+       hook (bedroom, the four guy routes, girls, milking), which is why the opt-out lives here: a setting
+       checked in eight places is a setting that eventually gets missed in one of them.
+
+       Callers own the threshold, because the counter genuinely differs per route - they pass control here
+       only once their own "> 5" is met. Everything after that is shared: the rising chance, the roll, the
+       grant and the message.
+
+       OFF only stops X-FANS from granting it. It never removes an Exhibitionist the player already has, and
+       never touches the base game's own routes to it - the exhibitionism feature grants it too, and silently
+       stripping a side effect another system awarded would be a worse bug than the one this option fixes.
+       Players who turn it off after the fact keep what they earned; they just stop earning more of it. -->
+  (if:$xfans_exhib_effect is not "Exhibitionist Side Effect: Off")[
+    (if:not ($character's "side effects" contains "Exhibitionist"))[
+      (set:$x_fans_exhib_side_effect_chance to it + 5)
+      (if:(random:20,100) < $x_fans_exhib_side_effect_chance)[
+        (set:$character's "side effects" to it + (a:"Exhibitionist"))
+        <div class='options'><mark>Thinking about how many people have watched your videos has made you gain the Exhibitionist side effect!</mark></div>
+      ]
+    ]
+  ]
+}
+:: x-fans options [mod_options]
+{
+  <!-- §6.4 belt-and-braces: _setting_button on an undefined variable is not something to find out about on
+       the settings screen, and this passage can be opened before any X-Fans init has touched the var. -->
+  (collapse:)[(unless:$xfans_difficulty is a string)[(set:$xfans_difficulty to "Competition: Standard")]
+  (unless:$xfans_comment_volume is a string)[(set:$xfans_comment_volume to (get_storage:"local","xfans_comment_volume","Comment Volume: Default (3-8)"))]
+  (unless:$xfans_fame_gain is a string)[(set:$xfans_fame_gain to (get_storage:"local","xfans_fame_gain","Fame Gain: Default"))]
+  (unless:$xfans_bargirl_share is a string)[(set:$xfans_bargirl_share to (get_storage:"local","xfans_bargirl_share","Bar Girl Creators: Default (15%)"))]
+  (unless:$xfans_ui_scale is a string)[(set:$xfans_ui_scale to (get_storage:"local","xfans_ui_scale","UI Scale: Auto"))]
+  (unless:$xfans_exhib_effect is a string)[(set:$xfans_exhib_effect to (get_storage:"local","xfans_exhib_effect","Exhibitionist Side Effect: On"))]
+  (unless:$xfans_post_return is a string)[(set:$xfans_post_return to (get_storage:"local","xfans_post_return","After Posting: Feed"))]
+  (if:$x_fans_request_chance is 0)[(set:$x_fans_request_chance to "Request Chance: Default (40%)")]
+  (if:$x_fans_pill_weights is 0)[(set:$x_fans_pill_weights to (dm: "Compliant", 1, "Basic", 1, "Bimbo", 1, "Any", 1, "Breeder", 1, "Custom-U", 1))]]
+  (css:"color: #ff4444; font-weight: bold; padding: 2px;")[X-FANS] Settings:(nl:1)
+  (_setting_button:
+    "$x_fans_request_chance",(a:
+      "Request Chance: Default (40%)",
+      "Request Chance: Low (20%)",
+      "Request Chance: High (60%)",
+      "Request Chance: Very High (80%)",
+      "Request Chance: Always (100%)"
+    ), "Controls how often new fan requests are generated each night."
+  )
+  (nl:1)
+  (_setting_button:"$xfans_ui_scale",(a:
+      "UI Scale: Auto",
+      "UI Scale: 100%",
+      "UI Scale: 125%",
+      "UI Scale: 150%",
+      "UI Scale: 200%"
+    ), "How large the X-Fans app renders. Auto matches your screen: a 1440p or 4K monitor without OS scaling gets the same apparent size as 1080p. Pick a fixed size to override. Takes effect the next time you open the app."
+  )
+  (nl:1)
+  (_setting_button:"$xfans_comments_setting",(a:"Video Comments: On","Video Comments: Off"),"Show fan comments on your uploaded videos. Uses a default templated set; will use your configured AI model when available.")
+  (nl:1)
+  (_setting_button:"$xfans_comment_volume",(a:
+      "Comment Volume: Default (3-8)",
+      "Comment Volume: Fewer (2-5)",
+      "Comment Volume: Minimal (1-3)"
+    ), "How many comments a video draws. Default scales from 3 up to 8 with your fame; the smaller tiers shrink every comment source to match, including how many tip comments can land on one video."
+  )
+  (nl:1)
+  (_setting_button:"$xfans_post_return",(a:
+      "After Posting: Feed",
+      "After Posting: Uploads"
+    ), "Where the Done button takes you after you post a video. Feed shows it landing among everyone else's; Uploads goes straight back to the rest of your unposted recordings, which is quicker when you are clearing a backlog."
+  )
+  (nl:1)
+  (_setting_button:"$xfans_exhib_effect",(a:
+      "Exhibitionist Side Effect: On",
+      "Exhibitionist Side Effect: Off"
+    ), "Whether filming yourself can eventually give you the Exhibitionist side effect. On, the chance starts after your sixth recording and rises with every one after it. Off only stops X-Fans from granting it: an Exhibitionist you already have is kept, and the base game's own ways of gaining it are unaffected."
+  )
+  (nl:1)
+  (_setting_button:"$xfans_fame_gain",(a:
+      "Fame Gain: Default",
+      "Fame Gain: Slow (66%)",
+      "Fame Gain: Half (50%)",
+      "Fame Gain: Crawl (25%)"
+    ), "Scales every source of fame: posts, streams, services, X-Con and being recognized. Default is the tuned pace. Slower fame stretches the whole career arc, so features that unlock by fame arrive later."
+  )
+  (nl:1)
+  (_setting_button:"$xfans_bargirl_share",(a:
+      "Bar Girl Creators: Default (15%)",
+      "Bar Girl Creators: More (25%)",
+      "Bar Girl Creators: Lots (50%)",
+      "Bar Girl Creators: Most (75%)",
+      "Bar Girl Creators: All (100%)"
+    ), "How many of the bar girls join X-Fans as rival creators (always at least 2). Raising it adds new creators to your board overnight; lowering it never removes anyone already on it. At 100% every girl is a creator, which leaves the male creators nobody to film with, so they post solo. WARNING: with a lot of bar girl mods installed, higher settings mean a very large creator roster. Every creator is simulated and posts every night, so this can cause lag, especially on lower end machines."
+  )
+  (nl:1)
+  <!-- §6.4 The gentler competition. Deliberately named for what it changes rather than "Easy/Hard": it
+       does not make you win faster, it makes the board move more slowly and protects more of your core. -->
+  (_setting_button:"$xfans_difficulty",(a:
+      "Competition: Standard",
+      "Competition: Relaxed"
+    ), "Relaxed slows how fast subscribers move between you and your rivals, protects more of your loyal core so a bad week costs less, and slows rival growth. Standard is the tuned default."
+  )
+  (nl:1)
+  (_setting_button:"$xfans_income_scale",(a:
+      "Earnings Scale: Balanced (~11k/mo)",
+      "Earnings Scale: Grounded (~5k/mo)",
+      "Earnings Scale: Ambitious (~22k/mo)",
+      "Earnings Scale: Whale (~32k/mo)"
+    ), "Scales your X-Fans income. Balanced is the tuned default. Whale is a power-fantasy mode (roughly 30k a month for a full-time creator). Numbers are the full-time earner ballpark in dollars; the daily payout still depends on your subs, price and gear."
+  )
+  (nl:1)
+  <small>Pill Request Weights (for 'Sex with a guy' requests):</small>
+  (nl:1)
+  |xfanspillweights>[
+    (set:_pw_names to (a:"Compliant", "Basic", "Bimbo", "Any", "Breeder"))
+    (if:(passage:"__mods__")'s source contains "Custom U Machine")[(set:_pw_names to it + (a:"Custom-U"))]
+    (set:_pw_total to 0)
+    (for:each _pn, ..._pw_names)[(set:_pw_total to it + $x_fans_pill_weights's _pn)]
+    (for:each _pn, ..._pw_names)[
+      (set:_pw_val to $x_fans_pill_weights's _pn)
+      (set:_pw_pct to (cond:_pw_total > 0, (round:_pw_val / _pw_total * 100), 0))
+      (print:"(link:'[−]')[(set:$x_fans_pill_weights's \"" + _pn + "\" to (max:0, it - 1))(rerun:(hooks-named:'xfanspillweights'))]")
+      (text:_pw_val)
+      (print:"(link:'[+]')[(set:$x_fans_pill_weights's \"" + _pn + "\" to (min:10, it + 1))(rerun:(hooks-named:'xfanspillweights'))]")
+      <small> (print:_pn): (print:_pw_pct)%</small>
+      (nl:1)
+    ]
+    (if:_pw_total is 0)[<small style='color:red'>⚠ All weights are zero, so pill requests will fall back to equal chance!</small>]
+  ]
+}
+
+:: use computer [around]
+{
+  <!-- THE COMPUTER IS AT HOME, AND IT IS THE ONLY WAY INTO THIS APP.
+       $current_location is meant to name where the player physically stands, but a sibling computer app
+       can leave a WEBSITE in it and not put it back: Frontpage sets it to "Frontpage" in sixteen places
+       and its Close links return to the computer without restoring. So "computer -> Frontpage -> X-Fans"
+       left the location naming a website, the Record card could find no home in it, and solo filming
+       vanished until the player closed the whole computer. Reported as an X-Fans bug; the leak itself is
+       Frontpage's and is being fixed there.
+       X-Fans cannot tell a bogus location from a real one by its name - "Frontpage" and "The Gym" are
+       both just strings it does not recognise - and guessing "home" for anything unrecognised is the
+       DANGEROUS direction, because the Record card teleports the player into their bedroom scene. So it
+       does not guess. It records the one thing it can know for certain: the computer this app runs on
+       lives in the house (project/twee/20-content/locations/home/hub/), and every route into the app is
+       a link on that computer's screen. Being here at all means being home.
+       Stamped on the way IN, before any app on the computer has had a chance to rewrite anything. -->
+  (set:$xfans_at_computer to true)
+  (display:_around)
+}
+
+
+:: x-fans option [computer_options]
+{
+  <!-- The 2.0 app IS X-Fans now. Opening the computer link lands the player straight in it; the legacy
+       dashboard (which still owns Record / Promotion / Requests / Statistics until those are ported) is
+       reachable from the app's ✕. Before, the app was hidden behind a dev button and players never saw it. -->
+  <span class='xcl-prog-btn xcl-prog-btn--xfans'>(link:"🔞 X-Fans")[
+     <!-- §5b Signup lives IN the app now, so a new player never sees the old dashboard at all. -->
+     (if:$x_fans's "username" is "")[(set:$xf2_tab to "signup")](cs:"xf2 app")
+  ]</span>
+}
+
+:: x-fans radio shack [radio_shack_options]
+{
+    (link:"🎥 X-Fans camera gear")[(set:$xfans_gear_result to "")(cs:"x-fans gear shop")]
+    (if:$x_fans's "gear"'s "standard" is 0 and $x_fans's "gear"'s "handheld" is 0)[
+        (if:(is_bim:))[
+            <br><small><i>(twirl:"Omg... imagine filming myself... that would be SO hot...","I bet I'd look amazing on camera... like, SO good...","Like, I could totally be a star... everyone would love me...","A camera... I could make sooo many cute videos...")</i></small>
+            (gain_arousal: (random:3,8))
+        ]
+        (if:(is_exhib:))[
+            <br><small><i>(twirl:"A camera... I could record myself for everyone to see...","The thought of people watching me... it's exciting...","I need one of these... imagine the thrill of being watched...","Everyone could see me... performing... the rush would be incredible...")</i></small>
+            (gain_arousal: (random:3,8))
+        ]
+    ]
+}
+
+:: x-fans gear shop
+{
+  <!-- §1.1 tiered camera shop. Each lane's owned tier lifts the star ceiling (2/4/5). Standard films
+       inside the house, handheld outside. §4a: the webcam lane is now ON SALE - it does not raise a clip
+       ceiling at all, it caps how big a live audience you can hold and multiplies tips, so its blurb has
+       to say something different from the other two. Buy links are print-baked so the loop temp vars are
+       captured by value (no closure trap). -->
+  (set:_lanes to (a:
+    (a:"standard","🎬 Standard camera","films inside the house, studio quality"),
+    (a:"handheld","🎥 Handheld","films anywhere outside the house"),
+    (a:"webcam","📡 Webcam","for going live: holds a bigger room and better tips")
+  ))
+  <b>X-Fans Camera Gear</b><br>
+  Better gear raises the quality ceiling of what you film. Your acting skill and scene performance fill it in.<br>
+  <small><i>Webcams are the exception: they don't affect recorded video at all, only your live streams.</i></small><br>
+  (if:$xfans_gear_result is a string)[(if:$xfans_gear_result is not "")[
+    (print:'<div class="options"><mark>' + $xfans_gear_result + '</mark></div>')
+  ]]
+  (for: each _lane, ..._lanes)[
+    (set:_key to _lane's 1st)
+    (set:_owned to $x_fans's "gear"'s _key)
+    (set:_tiers to $xfans_gear_catalog's _key)
+    <br>(print:'<b>' + (_lane's 2nd) + '</b> <small>' + (_lane's 3rd) + '</small>')<br>
+    (for: each _ti, ...(range:1, _tiers's length))[
+      (set:_t to _tiers's (_ti))
+      (if:_ti <= _owned)[
+        (print:'✅ ' + (_t's "name") + ' · ' + (text:_t's "cap") + '★ ceiling <small>(owned)</small>')<br>
+      ](else:)[
+        (print:'(link:"Buy ' + (_t's "name") + ' ($' + (text:_t's "price") + ', ' + (text:_t's "cap") + '★)")[(set:$xfans_buy_lane to "' + _key + '")(set:$xfans_buy_tier to ' + (text:_ti) + ')(display:"x-fans gear buy")(cs:"x-fans gear shop")]')<br>
+      ]
+    ]
+  ]
+  <div class='options'>(link:"Back")[(set:$xfans_gear_result to "")(cs:"Radio Shack")]</div>
+}
+
+:: x-fans gear buy
+{
+  <!-- TRANSACTION ONLY - renders nothing. Buying used to (cs:) into this passage, which replaced the shop
+       with a confirmation whose only link was "Back". So buying a camera AND a webcam meant going
+       Back -> gear shop -> buy again, and in playtest a second purchase silently did not register because
+       the shop had already been swapped out from under the click. The shop now re-renders itself with the
+       outcome in $xfans_gear_result, so you stay where you are and can keep shopping. -->
+  (set:_lane to $xfans_buy_lane)(set:_tier to $xfans_buy_tier)
+  (set:_t to ($xfans_gear_catalog's _lane)'s (_tier))
+  (if:(money:) >= (_t's "price"))[
+    ($pay_money: _t's "price")
+    (if:_tier > ($x_fans's "gear"'s _lane))[(set:$x_fans's "gear"'s _lane to _tier)]
+    <!-- keep the legacy boolean gates in sync (own-a-standard / own-a-handheld) -->
+    (if:_lane is "standard")[(set:$x_fans's "camera_owned" to true)]
+    (if:_lane is "handheld")[(set:$x_fans's "handheld_camera_owned" to true)]
+    (set:$xfans_gear_result to (_t's "name") + " purchased. Ceiling now " + (text:_t's "cap") + "★.")
+  ](else:)[
+    (set:$xfans_gear_result to "Not enough money for the " + (_t's "name") + ".")
+  ]
+}
+
+:: x-fans process standard upload
+{
+    <!-- Capture, then remove video from pending -->
+    <!-- Compare as TEXT on both sides. The id is baked into the Post link as a string, but older saves
+         hold videos whose id was minted as a number, and Harlowe's "is" does not coerce - so a strict
+         compare silently found nothing and the caller then read the 1st of an empty array. -->
+    (set:_uploaded to (find: _v where (text:_v's "id") is (text:$x_fans_upload_vid), ...$x_fans's "pending_content"))
+    <!-- A miss here used to fall straight into `_uploaded's 1st` on an empty array, which errored and
+         then pushed an EMPTY record into "posted" while leaving the video in pending - a broken entry in
+         the feed and a video that could never be posted. Bail instead: the pending item stays intact and
+         the player can try again. -->
+    (if:_uploaded's length is 0)[
+      (set:$xfans_just_posted to false)
+      (set:$xf2_tab to "upload")
+      (cs:"xf2 app")
+    ]
+    (set:$x_fans's "pending_content" to $x_fans's "pending_content" - _uploaded)
+    (set:_uploaded to _uploaded's 1st)
+    (set:$x_fans's "videos_uploaded" to it + 1)
+    
+    (set:_quality to $x_fans_upload_quality)
+    (set:_type to $x_fans_upload_type)
+    <!-- X-Con: talk-to-creator quality buff, then equipped-toy sub-pool multipliers -->
+    (if:$xcon_quality_buff is defined and $xcon_quality_buff > 0)[(set:_quality to (min:5, _quality + $xcon_quality_buff))(set:$xcon_quality_buff to 0)]
+    (display:"x-con toy multipliers")
+
+    <!-- Fame Increase -->
+    (if:_quality >= 4)[($xfans_gain_fame: (random:1,2))]
+    (set:$x_fans's "last_upload" to $day)
+    
+    <!-- PHASE 1: instant pool-gain logic REMOVED. Posting no longer adds subscribers on the spot; it feeds
+         your rolling appeal (see "x-fans finalize post"), and the nightly churn ("x-fans churn") redistributes
+         each finite pool by appeal. The old fame-scaled per-pool gain + top-pool penalty + consec_disliked
+         are superseded by the appeal/churn model (§13). -->
+
+    (set:$x_fans's "content_rating_avg" to (($x_fans's "content_rating_avg" * ($x_fans's "videos_uploaded" - 1)) + _quality) / $x_fans's "videos_uploaded")
+    (set:$x_fans's "rating" to (round: $x_fans's "content_rating_avg"))
+    
+    (display:"x-fans check achievements")
+    <!-- INDULGE THE COMPULSION. This was `(set:$x_fans_trigger_ap to true)`, a variable NOTHING read, so
+         the X-Fans Starlet compulsion was decorative: it registered into $action_point_mods and appeared in
+         the Compulsions menu, and then never fired. "times triggered" stayed 0, so it could never cross its
+         addiction threshold and the debuff never arrived; "last day" never moved; and the +1 AP regen the
+         description promises for uploading was never granted either.
+         The base contract is that ($has_ap_mod:) sets $action_point_mod as a side effect and the trigger
+         passage reads it, which is exactly how base content does it (see blowjob.twee's cumslut mod). -->
+    <!-- Watch the buff across the trigger so the posted screen can say what happened. The base announces
+         it with an inline notification, and this path ends in (cs:"xf2 app") a few lines later, so that
+         announcement renders into a screen that is replaced before anyone reads it. Recording the outcome
+         here and showing it on the posted card is the only way the player learns the habit paid out. -->
+    (set:_xf_ap_before to false)
+    (if:$action_point_buffs is a datamap)[
+      (if:(datanames:$action_point_buffs) contains "regen")[
+        (if:$action_point_buffs's "regen" contains "x-fans upload mod")[(set:_xf_ap_before to true)]
+      ]
+    ]
+    (set:$xfans_ap_notice to "")
+    (if:($has_ap_mod:"x-fans upload mod"))[
+      (display:"action point mod trigger")
+      (if:_xf_ap_before is false)[
+        (if:$action_point_buffs is a datamap)[
+          (if:$action_point_buffs's "regen" contains "x-fans upload mod")[
+            (set:$xfans_ap_notice to "Posting sharpened you up. +1 action point regen while you keep it up.")
+          ]
+        ]
+      ]
+    ]
+    <!-- §6 SETTLE A COMMISSION, if this post was delivering one. Done HERE, on the standard path, rather
+         than in a parallel passage: "x-fans process request upload" existed for exactly this and was
+         unreachable (nothing ever set $x_fans_upload_req_id, and no link pointed at it), so requests could
+         be generated and displayed but never delivered. It was also pre-Phase-1 code that added subscribers
+         to the pools directly, which the finite-pool economy forbids, and it paid the reward twice. Rather
+         than revive a second economy, a commission is now an ordinary post with a fee on top.
+         Paid ONCE, through ($gain_money:), which is where all money goes. -->
+    (if:$x_fans_upload_req_id is a string and $x_fans_upload_req_id is not "")[
+      (set:_creqm to (find: _r where (text:_r's "id") is (text:$x_fans_upload_req_id), ...$x_fans's "requests"))
+      (if:_creqm's length > 0)[
+        <!-- a request that came from a DM fan makes that thread react as delivered -->
+        (if:(datanames:_creqm's 1st) contains "dm_request" and (_creqm's 1st's "dm_request") is true)[
+          (unless:(datanames:$x_fans) contains "dm_delivered")[(set:$x_fans's "dm_delivered" to (a:))]
+          (set:$x_fans's "dm_delivered" to it + (a:$x_fans_upload_req_id))
+        ]
+        (set:$x_fans's "requests" to $x_fans's "requests" - _creqm)
+        (set:$x_fans's "requests_completed" to it + 1)
+        <!-- §7 BY POPULAR DEMAND. Registered in the achievement pack since it shipped and fired nowhere -
+             the only one of the 22 with no trigger, so it could never unlock. This is the single site every
+             request completes through (DM-originated ones included: their dm_delivered mark is written five
+             lines up), so this one call covers every path. -->
+        (achievement:"by-popular-demand-xfans")
+        (set:_crewd to (cond:$x_fans_upload_reward is a number, $x_fans_upload_reward, 0))
+        (if:_crewd > 0)[($gain_money: _crewd)]
+        (set:$xfans_commission_paid to _crewd)
+      ]
+    ]
+    <!-- Cleared unconditionally so a commission id can never leak onto the next ordinary post. -->
+    (set:$x_fans_upload_req_id to "")
+    (set:$x_fans_upload_reward to 0)
+    <!-- X-Fans comments: store the post + generate its comments -->
+    (set:$xfans_post_vid to _uploaded)
+    (display:"x-fans finalize post")
+    (set:$xfans_just_posted to true)(cs:"xf2 app")
+}
+
+<!-- §6 REMOVED: "x-fans process request upload".
+     It was unreachable (no link, and $x_fans_upload_req_id was never set) AND stale: pre-Phase-1 code that
+     added subscribers straight into the pools, which the finite-pool economy forbids, and that paid the
+     reward into both the wallet and the X-Fans balance. Commission delivery is now the standard upload
+     path with a fee settled on top, so there is one posting economy instead of two. -->
+:: x-fans daily update [advance_day_pre]
+{
+    <!-- WHY advance_day_pre AND NOT nightly.
+         [nightly] is fired by the base game's NIGHT HUB - the moment you walk into your bedroom at night
+         (night.twee, guarded by $today_events "nightly tags"). That is the START of your night, not the
+         end of your day. So everything the player does during the night phase happened AFTER the economy
+         had already been processed for that day.
+
+         Which is fatal here, because the night phase is exactly when a creator plays: you are at your
+         computer, so posting a video is a night action. Found in a playthrough: posted on day 1, gained
+         16 subscribers, slept, and woke to no report and no income. The rolling history held a single
+         entry reading 0 subs - one churn, run before the post existed.
+
+         [advance_day_pre] fires from "advance day" at the end of the sleep flow, after everything the
+         player did, and BEFORE $day increments - so the report is still stamped with the day it is
+         actually reporting on, exactly as it was under [nightly]. -->
+    <!-- §5.1 SAFETY NET. A collab tears itself down the moment its scene resolves, but a scene can be
+         left by routes we do not control (a base interruption, a story branch, a mod). A day must never
+         start with the collab flag still set, or every video filmed that day is titled a collab and the
+         walked-in-on mechanic stays suppressed. No-op in the normal case. -->
+    (display:"x-fans collab finish")
+    <!-- NO ACCOUNT, NO PLATFORM. Signing up (the username, set at signup and nowhere else) is what puts
+         the player on X-Fans; until then none of this nightly world should move. Everything below used
+         to gate on $x_fans_init, which is true from the moment the mod loads - so a player who never
+         opened the app still had the churn trading subscribers between rivals, trends rolling, and
+         whales spawning (a fame-0 save still rolls the 4% base chance every night), each arriving with
+         a DM thread for an inbox that does not exist yet. One gate around the whole pass rather than a
+         check per step, so a step added later cannot forget it. The collab safety-net above stays
+         outside: it is an idempotent cleanup, and a collab cannot exist without an account anyway. -->
+    (set:_xf_live to false)
+    (if:$x_fans_init is true)[(if:$x_fans is a datamap)[
+      (if:(datanames:$x_fans) contains "username")[(if:$x_fans's "username" is not "")[(set:_xf_live to true)]]
+    ]]
+    (if:_xf_live)[
+    <!-- PHASE 1: run the finite-pool churn FIRST so the fame/request logic below reads the redistributed
+         subscriber numbers (§13.2). -->
+    (display:"x-fans churn")
+    <!-- §1.6: age the back-catalogue (per-video view curve + lifecycle stage). -->
+    (display:"x-fans age content")
+    <!-- §2.2 Phase 2 revenue engine: saturating daily subscription income (price x pool value, minus
+         platform cut) accrues into the in-app X-Fans balance. Cash-out to world money is a Settings action. -->
+    (if:$x_fans_init is true)[
+        (set:_income to ($xfans_daily_income:))
+        (set:$x_fans's "last_income" to _income)
+        (if:_income > 0)[
+            (set:$x_fans's "money" to (round:($x_fans's "money") + _income))
+            (set:$x_fans's "lifetime_earned" to (round:($x_fans's "lifetime_earned") + _income))
+        ]
+    ]
+    <!-- §2.4: spawn / tip whales (income spikes on top of the subscription payout; writes into the report). -->
+    (display:"x-fans whales")
+    <!-- §3.3: enabled services attract overnight orders. -->
+    (display:"x-fans services nightly")
+    (if:$x_fans_init is true and $x_fans's "subscribers" > 0 and $x_fans's "camera_owned" is true)[
+        <!-- PHASE 1: legacy nightly payout (subs x 0.1 -> money) SUPPRESSED - superseded by the §2.2 saturating
+             income engine above. Fame/request logic below still reads the redistributed subscriber numbers. -->
+
+        <!-- Fame Consistency Bonus -->
+        (if:($day - $x_fans's "last_upload") <= 2)[(set:$x_fans's "fame" to (min:100, it + 1))]
+        
+        <!-- Fame Decay on Subscriber Loss -->
+        (if:$x_fans's "subscribers" < $x_fans's "prev_subscribers")[(set:$x_fans's "fame" to (max:0, it - (random:1,3)))]
+        (set:$x_fans's "prev_subscribers" to $x_fans's "subscribers")
+        
+        <!-- Generate new request chance (Weighted by Pool Size) -->
+        (set:_req_threshold to 60)
+        (if:$x_fans_request_chance is "Request Chance: Low (20%)")[(set:_req_threshold to 80)]
+        (if:$x_fans_request_chance is "Request Chance: High (60%)")[(set:_req_threshold to 40)]
+        (if:$x_fans_request_chance is "Request Chance: Very High (80%)")[(set:_req_threshold to 20)]
+        (if:$x_fans_request_chance is "Request Chance: Always (100%)")[(set:_req_threshold to 0)]
+        (if:(random:1,100) > _req_threshold and $x_fans's "requests"'s length < 3)[
+            (set:_total_subs to (max:1, $x_fans's "sub_pools"'s "male" + $x_fans's "sub_pools"'s "female" + $x_fans's "sub_pools"'s "gooners" + $x_fans's "sub_pools"'s "fetishists"))
+            (set:_roll to (random:1, _total_subs))
+            (set:_rType to "Male Solo")
+            (if:_roll <= $x_fans's "sub_pools"'s "male")[(set:_rType to (either:"Sex with a guy", "Female Solo"))]
+            (else-if:_roll <= ($x_fans's "sub_pools"'s "male" + $x_fans's "sub_pools"'s "female"))[(set:_rType to (either:"Sex with a girl", "Male Solo"))]
+            (else-if:_roll <= ($x_fans's "sub_pools"'s "male" + $x_fans's "sub_pools"'s "female" + $x_fans's "sub_pools"'s "gooners"))[(set:_rType to (either:"Male Solo", "Female Solo", "Sex with a guy", "Sex with a girl"))]
+            (else:)[(if:$milk > 0)[(set:_rType to "milking")](else:)[(set:_rType to (either:"Male Solo", "Female Solo"))]
+            ]
+            
+            (set:_rReward to (random:100, 300))
+            (set:_reqPill to "None")
+            (set:_rDesc to "")
+            (set:_gog to false)
+            (set:_reqCode to "")
+            
+            (if: _rType is "Male Solo")[(set: _rDesc to "A video of you having some solo fun as a guy.")]
+            (else-if: _rType is "Female Solo")[(set: _rDesc to "A video of you having some solo fun as a girl.")]
+            (else-if: _rType is "milking")[(set: _rDesc to "Your fetishist fans want to see you milk yourself.")(set:_rReward to (random:150, 400))]
+            (else-if: _rType is "Sex with a guy")[
+                <!-- Weighted pill selection using $x_fans_pill_weights -->
+                (set:_has_custom_u to ((passage:"__mods__")'s source contains "Custom U Machine"))
+                (set:_pw_sum to $x_fans_pill_weights's "Compliant" + $x_fans_pill_weights's "Basic" + $x_fans_pill_weights's "Bimbo" + $x_fans_pill_weights's "Any" + $x_fans_pill_weights's "Breeder")
+                (if:_has_custom_u is true)[(set:_pw_sum to it + $x_fans_pill_weights's "Custom-U")]
+                (if:_pw_sum > 0)[
+                    (set:_pw_roll to (random:1, _pw_sum))
+                    (set:_pw_cum to $x_fans_pill_weights's "Compliant")
+                    (set:_reqPill to "Compliant")
+                    (if:_pw_roll > _pw_cum)[(set:_pw_cum to it + $x_fans_pill_weights's "Basic")(set:_reqPill to "Basic")]
+                    (if:_pw_roll > _pw_cum)[(set:_pw_cum to it + $x_fans_pill_weights's "Bimbo")(set:_reqPill to "Bimbo")]
+                    (if:_pw_roll > _pw_cum)[(set:_pw_cum to it + $x_fans_pill_weights's "Any")(set:_reqPill to "Any")]
+                    (if:_pw_roll > _pw_cum)[(set:_pw_cum to it + $x_fans_pill_weights's "Breeder")(set:_reqPill to "Breeder")]
+                    (if:_has_custom_u is true and _pw_roll > _pw_cum)[(set:_reqPill to "Custom-U")]
+                ](else:)[
+                    <!-- Fallback: all weights zero, use equal chance -->
+                    (if:_has_custom_u is true)[
+                        (set: _reqPill to (either:"Compliant", "Basic", "Bimbo", "Any", "Breeder", "Custom-U"))
+                    ](else:)[
+                        (set: _reqPill to (either:"Compliant", "Basic", "Bimbo", "Any", "Breeder"))
+                    ]
+                ]
+                (set:_reqCode to "")
+                (if: _reqPill is "Custom-U")[
+                    (display: "generate random pill code")
+                    (set:_reqPill to $customPillBase)
+                    <!-- Remember the CODE, not just the base it rolled. The base is all $pill_taken can
+                         report, so matching on it alone let any pill of that base fill the request and the
+                         printed code meant nothing. -->
+                    (set:_reqCode to $cuM_build_code)
+                    (set:_rDesc to "A video of you with a partner using Custom U Pill Code:" + $cuM_build_code)
+                ]
+                 
+                (if:_rDesc is "")[
+                    (set: _rDesc to "A video of you with a partner")
+                    (if: _reqPill is "Any")[(set:_rDesc to it + " while on any pill.")]
+                    (if: _reqPill is "Compliant" or _reqPill is "Basic" or _reqPill is "Bimbo" or _reqPill is "Breeder")[(set:_rDesc to it + " while on a " + _reqPill + " pill.")]
+                ]
+            ]
+            (else-if: _rType is "Sex with a girl")[
+                <!-- "Sex with a girl" = you + a bar girl (base content). Only when LESBIANED is
+                     installed can it be a specifically girl-on-girl shoot; otherwise the wording
+                     stays generic (fulfil it as a guy). -->
+                (if:((passage:"__mods__")'s source contains "LESBIANED") and (random:1,2) is 1)[(set:_gog to true)]
+                (set: _rDesc to (cond:_gog, "A girl-on-girl video with a bar girl", "A video of you with a bar girl"))
+            ]
+
+            (set:$x_fans's "requests" to it + (a:(dm:
+                "type", _rType,
+                "reward", _rReward,
+                "description", _rDesc,
+                "req_pill", _reqPill,
+                "req_code", (cond:_reqCode is a string, _reqCode, ""),
+                "girl_on_girl", _gog,
+                "id", (newseed:)
+            )))
+            <br>
+            <div class='options'><mark>New X-Fans Request Available!</mark></div>
+        ]
+        
+        <!-- §5.1: the random collab REQUEST is gone. It could never be completed - it paid reward 0 and
+             the Commissions card matched a pending video of type "Collaboration" that no capture path
+             ever produces - so it sat forever saying "film a Collaboration scene" while occupying one of
+             only three request slots, crowding out real commissions. A collab is now something you
+             arrange yourself from the Creators tab, not something a stranger asks for. -->
+        
+        <!-- NPC Memory Events -->
+        (for:each _npc_id, ...(datanames:$x_fans_npc_mem))[
+            (set:_count to $x_fans_npc_mem's _npc_id)
+            <!-- REMOVED: the "your previous filming partner wants new content" request. It named no NPC,
+                 offered nothing to act on but Dismiss, and its stored npc_id could not reliably resolve to
+                 a real partner, so it read as a confusing dead-end. Ordinary content requests and collabs
+                 remain and are the intended way to get requests. -->
+            <!-- NPC asks for money (high fame, many sessions) -->
+            (if:$x_fans's "fame" >= 30 and _count >= 5 and (random:1,100) > 85)[
+                (set:_ask to (random:50, 200))
+                <br>
+                <div class='options'><mark>Your filming partner (print:_npc_id) is asking for $(print:_ask) for their last appearance.</mark></div>
+                (set:$x_fans's "money" to (max:0, it - _ask))
+            ]
+        ]
+    ]
+
+    <!-- §3.5g Work out what tonight's rival fame movement is worth saying. OUTSIDE the block above on
+         purpose: that block is gated on the player having subscribers and a camera, and rivals' names
+         keep moving whether or not the player has earned the right to a fame update of their own. -->
+    (if:$x_fans_init is true)[(display:"x-fans rival fame events")]
+
+    <!-- X-Fans DMs: subscribers may slide into your inbox overnight (LLM only) -->
+    (if:$x_fans_init is true)[(display:"x-fans dm maybe spawn")]
+
+    <!-- §10 DAILY TICK. The event bus names onDailyTick as a lifecycle hook and nothing ever fired it, so
+         a mod had no way to react to a day passing - the single most obviously useful hook after `upload`.
+         Emitted LAST, so a listener sees the night fully settled: churn done, income paid, whales and
+         services resolved. Payload is the night's headline numbers so the common case needs no lookups. -->
+    (if:$x_fans_init is true and $xfans_api_version is a number)[
+      ($xfans_emit: "daily_tick", (dm:
+        "day", $day,
+        "income", (cond:(datanames:$x_fans) contains "last_income", $x_fans's "last_income", 0),
+        "subscribers", $x_fans's "subscribers",
+        "fame", $x_fans's "fame"
+      ))
+    ]
+    ]
+}
+:: sex transactional option links [around]
+{
+    (display:_around)
+    (if:$current_location is "Your Bedroom" and $x_fans_init is true and $x_fans's "subscribers" > 0 and $x_fans's "camera_owned" is true)[
+        (unless:($scene's "events" contains "request recording"))[
+            (if: $x_fans's "recording_active" is false )[
+                <!-- The ask is a deliberate opt-in, so it needs exactly the camera for this location and
+                     nothing else. This used to also accept auto_record - a setting about AUTOMATIC
+                     recording gating a manual choice. -->
+                (if:$x_fans's "camera_owned" is true)[
+                    <!-- §5.1: during a COLLAB there is nothing to ask. The whole arrangement was agreed a day earlier and travelled for, so putting a consent check in front of it makes the player negotiate permission with someone who already said yes. Recording is switched on by the appointment itself, so this branch renders nothing at all rather than an ask the player cannot fail. -->(display:"x-fans consent gate")(if:$x_fans_collab_active is true)[](else-if: _xfcdeny is true)[
+                        <br><small style='color:red'>Permission denied.</small>
+                    ](else:)[
+                        <br>
+                        (link:"Ask permission to film (Charm Check)")[
+                    <!-- Relationship Lookup -->
+                    (set: _relKey to $npc's "id")
+                    (if: $relationships does not contain _relKey)[(set: _relKey to "npc " + (text:$npc's "id"))]
+                    
+                    (set: _attraction to 0)
+                    (set: _friendship to 0)
+                    
+                    (if: $relationships contains _relKey)[
+                        (set: _rel to $relationships's _relKey)
+                        (if: (datanames: _rel) contains "attraction")[(set: _attraction to _rel's "attraction")]
+                        (if: (datanames: _rel) contains "friendship")[(set: _friendship to _rel's "friendship")]
+                    ]
+                    
+                    <!-- Difficulty Calculation: Base 12 - (Rel/2) -->
+                    <!-- CAPPED AT 12. The subtraction means a relationship only ever HELPS, and 12 is the stranger baseline. Without the cap a NEGATIVE attraction or friendship inverts it: at attraction -10 the difficulty becomes 20, and charm 10 plus a d6 tops out at 16, so the ask is arithmetically impossible and reads to the player as the check being broken. Field-reported as "the agreement chance isn't working". The floor stays at 2 so a great relationship is never a certainty. -->
+                    (set: _difficulty to (max: 2, (min: 12, 12 - (floor: (_attraction + _friendship) / 2))))
+                    
+                    (if: (get_charm:) + (random:1,6) > _difficulty)[
+                        (set: $x_fans's "recording_active" to true)
+                                (replace:?options)[](live:1ms)[(display:"x-fans consent accept")(stop:)]
+                    ](else:)[
+                        (set: $x_fans's "recording_active" to false)
+                        (set: $x_fans_consent_refused to true)(set: $x_fans_consent_refused_id to (cond: $npc is a datamap and (datanames:$npc) contains "id", (text:$npc's "id"), ""))
+                                (replace:?options)[](live:1ms)[(display:"x-fans consent reject")(stop:)]
+                    ]
+                ]
+                    ]
+                ]
+            ]
+        ]
+    ]
+    <!-- Not the customer house either: X-Press has its own ask below (customer wording, its own flat
+         difficulty), and without this exclusion BOTH buttons rendered there side by side - and this
+         one fed a capture that titles from a variable only the customer ask sets. -->
+    (if:$current_location is not "Your Bedroom" and $current_location is not "X-Press Customer House")[
+        (if:$x_fans_init is true and $x_fans's "subscribers" > 0 and $x_fans's "handheld_camera_owned" is true)[
+            (if:$x_fans_choker_stuck is "" and (checkdm:$npc,"id","is not","bruce"))[
+                (unless:($scene's "events" contains "request recording"))[
+                    <!-- Outside the house the handheld is the camera that films, and the outer gate
+                         already requires owning one. The inner gate here used to re-demand a camera;
+                         what actually needs checking is that no recording is already running, the same
+                         parity check the bedroom ask has always had. -->
+                    (if:$x_fans's "recording_active" is false)[
+                        <!-- §5.1: during a COLLAB there is nothing to ask. The whole arrangement was agreed a day earlier and travelled for, so putting a consent check in front of it makes the player negotiate permission with someone who already said yes. Recording is switched on by the appointment itself, so this branch renders nothing at all rather than an ask the player cannot fail. -->(display:"x-fans consent gate")(if:$x_fans_collab_active is true)[](else-if: _xfcdeny is true)[
+                            <br><small style='color:red'>Permission denied.</small>
+                        ](else:)[
+                            <br>
+                            <div class='options'>(link:"Ask permission to film (Charm Check)")[
+                        <!-- Relationship Lookup -->
+                        (set: _relKey to $npc's "id")
+                        (if: $relationships does not contain _relKey)[(set: _relKey to "npc " + (text:$npc's "id"))]
+                        
+                        (set: _attraction to 0)
+                        (set: _friendship to 0)
+                        
+                        (if: $relationships contains _relKey)[
+                            (set: _rel to $relationships's _relKey)
+                            (if: (datanames: _rel) contains "attraction")[(set: _attraction to _rel's "attraction")]
+                            (if: (datanames: _rel) contains "friendship")[(set: _friendship to _rel's "friendship")]
+                        ]
+                        
+                        <!-- Difficulty Calculation: Base 12 - (Rel/2) -->
+                        <!-- CAPPED AT 12. The subtraction means a relationship only ever HELPS, and 12 is the stranger baseline. Without the cap a NEGATIVE attraction or friendship inverts it: at attraction -10 the difficulty becomes 20, and charm 10 plus a d6 tops out at 16, so the ask is arithmetically impossible and reads to the player as the check being broken. Field-reported as "the agreement chance isn't working". The floor stays at 2 so a great relationship is never a certainty. -->
+                    (set: _difficulty to (max: 2, (min: 12, 12 - (floor: (_attraction + _friendship) / 2))))
+                        
+                        (if: (get_charm:) + (random:1,6) > _difficulty)[
+                            (set: $x_fans's "recording_active" to true)
+                                    (replace:?options)[](live:1ms)[(display:"x-fans consent accept")(stop:)]
+                        ](else:)[
+                            (set: $x_fans's "recording_active" to false)
+                            (set: $x_fans_consent_refused to true)(set: $x_fans_consent_refused_id to (cond: $npc is a datamap and (datanames:$npc) contains "id", (text:$npc's "id"), ""))
+                                    (replace:?options)[](live:1ms)[(display:"x-fans consent reject")(stop:)]
+                        ]
+                    ]</div>
+                        ]
+                    ]
+                ]
+            ]
+        ]
+    ]
+    (if:(passage:"__mods__")'s source contains "X-Press Delivery")[
+        (if:$current_location is "X-Press Customer House" and $x_fans_init is true and $x_fans's "subscribers" > 0 and $x_fans's "handheld_camera_owned" is true)[
+            (unless:($scene's "events" contains "request recording"))[
+                <!-- Same recording-active parity check as the other asks; the outer gate already
+                     covers the handheld this inner one used to re-check. -->
+                (if:$x_fans's "recording_active" is false)[
+                    <!-- §5.1: during a COLLAB there is nothing to ask. The whole arrangement was agreed a day earlier and travelled for, so putting a consent check in front of it makes the player negotiate permission with someone who already said yes. Recording is switched on by the appointment itself, so this branch renders nothing at all rather than an ask the player cannot fail. -->(display:"x-fans consent gate")(if:$x_fans_collab_active is true)[](else-if: _xfcdeny is true)[
+                        <br><small style='color:red'>Permission denied.</small>
+                    ](else:)[
+                        <br>
+                        (link:"Ask permission to film customer (Charm Check)")[
+                            <!-- A customer's house. Private, whatever params the delivery run left. -->
+                            (set:$xfans_ask_private to true)
+                            (set: $x_fans_npc to $npc)
+                            (if: (get_charm:) + (random:1,8) > 10)[
+                                (set: $x_fans's "recording_active" to true)
+                                        (replace:?options)[](live:1ms)[(display:"x-fans consent accept")(stop:)]
+                            ](else:)[
+                                (set: $x_fans's "recording_active" to false)
+                                (set: $x_fans_consent_refused to true)(set: $x_fans_consent_refused_id to (cond: $npc is a datamap and (datanames:$npc) contains "id", (text:$npc's "id"), ""))
+                                        (replace:?options)[](live:1ms)[(display:"x-fans consent reject")(stop:)]
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+        ]
+    ]
+
+    
+}
+
+:: x-fans post clock
+{
+  <!-- OUT (caller temp): _clock, e.g. "4:59pm". IN (optional caller temp): _clockany - true draws from
+       the whole waking day (rival posts happen on their own schedule, not the player's). Otherwise the
+       hour band follows the current $time slot, so a post uploaded in the evening reads like one.
+       The game has no minute-level clock outside the morning system, so the minutes are flavour - but
+       they are STORED on the record at post time, so a post's timestamp never changes after the fact. -->
+  (set:_ch to 0)
+  (if:_clockany is true)[(set:_ch to (random:8,23))]
+  (else-if:$time is 1)[(set:_ch to (random:7,11))]
+  (else-if:$time is 2)[(set:_ch to (random:12,17))]
+  (else-if:$time is 3)[(set:_ch to (random:18,21))]
+  (else-if:$time is 4)[(set:_ch to (either:22,23,0,1))]
+  (else:)[(set:_ch to (random:8,23))]
+  (set:_cm to (random:0,59))
+  (set:_ch12 to _ch)
+  (if:_ch is 0)[(set:_ch12 to 12)]
+  (else-if:_ch > 12)[(set:_ch12 to _ch - 12)]
+  (set:_clock to (text:_ch12) + ":" + (cond:_cm < 10, "0" + (text:_cm), (text:_cm)) + (cond:_ch < 12, "am", "pm"))
+}
+
+:: x-fans mark take
+{
+  <!-- §2.5 "On accept, recording starts AT THAT POINT." Stamp the clip recorder's scene-start mark the
+       moment a route arms the camera, so the take contains only footage from the consent / button press
+       onward - not whatever played earlier in the scene or day. Displayed by every arm site; same
+       guarded-script pattern as the take() consume inside ($xfans_capture:). -->
+  <script>try{ if(window.GE && window.GE.xfansClips){ window.GE.xfansClips.mark(); } }catch(e){}</script>
+
+  <!-- §1.2b MARK THE ACT LOGS TOO, for exactly the same reason the footage is marked.
+       The tag builder reads acts out of $events, $sex_events and $today_events, and only ONE of the four
+       sources it uses is actually scoped to the scene being filmed. $events is cleared by some scenes and
+       not others (the solo and male-encounter routes never clear it), $sex_events only by the girl scene,
+       and $today_events once a DAY by design. So a video inherited whatever happened earlier: a solo came
+       out tagged "blowjob" and "cowgirl", and a creampie came out tagged "swallow" because the player had
+       swallowed with someone else that morning. Both field-reported, both reproduced.
+       Recording the LENGTHS here and slicing past them at capture leaves only what happened after the
+       camera was armed - the same mark-then-take shape the clip recorder uses, and precise about repeats
+       in a way that subtracting the old contents would not be.
+       No mark means no slice: a capture that never armed through here (a mod's own route) keeps the old
+       whole-array behaviour rather than silently losing every act tag. -->
+  (set:_xfmev to 0)(set:_xfmsx to 0)(set:_xfmsw to false)
+  (if:$events is an array)[(set:_xfmev to $events's length)]
+  (if:$sex_events is an array)[(set:_xfmsx to $sex_events's length)]
+  (if:$today_events is an array)[(if:$today_events contains "swallow")[(set:_xfmsw to true)]]
+  (set:$xfans_event_mark to (dm:"events",_xfmev, "sex_events",_xfmsx, "swallow",_xfmsw))
+}
+
+:: x-fans consent gate
+{
+  <!-- WHOSE refusal is this? Field-reported twice: "Permission denied." shown to a man who never
+       denied anything, because these four ask sites read the bare flag while only the blowjob ask had
+       been scoped to the refuser. Shared so the rule cannot drift between sites again: the denial
+       stands when the refusal has no name (a legacy save mid-scene) or names the person on screen;
+       anyone else gets a fresh ask. (display:) shares the caller's temp scope, so _xfcdeny lands where
+       the gate reads it. -->
+  (set:_xfcdeny to false)
+  (if:$x_fans_consent_refused is true)[
+    (set:_xfcdeny to true)
+    (if:$x_fans_consent_refused_id is a string)[(if:$x_fans_consent_refused_id is not "")[
+      (if:$npc is a datamap)[(if:(datanames:$npc) contains "id")[
+        (if:(text:$npc's "id") is not $x_fans_consent_refused_id)[(set:_xfcdeny to false)]
+      ]]
+    ]]
+  ]
+}
+
+
+:: x-fans stamp take public
+{
+  <!-- WAS THIS RECORDING ARMED SOMEWHERE PEOPLE COULD SEE? Stamped at arm time by the sites that know,
+       and consumed by ($xfans_scene_tags:) - the same set-at-the-scene contract as
+       $xfans_partner_has_cock. It CANNOT be read live at capture, which is what 2.0.12 did: the base
+       never rebuilds $location_params when you leave a venue for somebody's bedroom, so the bar's
+       "crowded" followed the player home and a pegging at a bar girl's house shipped tagged public,
+       with the Caught In Public signature firing off the wrong tag. Field-reported as the pegged mod
+       misbehaving; the pegged bridge was clean.
+       This stamp is for IN-SITU asks (transactional backrooms, propositions at a venue) where
+       $location_params genuinely describes where the sex happens. Routes that always film somewhere
+       private set the $xfans_ask_private hint first, or write the stamp false directly. -->
+  (set:$xfans_take_public to false)
+  (unless:$xfans_ask_private is true)[
+    (if:$location_params is a datamap)[
+      (if:(datanames:$location_params) contains "crowded")[
+        (if:$location_params's "crowded" is not "no")[(set:$xfans_take_public to true)]
+      ]
+    ]
+  ]
+  (set:$xfans_ask_private to false)
+}
+
+
+:: x-fans consent accept
+(set:$scene's "events" to it + (a:"request recording"))(set:$xfans_take_ctx to "scene")(display:"x-fans mark take")(display:"x-fans stamp take public")(replace:?text)["(twirl:"Would you mind if I record us?","Wanna make a movie with me?","Do you want to fuck me on camera?","I want to capture this moment. Can I film?","Let's make a sex tape.","You're so hot, I want to record this.")" you ask.
+"(twirl:"Yeah go for it,","Fuck yes,","Can't wait to watch it after,","Sure, why not?","Ooh, kinky. I like it.","Only if you promise to make me look good.","As long as you're the only one watching... mostly.","Fine, but you owe me.","Yes! I've always wanted to be a star.","I guess one video wouldn't hurt.")" (display:"npc pronoun") says."(display:"sex transactional next")]
+
+:: x-fans consent reject
+(set:$scene's "events" to it + (a:"request recording"))(replace:?text)["(twirl:"Would you mind if I record us?","Wanna make a movie with me?","Do you want to fuck me on camera?","I want to capture this moment. Can I film?","Let's make a sex tape.","You're so hot, I want to record this.")" you ask.
+"(twirl:"No, I don't want to be filmed,","Fuck no, I have a reputation,","Nah, maybe another time though,","No way. Put that away.","I'm not comfortable with that.","Absolutely not. Privacy, please.","Maybe another time, but not today.","I don't think so. Let's just enjoy the moment.","If you film me, I'm leaving.","Not a chance, pervert.")" (display:"npc pronoun") says.(display:"sex transactional next")]
+
+:: girl fuck options [around]
+{
+    (display:_around)
+        (unless:$events contains "request recording")[
+            (if:$x_fans_init is true and $x_fans's "subscribers" > 0 and $x_fans's "handheld_camera_owned" is true)[
+                <!-- §5.1: during a COLLAB there is nothing to ask. The whole arrangement was agreed a day earlier and travelled for, so putting a consent check in front of it makes the player negotiate permission with someone who already said yes. Recording is switched on by the appointment itself, so this branch renders nothing at all rather than an ask the player cannot fail. -->(display:"x-fans consent gate")(if:$x_fans_collab_active is true)[](else-if: _xfcdeny is true)[
+                    <br><small style='color:red'>Permission denied.</small>
+                ](else:)[
+                    <br>
+                    (link:"Ask permission to film (Charm Check)")[
+                  <!-- Filmed at her place or yours, wherever the pickup happened: the stale venue
+                       params must not make this public. -->
+                  (set:$xfans_ask_private to true)
+                  <!-- Relationship Lookup -->
+                  (set: _relKey to $npc's "id")
+                  (if: $relationships does not contain _relKey)[(set: _relKey to "npc " + (text:$npc's "id"))]
+                  
+                  (set: _attraction to 0)
+                  (set: _friendship to 0)
+                  
+                  (if: $relationships contains _relKey)[
+                       (set: _rel to $relationships's _relKey)
+                       (if: (datanames: _rel) contains "attraction")[(set: _attraction to _rel's "attraction")]
+                       (if: (datanames: _rel) contains "friendship")[(set: _friendship to _rel's "friendship")]
+                  ]
+                  
+                  <!-- Difficulty Calculation: Base 12 - (Rel/2) -->
+                  <!-- CAPPED AT 12. The subtraction means a relationship only ever HELPS, and 12 is the stranger baseline. Without the cap a NEGATIVE attraction or friendship inverts it: at attraction -10 the difficulty becomes 20, and charm 10 plus a d6 tops out at 16, so the ask is arithmetically impossible and reads to the player as the check being broken. Field-reported as "the agreement chance isn't working". The floor stays at 2 so a great relationship is never a certainty. -->
+                    (set: _difficulty to (max: 2, (min: 12, 12 - (floor: (_attraction + _friendship) / 2))))
+                  
+                  (if: (get_charm:) + (random:1,6) > _difficulty)[
+                       (set: $x_fans's "recording_active" to true)
+                            (replace:?options)[](live:1ms)[(display:"x-fans consent accept female")(stop:)]
+                  ](else:)[
+                       (set: $x_fans's "recording_active" to false)
+                       (set: $x_fans_consent_refused to true)(set: $x_fans_consent_refused_id to (cond: $npc is a datamap and (datanames:$npc) contains "id", (text:$npc's "id"), ""))
+                            (replace:?options)[](live:1ms)[(display:"x-fans consent reject female")(stop:)]
+                  ]
+             ]
+                ]
+            ]
+        ]
+    
+}
+
+:: x-fans consent accept female old
+(set:$events to it + (a:"request recording"))(replace:?text)["(twirl:"Would you mind if I record us?","Wanna make a movie with me?","Do you want to fuck me on camera?","I want to capture this moment. Can I film?","Let's make a sex tape.","You're so hot, I want to record this.")" you ask.
+"(twirl:"Yeah go for it,","Fuck yes,","Can't wait to watch it after,","Sure, why not?","Ooh, kinky. I like it.","Only if you promise to make me look good.","As long as you're the only one watching... mostly.","Fine, but you owe me.","Yes! I've always wanted to be a star.","I guess one video wouldn't hurt.")" she says.(display:"girl fuck options")]
+
+:: x-fans consent reject female old
+(set:$events to it + (a:"request recording"))(replace:?text)["(twirl:"Would you mind if I record us?","Wanna make a movie with me?","Do you want to fuck me on camera?","I want to capture this moment. Can I film?","Let's make a sex tape.","You're so hot, I want to record this.")" you ask.
+"(twirl:"No, I don't want to be filmed,","Fuck no, I have a reputation,","Nah, maybe another time though,","No way. Put that away.","I'm not comfortable with that.","Absolutely not. Privacy, please.","Maybe another time, but not today.","I don't think so. Let's just enjoy the moment.","If you film me, I'm leaving.","Not a chance, pervert.")" she says.(display:"girl fuck options")]
+
+:: x-fans consent accept female
+{
+	(set:$events to it + (a:"request recording"))
+	(set:$xfans_take_ctx to "scene")(display:"x-fans mark take")(display:"x-fans stamp take public")
+	"(twirl:"Would you mind if I record us?","Wanna make a movie with me?","Do you want to fuck me on camera?","I want to capture this moment. Can I film?","Let's make a sex tape.","You're so hot, I want to record this.")" you ask.
+    (nl:1)
+    "(twirl:"Yeah go for it,","Fuck yes,","Can't wait to watch it after,","Sure, why not?","Ooh, kinky. I like it.","Only if you promise to make me look good.","As long as you're the only one watching... mostly.","Fine, but you owe me.","Yes! I've always wanted to be a star.","I guess one video wouldn't hurt.")" she says.
+	(nl:1)
+	(display:"girl fuck options")
+}
+
+:: x-fans consent reject female
+{
+	(set:$events to it + (a:"request recording"))
+	"(twirl:"Would you mind if I record us?","Wanna make a movie with me?","Do you want to fuck me on camera?","I want to capture this moment. Can I film?","Let's make a sex tape.","You're so hot, I want to record this.")" you ask.
+    (nl:1)
+    "(twirl:"No, I don't want to be filmed,","Fuck no, I have a reputation,","Nah, maybe another time though,","No way. Put that away.","I'm not comfortable with that.","Absolutely not. Privacy, please.","Maybe another time, but not today.","I don't think so. Let's just enjoy the moment.","If you film me, I'm leaving.","Not a chance, pervert.")" she says.
+	(nl:1)
+	(display:"girl fuck options")
+}
+
+
+:: x-fans solo recording check [orgasm_solo]
+{
+    <!-- §2.5: capture works with the location-appropriate camera - a standard camera inside the house, a
+         handheld outside it (public / beach masturbation). Bedroom stays standard-camera only.
+         BOUND TO A SOLO ARM: only fires when the recorder was armed by a solo record button (the upload
+         screen at home, the film button in a public scene). A flag leaked out of an interrupted
+         encounter must not turn an unrelated wank into a video nobody pressed record for. -->
+    (if:$x_fans's "recording_active" is true and $xfans_take_ctx is "solo" and $x_fans_init is true and $x_fans's "subscribers" > 0 and ($x_fans's "camera_owned" is true or ($x_fans's "handheld_camera_owned" is true and $current_location is not "Your Bedroom")))[
+        (set:$x_fans's "recording_active" to false)
+        (set:$xfans_take_ctx to "")
+
+        <!-- §2.5: quality now runs on the new system (gear ceiling x performance x acting, applied at upload
+             by the §1.1 reshape). Here we pass the raw SCENE performance only: a completed orgasm is a solid
+             performance (4), a weak / barely-there one a bit less (3). No longer gated by masturbation talent. -->
+        (set:_stars to (cond: $result is "fail time", 3, 4))
+
+        (set:_vidType to (cond:(is_male:), "Male Solo", "Female Solo"))
+        (set:_title to (cond:(is_male:), "Male ", "Female ") + "Solo Session - Day " + (text:$day))
+        ($xfans_capture: (dm:"title",_title,"quality",_stars,"type",_vidType))
+
+        <br><br>
+        <div class='options'><mark>X-Fans: Scene Recorded! Quality: (print:_stars) stars</mark></div><br>
+        
+        <!-- Exhibitionist Side Effect Logic -->
+        (if:(is_exhib:))[
+            <!-- 1-3, because arousal is a 0-10 STAT: the old (random:10,20) was written for a scale this
+                 game does not have, and refilled the entire bar the moment the orgasm had cleared it.
+                 Field-reported as "orgasm doesn't remove arousal when filming" - correct, it removed it
+                 and this put all of it back. A thrill is a nudge, not an undo. #balance -->
+            (set:_bonus to (random:1,3))
+            (gain_arousal: _bonus)
+            <div class='options'><mark>Recording yourself feels so exciting... (Exhibitionist Bonus!)</mark></div>
+            <!-- Filming counts as public masturbation alternative -->
+            (if:$exhib_setting_masturbation is "Public Masturbation Required: Enabled")[(set:$today_events to it + (a:"public masturbate"))]
+        ]
+        
+        (set:$x_fans's "bedroom_recordings" to it + 1)
+        (if:$x_fans's "bedroom_recordings" > 5)[(display:"x-fans exhibitionist gain")]
+        
+        <!-- NPC Discovery Scene. HOME ONLY. This hook serves solo filming everywhere X-Fans offers it,
+             and the public film button covers the mall, bar, gym, beach, office and club - so an
+             ungated roll had Alexia opening a bedroom door at the gym at night (field-reported against
+             the Paradise Mall / gym mod, which had nothing to do with it: the roll was simply never
+             asked where the player was). Public filming has no walk-in of its own for now; being seen
+             in public is a different scene and would need writing rather than borrowing this one. -->
+        (if:$current_location is "Your Bedroom")[
+            <!-- ONCE, EVER. Athena's call after a field report that it fires far too often: at 15% a
+                 night a regular filmer sees it repeatedly, and a scene whose whole point is being
+                 discovered stops meaning anything the second time it happens. The roll still gates the
+                 first one so it is not scripted, but "walkin_done" retires it permanently afterwards.
+                 The Alexia arc beat is unaffected: it has always retired itself the same way. -->
+            (if:($x_fans's "walkin_done") is not true)[
+                (if:(random:1,100) > 85)[
+                     (cs:"x-fans discovery scene")
+                ]
+            ]
+        ]
+    ]
+    (set:$x_fans's "recording_active" to false)
+    (set:$xfans_take_ctx to "")
+}
+
+:: x-fans recording hygiene [advance_time_pre advance_day_pre]
+{
+    <!-- SELF-HEAL FIRST (2.0.1): the same dead-macro probe as the app/churn entry guards, here because
+         this tag fires on every time advance - so on an engine that does not re-run [init_new] on
+         save-load (base 0.25), a freshly loaded save gets its macros rebuilt at the player's very first
+         move, before any capture or app open can call one that the save dropped. No-op when healthy. -->
+    (if:$x_fans_init is true)[
+        (display:"x-fans expected version")
+        (if:$xfans_api_version is not a number or $xfans_capture is not a macro or $xfans_content_version is not $xfans_expected_version)[(display:"x-fans init")]
+    ]
+    <!-- §2.5 THE CANCELLATION NET (Athena's design). Every legitimate capture fires BEFORE time moves:
+         encounter and blowjob captures at the scene's own shame check, girl scenes at their aftermath,
+         solo and milking inside their result passages, collabs at their finish wraps. So if the recorder
+         is still armed when time actually advances, the scene it was armed for never reached its result -
+         the player was interrupted, walked in on, gave up, or wandered off. Terminate it: disarm, forget
+         which route armed it, and CONSUME the clip recorder's pending take so the dead scene's footage
+         cannot bleed into the next video ($xfans_capture:'s take() would otherwise sweep it up).
+         Tagged for BOTH boundaries because night activities end through "advance day", never "advance
+         time", and a net with a hole on one boundary is not a net. -->
+    (if:$x_fans_init is true)[(if:$x_fans is a datamap)[
+        (if:(datanames:$x_fans) contains "recording_active")[
+            (if:$x_fans's "recording_active" is true)[
+                (set:$x_fans's "recording_active" to false)
+                (set:$xfans_take_ctx to "")
+                <!-- §1.2b Drop the act-log mark with the footage. A mark left behind by a scene that
+                     never reached its result would slice the NEXT capture against a length from a scene
+                     that no longer matters; clearing it puts an unmarked capture back on the documented
+                     whole-array fallback instead. -->
+                (set:$xfans_event_mark to 0)
+                (set:$xfans_take_public to false)(set:$xfans_ask_private to false)
+                (set:$xfans_at_computer to false)
+                <script>try{ if(window.GE && window.GE.xfansClips){ window.GE.xfansClips.take(); } }catch(e){}</script>
+            ]
+        ]
+        <!-- A refused ask must not outlive the scene it was refused in. The flag exists to stop the
+             player re-asking the same man in the same scene; leaked across scenes it printed
+             "Permission denied." at people who were never asked, forever. -->
+        (if:$x_fans_consent_refused is true)[(set:$x_fans_consent_refused to false)(set:$x_fans_consent_refused_id to "")]
+    ]]
+}
+
+:: x-fans discovery scene
+{
+    (achievement:"family-discount-xfans")
+    <!-- Retire the walk-in: it happens once per save. -->
+    (set:$x_fans's "walkin_done" to true)
+    <!-- §5.2 WHO WALKS IN, and it is no longer a straight coin flip.
+
+         Before her arc starts, it is always Alexia, and it is the arc beat rather than the old flavour
+         walk-in: the conversation that starts her whole storyline should not depend on winning a 50/50
+         that could land on stepdad four times running. After the beat has fired her walk-ins stop for
+         good (Athena's call: she knows now, so there is nothing left for her to discover), which leaves
+         stepdad as the only person who can walk in from then on.
+
+         Stepdad keeps his walk-in deliberately. It is the ONLY place "secret_subs" ever gains him, and
+         secret subs feed the pseudonymous comments and the whale design, so cutting him would have
+         quietly deleted a mechanic rather than just a scene. -->
+    (set:_arc to "joined")
+    (if:$x_fans is a datamap)[(if:(datanames:$x_fans) contains "alexia_arc")[(set:_arc to $x_fans's "alexia_arc")]]
+    (if:_arc is "none")[
+        (set:_who to "alexia arc")
+    ](else:)[
+        (set:_who to "stepdad")
+    ]
+    (if:_who is "alexia arc")[
+        (display:"x-fans alexia arc walkin")
+    ](else-if:_who is "stepdad")[
+        (pic:"npc/family/stepdad/comment 1.jpg")
+        Your stepdad suddenly opens the door!
+        <br><br>
+        (set:$npc_select to "stepdad")
+        (set:$relationship to $npc_select of $relationships)
+        
+        (if:$relationship's "attraction" > 15)[
+            (twirl:"He freezes, caught in the sight of you recording yourself. He doesn't say anything, but his eyes linger on your body before he slowly closes the door.","He watches for a moment, his breathing heavy. 'Sorry,' he mutters, but his eyes say otherwise.")
+            (set:$gain_attraction to (random:1,3))
+            (if:(random:1,10) > 7)[
+                (set:$x_fans's "secret_subs" to it + (a:"stepdad"))
+                <br><mark>Your stepdad might have just become a secret subscriber...</mark>
+            ]
+        ](else:)[
+            (twirl:"'What the hell are you doing, $your_name?' he barks, clearly disappointed. 'You should have more respect for yourself.'","He looks genuinely disgusted. 'I expected better from you.'")
+            (set:$gain_respect to (random:-3,-5))
+        ]
+    ]
+    (display:"change relationship")
+    <div class='options'>(link:"Continue")[(cs:"night options")]</div>
+}
+
+:: x-fans discovery scene sex
+{
+    (achievement:"family-discount-xfans")
+    <!-- Retire the walk-in: it happens once per save. -->
+    (set:$x_fans's "walkin_done" to true)
+    <!-- Same rule as the solo walk-in above: Alexia's arc beat while the arc has not started, stepdad
+         only from then on. Kept in step deliberately, so it does not matter which kind of scene the
+         player happens to be filming when someone first opens the door. -->
+    (set:_arc to "joined")
+    (if:$x_fans is a datamap)[(if:(datanames:$x_fans) contains "alexia_arc")[(set:_arc to $x_fans's "alexia_arc")]]
+    (if:_arc is "none")[
+        (display:"x-fans alexia arc walkin")
+    ](else:)[
+        (pic:"npc/family/stepdad/comment 1.jpg")
+        Your stepdad suddenly opens the door!
+        <br><br>
+        (set:$npc_select to "stepdad")
+        (set:$relationship to $npc_select of $relationships)
+        
+        (if:$relationship's "attraction" > 15)[
+            (twirl:"He freezes, caught in the sight of you recording yourself. He doesn't say anything, but his eyes linger on your body before he slowly closes the door.","He watches for a moment, his breathing heavy. 'Sorry,' he mutters, but his eyes say otherwise.")
+            (set:$gain_attraction to (random:1,3))
+            (if:(random:1,10) > 7)[
+                (set:$x_fans's "secret_subs" to it + (a:"stepdad"))
+                <br><mark>Your stepdad might have just become a secret subscriber...</mark>
+            ]
+        ](else:)[
+            (twirl:"'What the hell are you doing, $your_name?' he barks, clearly disappointed. 'You should have more respect for yourself.'","He looks genuinely disgusted. 'I expected better from you.'")
+            (set:$gain_respect to (random:-3,-5))
+        ]
+    ]
+    (display:"change relationship")
+}
+
+:: proposition sex check shame [around]
+{
+    (display:_around)
+    <!-- §5.1 A COLLAB COUNTS AS BEING IN THE BEDROOM. This capture was gated on being in your own room,
+         which is right for an ordinary hookup but wrong for a collab: the scene is the same bedroom scene,
+         it just happens at his flat, so the location check alone would silently drop the recording and the
+         player would travel across town and come home with nothing. The camera requirement widens the same
+         way - you take the handheld to someone else's place, not the tripod in your room. -->
+    (set:_xf_bedroomish to ($current_location is "Your Bedroom" or $x_fans_collab_active is true))
+    (set:_xf_hascam to ($x_fans's "camera_owned" is true))
+    (if:$x_fans_collab_active is true)[(if:$x_fans's "handheld_camera_owned" is true)[(set:_xf_hascam to true)]]
+    (if:_xf_bedroomish)[
+        <!-- §2.5 BOUND TO AN ENCOUNTER ARM ("scene" = a consent ask accepted, "collab" = the appointment).
+             The armed flag alone is not consent for THIS scene: leaked out of an interrupted scene it
+             would film the next partner without anyone asking them. -->
+        <!-- §2.5b THE ARM MUST BELONG TO THIS ROUTE. This tested only that the recorder was ON, not that it
+         was switched on FOR a scene like this one - the one thing the take-context exists to enforce, in
+         its own words: "a flag leaked by an interrupted scene can never be picked up by a different kind
+         of scene later and filmed as something the player never agreed to". So a recorder left armed by
+         another route (a Record button pressed for a solo that was never finished, say) was consumed
+         here instead, and a partner who had refused - or was never asked at all - ended up on camera.
+         Field-reported as "sometimes they say no but afterwards I get a recording".
+         "scene" is a consent ask; "collab" is an appointment agreed the day before, which reaches this
+         same passage as its return. Those two are consent, and nothing else is. -->
+    (if:$x_fans's "recording_active" is true and (a:"scene","collab") contains $xfans_take_ctx and $x_fans_init is true and $x_fans's "subscribers" > 0 and _xf_hascam)[
+            (set:$x_fans's "recording_active" to false)
+            (set:$xfans_take_ctx to "")
+            (set:_stars to 0)
+            (set:_partner_satisfaction to (get_npc_satisfaction:))
+            
+            (if:_partner_satisfaction >= 10 and (((is_breeder:) and $orgasms >= 1) or $orgasms >= 2))[
+                (set:_stars to 5)
+            ](else-if:_partner_satisfaction >= 8)[
+                (set:_stars to 4)
+            ](else-if:_partner_satisfaction >= 5)[
+                (set:_stars to 3)
+            ](else:)[
+                (set:_stars to (random:1,2))
+            ]
+            
+            <!-- LESBIANED scenes (partner tagged "lesbianed") record as girl-on-girl, not "Sex with a guy".
+                 Nested guard: $npc may lack "tags", and Harlowe's `and` is eager. Non-lesbian scenes unaffected. -->
+            (set:_ld_islez to false)(if:(datanames:$npc) contains "tags")[(if:$npc's "tags" contains "lesbianed")[(set:_ld_islez to true)]]
+            (set:_vidType to (cond:_ld_islez, "Sex with a girl", "Sex with a guy"))
+            (set:_title to (cond: $x_fans_collab_active is true, "Collaboration with ", "Sex with ") + $npc's name + " - Day " + (text:$day))
+            <!-- §5.5 A collab partner with a voice titles the video themselves. No-op for anyone
+                 without a caption bank, and for every non-collab capture. -->
+            (display:"x-fans collab caption")
+            (if:$xfans_collab_caption is a string)[(if:$xfans_collab_caption is not "")[(set:_title to $xfans_collab_caption)]]
+            ($xfans_capture: (dm:"title",_title,"quality",_stars,"type",_vidType,"partner_name",$npc's name,"collab",$x_fans_collab_active))
+
+            (if:$x_fans_collab_active is true)[(achievement:"collab-queen-xfans")]
+            (set: $x_fans_collab_active to false)
+            (set: $x_fans_consent_refused to false)
+            <br><br>
+            <div class='options'><mark>X-Fans: Scene Recorded! Quality: (print:_stars) stars</mark></div>
+            
+            <!-- Exhibitionist Bonus during partner recording -->
+            (if:(is_exhib:))[
+            <!-- 1-3, because arousal is a 0-10 STAT: the old (random:10,20) was written for a scale this
+                 game does not have, and refilled the entire bar the moment the orgasm had cleared it.
+                 Field-reported as "orgasm doesn't remove arousal when filming" - correct, it removed it
+                 and this put all of it back. A thrill is a nudge, not an undo. #balance -->
+            (set:_bonus to (random:1,3))
+            (gain_arousal: _bonus)
+            <div class='options'><mark>Recording yourself feels so exciting... (Exhibitionist Bonus!)</mark></div>
+            ]
+            
+            (set:$x_fans's "guy_recordings" to it + 1)
+            (if:$x_fans's "guy_recordings" > 5)[(display:"x-fans exhibitionist gain")]
+            
+            <!-- NPC Memory Tracking -->
+            (if:$x_fans_npc_mem does not contain $npc's "id")[(set:$x_fans_npc_mem's ($npc's "id") to 0)]
+            (set:$x_fans_npc_mem's ($npc's "id") to it + 1)
+            
+            <!-- Discovery Scene. GATED ON ACTUALLY BEING IN YOUR BEDROOM, which the capture around it is
+                 deliberately NOT: §5.1 widened that gate to "your bedroom OR a collab" so a collab at his
+                 place would record at all. The walk-in was left inside the widened block and inherited the
+                 collab case, so filming with Titan across town summoned the player's stepdad through the
+                 door of a flat he has never been to (field-reported). A housemate can only walk in on a
+                 scene happening in the house. Collabs re-point $current_location to the rival's place in
+                 "sex bedroom location initialize", so this one test excludes them without needing the
+                 collab flag - which is already cleared by this point anyway. -->
+            (if:$current_location is "Your Bedroom")[
+                <!-- Once ever, same rule and the same shared flag as the solo walk-in above. -->
+                (if:($x_fans's "walkin_done") is not true)[
+                    (if:(random:1,100) > 85)[(display:"x-fans discovery scene sex")]
+                ]
+            ]
+        ]
+        (set: $x_fans_consent_refused to false)
+        (set:$x_fans's "recording_active" to false)
+        (set:$xfans_take_ctx to "")
+    ]
+    (if:$x_fans's "recording_active" is true and (a:"scene","collab") contains $xfans_take_ctx and $x_fans_init is true and $x_fans's "subscribers" > 0 and $x_fans's "handheld_camera_owned" is true)[
+            (set:$x_fans's "recording_active" to false)
+            (set:$xfans_take_ctx to "")
+            (set:_stars to 0)
+            (set:_partner_satisfaction to (get_npc_satisfaction:))
+            
+            (if:_partner_satisfaction >= 10 and (((is_breeder:) and $orgasms >= 1) or $orgasms >= 2))[
+                (set:_stars to 5)
+            ](else-if:_partner_satisfaction >= 8)[
+                (set:_stars to 4)
+            ](else-if:_partner_satisfaction >= 5)[
+                (set:_stars to 3)
+            ](else:)[
+                (set:_stars to (random:1,2))
+            ]
+            
+            <!-- LESBIANED out-and-about scenes (partner tagged "lesbianed") record as girl-on-girl.
+                 Nested guard: $npc may lack "tags", and Harlowe's `and` is eager. Non-lesbian scenes unaffected. -->
+            (set:_ld_islez to false)(if:(datanames:$npc) contains "tags")[(if:$npc's "tags" contains "lesbianed")[(set:_ld_islez to true)]]
+            (set:_title to "Sex with " + $npc's name + " - Day " + (text:$day))
+            ($xfans_capture: (dm:"title",_title,"quality",_stars,"type",(cond:_ld_islez, "Sex with a girl", "Sex with a guy"),"partner_name",$npc's name,"collab",$x_fans_collab_active))
+            
+            (if:$x_fans_collab_active is true)[(achievement:"collab-queen-xfans")]
+            (set: $x_fans_collab_active to false)
+            (set: $x_fans_consent_refused to false)
+            <br><br>
+            <div class='options'><mark>X-Fans: Scene Recorded! Quality: (print:_stars) stars</mark></div>
+            
+            <!-- Exhibitionist Bonus -->
+            (if:(is_exhib:))[
+            <!-- 1-3, because arousal is a 0-10 STAT: the old (random:10,20) was written for a scale this
+                 game does not have, and refilled the entire bar the moment the orgasm had cleared it.
+                 Field-reported as "orgasm doesn't remove arousal when filming" - correct, it removed it
+                 and this put all of it back. A thrill is a nudge, not an undo. #balance -->
+            (set:_bonus to (random:1,3))
+            (gain_arousal: _bonus)
+            <div class='options'><mark>Recording yourself feels so exciting... (Exhibitionist Bonus!)</mark></div>
+            ]
+            
+            (set:$x_fans's "guy_recordings" to it + 1)
+            (if:$x_fans's "guy_recordings" > 5)[(display:"x-fans exhibitionist gain")]
+            
+            <!-- NPC Memory Tracking -->
+            (if:$x_fans_npc_mem does not contain $npc's "id")[(set:$x_fans_npc_mem's ($npc's "id") to 0)]
+            (set:$x_fans_npc_mem's ($npc's "id") to it + 1)
+        ]
+        (set: $x_fans_consent_refused to false)
+        (set:$x_fans's "recording_active" to false)
+        (set:$xfans_take_ctx to "")
+    <!-- §5.1 Collab teardown, LAST in the passage: both capture blocks above read $x_fans_collab_active
+         to tag and title the video, so this cannot run before them. Restores $disable_caught and brings
+         the player home. No-op when no collab is active. -->
+    (display:"x-fans collab finish")
+}
+
+:: x-fans removed hooks
+{
+  <!-- NOT A LIVE PASSAGE. A record of hooks deliberately dropped, so they are not re-added by
+       someone reading an old changelog and assuming they went missing.
+
+       `stripper proposition sex check shame [around]` (removed in 2.0.12). It wrapped a base passage
+       of that name which does not exist in 0.25.6, has no equivalent under any similar name, and is
+       defined by no installed mod. The loader drops a wrap whose target is absent, so it never ran:
+       its two captures and its Exhibitionist grant were unreachable for as long as it shipped.
+       If a stripper sex route ever does appear in the base game, wrap it then, against its real
+       passage name, rather than restoring this. -->
+}
+
+
+:: girl sex aftermath options [around]
+{
+    <!-- The generic end of a girl scene. Body shared with the Alexia wrap below - see that passage for
+         why there are two. -->
+    (display:"x-fans girl scene capture")
+    (display:_around)
+}
+
+
+:: girl sex aftermath mariselle [around]
+{
+    <!-- MARISELLE DIVERTS TOO, exactly like Alexia: "girl fuck" branches on the partner and sends her to
+         her own aftermath family, so the generic "girl sex aftermath options" - the only place a girl
+         scene captured - is never rendered for her.
+
+         The symptom is silence rather than an error, which is why it survived so long. The player is
+         asked for consent and gives it, the recorder arms, the whole scene plays with "recording_active"
+         still true, and then the cancellation net disarms it at the next time advance. No video, no
+         warning, nothing on the Upload screen the next day. Field-reported by a player who filmed the
+         club night with her specifically to see what an upload with her would do.
+
+         One wrap covers all four finishes: her funnel dispatches to "girl sex aftermath mariselle " +
+         $type, so capturing here happens before any of them run. -->
+    <!-- §3.6 SHE IS THE ONE GENUINE CELEBRITY IN THE BASE GAME - the singer the whole club turns out for,
+         and other mods write bar chat about people leaving venues when she comes on. So her videos get a
+         celebrity caption and a small broad appeal lift instead of the generic "Sex with <name> - Day N".
+         Set immediately before the capture and cleared by it, exactly like $xfans_partner_has_cock. Read
+         her display name off the npc record rather than hardcoding the string, so a renamed or localised
+         Mariselle still captions correctly. -->
+    (set:$xfans_partner_celebrity to "Mariselle")
+    (if:$npc is a datamap)[(if:(datanames:$npc) contains "name")[(if:$npc's "name" is a string)[
+      (if:$npc's "name" is not "")[(set:$xfans_partner_celebrity to $npc's "name")]
+    ]]]
+    (display:"x-fans girl scene capture")
+    (set:$xfans_partner_celebrity to "")
+    (display:_around)
+}
+
+
+:: girl sex aftermath alexia [around]
+{
+    <!-- ALEXIA NEVER REACHES "girl sex aftermath options", so without this her scenes cannot record.
+
+         The base branches on the partner right at the end of "girl fuck":
+
+             (if:(npc:"id") is "mariselle")[(display:"girl sex aftermath mariselle")]
+             (else-if:(npc:"id") is "alexia")[(display:"girl sex aftermath alexia")]
+             (else:)[ ... the generic path, which ends at "girl sex aftermath options" ... ]
+
+         So she diverts into her own aftermath family and the generic passage - the only place a girl
+         scene captured - is never rendered. This is her single funnel: it dispatches to
+         "girl sex aftermath alexia " + $type for all four finishes, so one wrap covers them all.
+
+         Found by playing an Alexia collab end to end. The scene ran, recording stayed armed the whole
+         way, and it finished with nothing captured and "recording_active" still true, which is the tell
+         that the capture passage was never rendered rather than that it ran and declined. Worth noting
+         because her creampie aftermath is set at the Sea Breeze in prose, which made this look like a
+         bug in the club's motel chain; the scene is "girl fuck" and has nothing to do with that chain.
+
+         MARISELLE HAS THE SAME DIVERT and is still unwrapped, so recording one of her scenes silently
+         captures nothing. Same one-line fix if wanted. -->
+    <!-- READ THE COLLAB FLAG BEFORE THE CAPTURE CONSUMES IT. The capture wrap clears
+         $x_fans_collab_active the moment it records (that is why "x-fans collab finish" guards on the
+         id, not the flag - its own comment says so), so testing the flag AFTER the capture display
+         always sees false and the divert never fires. Verified the hard way: the first build of this
+         branch gated post-capture and every collab still fell into the story aftermath. -->
+    (set:_xfca to $x_fans_collab_active is true)
+    (display:"x-fans girl scene capture")
+    <!-- §5.1 A COLLAB ENDS AS A SHOOT, NOT A STORY BEAT (Athena's call, 2.0.6). Her aftermath family is
+         written for the motel story night: motel-set prose, "banged your stepsister" mood cards, and a
+         creampie branch that runs the whole Randy morning-after beat at the motel reception. It also
+         reads scene state a collab never sets, which rendered four error boxes mid-prose
+         (field-reported as "debug stuff"; reproduced). So a collab gets its own ending INSTEAD of the
+         base family, and story scenes still render the base aftermath untouched. -->
+    (if:_xfca)[
+      (display:"x-fans collab aftermath alexia")
+    ](else:)[
+      (display:_around)
+    ]
+}
+
+
+:: x-fans girl scene capture
+{
+    <!-- Shared by both girl-scene aftermath wraps. Reads $satisfaction, which the base has already set
+         and announced ("Her satisfaction: N/10") before either aftermath is chosen. -->
+    <!-- §2.5 Bound to an encounter arm, same rule as the bedroom capture: "scene" is her consent from the
+         "girl fuck options" ask, "collab" is the appointment. Camera: the handheld films her place like
+         any out-of-house scene, and a COLLAB additionally accepts the standard camera - route 3 works
+         with either camera, matching the bedroom collab widening in "proposition sex check shame". -->
+    <!-- §2.5b THE ARM MUST BELONG TO THIS ROUTE. This tested only that the recorder was ON, not that it
+         was switched on FOR a scene like this one - the one thing the take-context exists to enforce, in
+         its own words: "a flag leaked by an interrupted scene can never be picked up by a different kind
+         of scene later and filmed as something the player never agreed to". So a recorder left armed by
+         another route (a Record button pressed for a solo that was never finished, say) was consumed
+         here instead, and a partner who had refused - or was never asked at all - ended up on camera.
+         Field-reported as "sometimes they say no but afterwards I get a recording".
+         "scene" is a consent ask; "collab" is an appointment agreed the day before, which reaches this
+         same passage as its return. Those two are consent, and nothing else is. -->
+    (if:$x_fans's "recording_active" is true and (a:"scene","collab") contains $xfans_take_ctx and $x_fans_init is true and $x_fans's "subscribers" > 0 and ($x_fans's "handheld_camera_owned" is true or ($x_fans_collab_active is true and $x_fans's "camera_owned" is true)))[
+        (set:$x_fans's "recording_active" to false)
+        (set:$xfans_take_ctx to "")
+        <!-- NO hand-minted id here. This used (random:100000,999999), a NUMBER, while every other
+             capture takes the (newseed:) STRING that $xfans_capture issues - and the Post button bakes
+             the id into its link as a quoted string. So the upload's (find: ... "id" is ...) compared a
+             string against a number, matched nothing, and posted an empty record while leaving the video
+             stuck in pending. Any video recorded from a girl scene was unpostable. -->
+        <!-- Title a collab as one, matching the bedroom capture. -->
+        (set: _title to (cond: $x_fans_collab_active is true, "Collaboration with ", "Sex with ") + $npc's name + " - Day " + (text:$day))
+            <!-- §5.5 A collab partner with a voice titles the video themselves. No-op for anyone
+                 without a caption bank, and for every non-collab capture. -->
+            (display:"x-fans collab caption")
+            (if:$xfans_collab_caption is a string)[(if:$xfans_collab_caption is not "")[(set:_title to $xfans_collab_caption)]]
+        <!-- §3.6 A CELEBRITY GETS A CAPTION, NOT A FILE NAME. "Sex with <name> - Day 81" is the right
+             shape for a stranger from the bar and completely wrong for the biggest name in the city, so a
+             famous partner draws from the celebrity bank instead. A COLLAB still keeps its own title: a
+             booked shoot with a creator you approached is a different thing from landing a celebrity, and
+             the collab wording is load-bearing elsewhere. -->
+        (if:$x_fans_collab_active is not true)[
+          (if:$xfans_partner_celebrity is a string)[(if:$xfans_partner_celebrity is not "")[
+            (if:$xfans_celeb_titles is an array)[(if:$xfans_celeb_titles's length > 0)[
+              (set:_title to (str-replaced:"{name}", $xfans_partner_celebrity, (either:...$xfans_celeb_titles)))
+            ]]
+          ]]
+        ]
+        <!-- Is the partner packing right now? Read from her PILL STATE, never from anatomy: the base
+             keeps a character's cock stats through a transformation so it can restore them later, so an
+             anatomy check is true for every transformed woman and would mistag every ordinary scene.
+             Alexia is the only partner in the base with a pill that does this; a mod whose own partner
+             can be in that state sets $xfans_partner_has_cock the same way before its capture fires. -->
+        (set:$xfans_partner_has_cock to false)
+        (if:$npc is a datamap and (datanames:$npc) contains "id")[
+          (if:$npc's "id" is "alexia")[(if:($alexia_pill:"has dick"))[(set:$xfans_partner_has_cock to true)]]
+        ]
+        
+        <!-- Calculate Stars based on Satisfaction (1-10) -->
+        (set: _stars to (min: 5, (max: 1, (ceil: $satisfaction / 2))))
+        
+        <!-- No "player_pill" override: the macro stamps it from $pill_taken. Hard-passing "None" here
+             threw away the player's actual pill state (a female player CAN be dosed), breaking pill
+             tagging and commission matching for every girl-scene video. -->
+        ($xfans_capture: (dm:"title",_title,"quality",_stars,"type","Sex with a girl","partner_name",$npc's name,"collab",$x_fans_collab_active))
+        <!-- consumed; clearing immediately so it cannot carry into an unrelated scene later -->
+        (set:$xfans_partner_has_cock to false)
+        (set:$xfans_partner_celebrity to "")
+        (set: $x_fans_consent_refused to false)
+        <br>
+        <div class='options'><mark>X-Fans: Scene Recorded! Quality: (print:_stars) stars</mark></div><br><br>
+        <!-- Exhibitionist Bonus -->
+            (if:(is_exhib:))[
+                <!-- 1-3, because arousal is a 0-10 STAT: the old (random:10,20) was written for a scale this
+                 game does not have, and refilled the entire bar the moment the orgasm had cleared it.
+                 Field-reported as "orgasm doesn't remove arousal when filming" - correct, it removed it
+                 and this put all of it back. A thrill is a nudge, not an undo. #balance -->
+            (set:_bonus to (random:1,3))
+                (gain_arousal: _bonus)
+                <div class='options'><mark>Recording yourself feels so exciting... (Exhibitionist Bonus!)</mark></div>
+            ]
+            
+            (set:$x_fans's "girl_recordings" to it + 1)
+            (if:$x_fans's "girl_recordings" > 5)[(display:"x-fans exhibitionist gain")]
+    ]
+    (set: $x_fans_consent_refused to false)
+    (set:$x_fans's "recording_active" to false)
+    (set:$xfans_take_ctx to "")
+    <!-- §5.1 A collab ends HERE, not on a screen of ours. The base aftermath below offers its own
+         "Goodbye" straight into (display:"advance time"), so teardown has to happen before the player
+         can take it - otherwise the collab flag survives into the next ordinary scene and titles it a
+         collab. Runs after the capture above, which still wants the flag set. No-op when no collab. -->
+    (display:"x-fans collab finish")
+}
+
+:: x-press record [xpress_post_sex]
+{
+    (if:(passage:"__mods__")'s source contains "X-Press Delivery")[
+    <!-- ctx "scene" only: no collab ever routes to the customer house (collabs play at the partner's
+         place), so "collab" here could only ever have consumed a leaked recording - and via a title
+         that read $x_fans_npc, which only a consent ask sets. -->
+    (if:$x_fans's "recording_active" is true and $xfans_take_ctx is "scene" and $x_fans_init is true and $x_fans's "subscribers" > 0 and $x_fans's "handheld_camera_owned" is true)[
+            (set:$x_fans's "recording_active" to false)
+            (set:$xfans_take_ctx to "")
+            (set:_stars to 0)
+            (set:_partner_satisfaction to (get_npc_satisfaction:))
+            
+            (if:_partner_satisfaction >= 10 and (((is_breeder:) and $orgasms >= 1) or $orgasms >= 2))[
+                (set:_stars to 5)
+            ](else-if:_partner_satisfaction >= 8)[
+                (set:_stars to 4)
+            ](else-if:_partner_satisfaction >= 5)[
+                (set:_stars to 3)
+            ](else:)[
+                (set:_stars to (random:1,2))
+            ]
+            
+            <!-- $npc, not $x_fans_npc: the customer is still live here (the hook fires before X-Press
+                 clears him), while $x_fans_npc is only set by the consent ask - so consent granted via
+                 the general away-from-home button would have titled this with a stale name or errored. -->
+            (set:_title to "Sex with Delivery Customer " + $npc's name + " - Day " + (text:$day))
+            ($xfans_capture: (dm:"title",_title,"quality",_stars,"type","Sex with a guy","partner_name",$npc's name))
+
+            (set: $x_fans_consent_refused to false)
+            (set: $x_fans_npc to (a:))
+            <br><br>
+            <div class='options'><mark>X-Fans: Scene Recorded! Quality: (print:_stars) stars</mark></div>
+            <!-- Exhibitionist Bonus -->
+            (if:(is_exhib:))[
+                <!-- 1-3, because arousal is a 0-10 STAT: the old (random:10,20) was written for a scale this
+                 game does not have, and refilled the entire bar the moment the orgasm had cleared it.
+                 Field-reported as "orgasm doesn't remove arousal when filming" - correct, it removed it
+                 and this put all of it back. A thrill is a nudge, not an undo. #balance -->
+            (set:_bonus to (random:1,3))
+                (gain_arousal: _bonus)
+                <div class='options'><mark>Recording yourself feels so exciting... (Exhibitionist Bonus!)</mark></div>
+            ]
+            
+            (set:$x_fans's "guy_recordings" to it + 1)
+            (if:$x_fans's "guy_recordings" > 5)[(display:"x-fans exhibitionist gain")]
+        ]
+        (set: $x_fans_consent_refused to false)
+        (set:$x_fans's "recording_active" to false)
+        (set:$xfans_take_ctx to "")
+  ]
+}
+
+:: milking result
+{
+    <!-- Synced with the base 0.25 "milking result" (project/twee/20-content/features/pregnancy/lactation.twee),
+         with the X-Fans recording capture injected before the "Next" link. If the base passage
+         changes in a future version, re-sync the status/clamping block below. -->
+    (vid:$video)(set:_starting_milk to (max:0,$milk))(if:(win:))[(set:$gain_base to 5)(set:$milked to _starting_milk)](else:)[(set:$gain_base to 2)(set:$milked to (max:0,(min:$score,_starting_milk)))]
+    (set:$milk to (max:0,_starting_milk - $milked))
+    <div class='options'>
+      (if:$milk is 0)[
+        (if:_starting_milk > 0)[
+          (set:$new_status to (dm:
+            "status","relieved",
+            "emoji","🍼",
+            "strength",5,
+            "length",1,
+            "cause","You fully expressed all your milk.",
+            "charm buff",1,
+            "intellect buff",0,
+            "fitness buff",0,
+            "display text","You feel light and relieved after milking."
+          ))(display:"new status")
+        ]
+      ](else-if:$milk >= 25)[
+        (set:$new_status to (dm:
+          "status","engorged",
+          "emoji","🥛",
+          "strength",8,
+          "length",2,
+          "cause","You didn't express enough milk.",
+          "charm buff",-1,
+          "intellect buff",-1,
+          "fitness buff",-2,
+          "display text","Your $breasts are still uncomfortably full."
+        ))(display:"new status")
+      ](display:"refresh stats")
+    </div>
+    <div class='options'><mark>$milked/_starting_milk milked!
+    (gain_money:$milked)+$(print:$milked)</mark>(display:"milking gain xp")</div>
+
+    <!-- X-Fans milking recording. Bound to the milking button's own arm: only a recorder switched on by
+         "Set up camera to record milking session" can capture here, never a flag leaked from elsewhere. -->
+    (if:$x_fans's "recording_active" is true and $xfans_take_ctx is "milking" and $x_fans_init is true and $x_fans's "subscribers" > 0 and $x_fans's "camera_owned" is true)[
+        (set:$x_fans's "recording_active" to false)
+        (set:$xfans_take_ctx to "")
+        (set:_stars to (min: 5, (max: 1, (ceil: $milked / ($milked + $milk + 1) * 10))))
+
+        (set:_title to "Milking Session - Day " + (text:$day))
+        <!-- FOOTAGE IS STATED, NOT WATCHED FOR. Milking is the only recording that arms AFTER its clip is
+             already playing: the video starts on the "Milk yourself" screen and the camera goes on from a
+             button on that same screen, so the recorder's mark necessarily lands after the only clip the
+             scene has. Watching the DOM cannot recover it either, because this capture runs part-way down
+             its own passage and Harlowe has not attached the passage yet, so at this instant there is no
+             <video> on the page to find.
+             It does not need finding. $video is the exact file this scene is playing, set by the base game
+             just above, so hand it over the same way the livestream hands over its own tape. Guarded so a
+             base change that stops setting $video degrades to the watched take rather than an empty post. -->
+        (if:$video is a string and $video is not "")[
+          ($xfans_capture: (dm:"title",_title,"quality",_stars,"type","milking","frames",(a:"img/" + $video)))
+        ](else:)[
+          ($xfans_capture: (dm:"title",_title,"quality",_stars,"type","milking"))
+        ]
+
+        <br>
+        <div class='options'><mark>X-Fans: Milking Recorded! Quality: (print:_stars) stars</mark></div>
+
+        <!-- Exhibitionist Side Effect Logic -->
+        (if:(is_exhib:))[
+            <!-- 1-3, because arousal is a 0-10 STAT: the old (random:10,20) was written for a scale this
+                 game does not have, and refilled the entire bar the moment the orgasm had cleared it.
+                 Field-reported as "orgasm doesn't remove arousal when filming" - correct, it removed it
+                 and this put all of it back. A thrill is a nudge, not an undo. #balance -->
+            (set:_bonus to (random:1,3))
+            (gain_pleasure: _bonus)
+            (gain_arousal: _bonus)
+            <div class='options'><mark>Recording yourself feels so exciting... (Exhibitionist Bonus!)</mark></div>
+            (if:$exhib_setting_masturbation is "Public Masturbation Required: Enabled")[(set:$today_events to it + (a:"public masturbate"))]
+        ]
+
+        (set:$x_fans's "bedroom_recordings" to it + 1)
+        (if:$x_fans's "bedroom_recordings" > 5)[(display:"x-fans exhibitionist gain")]
+    ]
+    (set: $x_fans_consent_refused to false)
+    (set:$x_fans's "recording_active" to false)
+    (set:$xfans_take_ctx to "")
+
+    <div class='options'>(link:"Next")[(display:"advance time")]</div>
+}
+
+:: x-fans compulsion [compulsion]
+{
+(if:$x_fans_init is true and $x_fans's "fame" >= 10)[
+    (unless:($has_ap_mod:"x-fans upload mod"))[
+        (set:$action_point_mods to it + (a:(dm:
+            "name","x-fans upload mod",
+            "title","X-Fans Starlet",
+            "description","Your fans are hungry for more! Regular uploads keep your mind sharp and your energy high. Skip them for too long, and you'll start to lose focus.",
+            "good message","That upload felt great! Your fans are showering you with praise. Your action point daily regen has increased.",
+            "addiction message","You're becoming addicted to the attention from your X-Fans... if you don't upload regularly, your focus will suffer.",
+            "bad message","You're feeling antsy... your fans are demanding new content and you're starting to feel the pressure. Your daily AP regen has been reduced until you upload.",
+            "normal wear off","The post-upload high is starting to fade... better film something new soon.",
+            "type","regen",
+            "removal criteria","Let your Fame drop below 10 or close your X-Fans account if you want to break this habit.",
+            "addiction threshold",10,
+            "times triggered",0,
+            "cooldown",5,
+            "lower cooldown",10,
+            "cooldown floor",3,
+            "last day",$x_fans's "last_upload"
+        )))
+    ]
+](else:)[
+    (set:$action_point_mods to it - (find:_mod where _mod's name is "x-fans upload mod",...$action_point_mods))
+    (set:$action_point_buffs's "regen" to it - (a:"x-fans upload mod"))
+    (set:$action_point_buffs's "regen debuff" to it - (a:"x-fans upload mod"))
+]
+}
+
+:: Milk yourself [around]
+{
+    <!-- §2.5/route 5: milking is an at-home evening activity, so it films on the STANDARD camera only.
+         This used to also accept the handheld, but the capture in "milking result" never did - so a
+         handheld-only player could press the button, "record" the whole session, and get nothing but a
+         leaked armed flag. The button now only appears when the camera that will actually capture is
+         owned. -->
+    (if:$x_fans_init is true and $x_fans's "subscribers" > 0 and $x_fans's "camera_owned" is true)[
+        (if:$x_fans's "recording_active" is not true)[
+            <div class='options'>(link:"📹 Set up camera to record milking session")[
+                (set:$x_fans's "recording_active" to true)
+                (set:$xfans_take_ctx to "milking")
+                (display:"x-fans mark take")(set:$xfans_take_public to false)
+                <mark>Camera is rolling! Your milking session will be recorded for X-Fans.</mark>
+            ]</div>
+        ](else:)[
+            <div class='options'><mark>📹 Recording for X-Fans...</mark></div>
+        ]
+    ]
+    (display:_around)
+}
+
+:: x-fans check achievements
+{
+    (achievement:"content-creator-xfans")
+    (if:_type is "milking")[(achievement:"milk-maid-xfans")]
+    (if:$x_fans's "subscribers" >= 100)[(achievement:"going-viral-xfans")]
+    (if:$x_fans's "fame" >= 50)[(achievement:"internet-famous-xfans")]
+    (if:$x_fans's "fame" >= 100)[(achievement:"mega-star-xfans")]
+    <!-- Retro-grant: players who completed requests while the trigger above was missing earn it on their
+         next capture rather than needing one more request. Idempotent - the achievement system ignores
+         an already-earned condition. -->
+    (if:(datanames:$x_fans) contains "requests_completed")[
+      (if:$x_fans's "requests_completed" >= 1)[(achievement:"by-popular-demand-xfans")]
+    ]
+}
+
+:: alexia motel get ready to go [around]
+{
+    <!-- THE MOTEL SCENE. COLLAB ONLY, and currently unreachable - both deliberate.
+
+         The motel is hand-authored end to end, navigating by ($simple_option:) through its own
+         "alexia motel 1" .. "24" chain. It shares NONE of the passages the other capture wraps hang off,
+         so there was nowhere for a capture to fire. This passage is the one place all three finishes meet
+         (the facial, the pull-out, and the morning scene), so one hook covers the whole thing.
+
+         WHY IT NEVER FIRES TODAY. Playing the scene start to finish confirmed $x_fans's
+         "recording_active" is false at every step: nothing in the chain arms it, because the consent ask
+         lives in the base's "sex transactional option links" options row, which the motel does not use.
+         The only route that arms recording up front is a collab, and "Film a collab" does that itself -
+         no ask, because the appointment already settled consent. But no collab routes here: Alexia's
+         collab plays "girl fuck" at her room, or "stepsis shower call purple" while she is dosed.
+
+         So the club night out never records, which is the intent (Athena's call): the motel is a night
+         out, not a shoot. The wrap stays gated on the collab flag so that IF the motel is ever added as
+         a collab scene it works with no further wiring, and until then it is inert rather than wrong.
+
+         An earlier version of this fired on "recording_active" alone. It looked correct because I tested
+         it by setting that flag by hand, which tested the wrap and not the feature. -->
+    (display:_around)
+    (if:$x_fans_collab_active is true and $x_fans's "recording_active" is true and $xfans_take_ctx is "collab" and $x_fans_init is true and $x_fans's "subscribers" > 0 and $x_fans's "handheld_camera_owned" is true)[
+        (set:$x_fans's "recording_active" to false)
+        (set:$xfans_take_ctx to "")
+
+        <!-- $npc IS NOT ALEXIA HERE. The motel chain sets $npc to Randy, the desk clerk, on the way in
+             ("alexia motel 1") and never sets it back, so capturing as-is would have credited the whole
+             scene to the man behind the counter and stamped no partner race at all. Point it at her
+             record explicitly. Doing so is also more correct for the passages that follow, which are
+             about Alexia and inherited Randy purely by accident. -->
+        (set:_pname to "Alexia")
+        (if:$npcs is a datamap and (datanames:$npcs) contains "alexia")[
+            (set:$npc to $npcs's "alexia")
+            (if:(datanames:$npc) contains "name" and $npc's "name" is a string and $npc's "name" is not "")[(set:_pname to $npc's "name")]
+        ]
+
+        <!-- Read from her pill state, never from anatomy: the base retains cock stats through a
+             transformation, so an anatomy check is true for every transformed woman. -->
+        (set:$xfans_partner_has_cock to false)
+        (if:($alexia_pill:"has dick"))[(set:$xfans_partner_has_cock to true)]
+
+        <!-- QUALITY. This scene runs no $satisfaction meter - it is prose and choices, not the sex
+             engine - so the usual (ceil:$satisfaction / 2) has nothing of its own to read.
+
+             DO NOT fall back to $satisfaction anyway. That was the first version of this and it is
+             wrong: $satisfaction is left over from whatever scene last set it, so the motel would score
+             itself on an unrelated encounter. Caught in testing, where a night at the Sea Breeze scored
+             a flat 5 off a girl-fuck scene that had happened earlier in the session.
+
+             So score it only on what THIS scene records: a solid 3, and 4 if she got there, which the
+             scene marks with "sex orgasm" in $time_events. Those two numbers are for the balance pass;
+             reading only the scene's own state is not. -->
+        (set:_stars to 3)
+        (if:$time_events is an array and $time_events contains "sex orgasm")[(set:_stars to 4)]
+
+        <!-- No "player_pill" override - the macro stamps the truth from $pill_taken (see the girl-scene
+             capture for the full note). -->
+        ($xfans_capture: (dm:"title","Night at the Sea Breeze with " + _pname + " - Day " + (text:$day),"quality",_stars,"type","Sex with a girl","partner_name",_pname,"collab",true))
+        (set:$xfans_partner_has_cock to false)
+        (set:$x_fans_consent_refused to false)
+        <br>
+        <div class='options'><mark>X-Fans: Scene Recorded! Quality: (print:_stars) stars</mark></div><br>
+    ]
+}
+
+:: x-fans migrate audience pools
+{
+  <!-- §6.6 ONE-TIME, version-gated. A pool is an audience of viewers, so a male creator's pull belongs on
+       Women and a female creator's on Men. The roster was seeded the other way and rivals are SAVED state,
+       so a resumed save keeps the old masks no matter what the seeds now say.
+
+       A blanket male<->female swap fixes both directions at once: every man was male:true/female:false and
+       every woman the reverse, so one symmetric swap lands each of them in the right pool. Version-gated
+       rather than value-sniffed, because a swap applied twice is a swap undone.
+
+       The player is NOT touched: their appeal always came from the tag table, which was audience-side all
+       along. Their sub_pools stay as they are and the churn re-equilibrates them over the following nights. -->
+  <!-- §6.6b THE GATE NEEDS A FLOOR. An unset Harlowe global reads as the NUMBER 0, so on a FRESH game -
+       where init seeds the roster correctly and only stamps the version afterwards - this gate used to
+       read 0 < 27 and fire, swapping the just-seeded, already-correct masks into the wrong state. Every
+       save started since this migration shipped had the four men serving the MALE pool and nobody serving
+       Women at all. Field-reported as "no NPC takes the female pool", and true. The floor of 1 keeps the
+       swap for the saves it was written for (any stamped pre-27 version) and off fresh games, where the
+       version is still the unset 0. Pre-versioning saves have no roster to swap, so they lose nothing. -->
+  (if:$xfans_content_version is a number and $xfans_content_version > 0 and $xfans_content_version < 27 and $x_fans is a datamap)[
+    (if:(datanames:$x_fans) contains "rivals" and $x_fans's "rivals" is an array)[
+      (set:_mpnew to (a:))
+      (for: each _mpr, ...$x_fans's "rivals")[
+        (set:_mprr to _mpr)
+        (for: each _mpf, ...(a:"capability","appeal","subs_by_pool"))[
+          (if:(datanames:_mprr) contains _mpf and (_mprr's _mpf) is a datamap)[
+            (set:_mpd to _mprr's _mpf)
+            (if:(datanames:_mpd) contains "male" and (datanames:_mpd) contains "female")[
+              (set:_mpm to _mpd's "male")
+              (set:_mpd's "male" to _mpd's "female")
+              (set:_mpd's "female" to _mpm)
+              (set:_mprr's _mpf to _mpd)
+            ]
+          ]
+        ]
+        (set:_mpnew to it + (a:_mprr))
+      ]
+      (set:$x_fans's "rivals" to _mpnew)
+      ($xfans_emit: "pools_migrated", (dm:"rivals", $x_fans's "rivals"'s length))
+    ]
+  ]
+
+  <!-- §6.6c REPAIR for the saves the broken gate above already damaged: every game started fresh while
+       the swap was firing at version 0 has Bruce, Jax, Dante and Titan masked into the male pool with
+       their women audience carried over with them. Value-checked rather than version-gated, because for
+       THESE four the correct direction is unambiguous - they are men, their audience is Women - so
+       "female capability is false" can only ever mean the damaged state. A legitimately migrated old
+       save already has them female:true and is untouched, running this twice is a no-op, and unlike the
+       blanket swap it cannot be applied backwards. Restricted to the four seeded ids on purpose: a
+       mod-registered rival's intended masks are the registering mod's business, not ours to infer. -->
+  (if:$x_fans is a datamap)[
+    (if:(datanames:$x_fans) contains "rivals" and $x_fans's "rivals" is an array)[
+      (set:_mpfixed to 0)
+      (set:_mpnew2 to (a:))
+      (for: each _mpr2, ...$x_fans's "rivals")[
+        (set:_mprr2 to _mpr2)
+        (if:(a:"bruce","jax","dante","titan") contains (_mprr2's "id"))[
+          (if:(datanames:_mprr2) contains "capability" and (_mprr2's "capability") is a datamap)[
+            (if:(_mprr2's "capability"'s "female") is false)[
+              (for: each _mpf2, ...(a:"capability","appeal","subs_by_pool"))[
+                (if:(datanames:_mprr2) contains _mpf2 and (_mprr2's _mpf2) is a datamap)[
+                  (set:_mpd2 to _mprr2's _mpf2)
+                  (if:(datanames:_mpd2) contains "male" and (datanames:_mpd2) contains "female")[
+                    (set:_mpm2 to _mpd2's "male")
+                    (set:_mpd2's "male" to _mpd2's "female")
+                    (set:_mpd2's "female" to _mpm2)
+                    (set:_mprr2's _mpf2 to _mpd2)
+                  ]
+                ]
+              ]
+              (set:_mpfixed to it + 1)
+            ]
+          ]
+        ]
+        (set:_mpnew2 to it + (a:_mprr2))
+      ]
+      (if:_mpfixed > 0)[
+        (set:$x_fans's "rivals" to _mpnew2)
+        ($xfans_emit: "pools_repaired", (dm:"rivals", _mpfixed))
+      ]
+    ]
+  ]
+}

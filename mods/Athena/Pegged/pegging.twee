@@ -1,0 +1,375 @@
+:: pegged compatibility [initialize init_new]
+{
+  (display:"pegging state init")
+}
+
+<!--
+  Runs on EVERY status refresh, which is effectively every turn, and costs one
+  comparison when the state already exists.
+
+  Without it, installing PEGGED into a save that is already in progress leaves
+  the mod completely unusable: [initialize init_new] only fires on a NEW game,
+  nothing else rebuilt the state, and the first time the player did anything the
+  mod watches they got a wall of errors - "generate curiosity" throws on every
+  curiosity roll, "pegging tally" throws at the end of every pegging scene, and
+  the PEGGED Sex Stats screen throws on open. Confirmed by zeroing the state on a
+  live save and walking those three paths.
+
+  This is the documented save-migration trap for XCL mods: an [initialize] tag is
+  not a migration. The init below is idempotent, so calling it from here is safe.
+-->
+:: pegging state migrate [mod_status]
+{
+  <!--
+    Guards on the state datamaps only. It deliberately does NOT touch the five
+    settings: those keep their (if:$var is 0) init inside "pegged options" so
+    (_setting_button:) can restore the player's choice from localStorage, and
+    hard-setting a default anywhere else defeats that restore.
+  -->
+  (if:$pegged_stats is 0 or $pegged_daily_stats is 0 or $pegged_compatible_list is 0)[
+    (display:"pegging state init")
+  ]
+}
+
+:: pegging state init
+{
+  (set:$pegged_mod_installed to true)
+
+  (set:$pegged_compatible_list to (dm:
+    "alina",1,
+    "cassidy",0,
+    "ella",0,
+    "jade",0,
+    "jia",0,
+    "lana",0,
+    "liya",0,
+    "mia",0,
+    "rae",0,
+    "scarlit",0
+  ))
+
+  (display:"pegged player characters")
+
+  (if:$pegged_stats is 0)[
+    (set:$pegged_stats to (dm:
+      "sex as guy",0,
+      "sex as girl",0,
+      "blowjobs given",0,
+      "blowjobs received",0,
+      "rimjobs given",0,
+      "rimjobs received",0,
+      "came on body",0,
+      "cunnilingus given as guy",0,
+      "cunnilingus received as girl",0,
+      "pegging porn watched",0,
+      "big strapons",0))
+  ]
+
+  (if:$pegged_daily_stats is 0)[
+    (set:$pegged_daily_stats to (dm:
+    "sex as guy",0,
+    "sex as girl",0,
+    "anal sex as girl",0,
+    "breeder creampies",0,
+    "blowjobs given",0,
+    "blowjobs received",0,
+    "rimjobs given",0,
+    "rimjobs received",0,
+    "came on body",0,
+    "cunnilingus given as guy",0,
+    "cunnilingus received as girl",0,
+    "pegging porn watched",0,
+    "big strapons",0))
+  ]
+
+  <!--
+    $pegging used to be initialized here as (dm:"status","inactive","strapon
+    type",""). Nothing ever read that shape and nothing ever wrote it: every
+    assignment in the mod sets $pegging to a plain boolean, as the per-round
+    "is this a strapon or a cock" switch that "girl pegging sex her pleasure
+    core calc" needs. The datamap only existed to satisfy (is_pegging:), which
+    consequently warned and returned false on every call. That macro now reads
+    the real scene flags, so the datamap is gone; $pegging starts at 0, which
+    the (unless:$pegging is true) guards already handle.
+  -->
+
+  <!--
+    X-Fans bridge state. Declared here so it is never read as an undefined
+    variable, and so a save migrated by "pegging state migrate" gets it too.
+    $pegged_recording_armed is the private "this arm was ours" flag that lets
+    the disarm cancel only our own recordings.
+  -->
+  (if:$pegged_recording_armed is 0)[(set:$pegged_recording_armed to false)]
+  (if:$pegged_capture_direction is 0)[(set:$pegged_capture_direction to "")]
+  (if:$pegged_capture_quality is 0)[(set:$pegged_capture_quality to 0)]
+  (if:$pegged_xfans_ok is 0)[(set:$pegged_xfans_ok to false)]
+
+  (if:$pegging_transactional is 0)[
+    (set:$pegging_transactional to "false")
+  ]
+  (if:$pegging_transactional_request is 0)[
+    (set:$pegging_transactional_request to "false")
+  ]
+  (if:$pegging_transactional_request_refused is 0)[
+    (set:$pegging_transactional_request_refused to "false")
+  ]
+}
+
+:: pegged player characters
+{
+  ($passage_tags:"add_pegged_character")
+  (display:"pegged compatibility check")
+}
+
+:: pegged compatibility check
+{
+  (if:(checkdm:$pegged_compatible_list, ($character's id),"is",1))[
+    (set:$pegged_compatible to 1)
+  ](else:)[
+    (set:$pegged_compatible to 0)
+  ]
+}
+
+:: pegged options [mod_options]
+{
+  (if:$pegged_bargirls is 0)[(set:$pegged_bargirls to "PEGGED Bar Girls: Compatible Bar Girls")]
+  (if:$pegged_bargirls_sex is 0)[(set:$pegged_bargirls_sex to "PEGGED Bar Girls Sex Preference: Default")]
+  (if:$pegged_characters is 0)[(set:$pegged_characters to "PEGGED Main Characters: Compatible Main Characters")]
+  (if:$pegged_male_frequency is 0)[(set:$pegged_male_frequency to "Encounters with male NPCs into Pegging: Normal")]
+  (if:$pegged_male_npcs is 0)[(set:$pegged_male_npcs to "Convince male NPCs to try Pegging: Medium")]
+  🦄(css:"color: #e75480; font-weight: bold; padding: 2px;")[PEGGED] Settings:(nl:1)
+  (_setting_button:
+		"$pegged_bargirls",(a:
+      "PEGGED Bar Girls: Compatible Bar Girls",
+      "PEGGED Bar Girls: All Bar Girls",
+      "PEGGED Bar Girls: Disabled"
+    ), "Will any bar girl be into pegging? Or only bar girls with the 'pegging' trait? Selecting 'All Bar Girls' will result in optional pegging scenes with all bar girls if you have a strapon in your inventory, are caged or have a small cock. Generic video assets will be used."
+	)
+  (_setting_button:
+		"$pegged_bargirls_sex",(a:
+      "PEGGED Bar Girls Sex Preference: Default",
+      "PEGGED Bar Girls Sex Preference: Only Pegging"
+    ), "Will bar girls with the 'pegging' trait have any interest in vanilla sex? Selecting 'Default' means they only offer Pegging if you are caged, have a small cock, or bring your own strapon. Selecting 'Only Pegging' means they only want to Peg and will kick you out if you don't want to."
+	)
+  (_setting_button:
+		"$pegged_characters",(a:
+      "PEGGED Main Characters: Compatible Main Characters",
+      "PEGGED Main Characters: All Main Characters"
+    ), "Will any main character be able to participate in pegging scenes? Selecting 'All Main Characters' will result in optional pegging scenes with any female main characters if you have an equipped strapon in your inventory. Generic video assets will be used."
+	)
+  (_setting_button:
+		"$pegged_male_frequency",(a:
+      "Encounters with male NPCs into Pegging: Normal",
+      "Encounters with male NPCs into Pegging: Less",
+      "Encounters with male NPCs into Pegging: More",
+      "Encounters with male NPCs into Pegging: Always",
+      "Encounters with male NPCs into Pegging: Never"
+    ), "Determines how often you will encounter men who want to get pegged as a female."
+	)
+  (_setting_button:
+		"$pegged_male_npcs",(a:
+      "Convince male NPCs to try Pegging: Easy",
+      "Convince male NPCs to try Pegging: Medium",
+      "Convince male NPCs to try Pegging: Hard"
+    ), "Determines how easy it is to convince a man who isn't initially into pegging to try it."
+	)
+}
+
+:: view sex stats [around]
+{
+  (display:_around)
+  <div class='options'>
+  (link:"PEGGED Sex Stats")[
+    (set:$next to "pegging sex stats")
+    (display:"change screen")
+  ]
+  </div>
+}
+
+:: pegging sex stats
+<h2 class="options shadow">Sex Stats (PEGGED)</h2>
+<div style="
+    display:flex;
+    gap:3vmin;
+    margin-top:2vmin;
+    align-items:flex-start;
+">
+  <span class='shadow'>[🦄 Top (As a girl)]
+  Asses fucked with a strapon: (print:$pegged_stats's "sex as girl")
+  Analingus: (print:(safeget:$pegged_stats,"rimjobs given", 0))
+  Blowjobs: (print:(safeget:$pegged_stats,"blowjobs received", 0))
+  Cunnilingus: (print:(safeget:$pegged_stats,"cunnilingus received as girl", 0))
+  </span>
+
+  <span class='shadow'>[🍑 Bottom (As a guy)]
+  Had your ass fucked with a strapon: (print:$pegged_stats's "sex as guy")
+  Analingus: (print:(safeget:$pegged_stats,"rimjobs received", 0))
+  Blowjobs: (print:(safeget:$pegged_stats,"blowjobs given", 0))
+  Cunnilingus: (print:(safeget:$pegged_stats,"cunnilingus given as guy", 0))
+  </span>
+</div>
+
+<div class='options'>
+(if:$pegged_stats's "sex as guy" is 0 and $pegged_stats's "blowjobs given" is 0 and $pegged_stats's "rimjobs received" is 0)[
+  (twirl:"No judgment!","It's ok!","Aw, don't worry about it.","That's totally fine!","This is a judgment-free zone!") (twirl:"Whenever you're ready.","We're on your schedule.","Take your time.","I'm just giving you the stats.","Think of those zeroes like possibilities.")
+](link:"Back")[
+  (set:$next to "view sex stats")
+  (display:"change screen")
+]
+</div>
+
+:: pegging tips [tipjar]
+{
+  (if:(mod:"Neon Desires"))[
+    (set:_tips to it + (a:
+      "Have you heard that Neon Desires carries strapons now?",
+      "Have you heard that Neon Desires carries chastity cages now? I wonder what a girl would do if she saw a guy wearing one..."
+    ))
+  ]
+  (set:_tips to it + (a:
+    "I've heard that some of the bar girls are into pegging. But only with guys with small dicks...",
+  ))
+}
+
+:: pegging as male sex checks
+{
+  (set:$pegged_stats's "sex as guy" to it + 1)
+  (set:$pegged_daily_stats's "sex as guy" to it + 1)
+  (if:$stats's "sex as guy" is 0)[
+    (display:"pegging trigger virginity")
+  ]
+  (set:$curiosity_check to "got pegged")
+  (display:"curiosity check")
+  (if:($has_ap_mod:"pegging addict mod"))[
+    (display:"action point mod trigger")
+  ]
+  (if:(is_pegging_addict:) and $orgasms > 1)[
+    (set:$cause_text to "since you orgasmed more than once with a strapon in your ass")
+    (set:$effect_text to "feeding your pegging addiction")
+    (display:"pegging mood proud")
+  ](else-if:(is_pegging_addict:) and $orgasms <= 1)[
+    (set:$cause_text to "since you orgasmed with a strapon in your ass")
+    (set:$effect_text to "feeding your pegging addiction")
+    (display:"pegging mood satisfied")
+  ]
+  (if:(is_sissy_slut:))[
+    (display:"pegging sissy slut buff")
+  ]
+  (if:(cock:"rating","npc") >= 9)[
+    (set:$pegged_stats's "big strapons" to it + 1)
+  ]
+  (if:$pegged_stats's "big strapons" >= 15)[
+    (display:"pegging trigger size king")
+  ]
+  (display:"pegging tally")
+}
+
+<!--
+  $pegged_daily_stats was initialized with the full key set and then never
+  reset, so "daily" was a second lifetime counter. Base "advance day" fires
+  [advance_day_pre]; zeroing there makes the name true. Rebuilt from
+  (datanames:) so a later version adding a key needs no change here.
+-->
+:: pegging daily stats reset [advance_day_pre]
+{
+  (unless:$pegged_daily_stats is 0)[
+    (for:each _key, ...(datanames:$pegged_daily_stats))[
+      (set:$pegged_daily_stats's _key to 0)
+    ]
+  ]
+}
+
+:: pegging side effects init [init_side_effects]
+{
+  (set:$side_effect_names to it + (dm:
+    "sissy slut","🙇‍♂️ Sissy Slut 🍑",
+    "pegging sizeking","Strapon Size King",
+    "pegging sizeking temp","Strapon Size King",
+    "pegging addiction","Addicted to being pegged",
+    "pegging addiction temp","Addicted to being pegged"
+  ))
+
+  (set:$side_effect_descriptions to it + (dm:
+    "sissy slut", "It's not just a preference, it's a lifestyle. You're a sissy slut! You love getting pegged, wearing chastity cages, and will find it very difficult to get off without something in your ass",
+    "pegging sizeking","You've been stretched out from taking all those Big Strapons! Smaller dildos are much less effective on you now.",
+    "pegging sizeking temp","You've been stretched out from taking all those Big Strapons! Smaller dildos are much less effective on you now.",
+    "pegging addiction","Being pegged is constantly on your mind. Going too long without it could be bad...",
+    "pegging addiction temp","Being pegged is constantly on your mind. Going too long without it could be bad..."
+  ))
+
+  (set:$temp_side_effects to it + (a:"pegging addiction temp", "pegging sizeking temp"))
+}
+
+:: generate random guy [around]
+{
+  (display:_around)
+  (display:"pegged compatibility check")
+
+  (if:($pegged_compatible is 1 or ($pegged_characters is "PEGGED Main Characters: All Main Characters")))[
+    (display:"assign pegged npc attributes")
+  ]
+}
+
+:: assign pegged npc attributes
+{
+  (if:(safeget:$npc,"pegging interest") is "none")[
+    (set:_roll100 to (twist: 1,100))
+    (set:_very_interested_threshold to (cond:
+      $pegged_male_frequency is "Encounters with male NPCs into Pegging: Normal", 5,
+      $pegged_male_frequency is "Encounters with male NPCs into Pegging: Less", 1,
+      $pegged_male_frequency is "Encounters with male NPCs into Pegging: More", 15,
+      $pegged_male_frequency is "Encounters with male NPCs into Pegging: Always", 25,
+      0
+    ))
+    (set:_interest_threshold to (cond:
+      $pegged_male_frequency is "Encounters with male NPCs into Pegging: Normal", 15,
+      $pegged_male_frequency is "Encounters with male NPCs into Pegging: Less", 5,
+      $pegged_male_frequency is "Encounters with male NPCs into Pegging: More", 25,
+      $pegged_male_frequency is "Encounters with male NPCs into Pegging: Always", 50,
+      0
+    ))
+    (set:_curious_threshold to (cond:
+      $pegged_male_frequency is "Encounters with male NPCs into Pegging: Normal", 25,
+      $pegged_male_frequency is "Encounters with male NPCs into Pegging: Less", 10,
+      $pegged_male_frequency is "Encounters with male NPCs into Pegging: More", 35,
+      $pegged_male_frequency is "Encounters with male NPCs into Pegging: Always", 100,
+      0
+    ))
+    (if:(safeget:$npc,"generation") is "genz")[
+      (set:_very_interested_threshold to (cond:
+        $pegged_male_frequency is "Encounters with male NPCs into Pegging: Normal", 15,
+        $pegged_male_frequency is "Encounters with male NPCs into Pegging: Less", 5,
+        $pegged_male_frequency is "Encounters with male NPCs into Pegging: More", 25,
+        $pegged_male_frequency is "Encounters with male NPCs into Pegging: Always", 33,
+        0
+      ))
+      (set:_interest_threshold to (cond:
+        $pegged_male_frequency is "Encounters with male NPCs into Pegging: Normal", 35,
+        $pegged_male_frequency is "Encounters with male NPCs into Pegging: Less", 17,
+        $pegged_male_frequency is "Encounters with male NPCs into Pegging: More", 50,
+        $pegged_male_frequency is "Encounters with male NPCs into Pegging: Always", 66,
+        0
+      ))
+      (set:_curious_threshold to (cond:
+        $pegged_male_frequency is "Encounters with male NPCs into Pegging: Normal", 45,
+        $pegged_male_frequency is "Encounters with male NPCs into Pegging: Less", 25,
+        $pegged_male_frequency is "Encounters with male NPCs into Pegging: More", 70,
+        $pegged_male_frequency is "Encounters with male NPCs into Pegging: Always", 100,
+        0
+      ))
+    ]
+    (if:(intersection:(safeget:$npc,"tags"),(a:"dominant","selfish"))'s length > 0)[
+      ((set:_very_interested_threshold to (max:1, _very_interested_threshold - 5)))
+      ((set:_interest_threshold to _interest_threshold - 5))
+      ((set:_curious_threshold to _curious_threshold - 10))
+    ]
+    (set:$npc's "pegging interest" to (cond:
+      _roll100 <= _very_interested_threshold, "very interested",
+      _roll100 <= _interest_threshold, "interested",
+      _roll100 <= _curious_threshold, "curious",
+      "not interested"))
+    (if:((safeget:$npc,"pegging interest") is "very interested") and ((safeget:$npc,"cockrating")) < 5)[
+      (set:$npc's "tags" to it + (a:"sissy"))
+    ]
+  ]
+}

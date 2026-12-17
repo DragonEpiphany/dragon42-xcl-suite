@@ -1,0 +1,191 @@
+:: frontpage relationship notes
+{
+<!-- ═══════════════════ FRONTPAGE — the relationship engine (Phase 6.1) ═══════════════════
+     The public mutate hook + the affection/suspicion resolution. $frontpage is TWEE-SINGLE-WRITER, so
+     every mutation goes through here (never JS). Partners live in an array of datamaps; we mutate one
+     with the safe copy → mutate copy → write-back pattern (computed positional set), never a raw
+     nested-path write.
+
+     PUBLIC CONTRACT (frozen in 6.1 — other mods build on this):
+       (set:$fp_event to (dm:
+         "affection", -8,     // delta +/-  (optional, default 0)
+         "suspicion", 20,     // delta +/-  (optional, default 0)
+         "reason",    "A client recognised you mid-date",   // logged + shown (optional)
+         "reveal",    "none"  // "none" | "escort" | "cheat" — a hard discovery (optional)
+       ))
+       (display:"frontpage event")
+     No-op when single. Confront/breakup here are SKELETONS; the full charm-check / confession scenes
+     and the engaged→wedding-blowup path land in Phase 6.4 / 6.6. -->
+}
+
+<!-- The public mutate hook. Applies the payload to the ACTIVE partner, clamps 0-100, logs the reason,
+     then routes to a hard-discovery breakup / a drift breakup / a suspicion confrontation / a plain
+     notification. Clears $fp_event in every path. -->
+:: frontpage event
+{
+  (if:$fp_event is a datamap)[
+    (display:"frontpage active")
+    (if:_fp_active_idx > 0)[
+      <!-- Read the payload defensively. -->
+      (set:_bpv_aff_d to (cond:(datanames:$fp_event) contains "affection" and $fp_event's "affection" is a number, $fp_event's "affection", 0))
+      (set:_bpv_sus_d to (cond:(datanames:$fp_event) contains "suspicion" and $fp_event's "suspicion" is a number, $fp_event's "suspicion", 0))
+      (set:_bpv_reason to (cond:(datanames:$fp_event) contains "reason" and $fp_event's "reason" is a string, $fp_event's "reason", ""))
+      (set:_bpv_reveal to (cond:(datanames:$fp_event) contains "reveal" and $fp_event's "reveal" is a string, $fp_event's "reveal", "none"))
+      <!-- Apply to a COPY, then write the copy back (safe with computed array index). -->
+      (set:_bpv_p to $frontpage's "partners"'s (_fp_active_idx))
+      (set:_bpv_p's "affection" to (max:0,(min:100, (cond:_bpv_p's "affection" is a number, _bpv_p's "affection", 0) + _bpv_aff_d)))
+      (set:_bpv_p's "suspicion" to (max:0,(min:100, (cond:_bpv_p's "suspicion" is a number, _bpv_p's "suspicion", 0) + _bpv_sus_d)))
+      (if:_bpv_reason is not "")[(set:_bpv_p's "log" to (cond:_bpv_p's "log" is an array, _bpv_p's "log", (a:)) + (a:_bpv_reason))]
+      (set:$frontpage's "partners"'s (_fp_active_idx) to _bpv_p)
+      <!-- Resolve. Read post-apply values off the written-back copy. -->
+      (set:_bpv_aff to _bpv_p's "affection")
+      (set:_bpv_sus to _bpv_p's "suspicion")
+      (set:_bpv_name to (cond:_bpv_p's "name" is a string, _bpv_p's "name", "your partner"))
+      (set:$fp_event to "")
+      (if:_bpv_reveal is "escort" or _bpv_reveal is "cheat")[
+        (set:$fp_breakup_reason to _bpv_reveal)(display:"frontpage breakup")
+      ](else-if:_bpv_aff <= 0)[
+        (set:$fp_breakup_reason to "drifted")(display:"frontpage breakup")
+      ](else-if:_bpv_sus >= 70)[
+        (display:"frontpage confront")
+      ](else:)[
+        (if:_bpv_reason is not "")[($notification: _bpv_name + ": " + _bpv_reason)]
+        (display:"refresh stats")
+      ]
+    ](else:)[
+      <!-- Single: no active partner, nothing to mutate. -->
+      (set:$fp_event to "")
+    ]
+  ]
+}
+
+<!-- SKELETON — the full charm-check / confession confrontation lands in Phase 6.4. For now, flag it and
+     notify; suspicion stays high so the state is visible (and the heart shows the 👁️ warning). -->
+:: frontpage confront
+{
+  (display:"frontpage active")
+  (if:_fp_active_idx > 0)[
+    (set:_bpv_name to (cond:$frontpage's "partners"'s (_fp_active_idx)'s "name" is a string, $frontpage's "partners"'s (_fp_active_idx)'s "name", "your partner"))
+    ($notification: _bpv_name + " has caught on to something. A confrontation is brewing. (full scene in Phase 6.4)")
+    (display:"refresh stats")
+  ]
+}
+
+<!-- Breakup: archive to history, EVICT if you lived together, remove the partner, clear active. Used by
+     the drift path, hard discovery, and (later) a failed confrontation. -->
+:: frontpage breakup
+{
+  <!-- Break up a SPECIFIC partner ($fp_breakup_id), or the ACTIVE one if no id is set (the frontpage
+       event path). Evicts only if you actually lived with THIS partner (moved_in), and if the active
+       partner leaves, hands active to whoever's left. -->
+  (set:_bpv_rid to (cond:$fp_breakup_id is a string and $fp_breakup_id is not "", $fp_breakup_id, ""))
+  (if:_bpv_rid is "")[
+    (display:"frontpage active")
+    (if:_fp_active_idx > 0)[(set:_bpv_rid to $frontpage's "partners"'s (_fp_active_idx)'s "id")]
+  ]
+  (if:_bpv_rid is not "")[
+    (set:_bpv_idx to 0)
+    (for:each _i, ...(range:1,(length of $frontpage's "partners")))[(if:$frontpage's "partners"'s (_i)'s "id" is _bpv_rid)[(set:_bpv_idx to _i)]]
+    (if:_bpv_idx > 0)[
+      (set:_bpv_p to $frontpage's "partners"'s (_bpv_idx))
+      (set:_bpv_name to (cond:_bpv_p's "name" is a string, _bpv_p's "name", "your partner"))
+      (set:_bpv_reason to (cond:$fp_breakup_reason is a string and $fp_breakup_reason is not "", $fp_breakup_reason, "ended"))
+      (set:_bpv_wasmoved to _bpv_p's "moved_in" is true)
+      (set:$frontpage's "history" to it + (a:(dm:"id",_bpv_rid,"name",_bpv_name,"ended_day",$day,"reason",_bpv_reason)))
+      (if:_bpv_wasmoved)[(set:$frontpage's "residence" to "home")]
+      (set:$frontpage's "partners" to (find: _q where _q's "id" is not _bpv_rid, ...$frontpage's "partners"))
+      (if:$frontpage's "active" is _bpv_rid)[(set:$frontpage's "active" to (cond:(length of $frontpage's "partners") > 0, $frontpage's "partners"'s (1)'s "id", ""))]
+      ($notification: (cond:
+        _bpv_reason is "you", "You ended things with " + _bpv_name + ".",
+        _bpv_reason is "pill", _bpv_name + " couldn't accept that you won't be what he wants. He ended it.",
+        _bpv_reason is "escort", _bpv_name + " found out what you do at night. It's over.",
+        _bpv_reason is "cheat", _bpv_name + " found out you've been seeing other men. It's over.",
+        _bpv_reason is "drifted", _bpv_name + " drifted away, and it quietly ended.",
+        _bpv_name + " broke it off."
+      ) + (cond:_bpv_wasmoved, " You're back at the family home.", ""))
+      (display:"refresh stats")
+    ]
+  ]
+  (set:$fp_breakup_id to "")(set:$fp_breakup_reason to "")
+}
+
+<!-- ═══════════════════ PLAYER-INITIATED BREAKUP ═══════════════════
+     Not moved in → break up cleanly through the app (frontpage breakup confirm, from the relationships card).
+     Moved in → you have to do it in person, an evening talk at his place (frontpage breakup talk, injected
+     into the night bedroom via [night_options]), which then evicts you home. Both route through the shared
+     `frontpage breakup` with reason "you". -->
+
+<!-- App breakup confirm (for a partner you don't live with). $fp_breakup_id is set by the relationships link. -->
+:: frontpage breakup confirm
+{
+  (set:_bpv_idx to 0)
+  (for:each _i, ...(range:1,(length of $frontpage's "partners")))[(if:$frontpage's "partners"'s (_i)'s "id" is $fp_breakup_id)[(set:_bpv_idx to _i)]]
+  (if:_bpv_idx is 0)[(cs:"frontpage relationships")]
+  (unless:_bpv_idx is 0)[
+    (set:_bpv_p to $frontpage's "partners"'s (_bpv_idx))
+    (set:_bpv_name to (cond:_bpv_p's "name" is a string, _bpv_p's "name", "him"))
+    (display:"frontpage enter app")
+    (screen:"location and time", [{
+      [(if:_bpv_p's "img" is a string and _bpv_p's "img" is not "")[(pic:_bpv_p's "img")](else:)[(pic:"scenes/backpage/dates/lounge_dim.jpg")]]<image|
+      [
+        <h3>💔 End it with (print:_bpv_name)?</h3>
+        You could send the message now. No drama, no scene, just done. He'll be surprised, maybe hurt, but you won't have to watch it land.(nl:2)
+        <small>This ends the relationship for good.</small>
+      ]<text|
+      [<div class='options'>
+        (link:"Yes, end it. 💔")[(set:$fp_breakup_reason to "you")(display:"frontpage breakup")(cs:"frontpage relationships")]
+        (link:"No, keep him.")[(set:$fp_breakup_id to "")(cs:"frontpage relationships")]
+      </div>]<options|
+    }])
+  ]
+}
+
+<!-- Evening breakup option when you live together — injected into the night bedroom menu. -->
+:: frontpage breakup evening option [night_options]
+{
+  (if:$frontpage is a datamap and $frontpage's "residence" is not "home")[
+    (set:_bpv_ri to 0)
+    (for:each _i, ...(range:1,(length of $frontpage's "partners")))[(if:$frontpage's "partners"'s (_i)'s "id" is $frontpage's "residence")[(set:_bpv_ri to _i)]]
+    (if:_bpv_ri > 0)[
+      (print:'(link:"💔 Sit ' + $frontpage's "partners"'s (_bpv_ri)'s "name" + ' down for a talk")[(cs:"frontpage breakup talk")]')
+    ]
+  ]
+}
+
+<!-- The moved-in evening breakup: done in person, then it evicts you home (frontpage breakup + done). -->
+:: frontpage breakup talk
+{
+  (set:_bpv_ri to 0)
+  (for:each _i, ...(range:1,(length of $frontpage's "partners")))[(if:$frontpage's "partners"'s (_i)'s "id" is $frontpage's "residence")[(set:_bpv_ri to _i)]]
+  (if:_bpv_ri is 0)[(cs:"night options")]
+  (unless:_bpv_ri is 0)[
+    (set:_bpv_name to (cond:$frontpage's "partners"'s (_bpv_ri)'s "name" is a string, $frontpage's "partners"'s (_bpv_ri)'s "name", "your partner"))
+    (set:$current_location to _bpv_name + "'s place")
+    (screen:"location and time", [{
+      [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+      [
+        <h3>💔 We need to talk</h3>
+        You wait until the evening settles, then sit (print:_bpv_name) down. There's no easy way to say it, so you just say it: this isn't working, and you want out.(nl:2)
+        <small>Ending it means packing up and leaving his place tonight.</small>
+      ]<text|
+      [<div class='options'>
+        (link:"Tell him it's over. 💔")[(set:$fp_breakup_id to $frontpage's "residence")(set:$fp_breakup_reason to "you")(display:"frontpage breakup")(cs:"frontpage breakup done")]
+        (link:"...lose your nerve.")[(cs:"night options")]
+      </div>]<options|
+    }])
+  ]
+}
+
+:: frontpage breakup done
+{
+  (set:$current_location to "Your House")
+  (screen:"location and time", [{
+    [(vid:"places/home/bedroom/bedroom 1.mp4")]<image|
+    [
+      <h3>💔 It's done</h3>
+      You pack what's yours while he watches from the doorway, and then you're gone, back across town to the family home. The quiet afterward is heavy, but it's yours.(nl:2)
+      <small>You're back home.</small>
+    ]<text|
+    [<div class='options'>(link:"Continue ▶")[(cs:"advance time")]</div>]<options|
+  }])
+}

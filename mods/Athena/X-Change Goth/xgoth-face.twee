@@ -1,0 +1,200 @@
+:: xgoth face info
+<!--
+X-Change Goth - the goth face (hard transformation).
+
+The pill does not teach makeup, it replaces the face's default state: Trad
+Goth is pinned as $current_look for the whole transformation. The pin is a
+normal look datamap (so every base read - (makeup:), portraits, appearance -
+just works) with three tells: "auto source" is "xgoth", "skill" is 100 (the
+application is flawless; it was installed, not applied), and the order
+carries "Waterproof Eyeliner" so base's OWN ruin guard refuses to smear it.
+
+Enforcement is a self-healing ensure asserted at every choke point:
+goth and not pinned -> pin; not goth and pinned by us -> restore what the
+player wore before. Only what we changed is ever touched.
+
+Passages:
+- xgoth face pin                      pure: build + set the pinned look
+- xgoth register goth face            pure: snapshot, unlock Trad Goth, pin
+- xgoth clear face                    pure: release the pin, restore snapshot
+- xgoth face ensure                   pure: the self-healing assert
+- xgoth face daily [daily]            ensure once a day
+- check makeup [around]               overnight wipe -> re-pin after
+- auto makeup check [around]          morning auto-groom skipped while goth
+- Do your makeup [around]             apply button replaced with goth flavor
+- apply makeup [around]               commit refused while goth (all routes)
+- ruin makeup [around]                nothing smears; one flavor line per day
+- remove current pill [around]        pill teardown releases the pin
+- xgoth check buffs [check_buffs]     clash debuff + devotion buff
+-->
+
+:: xgoth face pin
+{
+  (set:$current_look to (dm:
+    "look", "Trad Goth",
+    "items", (a:"Foundation","Eyebrow Pencil","Vibrant Eyeshadow Palette","Eyeliner","Mascara","Lip Liner","Lipstick","Setting Powder"),
+    "double items", (a:),
+    "appearance", 30,
+    "fleekness", 7,
+    "order", (a:"Foundation","Eyebrow Pencil","Vibrant Eyeshadow Palette","Waterproof Eyeliner","Mascara","Lipstick","Setting Powder"),
+    "boosted", (a:"Foundation","Eyebrow Pencil","Vibrant Eyeshadow Palette","Eyeliner","Mascara","Lip Liner","Lipstick","Setting Powder"),
+    "description", "The face the pill installed. It does not come off.",
+    "score", 90,
+    "skill", 100,
+    "auto applied", true,
+    "auto source", "xgoth"
+  ))
+  (display:"refresh portrait")
+}
+
+:: xgoth register goth face
+{
+  (if:$xgoth_pre_face is not defined or $xgoth_pre_face is 0)[
+    (if:(datatype:$current_look) is datamap)[
+      (set:$xgoth_pre_face to $current_look)
+    ](else:)[
+      (set:$xgoth_pre_face to "none")
+    ]
+  ]
+  (unless:$known_looks contains "Trad Goth")[
+    (set:$known_looks to it + (a:"Trad Goth"))
+    (set:$xgoth_look_learned to true)
+  ]
+  (display:"xgoth face pin")
+  (display:"xgoth nyx topics refresh")
+}
+
+:: xgoth clear face
+{
+  (if:(checkdm:$current_look,"auto source","is","xgoth"))[
+    (if:(datatype:$xgoth_pre_face) is datamap)[
+      (set:$current_look to $xgoth_pre_face)
+    ](else:)[
+      (set:$current_look to "none")
+    ]
+    (display:"refresh portrait")
+  ]
+  (set:$xgoth_pre_face to 0)
+}
+
+:: xgoth face ensure
+{
+  <!-- Custom macros are variables and a staged state restore (the playtest
+       harness, and any load path that skips the startup replay) wipes them
+       to 0. Base's own $bimbo has the same hole there; ours self-heals. -->
+  (if:$goth is 0)[(display:"xgoth create macros")]
+  (set:$xgoth_patch_misses to (js:"return (window.xgothPatchReport||[]).filter(function(r){return !r.ok;}).length"))
+  (if:(is_goth:) and (is_fem:))[
+    (unless:(checkdm:$current_look,"auto source","is","xgoth"))[
+      (display:"xgoth register goth face")
+    ]
+  ](else:)[
+    (if:(checkdm:$current_look,"auto source","is","xgoth"))[
+      (display:"xgoth clear face")
+    ]
+  ]
+  (display:"xgoth nyx topics refresh")
+}
+
+:: xgoth face daily [daily]
+{
+  (display:"xgoth face ensure")
+  <!-- Keeps $xgoth_eligible fresh for the spike-table gate even when the
+       player never visits Mutatio. Unset reads 0, which fails the gate,
+       so an un-computed state can never be goth-spiked. -->
+  (display:"xgoth portrait eligible")
+}
+
+:: check makeup [around]
+{
+  <!-- Base's realism branch punishes sleeping in makeup ("a bit gross",
+       -1 charm). The pinned face is not makeup she forgot to remove, so
+       pre-set base's own once-per-day flag and the branch skips itself;
+       _around still runs for the wipe and any other mod's advice. -->
+  (if:(is_goth:) and (is_fem:) and (checkdm:$current_look,"auto source","is","xgoth"))[
+    (unless:$today_events contains "overnight makeup check")[
+      (set:$today_events to it + (a:"overnight makeup check"))
+    ]
+  ]
+  (display:_around)
+  (display:"xgoth face ensure")
+}
+
+:: auto makeup check [around]
+{
+  (if:(is_goth:) and (is_fem:))[
+    (display:"xgoth face ensure")
+  ](else:)[
+    (display:_around)
+  ]
+}
+
+:: Do your makeup [around]
+{
+  (display:_around)
+  (if:(is_goth:) and (is_fem:))[
+    (replace:?apply_makeup)[
+      <div class='options'>(print:"You lay the products out. You lean in. The face in the mirror is already finished, already perfect, already refusing. Nothing you own will sit on top of what the pill installed.")</div>
+    ]
+  ]
+}
+
+:: apply makeup [around]
+{
+  (if:(is_goth:) and (is_fem:))[
+    ($notification_still:"The makeup glides on and vanishes, absorbed like rain into night soil. The Trad Goth face remains. It was never applied. It will not be replaced.")
+  ](else:)[
+    (display:_around)
+  ]
+}
+
+:: ruin makeup [around]
+{
+  (if:(is_goth:) and (is_fem:) and (checkdm:$current_look,"auto source","is","xgoth"))[
+    (unless:$today_events contains "xgoth ruin noticed")[
+      (set:$today_events to it + (a:"xgoth ruin noticed"))
+      ($notification_still:"Water beads and rolls away. The eyeliner does not move. It is not on your skin. It is your skin.")
+    ]
+  ](else:)[
+    (display:_around)
+  ]
+}
+
+:: remove makeup [around]
+{
+  (if:(is_goth:) and (is_fem:) and (checkdm:$current_look,"auto source","is","xgoth"))[
+    <!-- Once per day: base auto-removes makeup before sleep for skilled
+         players, and a nightly notification would spam. -->
+    (unless:$today_events contains "xgoth wipe noticed")[
+      (set:$today_events to it + (a:"xgoth wipe noticed"))
+      ($notification_still:"The wipe comes away spotless. No wipe is spent, because there is nothing on the skin to lift. The face is deeper than that.")
+    ]
+  ](else:)[
+    (display:_around)
+  ]
+}
+
+:: remove current pill [around]
+{
+  (if:$character's "side effects" contains "goth temp")[
+    (unless:$character's "side effects" contains "goth")[
+      (display:"xgoth clear face")
+      (set:$xgoth_timer to 0)
+    ]
+  ]
+  (display:_around)
+}
+
+:: xgoth check buffs [check_buffs]
+{
+  (if:(is_goth:) and (is_fem:))[
+    (set:_xgoth_outfit_colors to (safeget:$outfit,"colors","array",(a:)))
+    (if:_xgoth_outfit_colors's length > 0 and not (_xgoth_outfit_colors contains "black"))[
+      ($buff: "charm", -2, "-2 Debuff: these colors clash with your soul. The night did not dress you for this. 🖤")
+    ]
+    (if:(synergy-active:"trad_goth",2))[
+      ($buff: "charm", 2, "+2 Buff: dressed for the dark from crown to heel. The night approves of her creature. 🦇")
+      (if:(synergy-active:"trad_goth",3))[(achievement:"xgoth_full_tier")]
+    ]
+  ]
+}

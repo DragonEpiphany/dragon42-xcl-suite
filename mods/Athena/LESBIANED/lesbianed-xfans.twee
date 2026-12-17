@@ -1,0 +1,104 @@
+:: lesbianed xfans notes
+{
+<!-- X-Fans integration for LESBIANED: lets the player film lesbian encounters and
+     bedroom fuck-buddy sex and post them to X-Fans as "Sex with a girl" content.
+     Mirrors the base X-Fans girl-sex recording exactly (consent charm-check every
+     scene, quality from her satisfaction, exhibitionist bonus/side-effect). All of
+     it is gated on X-Fans being installed + set up, so LESBIANED works fine without it.
+     Hooks: "lesbianed film option" is shown in "lesbianed sex transactional option links";
+     "lesbianed film capture" runs from "lesbianed sex transactional end"/"end sneak". -->
+}
+
+:: lesbianed film option
+{
+    <!-- The "🎥 Ask permission to film" action, shown in the scene menu. Camera required
+         mirrors the base: bedroom camera for bedroom scenes, handheld for out-and-about.
+         Nested $x_fans_init guard: without X-Fans installed, $x_fans is undefined and
+         Harlowe evaluates both sides of an and, so a flat condition would still read
+         $x_fans's fields and error — the inner block only runs when X-Fans is present. -->
+    (if:$x_fans_init is true)[
+        (if:$x_fans's "subscribers" > 0 and $x_fans's "recording_active" is not true and not ($scene's "events" contains "request recording") and $x_fans_consent_refused is not true)[
+            (set:_ld_cam to (cond:$scene_type is "sex bedroom", $x_fans's "camera_owned", $x_fans's "handheld_camera_owned"))
+            (if:_ld_cam is true)[
+                (link:"🎥 Ask permission to film")[
+                    (replace:?options)[](live:1ms)[(display:"lesbianed film consent")(stop:)]
+                ]
+            ]
+        ]
+    ]
+}
+
+:: lesbianed film consent
+{
+    <!-- Charm check vs the relationship, same formula the base uses for girl sex.
+         Only reached from the (gated) film link, so X-Fans is guaranteed present here. -->
+    (set:$scene's "events" to $scene's "events" + (a:"request recording"))
+    (set:_ld_relKey to $npc's "id")
+    (if:$relationships does not contain _ld_relKey)[(set:_ld_relKey to "npc " + (text:$npc's "id"))]
+    (set:_ld_attraction to 0)(set:_ld_friendship to 0)
+    (if:$relationships contains _ld_relKey)[
+        (set:_ld_rel to $relationships's _ld_relKey)
+        (if:(datanames:_ld_rel) contains "attraction")[(set:_ld_attraction to _ld_rel's "attraction")]
+        (if:(datanames:_ld_rel) contains "friendship")[(set:_ld_friendship to _ld_rel's "friendship")]
+    ]
+    (set:_ld_difficulty to (max:2, 12 - (floor:(_ld_attraction + _ld_friendship) / 2)))
+    (if:(get_charm:) + (random:1,6) > _ld_difficulty)[
+        (set:$x_fans's "recording_active" to true)(set:_ld_ok to true)
+    ](else:)[
+        (set:$x_fans_consent_refused to true)(set:_ld_ok to false)
+    ]
+    (replace:?text)[
+        "(twirl:"Would you mind if I record us?","Wanna make a movie with me?","Do you want to film this?","I want to capture this moment. Can I film us?","Let's make a little tape, just us.","You're so hot, I want to record this.")" you ask.(nl:1)
+        (if:_ld_ok)[
+            "(twirl:"Yeah, go for it,","Fuck yes,","Can't wait to watch it after,","Sure, why not?","Ooh, kinky. I like it.","Only if you promise to make me look good.","Fine, but you owe me one.","Yes! I've always wanted to be a star.","Mmm, film every second of it,")" she says.
+        ](else:)[
+            "(twirl:"No, I don't want to be filmed,","Nah, maybe another time though,","No way. Put that away.","I'm not comfortable with that.","Absolutely not. Privacy, please.","If you film me, I'm leaving.","Not a chance.")" she says.
+        ]
+    ]
+    <!-- Re-show the menu without advancing her turn (asking to film is a free action). -->
+    (display:"lesbianed sex transactional options")
+}
+
+:: lesbianed film capture
+{
+    <!-- Runs at scene end. If the scene was being recorded, mint a "Sex with a girl"
+         video into X-Fans' pending content — identical to the base girl-sex capture,
+         with quality from her satisfaction. Nested $x_fans_init guard so nothing touches
+         $x_fans when X-Fans isn't installed. -->
+    (if:$x_fans_init is true)[
+    (unless:$x_fans_exhib_side_effect_chance is a number)[(set:$x_fans_exhib_side_effect_chance to 0)]
+    (if:$x_fans's "recording_active" is true and $x_fans's "subscribers" > 0)[
+        (set:$x_fans's "recording_active" to false)
+        (set:_ld_vidId to (random:100000, 999999))
+        (set:_ld_title to "Sex with " + $npc's name + " - Day " + (text:$day))
+        (set:_ld_stars to (min:5, (max:1, (ceil:(get_npc_satisfaction:) / 2))))
+        (set:$x_fans's "pending_content" to it + (a:(dm:
+            "title", _ld_title,
+            "quality", _ld_stars,
+            "type", "Sex with a girl",
+            "partner_name", $npc's name,
+            "player_pill", "None",
+            "id", _ld_vidId
+        )))
+        (set:$x_fans_consent_refused to false)
+        <br><div class='options'><mark>📹 X-Fans: Scene Recorded! Quality: (print:_ld_stars) stars</mark></div><br>
+        (if:(is_exhib:))[
+            (set:_ld_bonus to (random:10,20))
+            (gain_arousal: _ld_bonus)
+            <div class='options'><mark>Recording yourself feels so exciting... (Exhibitionist Bonus!)</mark></div>
+        ]
+        (set:$x_fans's "girl_recordings" to it + 1)
+        (if:$x_fans's "girl_recordings" > 5 and not ($character's "side effects" contains "Exhibitionist"))[
+            (set:$x_fans_exhib_side_effect_chance to it + 5)
+            (if:(random:20,100) < $x_fans_exhib_side_effect_chance)[
+                (unless:$character's "side effects" does not contain "Exhibitionist")[
+                    (set:$character's "side effects" to it + "Exhibitionist")
+                    <div class='options'><mark>Thinking about how many people have watched your videos has made you gain the Exhibitionist side effect!</mark></div>
+                ]
+            ]
+        ]
+    ]
+    (set:$x_fans_consent_refused to false)
+    (set:$x_fans's "recording_active" to false)
+    ]
+}

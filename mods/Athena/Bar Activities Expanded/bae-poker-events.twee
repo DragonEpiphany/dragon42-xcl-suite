@@ -1,0 +1,1068 @@
+:: bae poker imgstyle
+{
+    <!-- base's squared wrapper is HALF THE PANE, which on a wide monitor is
+         still wider than a 540px source, so it scales the art up. This keeps
+         the wrapper for placement but stops the upscaling. -->
+    <style>img.bae-pk-natural { width: auto !important; max-width: 100% !important;
+      height: auto !important; }</style>
+}
+
+
+:: bae poker strip player
+{
+
+    <!-- The real thing, not a description. The base `strip` passage swaps
+         $outfit for the nude datamap, runs the reluctance check and plays the
+         sound. It peels one layer at a time, so lingerie needs a second pass. -->
+    (if:$bae_poker_outfit_stash is 0)[
+        (set:$bae_poker_outfit_stash to $outfit)
+    ]
+
+    <!-- The base `strip` passage branches on (checkdm:$outfit,"lingerie","is","none").
+         A masculine outfit datamap has NO "lingerie" key at all, so that check is
+         false and it takes the lingerie branch instead: (get outfit) then fails and
+         leaves $outfit as the number 0, which is not a datamap and breaks every
+         later (is_nude:) and outfit read. Adding the key first sends base down its
+         own fully-nude branch. `it + (dm:)` returns a NEW datamap, so the stashed
+         original is not touched. -->
+    (unless:(datanames:$outfit) contains "lingerie")[
+        (set:$outfit to it + (dm:"lingerie","none"))
+    ]
+
+    (display:"strip")
+    (unless:(is_nude:))[(display:"strip")]
+
+    <!-- Update the sidebar so the player can SEE they are naked, using
+         `refresh portrait` rather than `display outfit`. Refresh re-resolves
+         the image without forcing a mode, so whichever of the two views the
+         player had picked by clicking their portrait is left alone. -->
+    (display:"refresh portrait")
+    (set:$bae_poker_stripped to true)
+}
+
+
+:: bae poker redress
+{
+    <!-- Always the LAST thing before leaving the room. Loading an NPC writes
+         $select, and base outfit code hanging off $select can overwrite
+         $outfit, so the restore has to come after every relationship call. -->
+    (if:$bae_poker_outfit_stash is not 0)[
+        (set:$outfit to $bae_poker_outfit_stash)
+        (set:$bae_poker_outfit_stash to 0)
+        <!-- Refresh, not `display outfit`: forcing the mode here would
+             yank the player out of whichever view they had chosen. -->
+        (display:"refresh portrait")
+        (display:"clothes sound")
+    ]
+    (set:$bae_poker_stripped to false)
+}
+
+
+:: bae poker pc bust
+{
+    (set:$style to "bae poker")
+    (pic:'places/bar/wide vignette.jpg')
+
+    <!-- Being broke now means "cannot cover the blind", not only "no chips at
+         all", so the old single line claimed you had pushed your last chip in
+         while a short stack was still sitting in front of you. $bae_poker_cashout
+         is the live chip count: fire() saves before it dispatches. -->
+    (if:$bae_poker_cashout > 0)[
+        What you have left will not cover the blind, and everybody at the table
+        can see it.(nl:2)
+    ](else:)[
+        You push your last chip into the middle and it does not come back.(nl:2)
+    ]
+
+    The table waits. Nobody says anything, which is somehow worse than if
+    they had. The man on the door turns a page of his crossword.(nl:2)
+
+    "House rule," somebody says eventually. "You're not out while you've
+    still got something to put up."(nl:2)
+
+    They nod at the rack of chips, and then at you, and the meaning is not
+    complicated.
+
+    <div class='options'>
+        (link:"Strip, and play on")[
+            (cs:"bae poker pc strip scene")
+        ]
+        (link:"Keep your clothes and walk")[
+            (set:$bae_poker_result to "walked")
+            (cs:"bae poker cashout")
+        ]
+    </div>
+}
+
+
+:: bae poker pc strip scene
+{
+    (set:$style to "bae poker")
+    (display:"bae poker strip player")
+
+    (pic:'places/bar/wide vignette.jpg')
+
+    You stand up, and you take your clothes off in a back room in front of
+    (print:$bae_poker_names's length) people who are waiting to take your
+    money, and you fold everything over the back of the chair because
+    leaving it on the floor feels worse.(nl:2)
+
+    <!-- ($bimbo:) is a PRESENTATION macro: it draws the thought bubble with the
+         hearts and does not check anything about the character, so the gate has
+         to be (is_bim:) or every player gets the bimbo monologue. -->
+    (if:(is_bim:))[
+        ($bimbo:[Okay so this is actually kind of a lot? Everyone is *looking*
+        and you can feel it on your skin like warm water and honestly, honestly,
+        the chips look really pretty stacked up like that.])(nl:2)
+    ]
+
+    (if:(is_exhib:))[
+        The lamp is warm on your shoulders. You take longer sitting back
+        down than you strictly need to, and the flush that goes through you
+        has nothing to do with embarrassment.(nl:2)
+        (gain_arousal:2)
+    ](else:)[
+        You sit back down fast and pull the chair in close to the table
+        edge.(nl:2)
+    ]
+
+    <!-- A male player gets the same reveal the men at the table get: the base
+         renderer and the same meters, reading his own stats. `your cock rating`
+         handles the female case itself with a line of its own, so it is safe to
+         call either way. -->
+    (unless:(is_fem:))[
+        (display:"your cock rating")(nl:1)
+    ]
+
+    Somebody slides a short stack across the felt.(nl:2)
+
+    <b>You are back in, and you are playing naked.</b>
+
+    <div class='options'>
+        (link:"Pick up your cards")[
+            (set:$bae_poker_grant to "pc")
+            (cs:"bae poker table")
+        ]
+    </div>
+}
+
+
+:: bae poker npc bust
+{
+    (set:$style to "bae poker")
+    (set:_bae_who to $bae_poker_strip_name)
+
+    (if:$bae_poker_strip_kind is "girl")[
+        <!-- Her own strip media. -->
+        <!-- The strip art is only about 540px wide. Left to itself the pane
+             stretches it to full width and it swallows the screen, so it is
+             capped and never scaled UP past its own resolution. -->
+                <!-- base's own image wrapper rather than a hand-rolled max-width -->
+        (if:$bae_poker_strip_img is not "")[
+            (display:"bae poker imgstyle")(pic:$bae_poker_strip_img,"left squared",(dm:"class","bae-pk-natural"))
+        ](else:)[(pic:'places/bar/wide vignette.jpg')]
+
+        (print:_bae_who) looks at what is left in front of her, then at the
+        rack, and reaches the same conclusion everybody at this table
+        eventually reaches.(nl:2)
+
+        She does it without much ceremony, the way you would take off a coat
+        in a warm room, and drops into her chair with her arms folded on the
+        table edge.(nl:2)
+
+        "Deal," she says. "I'm not finished."
+    ](else:)[
+        <!-- Men have no strip art, so the reveal is the cock reveal: the
+             picture chosen from the base database, and the same dual-bg-meter
+             bars the game uses everywhere else. The stats travel with the
+             image from the SAME database entry, so the meters always describe
+             what is actually on screen. -->
+                (if:$bae_poker_strip_img is not "")[
+            (display:"bae poker imgstyle")(pic:$bae_poker_strip_img,"right squared",(dm:"class","bae-pk-natural"))
+        ]
+
+        (print:_bae_who) looks at what is left in front of him, then at the
+        rack, and reaches the same conclusion everybody at this table
+        eventually reaches.(nl:2)
+
+        He stands, unbuckles, and lets the whole lot drop with a total lack of
+        self-consciousness that is, frankly, its own kind of statement. His
+        cock swings free as he sits back down, and he does not so much as
+        glance down at it.(nl:2)
+
+        (set:_girth to $bae_poker_strip_girth)
+        (set:_length to $bae_poker_strip_length)
+        (set:_balls to $bae_poker_strip_balls)
+        (if:_girth > 0)[(display:"cock rating table")(nl:1)]
+
+        "Deal," he says.
+    ]
+
+    <div class='options'>
+        (link:"Deal")[
+            (set:$bae_poker_grant to "npc")
+            (cs:"bae poker table")
+        ]
+    </div>
+}
+
+:: bae poker spikeable
+{
+    <!-- Every gate the base `check spike` applies, evaluated here and handed to
+         the table as one flag. These are not optional niceties: $drugging is the
+         player's own content setting, and the once-a-day rule is how the base
+         game paces this. If any of them fails, Bruce simply buys a normal
+         drink. -->
+    (set:$bae_poker_spikeable to 0)
+    (if:(is_male:))[
+        (unless:$drugging is "Non-con: Disabled")[
+            (unless:$today_events contains "spiked")[
+                (set:$bae_poker_spikeable to 1)
+            ]
+        ]
+    ]
+}
+
+
+:: bae poker spiked
+{
+    (set:$style to "bae poker")
+    (display:"dynamic spike initialize")
+    (set:$spike_context to "bar")
+    (set:$spike_motive to (twirl:"control","lust","humiliate","random"))
+
+    (pic:'places/bar/wide vignette.jpg')
+
+    (set:_bae_threshold to (twist:6,10))
+
+    <!-- Prose AND options both live inside ?text. Replacing the hook then
+         clears the choice along with it; with the options outside, "Drink it"
+         stayed clickable after the drink had already been resolved. -->
+    [Bruce gets up to stretch, says something about the state of the chairs, and
+    comes back past your side of the table with a fresh glass in his hand.(nl:2)
+
+    "On me," he says. "You're having a rough night."(nl:2)
+
+    He sets it down by your cards. For about half a second his other hand is
+    over the top of the glass, and then it is not.(nl:2)
+
+    <div class='options'>
+        (link:"Look at the glass")[
+            <!-- Same shape as the base bar spike: an intellect check against a
+                 threshold that gets harder the more you have had. -->
+            ($intellect_check:"bae poker spike check", (5 * _bae_threshold) + (10 * (safeget:$character,"alcohol status","number",0)))
+        ]
+        (link:"Drink it")[
+            (replace:?text)[(display:"bae poker spike occurs")]
+        ]
+    </div>]<text|
+}
+
+:: bae poker spike check
+{
+    (if:$result is "pass")[
+        (display:"bae poker spike avoided")
+    ](else:)[
+        (replace:?text)[
+            You look at the glass. It looks like a glass.(nl:2)
+            (display:"bae poker spike occurs")
+        ]
+    ]
+}
+
+
+:: bae poker spike avoided
+{
+    (set:$spike_context to "bar")
+    (display:"dynamic spike pressure avoid")
+    (replace:?text)[
+        There is a thread of something still dissolving near the bottom, turning
+        slowly in the light.(nl:2)
+
+        Bruce is not watching the glass. He is watching the door, and the girls,
+        and his own cards, in about that order.(nl:2)
+
+        <!-- Spotting it used to end here, which made the intellect check pay
+             out in nothing happening. Now it opens the swap. -->
+        <div class='options'>
+            (link:"Swap the glasses")[
+                (replace:?text)[(display:"bae poker swap attempt")]
+            ]
+            (link:"Just push it away")[
+                (replace:?text)[
+                    You push the glass into the middle of the table without a
+                    word. Bruce looks at it, then at you, and laughs like it was
+                    a joke you both told together.(nl:2)
+
+                    "Worth a try," he says.
+
+                    <div class='options'>
+                        (link:"Sit back down")[
+                            (set:$bae_poker_grant to "")
+                            (cs:"bae poker table")
+                        ]
+                    </div>
+                ]
+            ]
+        </div>
+    ]
+}
+
+
+:: bae poker swap attempt
+{
+    <!-- Charm, not intellect: spotting it was the smart part, getting away with
+         it is the brazen part. A woman with no clothes on has an easier time
+         holding a man's eyes somewhere other than his drink, so that is where
+         the bonus lives. -->
+    (set:_bae_diff to 70)
+    (if:(is_fem:) and (is_nude:))[(set:_bae_diff to it - 25)]
+    (if:(is_bim:))[(set:_bae_diff to it - 5)]
+
+    You are going to have to give him something else to look at.(nl:2)
+
+    (if:(is_fem:) and (is_nude:))[
+        Which, as it happens, you are not short of tonight.(nl:2)
+    ]
+
+    ($charm_check:"bae poker swap result", _bae_diff)
+}
+
+
+:: bae poker swap result
+{
+    (if:$result is "pass")[
+        (display:"bae poker swap success")
+    ](else:)[
+        (display:"bae poker swap caught")
+    ]
+}
+
+
+:: bae poker swap success
+{
+    <!-- Base's own pill-taking prose is written for the bet loss: a crowd, two
+         men pinning his arms, "a bet's a bet". None of that fits a quiet swap,
+         so the prose is ours and only the STATE is base's, copied from
+         `bar bruce xchange bet he takes` so his timer, events and memory all
+         land exactly as they would have. The transformation scene itself is
+         base's and is handed straight over. -->
+    (set:_bruce_pill_select to "Bimbo")
+
+    (replace:?text)[
+        You lean in to say something that does not matter, and while he is
+        deciding whether you meant it, the two glasses change places.(nl:2)
+
+        It is not even difficult. He is a man who has never once considered that
+        the trick might go the other way.(nl:2)
+
+        Bruce picks his drink up without looking at it, still talking, and
+        finishes half of it in one go.(nl:2)
+
+        (if:(is_bim:))[
+            ($bimbo:[You did that. YOU did that. Okay you are actually really
+            proud of yourself right now.])(nl:2)
+        ]
+
+        He puts the glass down. He stops talking.(nl:2)
+
+        "...what," he says, "was in that."
+
+        <div class='options'>
+            (link:"Watch it happen")[
+                (set:$bruce's "pill taken" to _bruce_pill_select)
+                (set:$bruce's "pill timer" to (cond:
+                    $pills_db contains _bruce_pill_select,
+                    (twist: "min_length" of _bruce_pill_select of $pills_db, "max_length" of _bruce_pill_select of $pills_db),
+                    4
+                ))
+                (remember:"bruce revenge",500,"bruce","none","bruce gave pill")
+                (unless:$global_events contains "bruce give pill")[
+                    (set:$global_events to it + (a:"bruce give pill"))
+                ]
+                (set:$bae_poker_swapped to 1)
+                (achievement:"bae_poker_turned_the_glass")
+                <!-- Base's own transformation scene ends with Bree storming
+                     out of the bar, which orphaned the whole poker session:
+                     the player was dumped back in the bar with their buy-in
+                     paid, their chips still on the table and the night used
+                     up. Winning the hardest play in the feature cost you your
+                     money. Ours keeps her in the chair. -->
+                (cs:"bae poker swap transform")
+            ]
+        </div>
+    ]
+}
+
+:: bae poker swap transform
+{
+    (set:$style to "bae poker")
+    (pic:"npc/guys/bruce/female/bimbo/bar.jpg","right")
+
+    It starts in his shoulders. He is halfway through telling the table
+    something about the chairs when the sentence goes wrong in his mouth, and
+    then his voice goes wrong, and then he stops trying to finish it.(nl:2)
+
+    Nobody deals. Everybody watches. Bruce grips the edge of the table with
+    both hands as the muscle goes out of his arms, and the shirt that fit him
+    fine ten seconds ago stops fitting him at all. Something gives at the
+    third button and the whole front of it opens.(nl:2)
+
+    "Oh," he says, in a voice that is not his. Then, quieter, in a voice that
+    is even less his: "oh, no."(nl:2)
+
+    Hair comes down past her shoulders in a slow brown weight. She puts a hand
+    up to it, and then to her chest, and then she stops touching herself
+    entirely because the whole room is looking.(nl:2)
+
+    "It's Bree," she says, to nobody, before anybody has asked. The name
+    arrives out of the same nowhere the rest of it did, and she looks
+    furious about knowing it.(nl:2)
+
+    <!-- Base rewrites the relationship name at this point too, so a later
+         scene calls her Bree rather than Bruce. -->
+    (if:$relationships contains "bruce")[
+        (set:("bruce" of $relationships)'s name to "Bree")
+    ]
+
+    <!-- Retag the seat for the rest of tonight. `bae poker seat` already does
+         all of this at sit-down time for a Bruce who was dosed BEFORE the
+         game; this is the same conversion for a Bruce dosed at the table.
+         Guarded on length: (range:1,0) counts DOWN and would index an empty
+         array. -->
+    (set:_bae_bi to 0)
+    (if:$bae_poker_ids's length > 0)[
+        (for:each _bae_k, ...(range:1,$bae_poker_ids's length))[
+            (if:$bae_poker_ids's (_bae_k) is "bruce")[(set:_bae_bi to _bae_k)]
+        ]
+    ]
+    (if:_bae_bi > 0)[
+        (set:$bae_poker_names's (_bae_bi) to "Bree")
+        (set:$bae_poker_kinds's (_bae_bi) to "girl")
+        (set:$bae_poker_persons's (_bae_bi) to "bimbo")
+        (set:$bae_poker_pics's (_bae_bi) to "npc/guys/bruce/female.jpg")
+    ]
+    <!-- The seat inside the saved session is JSON, which Twee cannot edit.
+         The table's own script converts it on the next mount and clears this,
+         exactly the way a strip re-buy is decided here and paid there. -->
+    (set:$bae_poker_bree to 1)
+
+    She does not leave. That is the part the crowd is not expecting, and
+    judging by her face it is not what she expected either. She looks at the
+    door, and then at the stack of chips in front of her, and the chips win.(nl:2)
+
+    She drops back into her chair, drags the stack in with one forearm, and
+    pushes her hair out of her face with the back of her wrist.(nl:2)
+
+    "Nobody," she says, "is going anywhere. You're all still in a hand with
+    me."(nl:2)
+
+    Her voice climbs about half an octave over the sentence, which does not
+    help, and she hears it happen, which helps even less.(nl:2)
+
+    <div class='options'>
+        (link:"Deal")[
+            (set:$bae_poker_grant to "")
+            (cs:"bae poker table")
+        ]
+    </div>
+}
+
+
+:: bae poker swap caught
+{
+    (replace:?text)[
+        You get a hand to the glass and Bruce's eyes come straight back to the
+        table, because of course they do.(nl:2)
+
+        "Uh uh." He slides it back in front of you, unhurried, and taps the rim
+        twice. "That one's yours, sweetheart."(nl:2)
+
+        He does not look away again.
+
+        <div class='options'>
+            (link:"Leave it where it is")[
+                (set:$bae_poker_grant to "")
+                (cs:"bae poker table")
+            ]
+            (link:"Drink it anyway")[
+                (replace:?text)[(display:"bae poker spike occurs")]
+            ]
+        </div>
+    ]
+}
+
+
+:: bae poker spike occurs
+{
+    <!-- The real payload, the same chain the bar's own spike runs: pressure,
+         pill selection, then the transformation. Fired through the pill_spiked
+         tag so anything else listening for a spiking still hears it. -->
+    {($passage_tags:"pill_spiked")}
+    (set:$today_events to it + (a:"spiked"))
+    (set:$bae_poker_spikeable to 0)
+
+    You drink it. It tastes of nothing much, and then it tastes of warmth.(nl:2)
+
+    (set:$spike_context to "bar")
+    (display:"dynamic spike pressure hit")
+    (display:"dynamic spike select pill")
+
+    <!-- `take pill` displays $take_card_disabled itself when the transformation
+         finishes and then clears it, which is how the bar's own spike continues.
+         Adding a link here as well rendered the finish passage twice. -->
+    (set:$take_card_disabled to "bae poker spike finish")
+    (display:"spike transform")
+}
+
+:: bae poker spike finish
+{
+    (set:$style to "bae poker")
+    (pic:'places/bar/wide vignette.jpg')
+
+    Bruce has not stopped grinning since you sat back down, and the chair is
+    suddenly the wrong shape for you.(nl:2)
+
+    (if:$bae_poker_stripped)[
+        You were already playing with nothing on. It is a different thing to be
+        playing with nothing on now.(nl:2)
+    ]
+
+    "Deal," Bruce says, delighted with himself. "You're still in, sweetheart."
+
+    <div class='options'>
+        (link:"Deal")[
+            (set:$bae_poker_grant to "")
+            (cs:"bae poker table")
+        ]
+    </div>
+}
+
+
+:: bae poker boilover
+{
+    <!-- Arousal is a 0-10 bar and you let it reach the top while sitting there
+         with nothing on. Reached only by NOT spending it, which is the whole
+         point of the Steady yourself option. -->
+    (set:$style to "bae poker")
+    (pic:'places/bar/wide vignette.jpg')
+
+    You have been holding very still for a while now, and it stops working.(nl:2)
+
+    It goes through you at the table, in the chair, with your cards face down in
+    front of you and three people close enough to hear exactly what noise you
+    make. There is nowhere to put your face.(nl:2)
+
+    (if:(is_bim:))[
+        ($bimbo:[Oh. OH. Okay that just HAPPENED and everyone saw and you
+        cannot even be embarrassed about it because it was so good.])(nl:2)
+    ]
+
+    (if:(is_exhib:))[
+        Somebody laughs. Somebody else does not, and is just watching. You come
+        down slowly and find you are not remotely sorry.(nl:2)
+        (gain_arousal:1)
+    ](else:)[
+        Nobody says anything for a moment, which is worse than if they had.
+        Then the dealing carries on around you like weather.(nl:2)
+        (gain_arousal:-6)
+    ]
+
+    <b>You are sitting the next hand out.</b>
+
+    <div class='options'>
+        (link:"Get your breath back")[
+            (set:$bae_poker_sitout to 1)
+            (set:$bae_poker_grant to "")
+            (cs:"bae poker table")
+        ]
+    </div>
+}
+
+:: bae poker round
+{
+    <!-- An ordinary round, served inside the table's (live:) hook, so it must
+         not change the screen. A SPIKED drink is not handled here at all: it
+         fires the "spiked" event and gets its own scene, because the player
+         has to be given the chance to notice it. -->
+
+    <!-- One beer is 1.4 units. Counted in tenths and divided, because 1.4 in
+         floating point prints back as 1.4000000000000001 in the notification. -->
+    (set:$gain to 14/10)
+    (display:"drink alcohol")
+
+    (set:$bae_poker_drink_from to "")
+    (set:$bae_poker_rounds to $bae_poker_rounds + 1)
+}
+
+
+:: bae poker headsup bruce female
+{
+    <!-- Bruce's masculinity stake means nothing to a player who is already
+         female, so the deal inverts: she earns the stake up front rather than
+         paying a forfeit for losing, and how well she does decides whether he
+         pays out at all. -->
+    (set:$style to "bae poker")
+    (if:$bae_poker_last_pic is not "")[(display:"bae poker imgstyle")(pic:$bae_poker_last_pic,"right squared",(dm:"class","bae-pk-natural"))](else:)[(pic:'places/bar/wide vignette.jpg')]
+
+    You are out of chips and there is one man left across the table, and he has
+    been enjoying this for a while now.(nl:2)
+
+    "Don't get up," Bruce says. "Sit down. I'll stake you."(nl:2)
+
+    He counts a stack off his own pile, then leaves his hand flat on top of it
+    and pushes his chair back from the table a little way.(nl:2)
+
+    "Under here. That's the price. You do that properly and this," he taps the
+    stack, "is yours to lose all over again."(nl:2)
+
+    "And if you're not impressed?"(nl:2)
+
+    "Then you've had a wasted evening and so have I." He shrugs. "Your call.
+    Nobody's holding your chair."
+
+    <div class='options'>
+        (link:"Get under the table")[
+            (cs:"bae poker bj scene")
+        ]
+        (link:"Leave it. You're done.")[
+            (set:$bae_poker_result to "lost")
+            (cs:"bae poker cashout")
+        ]
+    </div>
+}
+
+
+:: bae poker bj scene
+{
+    <!-- Uses the base transactional blowjob system rather than a hand-written
+         scene. The entry contract is small and is exactly what `call the
+         father` uses: fill $blowjob with a load and a result passage, then
+         (cs:) the initializer. It hands back by setting
+         $blowjob's "satisfaction" and calling the result passage. -->
+    (set:$style to "bae poker")
+
+    (set:$npc_to_load to "bruce")
+    (display:"load npc male")
+    (set:$npc's "gender" to "male")
+    (display:"npc screen update")
+
+    (pic:'places/bar/wide vignette.jpg')
+
+    The felt is level with your eyes. From down here the room is mostly chair
+    legs and somebody's abandoned jacket, and above you Bruce is still holding
+    his cards like the game is the thing that is happening.(nl:2)
+
+    <!-- ($bimbo:) draws the thought bubble and checks nothing itself. -->
+    (if:(is_bim:))[
+        ($bimbo:[Okay but he is not even watching properly and that is kind of
+        the whole problem, isn't it? You could make him watch.])(nl:2)
+    ]
+
+    (if:(is_exhib:))[
+        The door is not locked. Anyone could come through it looking for the
+        toilets, and the thought lands somewhere low and warm rather than
+        anywhere sensible.(nl:2)
+        (gain_arousal:2)
+    ]
+
+    <div class='options'>
+        (link:"Get on with it")[
+            <!-- The initializer dispatches on $character's "id" with no guard
+                 of its own, so check the variant exists first. A pill-female
+                 player is one of the ten presets and will resolve; anything
+                 stranger falls back rather than erroring inside base. -->
+            (if:(exists:"blowjob transactional initialize " + (text:$character's "id")))[
+                (set:$blowjob to (dm:
+                    "load","normal",
+                    "result passage","bae poker bj result"
+                ))
+                (cs:"blowjob transactional initialize")
+            ](else:)[
+                (set:$blowjob to (dm:"satisfaction",1))
+                (cs:"bae poker bj result")
+            ]
+        ]
+    </div>
+}
+
+
+:: bae poker bj result
+{
+    <!-- The transactional system scores -2 to +3, NOT the 0-10 scale the girl
+         sex engine uses, and its own label for 1 is literally SATISFIED. So
+         "satisfied or higher" is >= 1, and that is the payout line. -->
+    (set:_bae_sat to (safeget:$blowjob,"satisfaction",0))
+    (set:$style to "bae poker")
+    (pic:'places/bar/wide vignette.jpg')
+
+    (if:_bae_sat >= 1)[
+        He is quiet for a moment afterwards, which from Bruce is close to
+        applause.(nl:2)
+
+        "Okay," he says. "Okay. Sit up." The stack comes across the felt and
+        stops in front of your chair.(nl:2)
+
+        "Deal them."
+
+        <div class='options'>
+            (link:"Sit back up")[
+                (set:$bae_poker_forfeit to "")
+                (set:$bae_poker_grant to "pc")
+                (cs:"bae poker table")
+            ]
+        </div>
+    ](else:)[
+        He pats the top of your head twice, which is somehow worse than
+        anything he could have said, and pulls his chair back in.(nl:2)
+
+        "Yeah," he says. "No." The stack goes back onto his own pile without
+        him looking at it. "Nice try though."(nl:2)
+
+        You are out of chips and out of the game.
+
+        <div class='options'>
+            (link:"Get up")[
+                (set:$bae_poker_result to "lost")
+                (cs:"bae poker cashout")
+            ]
+        </div>
+    ]
+}
+
+
+:: bae poker headsup girl
+{
+    (set:$style to "bae poker")
+    (set:$bae_poker_result to "lost")
+    (if:$bae_poker_last_pic is not "")[(display:"bae poker imgstyle")(pic:$bae_poker_last_pic,"right squared",(dm:"class","bae-pk-natural"))](else:)[(pic:'places/bar/wide vignette.jpg')]
+
+    (set:_bae_her to (cond:$bae_poker_last_name is not "", $bae_poker_last_name, $bae_poker_names's 1st))
+
+    Your last chips go across the table, and that is the game.(nl:2)
+
+    (print:_bae_her) stacks them without gloating, which you appreciate more
+    than you expected to, and counts your buy-in out of the pile.(nl:2)
+
+    "Good game," she says. "Genuinely. You had me for a while there."
+
+    <div class='options'>
+        (link:"Get your clothes")[(cs:"bae poker cashout")]
+    </div>
+}
+
+
+:: bae poker headsup bruce
+{
+    (set:$style to "bae poker")
+    (if:$bae_poker_last_pic is not "")[(display:"bae poker imgstyle")(pic:$bae_poker_last_pic,"right squared",(dm:"class","bae-pk-natural"))](else:)[(pic:'places/bar/wide vignette.jpg')]
+
+    You are out of chips and there is one man left across the table, and he
+    is already smiling.(nl:2)
+
+    "Don't get up," Bruce says. "Sit down, sit down. I'll stake you."(nl:2)
+
+    He counts a stack off his own pile and rests his hand on top of it.(nl:2)
+
+    "You know what I want. One of these," and he taps his jacket pocket,
+    where the pill is, "against everything on this table. We keep playing
+    till one of us is done. You knock me out, you keep the lot and I never
+    mention it again."(nl:2)
+
+    "And if you knock *me* out?"(nl:2)
+
+    "Then you take the pill." He shrugs, still smiling. "Your call. Nobody's
+    holding your chair."
+
+    <div class='options'>
+        (link:"Take the stake")[
+            (set:$bae_poker_forfeit to "bruce")
+            (set:$bae_poker_grant to "pc")
+            (cs:"bae poker table")
+        ]
+        (link:"Leave it. You're done.")[
+            (set:$bae_poker_result to "lost")
+            (cs:"bae poker cashout")
+        ]
+    </div>
+}
+
+
+:: bae poker headsup dredd
+{
+    (set:$style to "bae poker")
+    (if:$bae_poker_last_pic is not "")[(display:"bae poker imgstyle")(pic:$bae_poker_last_pic,"right squared",(dm:"class","bae-pk-natural"))](else:)[(pic:'places/bar/wide vignette.jpg')]
+
+    Your last chips go across the felt. Dredd looks at them, and then at you,
+    for slightly too long.(nl:2)
+
+    "Sit down," he says. "I'm not done taking your money, and you've got
+    nothing left to give me. That's a bad combination for both of us."(nl:2)
+
+    He pushes a stack into the middle of the table with two fingers.(nl:2)
+
+    "So here's the deal. That's yours. We play on until one of us is out. You
+    win, you keep the table and we shake hands like gentlemen."(nl:2)
+
+    "And if I lose?"(nl:2)
+
+    "Then you dance for my boys." He says it the way he would quote a price
+    on a car. "Take it or leave it. I'm easy either way."
+
+    <div class='options'>
+        (link:"Take the stake")[
+            (set:$bae_poker_forfeit to "dredd")
+            (set:$bae_poker_grant to "pc")
+            (cs:"bae poker table")
+        ]
+        (link:"Leave it. You're done.")[
+            (set:$bae_poker_result to "lost")
+            (cs:"bae poker cashout")
+        ]
+    </div>
+}
+
+
+:: bae poker forfeit due
+{
+    (set:$style to "bae poker")
+    (set:$bae_poker_result to "lost")
+    (pic:'places/bar/wide vignette.jpg')
+
+    (if:$bae_poker_forfeit is "bruce")[
+        The last hand goes the way you knew it was going the moment you saw
+        the river.(nl:2)
+
+        Bruce does not whoop, which is the worst part. He just reaches into
+        his jacket and puts the pill down on the felt between you, next to
+        the chips that used to be yours.(nl:2)
+
+        "Deal's a deal, champ."
+
+        <div class='options'>
+            (link:"Pick it up")[
+                (display:"bae poker redress")
+                (remember:"bet masculinity",1,"bruce","none","lost the bet")
+                <!-- Clear the flag BEFORE handing over, exactly as the six
+                     picker games do: the base route reads it on the way in. -->
+                (set:$xchange_bet to "false")
+                (cs:"bar bruce xchange bet take offer resistance")
+            ]
+        </div>
+    ](else:)[
+        The last hand goes across the table and Dredd counts it twice, which
+        he does not need to do.(nl:2)
+
+        "Right," he says, standing and buttoning his jacket. "Let's talk
+        about how you're paying me."(nl:2)
+
+        You already know. You agreed to it in front of witnesses about forty
+        minutes ago.
+
+        <div class='options'>
+            (link:"Follow him")[
+                (display:"bae poker redress")
+                (set:$bar_dance's "debt" to $bae_poker_buyin)
+                (set:$bar_dance's "reason" to "debt")
+                (set:$select to "dredd")
+                (set:$npc_to_load to "dredd")
+                (display:"load npc male")
+                (set:$npc's "gender" to "male")
+                (display:"npc screen update")
+                (cs:"bar dance debt intro")
+            ]
+        </div>
+    ]
+}
+
+
+:: bae poker win
+{
+    (set:$style to "bae poker")
+    (set:$bae_poker_result to "won")
+    (pic:'places/bar/wide vignette.jpg')
+
+    The last of them pushes their chips across, and there is nobody left to
+    deal to.(nl:2)
+
+    (if:$bae_poker_forfeit is "bruce")[
+        Bruce leans back and laughs at the ceiling.(nl:2)
+        "Yeah, alright. *Alright.*" He pats his jacket pocket, then takes his
+        hand away from it. "That stays where it is. You earned that."(nl:2)
+        <b>The bet is off.</b> You keep everything on the table.(nl:2)
+        (achievement:"bae_poker_beat_the_pill")
+    ](else-if:$bae_poker_forfeit is "dredd")[
+        Dredd looks at the empty felt in front of him for a long moment.(nl:2)
+        "Huh," he says, and that is the entire speech. He waves a hand at the
+        stage door like he is dismissing it. "Forget it. Take your money."(nl:2)
+        <b>You are not dancing tonight.</b> You keep everything on the table.(nl:2)
+        (achievement:"bae_poker_beat_the_debt")
+    ](else:)[
+        Somebody starts stacking the chairs. The man on the door finally looks
+        up from his crossword, and gives you a small nod that you decide to
+        take as respect.(nl:2)
+    ]
+
+    (if:$bae_poker_stripped)[
+        You collect your clothes off the back of the chair with as much
+        dignity as the situation allows, which is not very much, and it is
+        hard to care while you are this far up.(nl:2)
+    ]
+
+    (achievement:"bae_poker_table_winner")
+
+    <div class='options'>
+        (link:"Count it")[(cs:"bae poker cashout")]
+    </div>
+}
+
+
+:: bae poker cashout
+{
+    (set:$style to "bae poker")
+    (set:_bae_chips to $bae_poker_cashout)
+    (if:_bae_chips is not a num)[(set:_bae_chips to 0)]
+    (if:_bae_chips < 0)[(set:_bae_chips to 0)]
+
+    <!-- Walking away ahead still counts as beating the table for the purposes
+         of how the girls react to you. -->
+    (if:$bae_poker_result is "" or $bae_poker_result is "walked")[
+        (set:$bae_poker_result to (cond:_bae_chips > $bae_poker_buyin, "won", "lost"))
+    ]
+
+    (pic:'places/bar/wide vignette.jpg')
+
+    (if:_bae_chips > 0)[
+        You cash out (currency:_bae_chips) against a buy-in of
+        (currency:$bae_poker_buyin).(nl:2)
+        (if:_bae_chips > $bae_poker_buyin)[
+            <b>Up (currency:_bae_chips - $bae_poker_buyin) on the night.</b>(nl:2)
+        ](else-if:_bae_chips < $bae_poker_buyin)[
+            <b>Down (currency:$bae_poker_buyin - _bae_chips) on the night.</b>(nl:2)
+        ](else:)[
+            <b>Exactly even.</b> Hours of your life for precisely nothing.(nl:2)
+        ]
+        (gain_money:_bae_chips)
+    ](else:)[
+        You cash out nothing at all. The (currency:$bae_poker_buyin) you sat
+        down with is spread around the table in other people's stacks.(nl:2)
+    ]
+
+    (display:"bae poker relationships")
+
+    <!-- Redress LAST: the relationship pass above writes $select. -->
+    (display:"bae poker redress")
+
+    (display:"bae poker achievements")
+    (display:"refresh stats")
+
+    (display:"bae poker leave with")
+
+    <div class='options'>
+        (link:"Back to the bar")[
+            (set:$bae_poker_save to "")
+            (set:$bae_poker_event to "")
+            (set:$bae_poker_forfeit to "")
+            (set:$bae_poker_grant to "")
+            (display:"navigate to home location")
+        ]
+    </div>
+}
+
+
+:: bae poker leave with
+{
+    <!-- The night does not have to end at the cash-out screen. Any bar girl who
+         sat at the table can be walked out with, straight into the base game's
+         own bar-girl flow. `bar chat girl` is entered exactly the way base
+         enters it from a portrait click: set $select and $variant, plus the two
+         temps its picture line reads, then (cs:). Everything after that -
+         approachability, her mood, whether she is interested at all - is base's
+         call, not the mod's. -->
+    (if:$bae_poker_ids's length > 0)[
+        (set:_bae_any to false)
+        (for:each _bae_j, ...(range:1,$bae_poker_ids's length))[
+            <!-- Bree is seated as a girl so she plays like one, but she is
+                 still Bruce and there is deliberately no route into bed with
+                 her from the poker table. -->
+            (if:$bae_poker_kinds's (_bae_j) is "girl" and $bae_poker_ids's (_bae_j) is not "bruce")[
+                (set:_bae_any to true)
+            ]
+        ]
+
+        (if:_bae_any)[
+            (nl:1)The room is emptying out. Somebody is stacking the chairs.(nl:1)
+            <div class='options'>
+                (for:each _bae_k, ...(range:1,$bae_poker_ids's length))[
+                    (if:$bae_poker_kinds's (_bae_k) is "girl" and $bae_poker_ids's (_bae_k) is not "bruce")[
+                        (link:"Leave with " + $bae_poker_names's (_bae_k))[
+                            <!-- Derive the id from the LOOP BINDING inside the
+                                 hook. A (set:) temp assigned in the loop body
+                                 reads its last value by the time a click fires,
+                                 so every link would open the same girl while
+                                 the labels looked right. -->
+                            (set:_bae_gid to $bae_poker_ids's (_bae_k))
+
+                            (set:$bae_poker_save to "")
+                            (set:$bae_poker_event to "")
+                            (set:$bae_poker_forfeit to "")
+                            (set:$bae_poker_grant to "")
+
+                            (set:$select to _bae_gid)
+                            (set:_npc to _bae_gid)
+                            (set:$variant to 1)
+                            (set:_bargirl_var_path to "")
+                            (if:(exists:"bar girl variant " + (text:_bae_gid)))[
+                                (display:"bar girl variant " + (text:_bae_gid))
+                                (if:$variant > 1)[
+                                    (set:_bargirl_var_path to "/" + (text:$variant))
+                                ]
+                            ]
+                            (cs:"bar chat girl")
+                        ]
+                    ]
+                ]
+            </div>
+        ]
+    ]
+}
+
+
+:: bae poker relationships
+{
+    <!-- One nudge per girl who sat at the table, through the base pipeline.
+         Never dual-write relationship values by hand. -->
+    (set:_bae_won to $bae_poker_result is "won")
+    <!-- (range:1,0) counts DOWN and yields (a:1,0), which would index an empty
+         array. The length guard is load-bearing, not decoration. -->
+    (if:$bae_poker_ids's length > 0)[
+    (for:each _bae_i, ...(range:1,$bae_poker_ids's length))[
+        (if:$bae_poker_kinds's (_bae_i) is "girl")[
+            (set:$select to $bae_poker_ids's (_bae_i))
+            (display:"load npc")
+            (if:$found is "true")[
+                (set:$npc's "gender" to "female")
+                (display:"bar blackjack girl ensure relationship loaded")
+                (if:_bae_won)[
+                    (display:"bar blackjack girl relationship win")
+                ](else:)[
+                    (display:"bar blackjack girl relationship lose")
+                ]
+                (display:"bar reset relationship gains")
+            ]
+        ]
+    ]
+    ]
+}
+
+
+:: bae poker achievements
+{
+    (if:$bae_poker_naked_hands >= 5)[(achievement:"bae_poker_read_like_a_book")]
+    (if:$bae_poker_rounds >= 3)[(achievement:"bae_poker_house_rounds")]
+    (if:$bae_poker_stripped)[(achievement:"bae_poker_played_naked")]
+    (if:$bae_poker_buyin >= 2000)[(achievement:"bae_poker_high_roller")]
+    (if:$bae_poker_result is "won" and not $bae_poker_stripped)[
+        (achievement:"bae_poker_clean_sweep")
+    ]
+}

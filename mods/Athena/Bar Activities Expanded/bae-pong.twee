@@ -1,0 +1,866 @@
+:: bae pong start
+{
+    (display:"bar blackjack clear meters")
+
+    (set:_bae_girl to (npc:"gender") is "female")
+    (set:_bae_friendly to (_bae_girl and (is_fem:)))
+    (display:"bae settings init")
+    (set:_bae_id to (npc:"id"))
+
+    (set:$blackjack_params to (dm:
+        "challenge", (cond:
+            _bae_friendly, "Outdrink your bar buddy!",
+            _bae_girl, "Win the beer pong game!",
+            "Win the beer pong game!"
+        ),
+        "near victory", "dynamic",
+        "near defeat", "dynamic",
+        "difficulty", (cond:_bae_girl, "easy", "medium"),
+        "npc", "enabled",
+        "type", "pong",
+        "victory", (cond:
+            _bae_friendly, "Bragging rights, secured!",
+            _bae_girl, "Last cup standing!",
+            "Good arm!"
+        ),
+        "defeat", (cond:
+            _bae_friendly, "She drinks you under the table.",
+            _bae_girl, "She got you this time.",
+            "Shit..."
+        ),
+        "good icon", (cond:_bae_friendly, "🤝", _bae_girl, "💘", "🍺"),
+        "bad icon", (cond:_bae_girl, "🍸", "🍺"),
+        "good action", (cond:_bae_friendly, "outdrink her", _bae_girl, "impress her", "win the game"),
+        "bad action", (cond:_bae_girl, "let her win", "lose the game"),
+
+        "skill check", "fitness",
+        "skill check difficulty", (cond:
+            _bae_id is "dredd", 110,
+            _bae_id is "bruce", 100,
+            _bae_girl, 90,
+            95
+        ),
+
+        "result passage", "bae pong result",
+        "backdrop", "places/bar/wide vignette.jpg"
+    ))
+
+    (if:_bae_id is "dredd")[
+        (set:$xchange_bet to "false")
+    ]
+
+    (cs:"bae pong initialize")
+}
+
+
+:: bae pong initialize
+{
+(set:$bae_pong_state to "loading")
+(set:$bae_pong_cups_lost to 0)
+(set:$bae_pong_redeemed to false)
+(set:$style to "bae pong")
+
+(set:_bae_id to (npc:"id"))
+(set:_bae_girl to (npc:"gender") is "female")
+(set:_bae_traits to (cond:_bae_girl, (npc:"traits"), (a:)))
+
+(set:_bae_opp_sigma to 60)
+(set:_bae_opp_lucky to 0)
+
+(if:_bae_id is "bruce")[
+    (set:_bae_opp_sigma to 46)
+](else-if:_bae_id is "dredd")[
+    (set:_bae_opp_sigma to 40)
+](else-if:_bae_traits contains "bimbo")[
+    (set:_bae_opp_sigma to 85)
+    (set:_bae_opp_lucky to 8)
+](else-if:_bae_traits contains "sporty")[
+    (set:_bae_opp_sigma to 48)
+](else-if:_bae_traits contains "bitch")[
+    (set:_bae_opp_sigma to 56)
+](else-if:_bae_traits contains "nerdy")[
+    (set:_bae_opp_sigma to 58)
+](else-if:_bae_traits contains "slut")[
+    (set:_bae_opp_sigma to 58)
+](else-if:_bae_traits contains "kind")[
+    (set:_bae_opp_sigma to 66)
+](else-if:_bae_traits contains "religious")[
+    (set:_bae_opp_sigma to 66)
+]
+
+(set:$bae_pong_config to (dm:
+    "fitness", (cond:$bae_pong_penalties is "Beer Pong: No Penalties", 10, (get_fitness:)),
+    "drink", (cond:$bae_pong_penalties is "Beer Pong: No Penalties", 0, (safeget:$character,"alcohol status","number",0)),
+    "no penalties", (cond:$bae_pong_penalties is "Beer Pong: No Penalties", 1, 0),
+    "opp name", (cond:_bae_girl, (npc:"name"), _bae_id is "bruce", "Bruce", _bae_id is "dredd", "Dredd", (npc:"name")),
+    "opp sigma", _bae_opp_sigma,
+    "opp lucky", _bae_opp_lucky
+))
+
+<style id="bae-pong-inline-style">
+  #baepongheader {
+    width: 100%;
+    text-align: center;
+    padding: 0.3em 0 0.5em 0;
+    position: relative;
+    z-index: 3;
+    font-size: 1.1em;
+  }
+  #baepongscreen {
+    position: relative;
+    width: 100%;
+    /* A pong table is long: give it height. The canvas scales uniformly, so
+       any pane shape is safe, but taller means bigger cups. */
+    aspect-ratio: 3 / 4;
+    max-height: 70vh;
+    min-height: 30vh;
+    overflow: hidden;
+    border: 0 !important;
+    border-radius: var(--border-radius-xcl-sm);
+    background:
+      radial-gradient(circle at 50% 40%, rgba(38, 28, 20, 0.95) 0%, rgba(18, 13, 10, 0.98) 70%, rgba(10, 8, 6, 1) 100%);
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  /* tw-hook containing-block trap: see the darts screen and the vault gotcha. */
+  #baepongscreen > tw-hook {
+    position: static;
+  }
+  #baeponggame {
+    position: absolute;
+    inset: 0;
+  }
+  #baepongscreen canvas.bae-pong-canvas {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+    background: transparent !important;
+    touch-action: none;
+  }
+</style>
+
+<div id="baepongheader">
+    <mark>|challenge_text>[(print:$blackjack_params's "challenge")]</mark>
+</div>
+
+<div id="baepongscreen">[]<game_screen|</div>
+
+<div class="xp-display-slot">|xp_display>[]</div>
+
+<div class='options'>[]<score|</div>
+
+(replace:?right_options)[{
+    <div id="bae-pong-instructions" class='shadow'>(if:$mobile_mode is "Real Time Minigames: Disabled")[(Real Time Minigames are Disabled.)](else:)[Six cups a side, one throw each. The sight drifts over their cups, so pick your moment and click or tap to lob. Every cup of yours they sink is a drink you actually swallow(if:$bae_pong_penalties is "Beer Pong: No Penalties")[, though tonight it is not touching your aim: Fitness and drink are switched off for beer pong in the mod options](else:)[, and the drink throws worse than you do](print:".") Lose your last cup and you get one redemption shot to force overtime.]</div>
+
+    (if:_bae_id is "bruce" and (is_male:) and ($xchange_bet is "true" or $xchange_bet is "match"))[
+        <div class='shadow'>(display:"bae bruce pong stakes line")</div>
+    ]
+
+    <div id='baebeginpong'>|enter>[
+        (unless:$mobile_mode is "Real Time Minigames: Disabled")[
+            (display:"bae pong setup")
+            (link:"Play beer pong")[(display:"bae pong begin")]
+        ]
+    ]</div>
+
+    (display:"blackjack skill check link")
+
+    (if:$minigame_skip is "Skippable Minigames: On")[
+        (link:"Skip (win)")[
+            (replace:?right_options)[]
+            (set:$result to "pass")
+            (cs:$blackjack_params's "result passage")
+        ]
+        (link:"Skip (lose)")[
+            (replace:?right_options)[]
+            (set:$result to "fail")
+            (cs:$blackjack_params's "result passage")
+        ]
+    ]
+}]
+}
+
+
+:: bae bruce pong stakes line
+{
+    (twirl:
+        "\"Every cup you drink brings you closer to a training bra, sweetheart. Drink up.\"",
+        "\"I like this game. You lose either way: sober enough to remember it, or drunk enough to enjoy it.\"",
+        "\"Six cups between you and a whole new wardrobe.\"",
+        "\"The beer's on me. The pill's on you. Fair trade.\"",
+        "\"Pace yourself, man. You'll want steady hands for all those bra clasps.\""
+    )
+}
+
+
+:: bae pong setup
+{
+    (live:0.5s)[
+        (replace:?game_screen)[
+            <div id="baeponggame"></div>
+        ]
+        {
+            (display:"bae pong javascript")
+        }
+        (stop:)
+    ]
+}
+
+
+:: bae pong javascript
+{<script after>
+(function () {
+  'use strict';
+  try {
+
+  var H = window.XLowe || window.Harlowe;
+  if (!H || typeof H.variable !== 'function') { return; }
+
+  // ------- config ------------------------------------------------------------
+  function cfgGet(key, dflt) {
+    try {
+      var m = H.variable('$bae_pong_config');
+      if (m && typeof m.get === 'function' && m.has(key)) { return m.get(key); }
+    } catch (e) {}
+    return dflt;
+  }
+
+  var FITNESS = Math.max(1, Math.min(10, Number(cfgGet('fitness', 5)) || 5));
+  var DRINK0 = Math.max(0, Math.min(5, Number(cfgGet('drink', 0)) || 0));
+  var NO_PENALTY = Number(cfgGet('no penalties', 0)) === 1;
+  var OPP = {
+    name: String(cfgGet('opp name', 'Your opponent')),
+    sigma: Number(cfgGet('opp sigma', 60)) || 60,   // per-mille of table width
+    lucky: Number(cfgGet('opp lucky', 0)) || 0
+  };
+
+  var CUPS = 6;
+
+  // Table coordinate space, UNIFORMLY scaled to pixels (1.0 wide x 1.4 long,
+  // origin at centre). 1.1.1: the first cut measured cup radius in width-units
+  // and row spacing in height-units, so on any non-square canvas the rows
+  // collided. Everything here is one unit system now, drawn through tp().
+  var HALF_W = 0.5, HALF_L = 0.7;
+  var CUP_R = 0.075;
+  var CUP_DX = CUP_R * 2.16;    // between cup centres across a row
+  var CUP_DY = CUP_R * 1.95;    // between rows (triangle packing, visible gap)
+  var RACK_BACK = 0.56;         // |y| of the back row of each rack
+  var WOBBLE_PER_DRINK = 0.24;  // both sides get sloppier per cup drunk
+
+  function gauss() {
+    var u = 0, v = 0;
+    while (u === 0) { u = Math.random(); }
+    while (v === 0) { v = Math.random(); }
+    return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+  }
+
+  // ------- state -------------------------------------------------------------
+  var mount = document.getElementById('baeponggame');
+  if (!mount) { return; }
+  var screenEl = document.getElementById('baepongscreen') || mount.parentNode;
+
+  var canvas = document.createElement('canvas');
+  canvas.className = 'bae-pong-canvas';
+  mount.appendChild(canvas);
+  var ctx = canvas.getContext('2d');
+
+  var view = { w: 0, h: 0, dpr: 1, scale: 100, ox: 0, oy: 0 };
+  var rafId = 0;
+  var destroyed = false;
+  var timeouts = [];
+
+  // cups: {x, y, live} in normalized units (x 0..1 across, y 0..1 down)
+  var oppCups = [];
+  var myCups = [];
+  var phase = 'idle';       // idle | player | flight | npc | over
+  var myDrinks = 0;         // cups I was forced to drink (they hit mine)
+  var oppDrinks = 0;        // cups they drank (I hit theirs)
+  var myRedeemUsed = false;
+  var oppRedeemUsed = false;
+  var pendingRedemption = null;  // 'you' | 'opp' | null
+  var aim = { x: 0, y: -0.42 };
+  var phases4 = [Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28];
+  var ball = null;          // {x1,y1,x2,y2,t0,dur,mine,hitCup}
+  var toast = null;
+  var pointerSeen = false;
+
+  function later(fn, ms) {
+    var id = setTimeout(function () {
+      if (!destroyed) { try { fn(); } catch (e) {} }
+    }, ms);
+    timeouts.push(id);
+  }
+
+  function rackCups(side, count) {
+    // Triangle 3-2-1 (or fewer), rows marching from the back rail toward the
+    // middle of the table. 'opp' racks in negative y, 'you' in positive.
+    var cups = [];
+    var rows = count >= 6 ? [3, 2, 1] : (count >= 3 ? [2, 1] : [1]);
+    var placed = 0;
+    var dir = side === 'opp' ? 1 : -1;
+    var yBase = side === 'opp' ? -RACK_BACK : RACK_BACK;
+    for (var r = 0; r < rows.length && placed < count; r++) {
+      var n = rows[r];
+      for (var j = 0; j < n && placed < count; j++) {
+        cups.push({
+          x: (j - (n - 1) / 2) * CUP_DX,
+          y: yBase + dir * r * CUP_DY,
+          live: true
+        });
+        placed++;
+      }
+    }
+    return cups;
+  }
+
+  function liveCups(cups) {
+    var out = [];
+    for (var i = 0; i < cups.length; i++) { if (cups[i].live) { out.push(cups[i]); } }
+    return out;
+  }
+
+  // ------- sound (synth only, guarded) ---------------------------------------
+  function synth(profile) {
+    try {
+      var mgr = window.xclAudioManager;
+      if (!mgr || typeof mgr.playSynth !== 'function') { return; }
+      profile.id = 'bae-pong-' + Math.floor(Math.random() * 100000);
+      mgr.playSynth(profile);
+    } catch (e) {}
+  }
+  function sfx(kind) {
+    if (kind === 'plunk') {
+      synth({ oscillators: [
+        { wave: 'sine', frequency: 420, frequencyEnd: 240, sweepTime: 0.07, gain: 0.5, attack: 0.002, peak: 0.26, sustain: 0.02, decay: 0.04, release: 0.08, duration: 0.15 }],
+        noiseLayers: [{ gain: 0.1, attack: 0.001, peak: 0.07, sustain: 0.01, duration: 0.04, release: 0.03, filterType: 'bandpass', filterFrequency: 900, filterQ: 0.8 }],
+        attack: 0.002, peak: 0.3, sustain: 0.02, decay: 0.04, release: 0.08, duration: 0.17, filterType: 'lowpass', filterFrequency: 2200, filterQ: 0.5 });
+    } else if (kind === 'rim') {
+      synth({ oscillators: [{ wave: 'triangle', frequency: 700, frequencyEnd: 500, sweepTime: 0.03, gain: 0.4, attack: 0.001, peak: 0.14, sustain: 0.006, decay: 0.02, release: 0.04, duration: 0.07 }],
+        attack: 0.001, peak: 0.16, sustain: 0.006, decay: 0.02, release: 0.04, duration: 0.08, filterType: 'lowpass', filterFrequency: 3600, filterQ: 0.4 });
+    } else if (kind === 'gulp') {
+      synth({ oscillators: [{ wave: 'sine', frequency: 180, frequencyEnd: 110, sweepTime: 0.12, gain: 0.4, attack: 0.004, peak: 0.16, sustain: 0.04, decay: 0.05, release: 0.1, duration: 0.22 }],
+        attack: 0.004, peak: 0.2, sustain: 0.04, decay: 0.05, release: 0.1, duration: 0.24, filterType: 'lowpass', filterFrequency: 1200, filterQ: 0.5 });
+    } else if (kind === 'win') {
+      synth({ oscillators: [
+        { wave: 'triangle', frequency: 660, frequencyEnd: 990, sweepTime: 0.1, gain: 0.5, attack: 0.003, peak: 0.3, sustain: 0.08, decay: 0.05, release: 0.14, duration: 0.3 }],
+        attack: 0.003, peak: 0.38, sustain: 0.1, decay: 0.05, release: 0.14, duration: 0.32, filterType: 'lowpass', filterFrequency: 4400, filterQ: 0.35 });
+    } else if (kind === 'lose') {
+      synth({ oscillators: [{ wave: 'sawtooth', frequency: 220, frequencyEnd: 160, sweepTime: 0.16, gain: 0.45, attack: 0.004, peak: 0.2, sustain: 0.08, decay: 0.05, release: 0.14, duration: 0.3 }],
+        attack: 0.004, peak: 0.26, sustain: 0.08, decay: 0.05, release: 0.14, duration: 0.32, filterType: 'lowpass', filterFrequency: 1400, filterQ: 0.5 });
+    }
+  }
+
+  // ------- aim ---------------------------------------------------------------
+  function playerWobble() {
+    // Starting drunkenness and in-match forced drinks weigh the same: the
+    // wobble the player watches IS the drink talking. Expressed in table
+    // units, so it scales against CUP_R rather than the canvas.
+    // With penalties off the cups still get drunk and still count toward the
+    // night's alcohol, they just stop steering the throw.
+    if (NO_PENALTY) { return 0.038; }
+    return 0.038 + 0.015 * (10 - FITNESS) + 0.018 * Math.min(8, DRINK0 + myDrinks);
+  }
+  function wobbleAt(t) {
+    var A = playerWobble();
+    return {
+      x: A * (0.55 * Math.sin(1.9 * t + phases4[0]) + 0.45 * Math.sin(3.1 * t + phases4[1])),
+      y: A * 0.7 * (0.55 * Math.cos(2.3 * t + phases4[2]) + 0.45 * Math.sin(2.7 * t + phases4[3]))
+    };
+  }
+  function oppSigmaNow() {
+    // sigma is authored in per-mille of table width; x1.36 keeps the old
+    // difficulty now that cups are drawn at the larger uniform radius.
+    return (OPP.sigma / 1000) * 1.36 * (1 + WOBBLE_PER_DRINK * oppDrinks);
+  }
+
+  // ------- turns -------------------------------------------------------------
+  function showToast(text, cls, ms) {
+    toast = { text: text, cls: cls || '', until: performance.now() + (ms || 1500) };
+  }
+
+  function syncState() {
+    try { H.variable('$bae_pong_cups_lost', myDrinks); } catch (e) {}
+  }
+
+  function endGame(won) {
+    phase = 'over';
+    showToast(won ? 'Last cup standing. The table is yours.' : 'Game over. Drink up.', won ? 'win' : 'lose', 2600);
+    sfx(won ? 'win' : 'lose');
+    syncState();
+    try { H.variable('$bae_pong_state', won ? 'won' : 'lost'); } catch (e) {}
+  }
+
+  function cupHitOf(cups, x, y) {
+    var best = null, bestD = CUP_R * 1.05;
+    for (var i = 0; i < cups.length; i++) {
+      if (!cups[i].live) { continue; }
+      var dx = cups[i].x - x, dy = cups[i].y - y;
+      var d = Math.sqrt(dx * dx + dy * dy);
+      if (d < bestD) { bestD = d; best = cups[i]; }
+    }
+    return best;
+  }
+
+  function nearestCupDist(cups, x, y) {
+    var best = Infinity;
+    for (var i = 0; i < cups.length; i++) {
+      if (!cups[i].live) { continue; }
+      var dx = cups[i].x - x, dy = cups[i].y - y;
+      var d = Math.sqrt(dx * dx + dy * dy);
+      if (d < best) { best = d; }
+    }
+    return best;
+  }
+
+  // 1.1.1: every miss used to read "Off the rim" even when the ball landed on
+  // another table. Describe the miss by how close it actually came.
+  function missLine(mine, dist, offTable) {
+    var who = mine ? '' : OPP.name + ' ';
+    if (offTable) {
+      return mine ? 'That one left the table entirely.' : who + 'throws it clean off the table.';
+    }
+    if (dist < CUP_R * 1.6) { return mine ? 'Off the rim.' : who + 'rattles the rim.'; }
+    if (dist < CUP_R * 3) { return mine ? 'Just wide.' : who + 'misses just wide.'; }
+    if (dist < CUP_R * 5.5) { return mine ? 'Nowhere near.' : who + 'misses badly.'; }
+    return mine ? 'You are not even throwing at the right cups now.' : who + 'is throwing at nothing.';
+  }
+
+  function throwBall(mine, tx, ty) {
+    phase = 'flight';
+    var sy = mine ? HALF_L * 0.95 : -HALF_L * 0.95;
+    ball = { x1: 0, y1: sy, x2: tx, y2: ty, t0: performance.now(), dur: 620, mine: mine, resolved: false };
+  }
+
+  function resolveFlight() {
+    var mine = ball.mine;
+    var cups = mine ? oppCups : myCups;
+    var landX = ball.x2, landY = ball.y2;
+    var hit = cupHitOf(cups, landX, landY);
+    ball = null;
+
+    if (hit) {
+      hit.live = false;
+      sfx('plunk');
+      later(function () { sfx('gulp'); }, 260);
+      if (mine) {
+        oppDrinks++;
+        showToast(OPP.name + ' drinks. ' + liveCups(oppCups).length + ' of their cups left.', 'win', 1600);
+      } else {
+        myDrinks++;
+        syncState();
+        showToast('You drink. That is ' + myDrinks + ' down the hatch.', 'lose', 1600);
+      }
+    } else {
+      var dist = nearestCupDist(cups, landX, landY);
+      var offTable = Math.abs(landX) > HALF_W || Math.abs(landY) > HALF_L;
+      if (dist < CUP_R * 1.6) { sfx('rim'); }
+      showToast(missLine(mine, dist, offTable), '', 1300);
+    }
+
+    // Redemption throws resolve FIRST: a redemption hit also removes an
+    // opponent cup, and letting the last-cup checks run before resolution let
+    // a mutual-last-cup chain overwrite a pending redemption.
+    if (pendingRedemption === 'you' && mine) {
+      pendingRedemption = null;
+      if (hit) {
+        try { H.variable('$bae_pong_redeemed', true); } catch (e) {}
+        myCups = rackCups('you', 1);
+        if (liveCups(oppCups).length === 0) {
+          // my redemption sank THEIR last cup: their turn to save the game
+          if (!oppRedeemUsed) {
+            oppRedeemUsed = true;
+            pendingRedemption = 'opp';
+            showToast('Sunk it! And that was their last cup. ' + OPP.name + ' throws for redemption.', 'win', 2200);
+            later(npcThrow, 1700);
+          } else {
+            later(function () { endGame(true); }, 1000);
+          }
+          return;
+        }
+        showToast('Sunk it! Overtime. You claw a cup back.', 'win', 2000);
+        later(npcThrow, 1500);
+      } else {
+        later(function () { endGame(false); }, 1000);
+      }
+      return;
+    }
+    if (pendingRedemption === 'opp' && !mine) {
+      pendingRedemption = null;
+      if (hit) {
+        oppCups = rackCups('opp', 1);
+        if (liveCups(myCups).length === 0) {
+          // their redemption sank MY last cup: my turn to save the game
+          if (!myRedeemUsed) {
+            myRedeemUsed = true;
+            pendingRedemption = 'you';
+            showToast(OPP.name + ' stays alive and sinks your last cup. Redemption throw. Make it count.', 'lose', 2400);
+            later(function () { phase = 'player'; }, 1600);
+          } else {
+            later(function () { endGame(false); }, 1000);
+          }
+          return;
+        }
+        showToast(OPP.name + ' sinks the redemption. Overtime.', 'lose', 2000);
+        later(function () { phase = 'player'; }, 1500);
+      } else {
+        later(function () { endGame(true); }, 1000);
+      }
+      return;
+    }
+
+    // redemption checks: a side whose LAST cup just fell gets one saving throw
+    if (mine && liveCups(oppCups).length === 0) {
+      if (!oppRedeemUsed) {
+        oppRedeemUsed = true;
+        pendingRedemption = 'opp';
+        showToast(OPP.name + ' gets one redemption throw.', '', 1800);
+        later(npcThrow, 1600);
+        return;
+      }
+      later(function () { endGame(true); }, 1200);
+      return;
+    }
+    if (!mine && liveCups(myCups).length === 0) {
+      if (!myRedeemUsed) {
+        myRedeemUsed = true;
+        pendingRedemption = 'you';
+        showToast('Last cup down. One redemption throw. Make it count.', 'lose', 2200);
+        later(function () { phase = 'player'; }, 1400);
+        return;
+      }
+      later(function () { endGame(false); }, 1200);
+      return;
+    }
+
+    if (mine) {
+      later(npcThrow, 900);
+    } else {
+      later(function () { phase = 'player'; showToast('Your throw.', '', 900); }, 700);
+    }
+  }
+
+  function npcThrow() {
+    if (destroyed || phase === 'over') { return; }
+    phase = 'npc';
+    // Their throws, redemption included, always target the player's cups.
+    var targets = liveCups(myCups);
+    if (!targets.length) { targets = [{ x: 0, y: RACK_BACK }]; }
+    var t = targets[Math.floor(Math.random() * targets.length)];
+    var sig = oppSigmaNow();
+    if (OPP.lucky > 0 && Math.random() * 100 < OPP.lucky) { sig *= 0.25; }
+    var tx = t.x + gauss() * sig;
+    var ty = t.y + gauss() * sig * 0.8;
+    later(function () { throwBall(false, tx, ty); }, 500);
+  }
+
+  // ------- input -------------------------------------------------------------
+  function clientPos(ev) {
+    // pixels -> table units
+    var rect = canvas.getBoundingClientRect();
+    var px = (ev.clientX - rect.left) * (view.w / Math.max(1, rect.width));
+    var py = (ev.clientY - rect.top) * (view.h / Math.max(1, rect.height));
+    return { x: (px - view.ox) / view.scale, y: (py - view.oy) / view.scale };
+  }
+
+  function onPointerMove(ev) {
+    var p = clientPos(ev);
+    aim.x = Math.max(-HALF_W + CUP_R, Math.min(HALF_W - CUP_R, p.x));
+    aim.y = Math.max(-HALF_L + CUP_R, Math.min(-0.08, p.y));
+    pointerSeen = true;
+  }
+
+  function onPointerDown(ev) {
+    if (phase !== 'player') { return; }
+    onPointerMove(ev);
+    var t = performance.now() / 1000;
+    var w = wobbleAt(t);
+    var tx = aim.x + w.x + gauss() * 0.011;
+    var ty = aim.y + w.y + gauss() * 0.011;
+    throwBall(true, tx, ty);
+    ev.preventDefault();
+  }
+
+  // ------- drawing -----------------------------------------------------------
+  function fit_canvas() {
+    var rect = screenEl.getBoundingClientRect();
+    var dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+    view.w = Math.max(240, rect.width);
+    view.h = Math.max(180, rect.height);
+    view.dpr = dpr;
+    canvas.width = Math.round(view.w * dpr);
+    canvas.height = Math.round(view.h * dpr);
+    // One uniform scale for both axes: cups stay round and rows stay clear of
+    // each other whatever shape the pane ends up.
+    var margin = 0.07;
+    view.scale = Math.min(view.w / (2 * (HALF_W + margin)), view.h / (2 * (HALF_L + margin)));
+    view.ox = view.w / 2;
+    view.oy = view.h / 2;
+  }
+
+  function tp(x, y) { return { x: view.ox + x * view.scale, y: view.oy + y * view.scale }; }
+
+  function drawTable() {
+    var tl = tp(-HALF_W, -HALF_L), br = tp(HALF_W, HALF_L);
+    var w = br.x - tl.x, h = br.y - tl.y;
+    var rim = CUP_R * view.scale * 0.5;
+
+    ctx.fillStyle = '#3a2415';
+    ctx.fillRect(tl.x - rim, tl.y - rim, w + rim * 2, h + rim * 2);
+    ctx.fillStyle = '#5a3b22';
+    ctx.fillRect(tl.x, tl.y, w, h);
+
+    var grad = ctx.createLinearGradient(tl.x, tl.y, tl.x, br.y);
+    grad.addColorStop(0, 'rgba(255,255,255,0.05)');
+    grad.addColorStop(0.5, 'rgba(0,0,0,0.16)');
+    grad.addColorStop(1, 'rgba(255,255,255,0.05)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(tl.x, tl.y, w, h);
+
+    // halfway line
+    var mid = tp(0, 0);
+    ctx.strokeStyle = 'rgba(0,0,0,0.28)';
+    ctx.lineWidth = Math.max(2, view.scale * 0.012);
+    ctx.beginPath();
+    ctx.moveTo(tl.x, mid.y);
+    ctx.lineTo(br.x, mid.y);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(tl.x, tl.y, w, h);
+  }
+
+  function drawCup(c, theirs) {
+    if (!c.live) { return; }
+    var p = tp(c.x, c.y);
+    var r = CUP_R * view.scale;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = theirs ? '#b23b31' : '#2e5fae';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r * 0.72, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(245, 222, 150, 0.9)';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  function drawReticle(t) {
+    if (phase !== 'player') { return; }
+    var w = wobbleAt(t);
+    var p = tp(aim.x + w.x, aim.y + w.y);
+    var s = Math.max(9, CUP_R * view.scale * 1.15);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 235, 170, 0.95)';
+    ctx.lineWidth = Math.max(1.2, view.w * 0.004);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, s * 0.5, 0, Math.PI * 2);
+    ctx.moveTo(p.x - s, p.y); ctx.lineTo(p.x - s * 0.6, p.y);
+    ctx.moveTo(p.x + s * 0.6, p.y); ctx.lineTo(p.x + s, p.y);
+    ctx.moveTo(p.x, p.y - s); ctx.lineTo(p.x, p.y - s * 0.6);
+    ctx.moveTo(p.x, p.y + s * 0.6); ctx.lineTo(p.x, p.y + s);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawBall(now) {
+    if (!ball) { return; }
+    var t = Math.min(1, (now - ball.t0) / ball.dur);
+    var x = ball.x1 + (ball.x2 - ball.x1) * t;
+    var y = ball.y1 + (ball.y2 - ball.y1) * t;
+    var arc = Math.sin(t * Math.PI);
+    var p = tp(x, y);
+    var r = Math.max(3, CUP_R * view.scale * 0.42) * (1 + arc * 0.9);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(p.x, p.y - arc * view.scale * 0.16, r, 0, Math.PI * 2);
+    ctx.fillStyle = '#f4f1e6';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+    ctx.stroke();
+    ctx.restore();
+    if (t >= 1 && !ball.resolved) {
+      ball.resolved = true;
+      resolveFlight();
+    }
+  }
+
+  function drawHud() {
+    ctx.save();
+    ctx.textBaseline = 'top';
+    var pad = Math.max(6, view.w * 0.014);
+    var fs = Math.max(11, Math.round(view.w * 0.026));
+    ctx.font = '600 ' + fs + 'px sans-serif';
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ffd54a';
+    ctx.fillText('You · ' + liveCups(myCups).length + ' cups · ' + myDrinks + ' drunk', pad, pad);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#7fd4ff';
+    ctx.fillText(OPP.name + ' · ' + liveCups(oppCups).length + ' cups · ' + oppDrinks + ' drunk', view.w - pad, pad);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(230, 220, 190, 0.8)';
+    ctx.font = '600 ' + Math.max(10, Math.round(fs * 0.9)) + 'px sans-serif';
+    var sub = '';
+    if (phase === 'idle') { sub = 'Press Play to rack the cups'; }
+    else if (phase === 'player') { sub = pendingRedemption === 'you' ? 'REDEMPTION. One throw to stay alive.' : 'Your throw. Click or tap to lob.'; }
+    else if (phase === 'npc') { sub = OPP.name + ' is lining up.'; }
+    ctx.fillText(sub, view.w / 2, pad);
+
+    if (myDrinks >= 2 && phase === 'player') {
+      ctx.fillStyle = 'rgba(255, 180, 140, 0.75)';
+      ctx.fillText('The cups are starting to argue back.', view.w / 2, pad + fs * 1.4);
+    }
+
+    var now = performance.now();
+    if (toast && now < toast.until) {
+      ctx.fillStyle = toast.cls === 'win' ? '#ffd54a' : (toast.cls === 'lose' ? '#ff9d8a' : '#e8ddc4');
+      ctx.font = '800 ' + Math.max(13, Math.round(view.w * 0.035)) + 'px sans-serif';
+      ctx.fillText(toast.text, view.w / 2, view.h * 0.5 - fs);
+    }
+    ctx.restore();
+  }
+
+  function frame(ms) {
+    if (destroyed) { return; }
+    if (!canvas.isConnected) { destroy(); return; }
+    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    ctx.clearRect(0, 0, view.w, view.h);
+    drawTable();
+    var i;
+    for (i = 0; i < oppCups.length; i++) { drawCup(oppCups[i], true); }
+    for (i = 0; i < myCups.length; i++) { drawCup(myCups[i], false); }
+    drawReticle(ms / 1000);
+    drawBall(ms);
+    drawHud();
+    rafId = requestAnimationFrame(frame);
+  }
+
+  // ------- lifecycle ---------------------------------------------------------
+  function onResize() { fit_canvas(); }
+
+  function destroy() {
+    if (destroyed) { return; }
+    destroyed = true;
+    try { canvas.removeEventListener('pointermove', onPointerMove); } catch (e) {}
+    try { canvas.removeEventListener('pointerdown', onPointerDown); } catch (e) {}
+    try { window.removeEventListener('resize', onResize); } catch (e) {}
+    for (var t = 0; t < timeouts.length; t++) { try { clearTimeout(timeouts[t]); } catch (e) {} }
+    timeouts = [];
+    if (rafId) { try { cancelAnimationFrame(rafId); } catch (e) {} }
+    rafId = 0;
+    if (canvas && canvas.parentNode) { try { canvas.parentNode.removeChild(canvas); } catch (e) {} }
+    canvas = null;
+    ctx = null;
+  }
+
+  function start() {
+    if (destroyed || phase !== 'idle') { return; }
+    phase = 'player';
+    showToast('Your throw first. House rules.', '', 1400);
+  }
+
+  canvas.style.pointerEvents = 'auto';
+  canvas.addEventListener('pointermove', onPointerMove);
+  canvas.addEventListener('pointerdown', onPointerDown);
+  window.addEventListener('resize', onResize);
+
+  window.GE = window.GE || {};
+  window.GE.baePong = { start: start, destroy: destroy };
+
+  oppCups = rackCups('opp', CUPS);
+  myCups = rackCups('you', CUPS);
+  fit_canvas();
+  try { H.variable('$bae_pong_state', 'ready'); } catch (e) {}
+  rafId = requestAnimationFrame(frame);
+
+  } catch (e) {
+    try { console.error('bae pong failed to initialize', e); } catch (e2) {}
+  }
+})();
+</script>}
+
+
+:: bae pong begin
+{
+    (replace:?right_options)[]
+    {
+        <script after>
+        try { window.GE && window.GE.baePong && window.GE.baePong.start && window.GE.baePong.start(); } catch (e) {}
+        </script>
+    }
+    (live:0.5s)[
+        (if:$bae_pong_state is "won" or $bae_pong_state is "lost")[
+            (replace:?right_options)[(display:"bae pong finish")]
+            (stop:)
+        ]
+    ]
+}
+
+
+:: bae pong finish
+{
+    (if:$bae_pong_state is "won")[(display:"bae pong win")]
+    (if:$bae_pong_state is "lost")[(display:"bae pong lose")]
+}
+
+
+:: bae pong win
+{
+    (set:$result to "pass")
+    (replace:?score)[($highlight:[(font-size:1.6)[<span class='shadow'>You (print:$blackjack_params's "good action").</span>]])]
+    (replace:?xp_display)[(display:"blackjack gain xp")]
+    (replace:?right_options)[
+        (link:"Next")[{
+            <script after>
+            try { window.GE && window.GE.baePong && window.GE.baePong.destroy && window.GE.baePong.destroy(); } catch (e) {}
+            </script>
+            (set:$result to "pass")
+            (cs:$blackjack_params's "result passage")
+            (replace:?right_options)[]
+        }]
+    ]
+}
+
+
+:: bae pong lose
+{
+    (set:$result to "fail")
+    (replace:?score)[(font-size:1.6)[<span class='shadow'>You (print:$blackjack_params's "bad action").</span>]]
+    (replace:?xp_display)[(display:"blackjack gain xp")]
+    (replace:?right_options)[
+        (link:"Next")[{
+            <script after>
+            try { window.GE && window.GE.baePong && window.GE.baePong.destroy && window.GE.baePong.destroy(); } catch (e) {}
+            </script>
+            (set:$result to "fail")
+            (cs:$blackjack_params's "result passage")
+            (replace:?right_options)[]
+        }]
+        (if:$action_points > 0)[
+            (link:"Use Action Point")[
+                (set:$action_params to (dm:"cost",1,"result",$blackjack_params's "result passage","type","minigame"))
+                (display:"use action point")
+            ]
+        ]
+    ]
+}
+
+
+:: bae pong clean vars
+{
+    (del:
+    "bae_pong_state",
+    "bae_pong_config",
+    "bae_pong_cups_lost",
+    "bae_pong_redeemed"
+    )
+}

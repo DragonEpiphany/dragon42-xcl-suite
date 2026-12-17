@@ -1,0 +1,90 @@
+:: hce trophy notes
+<!--
+Trophy Room (a program, always on): achievements and the trading card binder, on one shelf.
+
+ACHIEVEMENTS from base's registry (GE.achievement_database, every pack, mods included) with the
+unlock state from XCLAchievementStore, through `(hce_achievements:)`. Unlocked ones show name and
+flavour; locked ones show the hint; hidden ones that are still locked show as a silhouette.
+Grouped by pack, newest unlock first.
+BINDER    the trading card database by set, through `(hce_card_sets:)`: how many of each set you
+hold, foils counted separately, with a card from the set as the tab picture.
+
+State: $hce_tr_tab (trophies, binder).
+-->
+
+:: hce trophy app [hce_apps]
+{
+  <span class="hce-app" data-id="trophy" data-kind="program" data-label="Trophy Room" data-icon="🏆"
+        data-open="hce trophy" data-inline="1" data-minutes="1" data-desktop="1"
+        data-tooltip="Every achievement, every pack, and the card binder by set"></span>
+}
+
+:: hce trophy
+{
+  (if:$hce_tr_tab is 0)[(set:$hce_tr_tab to "trophies")]
+  <div class="hce-home hce-prog hce-tr">
+    <div class="hce-prog-head"><b>🏆 Trophy Room</b><span>|hcetrtabs>[(display:"hce trophy tabs")]</span></div>
+    |hcetr>[(display:"hce trophy view")]
+  </div>
+}
+
+:: hce trophy tabs
+{
+  (if:$hce_tr_tab is "trophies")[<span class="hce-prog-tab on">Achievements</span>](else:)[(link-repeat:"Achievements")[(set:$hce_tr_tab to "trophies")(replace:?hcetrtabs)[(display:"hce trophy tabs")](replace:?hcetr)[(display:"hce trophy view")]]]
+  (if:$hce_tr_tab is "binder")[<span class="hce-prog-tab on">Card binder</span>](else:)[(link-repeat:"Card binder")[(set:$hce_tr_tab to "binder")(replace:?hcetrtabs)[(display:"hce trophy tabs")](replace:?hcetr)[(display:"hce trophy view")]]]
+}
+
+:: hce trophy view
+{
+  (if:$hce_tr_tab is "binder")[(display:"hce trophy binder")](else:)[(display:"hce trophy achievements")]
+}
+
+:: hce trophy achievements
+{
+  (set:_hce_tr_all to (hce_achievements:))
+  (set:_hce_tr_got to (length of (find: _a where _a's "unlocked", ..._hce_tr_all)))
+  (set:_hce_tr_hid to (length of (find: _a where (not _a's "unlocked") and (not _a's "visible"), ..._hce_tr_all)))
+  <div class="hce-prog-section"><b>(print:_hce_tr_got) of (print:(length of _hce_tr_all)) unlocked(if:_hce_tr_hid > 0)[ · (print:_hce_tr_hid) hidden]</b><span class="hce-prog-muted">(if:_hce_tr_got is 0)[The shelf is empty. Everything on it is something you did.](else-if:_hce_tr_got * 4 < (length of _hce_tr_all))[A start. The city has more in mind for you.](else-if:_hce_tr_got * 2 < (length of _hce_tr_all))[Halfway to a problem.](else:)[Most of the shelf. Aphrodite would like to know what you are still waiting for.]</span></div>
+  (if:(length of _hce_tr_all) is 0)[<p class="hce-prog-muted">No achievements registered. That is not a compliment.</p>]
+  (set:_hce_tr_packs to (a:))
+  (for: each _hce_tr_a, ..._hce_tr_all)[(unless:_hce_tr_packs contains _hce_tr_a's "pack")[(set:_hce_tr_packs to it + (a:_hce_tr_a's "pack"))]]
+  (for: each _hce_tr_p, ..._hce_tr_packs)[
+    (set:_hce_tr_in to (find: _a where _a's "pack" is _hce_tr_p, ..._hce_tr_all))
+    (set:_hce_tr_pn to (length of (find: _a where _a's "unlocked", ..._hce_tr_in)))
+    <div class="hce-prog-section sub"><b>(print:(cond:_hce_tr_p is "", "Summer City", _hce_tr_p))</b><span class="hce-prog-muted">(print:_hce_tr_pn) of (print:(length of _hce_tr_in))</span></div>
+    <div class="hce-tr-grid">
+    (for: each _hce_tr_a, ..._hce_tr_in)[
+      (if:_hce_tr_a's "unlocked")[
+        <div class="hce-tr-card got"><i>🏆</i><span><b>(print:_hce_tr_a's "name")</b><small>(print:(cond:_hce_tr_a's "flavor" is not "", _hce_tr_a's "flavor", _hce_tr_a's "hint"))</small></span></div>
+      ](else-if:_hce_tr_a's "visible")[
+        <div class="hce-tr-card"><i>🔒</i><span><b>(print:_hce_tr_a's "name")</b><small>(print:(cond:_hce_tr_a's "hint" is not "", _hce_tr_a's "hint", "Not yet."))</small></span></div>
+      ](else:)[
+        <div class="hce-tr-card hidden"><i>?</i><span><b>Hidden</b><small>The city keeps a few secrets.</small></span></div>
+      ]
+    ]
+    </div>
+  ]
+}
+
+:: hce trophy binder
+{
+  (set:_hce_tr_sets to (hce_card_sets:))
+  (set:_hce_tr_tot to 0)(set:_hce_tr_own to 0)
+  (for: each _hce_tr_s, ..._hce_tr_sets)[(set:_hce_tr_tot to it + _hce_tr_s's "total")(set:_hce_tr_own to it + _hce_tr_s's "owned")]
+  <div class="hce-prog-section"><b>(print:_hce_tr_own) of (print:_hce_tr_tot) cards</b><span class="hce-prog-muted">(if:(datatype:$card_inventory) is array)[(print:$card_inventory's length) in the binder, (print:(unique:...$card_inventory)'s length) different](else:)[The binder is empty]. Every X-Change capsule ships with one; Serendipity trades them.</span></div>
+  (if:(length of _hce_tr_sets) is 0)[<p class="hce-prog-muted">No card database registered.</p>]
+  <div class="hce-tr-sets">
+  (for: each _hce_tr_s, ..._hce_tr_sets)[
+    (set:_hce_tr_pct to (cond:_hce_tr_s's "total" > 0, (round:(100 * _hce_tr_s's "owned" / _hce_tr_s's "total")), 0))
+    <div class="hce-tr-set">
+      (print:'<span class="hce-tr-setpic' + (cond:_hce_tr_s's "owned" is 0, " none", "") + '"><img src="' + (cond:_hce_tr_s's "sampleOwned" is not "", _hce_tr_s's "sampleOwned", _hce_tr_s's "sample") + '" alt=""></span>')
+      <span class="hce-tr-setmeta">
+        <b>(print:_hce_tr_s's "set")</b>
+        <small>(print:_hce_tr_s's "owned") of (print:_hce_tr_s's "total")(if:_hce_tr_s's "foils" > 0)[ · foils (print:_hce_tr_s's "foilsOwned") of (print:_hce_tr_s's "foils")](if:_hce_tr_s's "copies" > _hce_tr_s's "owned")[ · (print:_hce_tr_s's "copies" - _hce_tr_s's "owned") spare]</small>
+        (print:'<span class="hce-tr-bar"><i style="width:' + (text:_hce_tr_pct) + '%"></i></span>')
+        <em>(if:_hce_tr_pct >= 100)[Complete. Frame it.](else-if:_hce_tr_pct >= 50)[More than half. The binder knows.](else-if:_hce_tr_pct > 0)[Started.](else:)[Not one. Yet.]</em>
+      </span>
+    </div>
+  ]
+  </div>
+}

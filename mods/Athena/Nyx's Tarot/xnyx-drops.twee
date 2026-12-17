@@ -1,0 +1,75 @@
+:: xnyx drops info
+<!--
+Nyx's Tarot - holographic drops.
+
+Base hands every X-Change trading card out through one pair of passages:
+"trading card draw" (picks $card_select) immediately followed by "card stats"
+(renders $trading_card), from "take pill card", "get card" (proposition and
+transactional rewards), "spike coworker get card", Bruce's bar scenes and the
+creampie event. Every caller then appends $card_select to $card_inventory
+itself, and two base achievements plus the car contest count that array, so a
+holo cannot REPLACE the card without either polluting the base collection or
+advising six call sites. It comes alongside instead: tucked behind the card.
+
+Two [around] advices, both falling through to base:
+  trading card draw  rolls the drop and parks the id in $xnyx_drop
+  card stats         renders the holo after base's card when $xnyx_drop is set,
+                     then clears it (card stats is also used by the inventory
+                     viewer and Serendipity, where $xnyx_drop is never set)
+The roll only happens when $xnyx_drop is 0, so a draw that renders card stats
+twice cannot double-drop, and the rate depends on where the card came from:
+a hookup reward ($reward is "card") pays out more often than a pill pack.
+-->
+
+:: trading card draw [around]
+{
+  (display:"xnyx ensure")
+  (display:_around)
+  (unless:$xnyx_drop is a string and $xnyx_drop is not "")[
+    (set:_xnyx_one_in to (cond:
+      $xnyx_holo_setting contains "Off", 0,
+      $xnyx_holo_setting contains "Common", (cond:$reward is "card", 2, 4),
+      (cond:$reward is "card", 6, 12)))
+    (if:_xnyx_one_in > 0)[
+      (if:(twist:1,_xnyx_one_in) is 1)[
+        (set:$xnyx_drop to (xnyx_random_holo:))
+      ]
+    ]
+  ]
+}
+
+:: card stats [around]
+{
+  (display:_around)
+  (if:$xnyx_drop is a string)[
+    (if:$xnyx_drop is not "")[
+      (set:$xnyx_new_holo to $xnyx_drop)
+      (display:"xnyx record holo")
+      (set:_xnyx_deck to (xnyx_holo_deck:$xnyx_drop))
+      (set:_xnyx_n to (xnyx_holo_card:$xnyx_drop))
+      (set:$xnyx_drop to 0)
+      (nl:2)
+      (twirl:
+        "Tucked behind the trading card, thinner and colder, is something else: a tarot card that throws a rainbow when it moves.",
+        "There is a second card in the pack, slid in behind the first. Tarot, and it catches the light like oil on water.",
+        "Something slides out after the trading card. A tarot card, holographic, the kind Nyx keeps in a glass case.")
+      <div class='xnyx-center'>(print:(xnyx_stage:_xnyx_deck,_xnyx_n,false,true,"front",(xnyx_describe:_xnyx_n,false),"Upright"))</div>
+      <div class='options shadow'>(print:(xnyx_card:_xnyx_n,"title")), (print:(xnyx_deck:_xnyx_deck,"label")) deck, holographic</div>
+      (if:(xnyx_theme_complete:_xnyx_deck))[
+        (twirl:
+          "It is from a deck you hold complete. Slot it, and that card will shine when it comes up.",
+          "You know this one; you have the whole set. This print is brighter than yours.")
+      ](else-if:(xnyx_owned:_xnyx_deck,_xnyx_n) > 1)[
+        (twirl:
+          "You already hold this card in the plain print. This is the one worth keeping.",
+          "A card you have, in a finish you did not. It goes in the drawer with the others, on top.")
+      ](else:)[
+        (twirl:
+          "A card you did not hold. Nyx would say the deck is finding you; Nyx says a lot of things.",
+          "New to you. One more toward a deck of your own, and it shines.")
+      ]
+      (nl:2)
+    ]
+    (set:$xnyx_drop to 0)
+  ]
+}

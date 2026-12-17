@@ -1,0 +1,61 @@
+<!-- ═══════════════════ BACKPAGE — X-Fans bridge ═══════════════════
+     Filming the work. Both escort acts (and both contexts, a booked meetup and a Downtown street gig)
+     resolve through the same two payout passages, so one capture point covers all of it.
+
+     EVERY X-Fans call is guarded. Backpage has no dependency on X-Fans and must keep working without it.
+
+     NO NEW ARMING SCREEN, DELIBERATELY. The farm taught this one: arming `recording_active` on a screen
+     the player can walk away from means every exit has to cancel it, or an unrelated later scene gets
+     filmed unasked. Backpage has far more such screens (screening, refusals, mid-scene bail-outs), so
+     instead of arming anywhere, the capture asks at the END whether this take should exist: either the
+     player already had a recording armed, or their auto-record setting says film my scenes and they own
+     a camera that works out of the house. Nothing to leak, because nothing is ever left armed. -->
+
+:: backpage xfans tags [xfans_capture]
+{
+  <!-- Contributor hook. $bp_xfans_gig is set by the capture below and cleared immediately after, so this
+       only ever tags Backpage's own work and never an unrelated scene that happens to be the same type. -->
+  (if:$xfans_capture_add_tag is a macro and $bp_xfans_gig is true)[
+
+    <!-- Registered lazily, add-if-missing: a mod's init can run before X-Fans has defined its macros and
+         neither mod can rely on load order, whereas this hook only fires mid-capture. Weighted for the
+         two audiences Athena called: gooners and fetishists. Money changing hands is the whole point of
+         the tag, so it sits with the kink tags rather than the mass-audience ones. #balance -->
+    (if:$xfans_register_tag is a macro and $xfans_tag_registry is a datamap)[
+      (unless:(datanames:$xfans_tag_registry) contains "escort")[
+        ($xfans_register_tag: "escort", (dm:"male",1,"female",0,"gooners",3,"fetishists",3))
+      ]
+    ]
+    ($xfans_capture_add_tag: "escort")
+  ]
+}
+
+
+:: backpage xfans capture
+{
+  <!-- Called from both payouts. Reads $bp_xfans_type ("Blowjob" / "Sex with a guy") and
+       $backpage_stars, which the payout has already worked out from satisfaction. -->
+  (if:$xfans_capture is a macro and $x_fans is a datamap and $x_fans_init is true)[
+    <!-- Would this take exist? Either it was already armed, or the player's own setting says film it and
+         they have a camera that works away from home (a gig is never in the player's bedroom). -->
+    (set:_bpfilm to false)
+    (if:$x_fans's "recording_active" is true)[(set:_bpfilm to true)]
+    (if:$x_fans's "auto_record" is true and $x_fans's "subscribers" > 0)[
+      (if:$x_fans's "camera_owned" is true or $x_fans's "handheld_camera_owned" is true)[
+        (set:_bpfilm to true)
+      ]
+    ]
+    (if:_bpfilm)[
+      (set:$x_fans's "recording_active" to false)
+      (set:$bp_xfans_gig to true)
+      ($xfans_capture: (dm:
+        "type",(cond:$bp_xfans_type is a string and $bp_xfans_type is not "", $bp_xfans_type, "Sex with a guy"),
+        "quality",(cond:$backpage_stars is a number, (max:1,(min:5,$backpage_stars)), 3),
+        "title",(cond:$bp_street_gig is true, "Working the street - Day ", "A booking - Day ") + (text:$day)
+      ))
+      <!-- Cleared straight away so the tag hook can never colour a later, unrelated capture. -->
+      (set:$bp_xfans_gig to false)
+      ($notification_still:"Filmed. The take is waiting in X-Fans.")
+    ]
+  ]
+}

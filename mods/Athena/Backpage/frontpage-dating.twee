@@ -1,0 +1,159 @@
+:: frontpage dating notes
+{
+<!-- ═══════════════════ FRONTPAGE — the dating loop (Phase 6.2) ═══════════════════
+     6.2a: the swipe app. One procedurally-generated candidate at a time (frontpage-men.twee); swipe
+     right to like (he likes back on an appeal/charm roll) or left to pass. A match snapshots the
+     candidate into $frontpage's "partners" at the dating stage. 6.2b adds dates (GFE) → affection. -->
+}
+
+<!-- Launch button on the in-game computer (female playthrough only). -->
+<!-- ═══════════════════ The app is not a PLACE ═══════════════════
+     Frontpage paints "Frontpage" into $current_location so the sidebar reads sensibly while you are in
+     the app. But $current_location means where the player physically IS, and everything else in the game
+     reads it that way: X-Fans decides whether you are at home (and which camera gear you can use) by
+     matching the location against Bedroom/Home/House/Apartment/Room. Leaving it set to "Frontpage" after
+     the app closes told the whole game the player was standing in a website. The visible symptom was
+     X-Fans refusing to record a solo video until you closed the entire computer, and any capture made in
+     that state would also have been scored against the wrong location.
+
+     So: stash the real location the first time we paint over it, and put it back on the way out. Same
+     shape as `bfh computer setup return` / $morning_return_location, which already does this correctly
+     for the parallel home. Reported by a player as an X-Fans bug; the cause was ours. -->
+:: frontpage enter app
+{
+  <!-- Only capture a location that is NOT already ours, so nested screens (swipe -> matches -> messages)
+       cannot overwrite the stash with "Frontpage" and strand the real one. -->
+  (unless:$current_location is "Frontpage")[(set:$fp_return_location to $current_location)]
+  (set:$current_location to "Frontpage")
+}
+
+<!-- The single exit funnel. Every "Close app" goes through here so a new screen added later cannot
+     reintroduce the leak by forgetting to restore. -->
+:: frontpage close app
+{
+  (if:$fp_return_location is a string and $fp_return_location is not "")[
+    (set:$current_location to $fp_return_location)
+  ]
+  (cs:"use computer")
+}
+
+:: frontpage app [computer_options]
+{
+  (if:(bp_dosed:))[
+    <span class='xcl-prog-btn xcl-prog-btn--backpage'>(link:"💘 Frontpage")[(cs:"frontpage swipe")]</span>
+  ]
+}
+
+<!-- The swipe card. The interactive layer (frontpage-swipe.js) makes .fp-card draggable (right = like,
+     left = pass) and tap-to-open the profile modal; it drives the game by clicking the fallback links
+     below (.fp-btn-like / .fp-btn-pass), which also work on their own if JS is unavailable. -->
+:: frontpage swipe
+{
+  (display:"frontpage enter app")
+  <!-- Pill gate (§16.7): Frontpage is only usable while transformed. Off pills → the app is on hold. -->
+  (if:not (bp_dosed:))[(gt:"frontpage pill gate")]
+  (unless:$fp_swipe_msg is a string)[(set:$fp_swipe_msg to "")]
+  (unless:$fp_swipe_name is a string)[(set:$fp_swipe_name to "")]
+  (unless:$fp_candidate is a datamap)[(display:"frontpage generate candidate")]
+  (set:_bpv_c to $fp_candidate)
+  <!-- Build the interest chips as one HTML string so the <span>s are DIRECT flex children of
+       .fp-card-chips (a (for:) loop wraps each in a <tw-hook>, which breaks flex-wrap and clips them). -->
+  (set:_bpv_chips to "")
+  (if:_bpv_c's "interests" is an array)[(for:each _it, ..._bpv_c's "interests")[(set:_bpv_chips to it + "<span class='fp-chip'>" + _it + "</span>")]]
+  (set:_bpv_msg to $fp_swipe_msg)(set:_bpv_msgname to $fp_swipe_name)
+  (set:$fp_swipe_msg to "")
+  (screen:"location and time", [{
+    [
+      <div class="fp-swipe-wrap">
+        (if:_bpv_msg is "match")[<div class="fp-banner fp-banner-match">💘 It's a match with (print:_bpv_msgname)! Open <b>Matches</b> to message them and set up a date.</div>]
+        (else-if:_bpv_msg is "nomatch")[<div class="fp-banner fp-banner-nope">(print:_bpv_msgname) didn't swipe back. Their loss.</div>]
+        <div class="fp-card" tabindex="0">
+          <div class="fp-badge fp-badge-like">LIKE</div>
+          <div class="fp-badge fp-badge-nope">NOPE</div>
+          <div class="fp-card-photo">[(if:_bpv_c's "img" is not "")[(pic:_bpv_c's "img")]]</div>
+          <div class="fp-card-detail">
+            <div class="fp-card-name">(print:_bpv_c's "name"), (print:_bpv_c's "age")</div>
+            <div class="fp-card-arch">(print:(upperfirst:_bpv_c's "archetype"))(if:_bpv_c's "race" is not "white")[ · (print:(upperfirst:_bpv_c's "race"))] · (print:_bpv_c's "job")</div>
+            <div class="fp-card-tag">"(print:_bpv_c's "tagline")"</div>
+            <div class="fp-card-chips">(print:_bpv_chips)</div>
+          </div>
+          <div class="fp-card-bio" style="display:none">(print:_bpv_c's "bio")</div>
+        </div>
+        <div class="fp-swipe-hint">Drag the card right to like, left to pass. Tap it to see their profile.</div>
+      </div>
+      <div id="fp-modal" class="fp-modal" style="display:none"></div>
+    ]<image|
+    [ ]<text|
+    [
+      <div class='options'>
+        <span class="fp-btn-pass">(link:"◀ Pass")[(display:"frontpage generate candidate")(cs:"frontpage swipe")]</span>
+        <span class="fp-btn-like">(link:"Like 💘")[(display:"frontpage swipe like")]</span>
+        (if:(length of $frontpage's "roster") > 0)[(link:"💬 Matches (" + (text:(length of $frontpage's "roster")) + ")")[(cs:"frontpage matches")]]
+        (if:(length of $frontpage's "partners") > 0)[(link:"💞 Relationships (" + (text:(length of $frontpage's "partners")) + ")")[(cs:"frontpage relationships")]]
+        (link:"Close app")[(cs:"frontpage close app")]
+      </div>
+    ]<options|
+  }])
+}
+
+<!-- Like resolution: he likes back on a charm-scaled roll. A match creates the partner; either way we
+     draw the next candidate and return to the deck. -->
+:: frontpage swipe like
+{
+  (set:_bpv_name to $fp_candidate's "name")
+  (set:_bpv_chance to (max:20, (min:90, 50 + (get_charm:) * 3)))
+  (set:$fp_swipe_name to _bpv_name)
+  (if:(twist:1,100) <= _bpv_chance)[
+    (display:"frontpage add match")
+    (set:$fp_swipe_msg to "match")
+  ](else:)[
+    (set:$fp_swipe_msg to "nomatch")
+  ]
+  (display:"frontpage generate candidate")
+  (cs:"frontpage swipe")
+}
+
+<!-- A new match becomes a CONVERSATION in the roster (not a partner yet — no heart until a date is
+     confirmed). The record is the candidate datamap plus the conversation fields. -->
+:: frontpage add match
+{
+  (set:_bpv_c to $fp_candidate)
+  (set:_bpv_m to _bpv_c + (dm:
+    "matched_day", $day, "interest", 45, "convo", (a:), "phase", "chatting",
+    "beat", 1, "date_spot", "", "opened", false
+  ))
+  (set:$frontpage's "roster" to $frontpage's "roster" + (a:_bpv_m))
+  (set:$frontpage's "unlocked" to true)
+}
+
+<!-- Your matches = the conversations you're in (roster). Message them to build interest and set up a
+     date; a confirmed date turns them into a relationship (the heart, tracked separately). -->
+:: frontpage matches
+{
+  (screen:"location and time", [{
+    [(pic:"scenes/backpage/dates/lounge_dim.jpg")]<image|
+    [
+      <h3>💬 Your matches</h3>
+      (if:(length of $frontpage's "roster") is 0)[<small>No conversations going. Swipe to match with someone.</small>]
+      (else:)[
+        (for:each _i, ...(range:1,(length of $frontpage's "roster")))[
+          (set:_bpv_m to $frontpage's "roster"'s (_i))
+          (set:_bpv_int to (cond:_bpv_m's "interest" is a number, _bpv_m's "interest", 0))
+          (set:_bpv_word to (cond:_bpv_m's "phase" is "location","ready to lock in a date",_bpv_int >= 75,"very into you",_bpv_int >= 55,"warming up",_bpv_int >= 35,"interested",_bpv_int >= 15,"a bit lukewarm","losing interest"))
+          <div class="fp-match-row">
+            <div class="fp-match-name">(print:_bpv_m's "name"), (print:_bpv_m's "age")</div>
+            <div class="fp-match-sub">(print:(upperfirst:_bpv_m's "archetype")) · they seem (print:_bpv_word)</div>
+            (print:'(link:"Message 💬")[(set:$fp_convo_id to \'' + _bpv_m's "id" + '\')(cs:"frontpage convo")]')
+          </div>
+        ]
+      ]
+      (if:(length of $frontpage's "partners") > 0)[(nl:1)<small><i>(print:(text:(length of $frontpage's "partners"))) relationship(if:(length of $frontpage's "partners") is not 1)[s] on the go (shown by your name).</i></small>]
+    ]<text|
+    [
+      <div class='options'>
+        (link:"Back to swiping")[(cs:"frontpage swipe")]
+        (link:"Close app")[(cs:"frontpage close app")]
+      </div>
+    ]<options|
+  }])
+}

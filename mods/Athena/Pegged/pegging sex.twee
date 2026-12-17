@@ -1,0 +1,2713 @@
+:: girl pegging cock init
+{
+  (display:"girl pegging strapon used")
+  (unless:(dm-names:$npc) contains "cockimg")[
+    (if:($npc's "traits" contains "pegging"))[
+      (set:$npc's "cockimg" to "img/npc/girls/" + $npc's "id" + "/portrait_strapon.jpg")
+    ](else:)[
+      (if:$npc's "race" is "white")[
+        (set:$npc's "cockimg" to "img/strapons/w " + (text:((twist:1,15))) + ".jpg")
+      ](else-if:$npc's "race" is "black")[
+        (set:$npc's "cockimg" to "img/strapons/b " + (text:((twist:1,3))) + ".jpg")
+      ](else:)[
+        (set:$npc's "cockimg" to "img/strapons/c " + (text:((twist:1,8))) + ".jpg")
+      ]
+    ]
+  ]
+	(unless:(dm-names:$npc) contains "cockdesc")[
+    (set:$npc's "cockdesc" to (twirl:"smooth","hefty","realistic","big","massive","curved"))
+  ]
+  (unless:(dm-names:$npc) contains "cock")[
+		(set:$npc's "cock" to "out")
+  ]
+  <!--
+    Written on EVERY scene, not once, because the strapon in play is scene
+    state: she may use her own tonight and yours tomorrow. Only cockimg and
+    cockdesc are sticky, since those are how she looks.
+
+    Both spellings are set deliberately. Base (cock:) resolves "length",
+    "girth" and "rating" to cocklength / cockfatness / cockrating - it does NOT
+    read the spaced names - so writing only "cock length"/"cock girth" (what
+    2.0.3 did) left the strapon meters reading a flat default 5/10 and left
+    (cock:"rating","npc") permanently 5, which made the >= 9 Big Strapon
+    counter, and therefore the Size King achievement, unreachable. The spaced
+    pair is kept because the transactional insert overlay reads
+    $npc's "cock girth" directly.
+  -->
+  (set:$npc's "cock length" to $strapon_used_length)
+  (set:$npc's "cock girth" to $strapon_used_girth)
+  (set:$npc's "cocklength" to $strapon_used_length)
+  (set:$npc's "cockfatness" to $strapon_used_girth)
+  (set:$npc's "cockrating" to $strapon_used_rating)
+}
+
+<!--
+  $strapon_used names whichever strapon is actually in this scene, and drives
+  "calculate strap pleasure multiplier". It went unset until 2.1.0, so that
+  multiplier always fell through to 1 and buying the black or ejaculating
+  strapon changed nothing.
+
+  She reaches for her own unless the player brought one ($offer_pegging, set by
+  "girl cock reaction pegging check"), in which case the largest one owned wins
+  - matching the prose, where she takes it from you. Sizes mirror the tiers in
+  "pegging describe your strapon" so the girth/length meters, (cock:"rating"),
+  and therefore the Big Strapon counter all move with the tier.
+-->
+<!--
+  (twist:a,b) is an inclusive RANGE, not a pick-one-of list - (twirl:) is the
+  list picker. Every size roll in this mod was written (twist:7,8,9,10) style,
+  which silently means "7 to 8" and discards the rest, so the big strapons
+  could never roll above 8 and the >= 9 Big Strapon check never fired. All 24
+  such calls across the mod were converted to real ranges in 2.1.0. Do not
+  reintroduce the list form here.
+-->
+:: girl pegging strapon used
+{
+  (set:$strapon_used to "her own")
+  (set:$strapon_used_length to (twist:4,7))
+  (set:$strapon_used_girth to (twist:4,7))
+  (set:$strapon_used_rating to 5)
+  (if:$offer_pegging is true)[
+    (if:$items contains "ejaculating strapon")[
+      (set:$strapon_used to "ejaculating strapon")
+    ](else-if:$items contains "black strapon")[
+      (set:$strapon_used to "black strapon")
+    ](else-if:$items contains "strapon")[
+      (set:$strapon_used to "strapon")
+    ](else-if:$items contains "small strapon")[
+      (set:$strapon_used to "small strapon")
+    ]
+    (if:$strapon_used is "black strapon" or $strapon_used is "ejaculating strapon")[
+      (set:$strapon_used_length to (twist:7,10))
+      (set:$strapon_used_girth to (twist:7,10))
+    ](else-if:$strapon_used is "strapon")[
+      (set:$strapon_used_length to (twist:5,8))
+      (set:$strapon_used_girth to (twist:5,8))
+    ](else-if:$strapon_used is "small strapon")[
+      (set:$strapon_used_length to (twist:2,5))
+      (set:$strapon_used_girth to (twist:2,5))
+    ]
+  ]
+  <!--
+    Base never derives cockrating; it is an authored field on each
+    cock_database record, so a strapon needs one of its own. The mean of
+    length and girth keeps the two big toys in the 7-10 band that can clear
+    the >= 9 Big Strapon threshold, and keeps her own and the small one below
+    it. This is what makes Size King reachable at all. #balance
+  -->
+  (set:$strapon_used_rating to (round:($strapon_used_length + $strapon_used_girth) / 2))
+}
+
+:: girl pegging fuck stats init
+{
+  (insert_meters:"your","sissy_pleasure","stamina","readiness")
+  (set_sissy_pleasure:"max base", 9 + $orgasm_control's "level")
+  (set:$your_pleasure_close to (get_sissy_pleasure:"max base") - 3)
+  (set:$your_pleasure_edge to (get_sissy_pleasure:"max base") - 1)
+  (set_lubrication:0)
+  (insert_meters:"npc","npc_pleasure","npc_arousal")
+  (set_npc_pleasure:"max base",(cond:$npc's "traits" contains "size queen",15,10))
+  (set:$her_pleasure_edge to (get_npc_pleasure:"max base") - 1)
+  (set:$her_pleasure_close to (get_npc_pleasure:"max base") - 3)
+  (display:"girl pegging cock init")
+  (set:$strapon_inserted to "false")
+}
+
+:: register pegging fucked
+{
+  (set:_girl_pegging_fuck_event to ($npc's "id") + " bargirl pegging fuck")
+  (unless:$global_events contains _girl_pegging_fuck_event)[
+    (set:$global_events to it + (a:_girl_pegging_fuck_event))
+  ]
+  (unless:$pegged_stats contains "sex as guy")[
+    (set:$pegged_stats to it + (dm:"sex as guy",0))
+  ]
+  (set:$npc's "events" to it + (a:"pegging sex"))
+  (display:"pegging as male sex checks")
+}
+
+:: girl pegging sex
+{
+  (if:$npc's "traits" contains "pegging")[
+    ($bargirl_passage:"girl pegging sex " + (text:$position),[{
+      (if:$type is "rough" or $type is "she rough")[
+        (set:$current_img to "npc/girls/" + $npc's "id" + "/sex/pegging/" + (text:$position) + " 2.mp4")
+      ](else:)[
+        (set:$current_img to "npc/girls/" + $npc's "id" + "/sex/pegging/" + (text:$position) + " 1.mp4")
+      ]
+    }],[{
+      (if:$type is "rough" or $type is "she rough")[
+        (set:$current_img to "npc/girls/" + $npc's "id" + "/sex/pegging/" + (text:$position) + " 2.mp4")
+      ](else:)[
+        (set:$current_img to "npc/girls/" + $npc's "id" + "/sex/pegging/" + (text:$position) + " 1.mp4")
+      ]
+    }])
+  ](else:)[
+    (if:$position is "doggy")[
+      (if:$cock_is_caged)[
+        (set:$current_img to "scenes/generic/sex/doggy/pegging/caged " + (text:(twist:1,2)) + ".mp4")
+      ](else:)[
+        (set:$current_img to "scenes/generic/sex/doggy/pegging/w " + (text:(twist:1,17)) + ".mp4")
+      ]
+    ](else:)[
+      <!--
+        Enumerated, not (twist:1,19): the shipped pool has a HOLE at w 10, so a
+        range roll served a missing file (a black video) about one round in
+        twenty. Same explicit-list style the rimjob and tease pools already use.
+        If w 10 is ever added, put 10 back in this list.
+      -->
+      (set:$current_img to "scenes/generic/sex/missionary/pegging/w " + (twirl:"1","2","3","4","5","6","7","8","9","11","12","13","14","15","16","17","18","19") + ".mp4")
+    ]
+  ]
+
+  (set:$select to "happy")
+  (display:"girl update portrait")
+  (set:$events to it + (a:$position))
+
+  (if:$position is not "riding")[
+    (display:"regain energy")
+  ]
+
+  (vid:$current_img)(nl:1)
+
+  (if: $type is "edge" or $type is "she rough edge")[
+    (display:"girl pegging sex edge")
+  ](else-if:$type is "rough")[
+    (display:"girl pegging sex rough")
+  ](else-if:$type is "she rough")[
+    (display:"girl pegging sex you pleasure gain she rough")
+    (display:"girl pegging sex her pleasure gain rough")
+  ](else-if:$type is "slow")[
+    (display:"girl pegging sex you pleasure gain slow")
+    (display:"girl pegging sex her pleasure gain slow")
+  ](else:)[
+    (display:"girl pegging sex you pleasure gain")
+    (display:"girl pegging sex her pleasure gain")
+  ]
+
+  (if:(get_sissy_pleasure:) > $your_pleasure_close)[
+    (display:"girl pegging sex you close")
+  ](else:)[
+    (if:(twist:1,3) is 1)[
+      (display:"girl pegging sex sound text")
+      (display:"girl pegging sex you close")
+    ](else:)[
+      (if:(twist:1,2) is 1)[
+        (display:"girl pegging sex you moan text")
+      ](else:)[
+        (display:(twirl:"girl pegging sex you moan text","girl pegging sex sound text"))
+        (display:"girl pegging sex she speaks")
+      ]
+    ]
+  ]
+  (display:"girl pegging sex register her pleasure")
+  (display:"girl pegging fuck options")
+}
+
+:: girl fuck options [around]
+{
+  <!---->
+  (if:($continue_pegging is "true") and (is_peggable_girl:))[
+    (display:"girl pegging fuck options")
+  ](else:)[
+    (display:_around)
+  ]
+}
+
+:: girl pegging fuck options
+{
+  <!---->
+  (set:$pegging to false)
+  <div class='options'>[
+  <!--
+    The film option. Only shown once X-Fans is running and the player owns a
+    camera, and only while a recording is not already going, so it never reads
+    as a second "record" button. Arming is ours and is cleared at every exit
+    from this engine, so it can never leak into an unrelated scene.
+  -->
+  (display:"pegging xfans available")
+  (if:$pegged_xfans_ok is true and (safeget:$x_fans,"recording_active") is not true)[
+    (link:"Set the camera up 🎥")[
+      (display:"pegging xfans arm")
+      (replace:?options)[(display:"girl pegging fuck options")]
+    ]
+  ]
+  (set:_show_regular_girl_fuck_options to "true")
+  (set:_girl_orgasm_available to "true")
+  (if:$position is "bj")[(set:_girl_orgasm_available to "false")]
+  (if:_girl_orgasm_available is "true")[
+    (if:(get_npc_pleasure:) >= (get_npc_pleasure:"max"))[
+      (link:(twirl:"She orgasms!","She cums!"))[(cs:"girl pegging she cums")]
+      (set:_show_regular_girl_fuck_options to "false")
+    ]
+  ]
+  (if:_show_regular_girl_fuck_options is "true")[
+    (if:(get_sissy_pleasure:) >= (get_sissy_pleasure:"max"))[
+      (display:"girl pegging cum options")
+    ](else:)[
+      (display:"girl check pegging next action")
+      (if:$her_next_action is "bj")[
+        (link:"Next")[(cs:"girl pegging bj begin")]
+      ](else-if:$her_next_action is "rimjob")[
+        (link:"Next")[
+          (gain_stamina:-1)
+          (set:$position to "rimjob")
+          (display:"refresh portrait")
+          (cs:"girl pegging rimjob begin")
+        ]
+      ](else-if:$her_next_action is "tease")[
+        (link:"Next")[
+          (gain_stamina:-1)
+          (set:$position to "tease")
+          (display:"refresh portrait")
+          (cs:"girl pegging tease begin")
+        ]
+      ](else-if:$her_next_action is "strip")[
+        (link:"Next")[(cs:"girl sex she strips you")]
+      ](else:)[
+        (if:$stage is 0)[
+          (unless:$events contains "kiss")[
+            (link:(twirl:"Make out"))[(display:"pegging reset portrait")(cs:"girl kiss")]
+          ]
+          (link:"Next")[(cs:"girl strip 1")]
+        ](else-if:$stage is 1)[
+          (unless:$events contains "kiss")[
+            (link:(twirl:"Make out"))[(display:"pegging reset portrait")(cs:"girl kiss")]
+          ]
+          (unless:$events contains "breasts")[
+            (link:(twirl:"Feel her up"))[(display:"pegging reset portrait")(cs:"girl breasts")]
+          ]
+          (link:"Next")[(cs:"girl strip 2")]
+        ](else-if:$stage > 1)[
+          (if:$stage is 2)[
+            (if:(get_stamina:) >= 1)[
+              (if:$events's length > 0)[
+                (unless:$events's last is "lick")[
+                  (link:(twirl:"Go down on her ⚡","She rides your face ⚡"))[
+                    (gain_stamina:-1)
+                    (set:$position to "lick")
+                    (display:"refresh portrait")
+                    (cs:"girl pegging lick")
+                  ]
+                ]
+                ($passage_tags:"girl_lick_options")
+              ]
+            ]
+            (link:"Kiss her")[(cs:"girl kiss")]
+          ]
+
+          (if:$character's "cock" is "out")[
+            (if:((get_lubrication:) < 10) and ($events's length > 0))[
+              (unless:$events's last is "rimjob")[
+                (link:"She licks your ass")[
+                  (gain_stamina:-1)
+                  (set:$position to "rimjob")
+                  (display:"refresh portrait")
+                  (cs:"girl pegging rimjob begin")
+                ]
+              ]
+              ($passage_tags:"girl_lick_options")
+            ]
+            (if:(get_lubrication:) > 5)[
+              (link:"Get Fucked (Missionary)")[
+                (set:$pegging to true)
+                (set:$next to "girl pegging sex")
+                (set:$position to "missionary")
+                (display:"refresh portrait")
+                (cs:"girl pegging fuck options type")
+              ]
+              (link:"Get Fucked (Doggystyle)")[
+                (set:$pegging to true)
+                (set:$next to "girl pegging sex")
+                (set:$position to "doggy")
+                (display:"refresh portrait")
+                (cs:"girl pegging fuck options type")
+              ]
+              <!--(link:"Get Fucked (Riding)")[(set:$next to "girl pegging sex")(set:$position to "riding")(cs:"girl pegging fuck options type")]-->
+              ($passage_tags:"girl_fuck_options")
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]
+]<options|</div>
+}
+
+:: girl cock reaction [around]
+{
+  <!---->
+  (if:$pegged_bargirls is "PEGGED Bar Girls: Disabled" or (checkdm:$npc, "purpled", "is", "true"))[
+    (display:_around)
+  ](else-if:(is_peggable_girl:))[
+    <!---->
+    (display:"girl cock reaction pegging")
+  ](else:)[
+    (display:_around)
+  ]
+}
+
+:: girl cock reaction pegging
+{
+  (display:"describe your cock")
+  (set:$continue to "true")
+  (set:$show_pegging_or_sex_prompt to "false")
+  (set:$show_pegging_prompt to "false")
+  (set:$continue_pegging to "false")
+  (if:(checkdm:$npc,"id","is","mariselle"))[
+    (display:"girl cock reaction text mariselle")
+  ](else:)[
+    (if:$npc's "events" contains "seen cock")[
+      <!---->
+      (display:"girl cock reaction decision")
+    ](else:)[
+      (if:$time_events contains "bruce steal")[
+        (display:"girl cock reaction text bruce")
+      ](else:)[
+        <!---->
+        (display:"girl cock reaction text")
+      ]
+    ]
+  ]
+
+  (if:$show_pegging_or_sex_prompt is "true")[
+    (display:"girl pegging or sex prompt")
+  ](else-if:$show_pegging_prompt is "true")[
+    (display:"girl pegging prompt")
+  ](else-if:$continue is "true")[
+    (display:"your cock rating")
+    (display:"girl fuck options")
+  ](else:)[
+    (display:"your cock rating")
+    <div class='options'>(link:"She kicks you out")[
+      (display:"pegging xfans disarm")
+      (display:"advance time")
+    ]</div>
+  ]
+  (set:$npc's "events" to it + (a:"seen cock"))
+}
+
+:: girl cock reaction decision
+{
+  (set:$first_time_pegging to "true")
+  (if:$npc's "events" contains "pegging sex")[
+    (set:$first_time_pegging to "false")
+  ]
+  (if:(is_peggable_girl:) and (checkdm:$npc, "purpled", "is not", "true"))[
+    (display:"girl cock reaction pegging check")
+    (display:"girl cock reaction text pegging")
+    (if:$continue is "false")[
+      (set:$npc's "events" to it + (a:"hates cock"))
+    ]
+  ]
+}
+
+:: girl cock reaction pegging check
+{
+  (set:$girls_min_cock_length to 3)
+  (set:$girls_min_cock_girth to 3)
+  (if:$npc's "traits" contains "bitch")[
+    (set:$girls_min_cock_length to (twist:3,5))
+    (set:$girls_min_cock_girth to (twist:3,5))
+  ](else-if:$npc's "traits" contains "kind")[
+    (set:$girls_min_cock_length to 2)
+    (set:$girls_min_cock_girth to 2)
+  ]
+  (set:$cock_is_caged to false)
+  (set:$offer_pegging to false)
+  (set:$femdom_pegging to false)
+  (set:$cock_too_small to ((cock:"length") < $girls_min_cock_length) or (cock:"girth") < $girls_min_cock_girth)
+  (if:(mod:"Get Caged: Redux") and ((safeget:$character,"xcaged") is "true"))[
+    (set:$cock_is_caged to true)
+  ](else-if:(mod:"Neon Desires") and ($accessories's "cock" is "chastity cage"))[
+    (set:$cock_is_caged to true)
+  ]
+  (if:(intersection:$items,(a:"strapon","black strapon","small strapon","ejaculating strapon"))'s length > 0 )[
+    (set:$offer_pegging to true)
+  ]
+  (if:((safeget:$relationship,"dom") > 5) or ((safeget:$npc,"traits") contains "femdom") or (($npc's "traits" contains "pegging") and ($pegged_bargirls_sex is "PEGGED Bar Girls Sex Preference: Only Pegging")))[
+    (set:$femdom_pegging to true)
+  ]
+}
+
+<!-- Here we decide if pegging should be offered for the first time. Currently we check cock size and masculinity, need to add check for x-caged or Neon Desires cage, maybe other conditions -->
+
+:: girl cock reaction text [around]
+{
+  (set:_is_pegging_bar_girl to ((is_peggable_girl:) and (checkdm:$npc, "purpled", "is not", "true")))
+  (display:"girl cock reaction pegging check")
+  (set:_is_pegging_candidate to ($cock_too_small or $cock_is_caged or $offer_pegging or $femdom_pegging))
+
+  (if:_is_pegging_bar_girl and _is_pegging_candidate)[
+    (set:$first_time_pegging to "true")
+    (display:"girl cock reaction text pegging")
+
+    (if:$continue is "false")[(set:$npc's "events" to it + (a:"hates cock"))]
+  ](else:)[
+    (set:$continue_pegging to "false")
+    (display:_around)
+  ]
+}
+
+:: girl cock reaction text pegging
+{
+  (if:$cock_is_caged)[
+	  (if:(mod:"Get Caged: Redux") and ((safeget:$character,"xcaged") is "true"))[
+      (display:"Display X Cage Cock Image Player")
+      (display:"X Cage Cock Emerge Description")
+    ](else-if:((mod:"Neon Desires") and ($accessories's "cock" is "chastity cage")))[
+      <!--
+        These two passages are PEGGED's own, in "pegging accessories.twee" - they
+        have nothing to do with Get Caged: Redux. They used to sit behind an inner
+        (if:(mod:"Get Caged: Redux")) guard, so with the Neon Desires cage and
+        WITHOUT Get Caged installed - the common case - this branch rendered
+        nothing at all: no cage art, no description, and $your_cock never set.
+        The reaction text that follows interpolates $your_cock, so the player read
+        "she lays eyes on 0 for the first time" through the whole caged route.
+        Found by playing that route on 0.25.6.
+      -->
+      (display:"chastity cage cock image player")
+      (display:"chastity cage cock emerge description")
+    ](else:)[
+      (display:"your cock rating")
+    ]
+  ](else:)[
+    (display:"your cock rating")
+  ]
+
+  (if:$npc's "traits" contains "bitch")[
+    (display:"girl cock reaction text pegging bitch")
+  ](else-if:$npc's "traits" contains "kind")[
+    (display:"girl cock reaction text pegging kind")
+  ](else-if:$npc's "traits" contains "slut")[
+    (display:"girl cock reaction text pegging slut")
+  ](else-if:$npc's "traits" contains "nerdy")[
+    (display:"girl cock reaction text pegging nerdy")
+  ](else:)[
+    (display:"girl cock reaction text pegging default")
+  ]
+
+  (if:$cock_is_caged)[
+    (set: $npc's "events" to it + (a:"seen cage"))
+  ]
+}
+
+:: girl cock reaction text pegging bitch
+{
+  (if:$cock_is_caged)[
+	  (if:$npc's "events" contains "seen cage")[
+      (print:(upperfirst:$her_name) + " " + (twirl:
+        "looks at $your_cock with a wry grin. She says,",
+      ))
+
+    	"(twirl:
+    	"Still caged I see? Such a shame, guess I'll have to whip out my dick again.",
+    	)"
+    ](else:)[
+    	(print:(upperfirst:$her_name) + " " + (twirl:
+        "takes a disdainful look at $your_cock and crosses her arms before remarking with a sardonic tone,",
+        "can't hide her bitter laughter as she finally spots your $your_cock. With a wave of her hand, she scoffs,",
+        "opens her mouth in a cruel 'O' of surprise as she lays eyes on $your_cock for the first time. An unimpressed smirk stretches across her face as she retorts,",
+        "catches sight of your nudity and barely suppresses a smirk. She sounds unimpressed as she rhetorically asks,",
+        "blinks deliberately as you whip out $your_cock, pursing her lips in distaste. She seizes the moment to shoot a barbed comment your way,",
+        "gauges your $your_cock and a devastating smirk slowly forms on her lips. She shoots a sharp look your way as she taunts,",
+        "turns to look at $your_cock, then bursts out laughing, resting a hand on her upper chest to steady herself, before delivering a devastating blow,",
+        "manages to suppress an audible giggle at $your_cock. With the meanest of smirks, she proceeds to drop the comment,",
+        "smirks cruelly as she gets a look at your nudity, her mean bitchy side shining through as she nastily teases,",
+        "gawks once, guffaws twice, then makes a show of wiping a tear from the corner of her eye before she gets to the point of utter humiliation,"))
+
+    	"(twirl:
+    	  "Seriously? You show up locked like that and expect me to take you seriously? Let me show you what I do with locked up losers...",
+    	)"
+    ]
+
+    (print:"\n\n" + (upperfirst:$her_name) + " " + (twirl:
+      "gets up and pulls a strapon dildo out of her dresser drawer. She starts to put it on as she continues speaking, ",
+      "reaches over to her nightstand and picks up a strapon dildo out of the drawer. She starts to put it on as she continues speaking, "
+    ) + "\n")
+
+    "(twirl:
+      "It's too bad purple pills are so hard to come by... I'd love to fuck you with a real cock, but this'll have to do..",
+      "I scored a purple pill once and loved topping guys and girls with it, but I don't have any left, so this'll have to do..."
+    )"
+
+    (print:"\n\n" + (twirl:
+      "As she finishes putting on the strapon, she looks at you with a smirk.",
+      "She tightens the strapon around her waist, and looks at you with a lustful gaze."
+     ) + "\n")
+
+    "(twirl:
+      "So, the choice is yours. You could let me fuck you, or you can get the fuck out with your caged microdick.",
+      "So, you want to stay and get fucked, or do you want to get the fuck out?"
+    )"
+
+    (set:$show_pegging_prompt to "true")
+  ](else-if:$cock_too_small)[
+    (print:(upperfirst:$her_name) + " " + (twirl:
+      "takes a disdainful look at your revealed package and crosses her arms before remarking with a sardonic tone,",
+      "can't hide her bitter laughter as she finally spots your stripped-down manhood. With a wave of her hand, she scoffs,",
+      "opens her mouth in a cruel 'O' of surprise as she lays eyes on $your_cock for the first time. An unimpressed smirk stretches across her face as she retorts,",
+      "catches sight of your nudity and barely suppresses a smirk. She sounds unimpressed as she rhetorically asks,",
+      "blinks deliberately as you whip out your penis, pursing her lips in distaste. She seizes the moment to shoot a barbed comment your way,",
+      "gauges your exposed cock and a devastating smirk slowly forms on her lips. She shoots a sharp look your way as she taunts,",
+      "turns to look at $your_cock, then bursts out laughing, resting a hand on her upper chest to steady herself, before delivering a devastating blow,",
+      "manages to suppress an audible giggle at your unfortunate size. With the meanest of smirks, she proceeds to drop the comment,",
+      "smirks cruelly as she gets a look at your nudity, her mean bitchy side shining through as she nastily teases,",
+      "gawks once, guffaws twice, then makes a show of wiping a tear from the corner of her eye before she gets to the point of utter humiliation,",))
+
+    "(twirl:
+      "You've got to be kidding me, right? You shouldn't brag about something that needs a magnifying glass to be seen. Let me show you what a real cock looks like...",
+      "Please, I've had toothpicks bigger than that. No wonder you needed all that bravado. Let me show you what a real cock looks like...",
+    )"
+
+    (print:"\n\n" + (upperfirst:$her_name) + " " + (twirl:
+      "gets up and pulls a strapon dildo out of her dresser drawer. She starts to put it on as she continues speaking, ",
+      "reaches over to her nightstand and picks up a strapon dildo out of the drawer. She starts to put it on as she continues speaking, "
+    ) + "\n")
+
+    "(twirl:
+      "It's too bad purple pills are so hard to come by... I'd love to fuck you with a real cock, but this'll have to do..",
+      "I scored a purple pill once and loved topping guys and girls with it, but I don't have any left, so this'll have to do..."
+    )"
+
+    (print:"\n\n" + (twirl:
+      "As she finishes putting on the strapon, she looks at you with a smirk.",
+      "She tightens the strapon around her waist, and looks at you with a lustful gaze."
+     ) + "\n")
+
+    "(twirl:
+      "So, the choice is yours. You could let me fuck you, or you can get the fuck out with your micropenis.",
+      "So, you want to stay and get fucked, or do you want to go home and jerk off?"
+    )"
+
+    (set:$show_pegging_prompt to "true")
+  ](else-if: $femdom_pegging)[
+    (print:"\n\n" + (upperfirst:$her_name) + " " + (twirl:
+      "gets up and pulls a strapon dildo out of her dresser drawer. She starts to put it on as she continues speaking, ",
+      "reaches over to her nightstand and picks up a strapon dildo out of the drawer. She starts to put it on as she continues speaking, "
+    ) + "\n")
+
+    "(twirl:
+      "It's too bad purple pills are so hard to come by... I'd love to fuck you with a real cock, but this'll have to do..",
+      "I scored a purple pill once and loved topping guys and girls with it, but I don't have any left, so this'll have to do..."
+    )"
+
+    (print:"\n\n" + (twirl:
+      "As she finishes putting on the strapon, she looks at you with a smirk.",
+      "She tightens the strapon around her waist, and looks at you with a lustful gaze."
+     ) + "\n")
+
+    "(twirl:
+      "So, the choice is yours. You could let me fuck you, or you can get the fuck out.",
+      "So, you want to stay and get fucked, or do you want to go home and jerk off?"
+    )"
+
+    (set:$show_pegging_or_sex_prompt to "true")
+    <!-- (set:$show_pegging_prompt to "true") -->
+  ](else-if: $offer_pegging)[
+    (print:(upperfirst:$her_name) + " " + (twirl:
+      "looks at the strapon in your hand and you see her eyes widen. She says,",
+      ))
+
+    "(twirl:
+      "Sure, we could use that for some fun!",
+      "You just carry a strapon around with you? You must be a real freak, but I'm ready to get freaky!"
+    )"
+    (set:$show_pegging_or_sex_prompt to "true")
+  ]
+}
+
+:: girl cock reaction text pegging kind
+{
+  (if:$cock_is_caged)[
+    (if:$npc's "events" contains "seen cage")[
+      (print:(upperfirst:$her_name) + " " + (twirl:
+        "looks at $your_cock with a wry grin. She says,",
+      ))
+
+      "(twirl:
+      "Still caged I see? Such a shame, guess I'll have to whip out my dick again.",
+      )"
+    ](else:)[
+      (print:(upperfirst:$her_name) + " " + (twirl:
+        "stares at your revealed package, her eyes widening in surprised disappointment. In a flustered stammer, she gently lets you down,",
+        "can't mask the second-hand embarrassment washing over her from the unfortunate display. Stammering slightly, she breaks the hard news,",
+        "fails to stop a quiet gasp escaping her at the sight of $your_cock. Blushing and stammering, she attempts to recover gracefully,",
+        "struggles to find her voice, the sight of $your_cock having caught her completely off guard. Stifling her shock, she delivers her comment,",
+        "flinches at the sight of $your_cock and her cheeks heat up in secondhand embarrassment. Trying to keep the unease out of her voice, she says,",
+        ))
+
+        "(twirl:
+          "Hmm, m-maybe we should try something else?",
+          "Oh you poor thing. Looks like you lack the equipment to meet my needs. But that doesn't mean we can't still have some fun...",
+        )"
+    ]
+
+    (print:"\n\n" + (upperfirst:$her_name) + " " + (twirl:
+      "gets up and pulls a strapon dildo out of her dresser drawer. She starts to put it on as she continues speaking, ",
+      "reaches over to her nightstand and picks up a strapon dildo out of the drawer. She starts to put it on as she continues speaking, "
+    ) + "\n")
+
+    "(twirl:
+      "I used to date a guy who was really into strapon play. He bought this for me and asked me to fuck him with it all the time. I thought it was a little weird at first, but I started to like it...",
+      "I scored a purple pill once and found that I really liked being in control with it, but I don't have any left, so this'll have to do..."
+    )"
+
+    (print:"\n\n" + (twirl:
+      "As she finishes putting on the strapon, she looks at you with a smile.",
+      "She tightens the strapon around her waist, and looks at you with a lustful gaze."
+     ) + "\n")
+
+    "(twirl:
+      "So, the choice is yours. You could let me fuck you, or we could just cuddle.",
+      "So, you want to give it a try? I promise I'll be gentle."
+    )"
+
+    (set:$show_pegging_prompt to "true")
+  ](else-if:$cock_too_small)[
+    (print:(upperfirst:$her_name) + " " + (twirl:
+      "stares at your revealed package, her eyes widening in surprised disappointment. In a flustered stammer, she gently lets you down,",
+      "can't mask the second-hand embarrassment washing over her from the unfortunate display. Stammering slightly, she breaks the hard news,",
+      "fails to stop a quiet gasp escaping her at the sight of $your_cock. Blushing and stammering, she attempts to recover gracefully,",
+      "struggles to find her voice, the sight of $your_cock having caught her completely off guard. Stifling her shock, she delivers her comment,",
+      "flinches at the sight of $your_cock and her cheeks heat up in secondhand embarrassment. Trying to keep the unease out of her voice, she says,",
+    ))
+
+    "(twirl:
+      "Hmm, m-maybe we should try something else?",
+      "Oh you poor thing. Looks like you lack the equipment to meet my needs. But that doesn't mean we can't still have some fun...",
+    )"
+
+    (print:"\n\n" + (upperfirst:$her_name) + " " + (twirl:
+      "gets up and pulls a strapon dildo out of her dresser drawer. She starts to put it on as she continues speaking, ",
+      "reaches over to her nightstand and picks up a strapon dildo out of the drawer. She starts to put it on as she continues speaking, "
+    ) + "\n")
+
+    "(twirl:
+      "I used to date a guy who was really into strapon play. He bought this for me and asked me to fuck him with it all the time. I thought it was a little weird at first, but I started to like it...",
+      "I scored a purple pill once and found that I really liked being in control with it, but I don't have any left, so this'll have to do..."
+    )"
+
+    (print:"\n\n" + (twirl:
+      "As she finishes putting on the strapon, she looks at you with a smile.",
+      "She tightens the strapon around her waist, and looks at you with a lustful gaze."
+     ) + "\n")
+
+    "(twirl:
+      "So, the choice is yours. You could let me fuck you, or we could just cuddle.",
+      "So, you want to give it a try? I promise I'll be gentle."
+    )"
+
+    (set:$show_pegging_prompt to "true")
+  ](else-if: $femdom_pegging)[
+    (print:"\n\n" + (upperfirst:$her_name) + " " + (twirl:
+      "gets up and pulls a strapon dildo out of her dresser drawer. She starts to put it on as she continues speaking, ",
+      "reaches over to her nightstand and picks up a strapon dildo out of the drawer. She starts to put it on as she continues speaking, "
+    ) + "\n")
+
+    "(twirl:
+      "I used to date a guy who was really into strapon play. He bought this for me and asked me to fuck him with it all the time. I thought it was a little weird at first, but I started to like it...",
+      "I scored a purple pill once and found that I really liked being in control with it, but I don't have any left, so this'll have to do..."
+    )"
+
+    (print:"\n\n" + (twirl:
+      "As she finishes putting on the strapon, she looks at you with a smile.",
+      "She tightens the strapon around her waist, and looks at you with a lustful gaze."
+     ) + "\n")
+
+    "(twirl:
+      "So, the choice is yours. You could let me fuck you, or we could just cuddle.",
+      "So, you want to give it a try? I promise I'll be gentle."
+    )"
+
+    (set:$show_pegging_or_sex_prompt to "true")
+    <!-- (set:$show_pegging_prompt to "true") -->
+  ](else-if: $offer_pegging)[
+    (print:(upperfirst:$her_name) + " " + (twirl:
+      "looks at the strapon in your hand and you see her eyes widen. She says,",
+    ))
+
+    "(twirl:
+      "Sure, we could use that for some fun!",
+      "So you just carry a strapon around with you? I guess if you are ready for some fun, we could try it!"
+    )"
+    (set:$show_pegging_or_sex_prompt to "true")
+  ]
+}
+
+:: girl cock reaction text pegging slut
+{
+  (if:$cock_is_caged)[
+    (if:$npc's "events" contains "seen cage")[
+      (print:(upperfirst:$her_name) + " " + (twirl:
+        "snorts in amusement, looking at $your_cock. With a wicked grin, she remarks,",
+        "rolls her eyes at the sight of $your_cock. Letting out a mock sigh, she teases,",
+        "sneers in disappointment at $your_cock and scoffs,",
+        "laughs, shaking her head as she looks at $your_cock. She smirks and drawls,",
+      ))
+
+      "(twirl:
+      "Still caged, huh? I guess you're just not ready for my pussy yet? Guess I'll whip my dick out again.",
+      )"
+    ](else:)[
+      (print:(upperfirst:$her_name) + " " + (twirl:
+        "snorts in amusement, looking at $your_cock. With a wicked grin, she remarks,",
+        "rolls her eyes at the sight of $your_cock. Letting out a mock sigh, she teases,",
+        "sneers in disappointment at $your_cock and scoffs,",
+        "laughs, shaking her head as she looks at $your_cock. She smirks and drawls,",
+        ))
+
+        “(twirl:
+        "Oh you're a kinky boy aren't you? Well if you're into that, I'm guessing you'll love this...",
+        )”
+    ]
+
+    (print:"\n\n" + (upperfirst:$her_name) + " " + (twirl:
+      "gets up and pulls a strapon dildo out of her dresser drawer. She starts to put it on as she continues speaking, ",
+      "reaches over to her nightstand and picks up a strapon dildo out of the drawer. She starts to put it on as she continues speaking, "
+    ) + "\n")
+
+    "(twirl:
+      "It's too bad purple pills are so hard to come by... I'd love to fuck you with a real cock, but this'll have to do..",
+      "I scored a purple pill once and loved topping guys and girls with it, but I don't have any left, so this'll have to do..."
+    )"
+
+    (print:"\n\n" + (twirl:
+      "As she finishes putting on the strapon, she looks at you with a smirk.",
+      "She tightens the strapon around her waist, and looks at you with a lustful gaze."
+    ) + "\n")
+
+    "(twirl:
+      "So, the choice is yours. You could let me fuck you, or you can go home.",
+      "So, you want to stay and get fucked, or do you want to go home and jerk off?",
+    )"
+
+    (set:$show_pegging_prompt to "true")
+  ](else-if:$cock_too_small)[
+    (print:(upperfirst:$her_name) + " " + (twirl:
+      "snorts in amusement, looking at $your_cock. With a wicked grin, she remarks,",
+      "rolls her eyes at the sight of $your_cock. Letting out a mock sigh, she teases,",
+      "sneers in disappointment at $your_cock and scoffs,",
+      "laughs, shaking her head as she looks at $your_cock. She smirks and drawls,",
+    ))
+
+    "(twirl:
+      "You call that a cock? I've seen bigger clits. Let me show you what a real cock looks like...",
+      "In my experience, a man needs something a bit more... substantive than that. Let me show you what I mean...",
+    )"
+
+    (print:"\n\n" + (upperfirst:$her_name) + " " + (twirl:
+      "gets up and pulls a strapon dildo out of her dresser drawer. She starts to put it on as she continues speaking, ",
+      "reaches over to her nightstand and picks up a strapon dildo out of the drawer. She starts to put it on as she continues speaking, "
+    ) + "\n")
+
+    "(twirl:
+      "It's too bad purple pills are so hard to come by... I'd love to fuck you with a real cock, but this'll have to do..",
+      "I scored a purple pill once and loved topping guys and girls with it, but I don't have any left, so this'll have to do..."
+    )"
+
+    (print:"\n\n" + (twirl:
+      "As she finishes putting on the strapon, she looks at you with a smirk.",
+      "She tightens the strapon around her waist, and looks at you with a lustful gaze."
+      ) + "\n")
+
+    "(twirl:
+      "So, the choice is yours. You could let me fuck you, or you can go home.",
+      "So, you want to stay and get fucked, or do you want to go home and jerk off?",
+    )"
+
+    (set:$show_pegging_prompt to "true")
+  ](else-if:$femdom_pegging)[
+    (print:"\n\n" + (upperfirst:$her_name) + " " + (twirl:
+      "gets up and pulls a strapon dildo out of her dresser drawer. She starts to put it on as she continues speaking, ",
+      "reaches over to her nightstand and picks up a strapon dildo out of the drawer. She starts to put it on as she continues speaking, "
+    ) + "\n")
+
+    "(twirl:
+      "It's too bad purple pills are so hard to come by... I'd love to fuck you with a real cock, but this'll have to do..",
+      "I scored a purple pill once and loved topping guys and girls with it, but I don't have any left, so this'll have to do..."
+    )"
+
+    (print:"\n\n" + (twirl:
+      "As she finishes putting on the strapon, she looks at you with a smirk.",
+      "She tightens the strapon around her waist, and looks at you with a lustful gaze."
+      ) + "\n")
+
+    "(twirl:
+      "So, the choice is yours. You could let me fuck you, or you can go home.",
+      "So, you want to stay and get fucked, or do you want to go home and jerk off?",
+    )"
+
+    (set:$show_pegging_or_sex_prompt to "true")
+    <!-- (set:$show_pegging_prompt to "true") -->
+  ](else-if: $offer_pegging)[
+    (print:(upperfirst:$her_name) + " " + (twirl:
+      "looks at the strapon in your hand and you see her eyes widen. She says,",
+      ))
+
+    "(twirl:
+      "Sure, we could use that for some fun!",
+      "So you just carry a strapon around with you? Kinky!"
+    )"
+    (set:$show_pegging_or_sex_prompt to "true")
+  ]
+}
+
+:: girl cock reaction text pegging nerdy
+{
+  (if:$cock_is_caged)[
+    (if:$npc's "events" contains "seen cage")[
+      (print:(upperfirst:$her_name) + " " + (twirl:
+        "looks at $your_cock with a wry grin. She says,",
+      ))
+
+      "(twirl:
+        "Still caged I see? Such a shame, guess I'll have to whip out my dick again.",
+        "Still playing on hard mode? Guess it's my turn to wield the joystick again."
+      )"
+    ](else:)[
+      (print:(upperfirst:$her_name) + " " + (twirl:
+        "blinks in surprise, then furrows her brow, glancing at $your_cock. She audibly gulps then says with a slight stutter,",
+        "looks at $your_cock with wide eyes, then quickly averts her gaze, blushing furiously. She stammers,",
+        "takes a long moment to process the sight of $your_cock, then tries to conceal her shock with a nervous giggle and shyly suggests,",
+        "glances down at $your_cock, then her eyes quickly dart away, her cheeks turning a bright shade of pink. She giggles awkwardly and then mumbles,",
+        "blushes furiously at the sight of $your_cock, her eyes flitting to the side in shy avoidance. Nervously laughing behind her hand, she suggests,",
+        "gasps softly at $your_cock, her cheeks instantly flaming red. Her eyes dart to yours and then back to the floor, her voice barely above a whisper,",
+        "catches sight of your undressed state, her cheeks progressively reddening. She stammers out, avoiding your gaze,",
+        "is taken aback by $your_cock, a blush creeping up her neck.",
+      ))
+
+      "(twirl:
+        "Oh wow… that’s quite a plot twist? I think we could still make this work though...",
+        "Hmm, m-maybe we should try something else?",
+        )"
+    ]
+
+    (print:"\n\n" + (upperfirst:$her_name) + " " + (twirl:
+      "gets up and pulls a strapon dildo out of her dresser drawer. She starts to put it on as she continues speaking, ",
+      "reaches over to her nightstand and picks up a strapon dildo out of the drawer. She starts to put it on as she continues speaking, "
+    ) + "\n")
+
+    "(twirl:
+      "I used to date a guy who was really into role reversal. He bought this for me and asked me to fuck him with it all the time. It was pretty fun...",
+      "There was a character in a manga who was into strapon play and I really wanted to try it ever since..."
+    )"
+
+    (print:"\n\n" + (twirl:
+      "As she finishes putting on the strapon, she looks at you with a smile.",
+      "She tightens the strapon around her waist, and looks at you with a giddy smile."
+      ) + "\n")
+
+    "(twirl:
+      "So, what do you say? You could let me fuck you, or we could play some videogames.",
+      "So, you want to give it a try? I've studied some techniques that I'd like to try."
+    )"
+
+    (set:$show_pegging_prompt to "true")
+  ](else-if:$cock_too_small)[
+    (print:(upperfirst:$her_name) + " " + (twirl:
+      "blinks in surprise, then furrows her brow, glancing at $your_cock. She audibly gulps then says with a slight stutter,",
+      "looks at $your_cock with wide eyes, then quickly averts her gaze, blushing furiously. She stammers,",
+      "takes a long moment to process the sight of $your_cock, then tries to conceal her shock with a nervous giggle and shyly suggests,",
+      "glances down at $your_cock, then her eyes quickly dart away, her cheeks turning a bright shade of pink. She giggles awkwardly and then mumbles,",
+      "blushes furiously at the sight of $your_cock, her eyes flitting to the side in shy avoidance. Nervously laughing behind her hand, she suggests,",
+      "is taken aback by $your_cock, a blush creeping up her neck.",
+    ))
+
+    "(twirl:
+      "Hmm, m-maybe we should try something else?",
+    )"
+
+    (print:"\n\n" + (upperfirst:$her_name) + " " + (twirl:
+      "gets up and pulls a strapon dildo out of her dresser drawer. She starts to put it on as she continues speaking, ",
+      "reaches over to her nightstand and picks up a strapon dildo out of the drawer. She starts to put it on as she continues speaking, "
+    ) + "\n")
+
+    "(twirl:
+      "I used to date a guy who was really into role reversal. He bought this for me and asked me to fuck him with it all the time. It was pretty fun...",
+      "There was a character in a manga who was into strapon play and I really wanted to try it ever since..."
+    )"
+
+    (print:"\n\n" + (twirl:
+      "As she finishes putting on the strapon, she looks at you with a smile.",
+      "She tightens the strapon around her waist, and looks at you with a giddy smile."
+      ) + "\n")
+
+    "(twirl:
+      "So, what do you say? You could let me fuck you, or we could play some videogames.",
+      "So, you want to give it a try? I've studied some techniques that I'd like to try."
+    )"
+
+    (set:$show_pegging_prompt to "true")
+  ](else-if: $femdom_pegging)[
+    (print:"\n\n" + (upperfirst:$her_name) + " " + (twirl:
+      "gets up and pulls a strapon dildo out of her dresser drawer. She starts to put it on as she continues speaking, ",
+      "reaches over to her nightstand and picks up a strapon dildo out of the drawer. She starts to put it on as she continues speaking, "
+    ) + "\n")
+
+    "(twirl:
+      "I used to date a guy who was really into role reversal. He bought this for me and asked me to fuck him with it all the time. It was pretty fun...",
+      "There was a character in a manga who was into strapon play and I really wanted to try it ever since..."
+    )"
+
+    (print:"\n\n" + (twirl:
+      "As she finishes putting on the strapon, she looks at you with a smile.",
+      "She tightens the strapon around her waist, and looks at you with a giddy smile."
+      ) + "\n")
+
+    "(twirl:
+      "So, what do you say? You could let me fuck you, or we could play some videogames.",
+      "So, you want to give it a try? I've studied some techniques that I'd like to try."
+    )"
+
+    (set:$show_pegging_or_sex_prompt to "true")
+    <!-- (set:$show_pegging_prompt to "true") -->
+  ](else-if: $offer_pegging)[
+    (print:(upperfirst:$her_name) + " " + (twirl:
+      "looks at the strapon in your hand and you see her eyes widen. She says,",
+      ))
+
+    "(twirl:
+      "Sure, we could use that for some fun!",
+      "So you just carry a strapon around with you? Do you have a bag of holding or something? That doesn't matter, let's fuck!"
+    )"
+    (set:$show_pegging_or_sex_prompt to "true")
+  ]
+}
+
+:: girl cock reaction text pegging default
+{
+  (if:$cock_is_caged)[
+    (if:$npc's "events" contains "seen cage")[
+      (print:(upperfirst:$her_name) + " " + (twirl:
+        "looks at $your_cock with a wry grin. She says,",
+      ))
+
+      "(twirl:
+      "Still caged I see? Such a shame, guess I'll have to whip out my dick again.",
+      )"
+    ](else:)[
+      (print:(upperfirst:$her_name) + " " + (twirl:
+      "looks at $your_cock with a wry grin. She says,",
+      ))
+
+      "(twirl:
+      "Hmm, m-maybe we should try something else?",
+      )"
+    ]
+
+    (print:"\n\n" + (upperfirst:$her_name) + " " + (twirl:
+      "gets up and pulls a strapon dildo out of her dresser drawer. She starts to put it on as she continues speaking, ",
+      "reaches over to her nightstand and picks up a strapon dildo out of the drawer. She starts to put it on as she continues speaking, "
+    ) + "\n")
+
+
+    "(twirl:
+      "It's too bad purple pills are so hard to come by... I'd love to fuck you with a real cock, but this'll have to do..",
+      "I scored a purple pill once and loved topping guys and girls with it, but I don't have any left, so this'll have to do..."
+    )"
+
+    (print:"\n\n" + (twirl:
+      "As she finishes putting on the strapon, she looks at you with a smirk.",
+      "She tightens the strapon around her waist, and looks at you with a lustful gaze."
+      ) + "\n")
+
+    "(twirl:
+      "So, the choice is yours. You could let me fuck you, or you can go home.",
+      "So, you want to stay and get fucked?"
+    )"
+
+    (set:$show_pegging_prompt to "true")
+  ](else-if:$cock_too_small)[
+    (if:$first_time_pegging is "false")[
+      (print:(upperfirst:$her_name) + " " + (twirl:
+        "looks at $your_cock with a wry grin. She says,",
+      ))
+
+      "(twirl:
+        "For a moment I was hoping it could've grown since I last saw you, then you could fuck me like a real man...",
+      )"
+
+      (print:"\n\n" + (upperfirst:$her_name) + " " + (twirl:
+        "gets up and pulls a strapon dildo out of her dresser drawer. She starts to put it on as she continues speaking, ",
+        "reaches over to her nightstand and picks up a strapon dildo out of the drawer. She starts to put it on as she continues speaking, "
+      ) + "\n")
+    ](else-if: $femdom_pegging)[
+      (print:"\n\n" + (upperfirst:$her_name) + " " + (twirl:
+        "gets up and pulls a strapon dildo out of her dresser drawer. She starts to put it on as she continues speaking, ",
+        "reaches over to her nightstand and picks up a strapon dildo out of the drawer. She starts to put it on as she continues speaking, "
+      ) + "\n")
+      (set:$show_pegging_prompt to "true")
+    ](else:)[
+      (print:(upperfirst:$her_name) + " " + (twirl:
+        "looks at $your_cock before her face twists into a mix of surprise and... excitement?",
+        "looks at $your_cock, her eyebrows raising in incredulous surprise. She scoffs and bluntly states,",
+        "takes in the disheartening sight of your manhood, a dissatisfied smirk tugging at the corner of her mouth. She drawls,",
+      ))
+
+      "(twirl:
+        "Oh you poor thing. Looks like you lack the equipment to meet my needs. But that doesn't mean we can't still have some fun...",
+        "Isn't that precious? It's like a little button. Maybe a bit too little for me. But I can show you what a real cock looks like...",
+        "In my experience, a man needs something a bit more... substantive than that. Let me show you what I mean...",
+      )"
+
+      (print:"\n\n" + (upperfirst:$her_name) + " " + (twirl:
+        "gets up and pulls a strapon dildo out of her dresser drawer. She starts to put it on as she continues speaking, ",
+        "reaches over to her nightstand and picks up a strapon dildo out of the drawer. She starts to put it on as she continues speaking, "
+      ) + "\n")
+    ]
+
+    "(twirl:
+      "It's too bad purple pills are so hard to come by... I'd love to fuck you with a real cock, but this'll have to do..",
+      "I scored a purple pill once and loved topping guys and girls with it, but I don't have any left, so this'll have to do..."
+    )"
+
+    (print:"\n\n" + (twirl:
+      "As she finishes putting on the strapon, she looks at you with a smirk.",
+      "She tightens the strapon around her waist, and looks at you with a lustful gaze."
+      ) + "\n")
+
+    "(twirl:
+      "So, the choice is yours. You could let me fuck you, or you can go home.",
+      "So, you want to stay and get fucked?"
+    )"
+
+      (set:$show_pegging_or_sex_prompt to "true")
+      <!-- (set:$show_pegging_prompt to "true") -->
+  ](else-if:$first_time_pegging is "false")[
+    (print:(upperfirst:$her_name) + " " + (twirl:
+      "looks at $your_cock and you see her eyes widen. She says,",
+      ))
+
+    "(twirl:
+      "Wow! That's a nice cock. Way bigger than I remember it being...",
+    )"
+
+    (set:$show_pegging_or_sex_prompt to "true")
+  ](else-if: $offer_pegging)[
+    (print:(upperfirst:$her_name) + " " + (twirl:
+      "looks at the strapon in your hand and you see her eyes widen. She says,",
+      ))
+
+    "(twirl:
+      "Sure, we could use that for some fun!",
+      "So you just carry a strapon around with you? I guess if you are ready for some fun, we could try it!"
+    )"
+    (set:$show_pegging_or_sex_prompt to "true")
+  <!--
+    The femdom branch was missing from THIS variant only. The other four
+    personalities (bitch, kind, slut, nerdy) each carry $femdom_pegging at the
+    top level; here it existed only nested inside the $cock_too_small branch. So
+    a dominant girl with none of those four traits, a normal-sized cock, no
+    strapon in the player's bag and no previous pegging fell through every
+    branch: no text, no prompt, and the scene simply stopped. Found by walking
+    the femdom route on 0.25.6.
+
+    Placed last so it never steals a more specific branch, matching the ordering
+    the other four use.
+  -->
+  ](else-if: $femdom_pegging)[
+    (print:"\n\n" + (upperfirst:$her_name) + " " + (twirl:
+      "reaches past you into the nightstand and comes back with a strapon. She starts buckling it on as she talks, ",
+      "gets up, pulls a strapon out of her drawer and starts putting it on as she talks, "
+    ) + "\n")
+
+    "(twirl:
+      "I know what I like, and tonight I'd like you on your front.",
+      "You look like you'd enjoy this more than you're admitting."
+    )"
+
+    (print:"\n\n" + (twirl:
+      "She tightens the straps and looks at you, waiting.",
+      "She finishes with the buckle and raises an eyebrow at you."
+    ) + "\n")
+
+    "(twirl:
+      "So? Your call.",
+      "Up to you. But I know which way I'd rather go."
+    )"
+
+    (set:$show_pegging_or_sex_prompt to "true")
+  ]
+}
+
+:: girl pegging or sex prompt
+{
+  (if:$femdom_pegging)[
+    ($simple_option:"girl pegging or sex prompt response","Ask to be pegged","Convince her to let you fuck her 🍀")
+  ](else:)[
+    ($simple_option:"girl pegging or sex prompt response","Ask to be pegged","Let's fuck")
+  ]
+}
+
+:: girl pegging or sex prompt response
+{
+  (if:$choice is "Let's fuck")[
+    (set:$continue to "true")
+    (set:$continue_pegging to "false")
+    (display:"girl fuck options")
+  ](else-if:$choice is "Convince her to let you fuck her 🍀")[
+    (set:_cock_length_delta to ($girls_min_cock_length - (cock:"length")))
+    (set:_cock_girth_delta to ($girls_min_cock_girth - (cock:"girth")))
+    (set:_npc_dominance to (safeget:$relationship,"dom"))
+    ($charm_check:"girl pegging femdom sex check",50 + _npc_dominance - _cock_length_delta - _cock_girth_delta)
+  ](else:)[
+    (display:"girl pegging cock init")
+    (if:($npc's "traits" contains "pegging"))[
+      (pic:"img/npc/girls/" + $npc's "id" + "/strapon.jpg", "center")
+    ](else:)[
+      (pic:$npc's "cockimg", "center", (dm:"width","50%"))
+    ]
+    (display:"pegging npc strapon rating")
+
+    (print:"\n\n" + (upperfirst:$her_name) + " " + (twirl:
+      "gets up and starts to put the strapon on as she continues speaking, ",
+      "takes the strapon from you and starts to put it on as she continues speaking, "
+    ) + "\n")
+    
+    (if:$first_time_pegging is false)[
+      "(twirl:
+        "I knew you enjoyed yourself last time...",
+        "I was wondering if you'd want me inside you again..."
+      )"
+    ](else:)[
+      "(twirl:
+        "This should be fun...",
+        "I hope you're ready for this..."
+      )"
+    ]
+
+    (print:"\n\n" + (twirl:
+      "As she finishes putting on the strapon, she looks at you with a smirk.",
+      "She tightens the strapon around her waist, and looks at you with a lustful gaze."
+    ) + "\n")
+
+    "(twirl:
+      "Alright slut, bend over for me!",
+      "You ready to take it?"
+    )"
+
+    (set:$continue_pegging to "true")
+    (display:"girl pegging fuck stats init")
+    (display:"girl pegging fuck options")
+  ]
+}
+
+:: girl pegging femdom sex check
+{
+	(if:$result is "pass")[
+		(display:"girl pegging femdom pass text")
+		<!-- set arousal changes-->
+	](else:)[
+		(display:"girl pegging femdom fail text")
+		<!-- set relationship changes-->
+	]
+}
+
+:: girl pegging femdom pass text
+{
+  (set:$gain_dom to -1)
+  (display:"change relationship")
+
+  (print:"\n\n" + (upperfirst:$her_name) + " " + (twirl:
+    "takes the strapon back off as she continues speaking, ",
+  ) + "\n")
+  
+  (if:$first_time_pegging is false)[
+    "(twirl:
+      "Fine, I guess it's your turn...",
+      "Alright, we can have it your way this time...",
+      "OK, but next time I'm on top...",
+      "Alright, I'll let you be in control this time...",
+    )"
+  ](else:)[
+    "(twirl:
+      "OK, but I really think you'd like it...",
+    )"
+  ]
+
+  (set:$continue to "true")
+  (set:$continue_pegging to "false")
+  (display:"girl fuck options")
+}
+
+:: girl pegging femdom fail text
+{
+  (set:$gain_dom to 1)
+  (display:"change relationship")
+  "(twirl:
+    "Sorry, I'm not interested in dick tonight. Your ass is mine...",
+    "Maybe I'll let you be in control another time, but not tonight...",
+    "Sorry, once I put this thing on I can't take it off until a hole has been filled..."
+  )"
+
+  (set:$continue_pegging to "true")
+  (display:"girl pegging fuck stats init")
+  (display:"girl pegging fuck options")
+}
+
+:: girl pegging prompt
+{
+  (display:"girl pegging cock init")
+  (if:($npc's "traits" contains "pegging"))[
+    (pic:"img/npc/girls/" + $npc's "id" + "/strapon.jpg", "center")
+  ](else:)[
+    (pic:$npc's "cockimg", "center", (dm:"width","50%"))
+  ]
+  (display:"pegging npc strapon rating")
+  (display:"pegging see strapon your thoughts")
+  (set:_yes_response_text to "Hopefully she has lube for that thing")
+  (set:_no_response_text to "Get out of there!")
+  (if:$first_time_pegging is "false")[
+    (set:_yes_response_text to (twirl:"Was hoping for more","Fuck Yeah!","My ass is ready"))
+    (set:_no_response_text to "Not again")
+  ]
+  ($simple_option:"girl pegging prompt response",_yes_response_text,_no_response_text)
+}
+
+:: girl pegging prompt response
+{
+  (if:($choice is "Get out of there!") or ($choice is "Not again"))[
+    (set:$continue to "false")
+    (set:$gain_attraction to -5)
+    (set:$gain_respect to -2)
+    (set:$gain_friendship to -1)
+    (display:"change relationship")
+    <div class='options'>(link:"She kicks you out")[(display:"pegging xfans disarm")(display:"advance time")]</div>
+    (set:$npc's "events" to it + (a:"hates cock"))
+  ](else:)[
+    (set:$continue_pegging to "true")
+    (display:"girl pegging fuck stats init")
+    (display:"girl pegging fuck options")
+  ]
+}
+
+:: pegging see strapon your thoughts
+{
+  <!-- (if:$cock_is_caged)[] -->
+  (if:$cock_is_caged)[
+    (print:"\n" + (twirl:
+      "With your cock trapped in this cage this could be the only way to get off...",
+    ))
+  ](else-if:$cock_too_small)[
+    (print:"\n" + (twirl:
+      "There's no denying that the dildo she whipped out is bigger than yours...",
+    ))
+  ](else-if:$femdom_pegging)[
+    (print:"\n" + (twirl:
+      "You're drawn in by her confidence, maybe submitting to her would be fun?",
+    ))
+  ](else-if:$offer_pegging)[
+    (print:"\n" + (twirl:
+      "You brought the strapon with you hoping for this, but are you ready to go through with it?",
+    ))
+  ]
+  (print:"\n" + "You consider what to do...")
+}
+
+:: girl pegging cum
+{
+  (unless:(dm-names:$npc) contains "sex times")[
+    (set:$npc's "sex times" to 0)
+  ]
+  (unless:(dm-names:$npc) contains "max orgasms")[
+    (set:$npc's "max orgasms" to 0)
+  ]
+  (unless:(dm-names:$npc) contains "orgasm total")[
+    (set:$npc's "orgasm total" to 0)
+  ]
+  (set:$npc's "sex times" to it + 1)
+  (set:$npc's "orgasm total" to it + (count:$events,"orgasm"))
+  (unless:(dm-names:$npc) contains "orgasm average")[
+    (set:$npc's "orgasm average" to (count:$events,"orgasm"))
+  ](else:)[
+    (set:$npc's "orgasm average" to (($npc's "orgasm average")*(($npc's "sex times")-1)+(count:$events,"orgasm"))/($npc's "sex times"))
+  ]
+  (if:(count:$events,"orgasm") > $npc's "max orgasms")[
+    (set:$npc's "max orgasms" to (count:$events,"orgasm"))
+  ]
+  (display:"save npc")
+
+	(if:$type is "cum doggy")[
+    (set:$se to "splat " + (text:(twist:1,5)))
+		($bargirl_passage:"pegging girl cum doggy",[{(set:$cum_img to "scenes/generic/sex/cum/pegging/doggy " + (text:(twist:1,4)) + ".mp4")}]
+		,[{(set:$cum_img to "scenes/generic/sex/cum/pegging/doggy " + (text:(twist:1,4)) + ".mp4")}])
+		(vid:$cum_img)(nl:1)
+
+    (twirl:"*SPURT SPURT SPURT* ropes of cum erupt from you.") 
+    (twirl:"\"Mmmmm,\" she purrs, grinding back against you.")  
+    (display:"play sound")
+	](else-if:$type is "cum missionary")[
+    (set:$se to "splat " + (text:(twist:1,5)))
+		($bargirl_passage:"pegging girl cum missionary",[{(set:$cum_img to "scenes/generic/sex/cum/pegging/missionary " + (text:(twist:1,10)) + ".mp4")}]
+		,[{(set:$cum_img to "scenes/generic/sex/cum/pegging/missionary " + (text:(twist:1,10)) + ".mp4")}])
+		(vid:$cum_img)(nl:1)
+
+    (twirl:"*SPURT SPURT SPURT* ropes of cum erupt from you.") 
+    (twirl:"\"Mmmmm,\" she purrs, grinding back against you.")  
+    (display:"play sound")
+	](else:)[
+    (set:$se to "splat " + (text:(twist:1,5)))
+
+    <!-- (set:$sex_loop to 0)
+    (display:"play sex loop") -->
+
+    (set:$type to "cum body")
+
+    (if:$npc's "traits" contains "pegging")[
+      ($bargirl_passage:"girl pegging cum body",[{
+        (set:$cum_img to "npc/girls/" + $npc's "id" + "/sex/pegging/cum body.mp4")
+      }],[{
+        (set:$cum_img to "npc/girls/" + $npc's "id" + "/sex/pegging/cum body.mp4")}
+      ])
+    ](else:)[
+      <!--
+        Was scenes/generic/sex/cum/pegging/cum body.mp4, which has never existed
+        in the generic pool - so this beat played as a black frame for every girl
+        without the "pegging" trait. It fires whenever the player climaxes on a
+        non-penetrative beat (bj, rimjob, lick, tease), which the caged route hits
+        often, so it was not a rare miss.
+
+        Replaced with the missionary cum pool rather than sourcing a new clip:
+        those are him on his back taking it and cumming on his own stomach, which
+        is what the prose below describes. Girls WITH the trait keep their own
+        "cum body.mp4" - four of the six ship one.
+      -->
+      (set:$cum_img to "scenes/generic/sex/cum/pegging/missionary " + (text:(twist:1,10)) + ".mp4")
+    ]
+    (vid:$cum_img)(nl:1)
+
+    (twirl:"You nut","You blow your load","You unload your balls","Groaning loudly, you cum","You cum","You shoot your load","You finally empty your balls","You drain your balls") 
+    (twirl:"all over yourself","all over your stomach","all over your body")
+
+    (display:"play sound")
+
+    (after:time + 3s)[
+      (print:"\n\n")
+      (twirl:"And she wipes the cum","And she smears the cum","And she wipes your load") (twirl:"all over your face","onto your face","across your mouth")
+      (stop:)
+    ]
+  ]
+
+  (display:"register pegging fucked")
+  <div class='options'>(link:"Next")[(cs:"girl pegging sex aftermath")]</div>
+  (set:$today_events to $today_events + (a:"orgasm"))
+  (dec:'action_points')
+  (display:"update action points orgasm")
+  (if:$status's "status" is "sexually frustrated" or $status's "status" is "very sexually frustrated" and $character's "arousal" is 0 or $today_events contains "orgasm")[
+    (display:"reset status")
+  ]
+  (remember:"pegged by girl",14,$npc's name,$cum_img,$type,...$npc's "traits")
+}
+
+:: girl pegging lick
+{
+  <!-- (set:$sex_loop to "licking loop " + $npc's "id" + " " + (text:$img)) -->
+  (set:$events to it + (a:"lick"))
+  (set:$sex_events to it + (a:"licked"))
+  (set:$select to "sex")
+  (display:"girl update portrait")
+
+  (if:$npc's "traits" contains "pegging")[
+    ($bargirl_passage:"girl pegging lick",[{
+      (set:$current_img to "npc/girls/" + $npc's "id" + "/sex/pegging/licking.mp4")
+    }],[{
+      (set:$current_img to "npc/girls/" + $npc's "id" + "/sex/pegging/licking.mp4")
+    }])
+  ](else:)[
+    (if:$npc's "likes" contains "rough sex")[
+      <!-- Enumerated: the pool has a hole at rough 4. Add 4 back if the clip lands. -->
+      (set:$current_img to "scenes/generic/sex/cunnilingus/rough " + (twirl:"1","2","3","5","6","7") + ".mp4")
+    ](else:)[
+      (set:$current_img to "scenes/generic/sex/cunnilingus/licking 1" + ".mp4")
+    ]
+  ]
+
+  <!-- (display:"play sex loop") -->
+
+  (set:$quicktime_params to (dm:
+    "difficulty","medium",
+    "skill check","girl pleasure",
+    "skill check difficulty",50,
+    "victory","She liked that!",
+    "defeat","Too hard...",
+    "points to win",30,
+    "points",10,
+    "sequence",(a:"left","right","left","right","up","down"),
+    "quicktime timer",1,
+    "result passage","girl lick extra result",
+    "backdrop",$current_img
+  ))
+  (if:(twist:1,2) is 1)[
+    (set:$quicktime_params's "sequence" to it + (a:"none","left","none","right","none"))
+  ]
+  (if:(twist:1,2) is 1)[
+    (set:$quicktime_params's "sequence" to it + (a:"none","up","none","down","none"))
+  ]
+  (if:(twist:1,2) is 1)[
+    (set:$quicktime_params's "sequence" to it + (a:"up","up","down","down","none"))
+  ]
+  (if:(twist:1,2) is 1)[
+    (set:$quicktime_params's "sequence" to it + (a:"left","right","left","right","left"))
+  ]
+  (cs:"quicktime initialize")
+}
+
+:: girl lick extra result [around]
+{
+  (if:(win:))[
+    (if:(twist:1,3) is 1)[
+      (set:$gain_dom to 1)
+      (display:"change relationship")
+    ]
+  ]
+  (display:_around)
+}
+
+:: girl pegging fuck options type
+{
+  (if:(datanames:$npc) contains "cockimg")[
+    (replace:?right_options)[
+      (pic:$npc's "cockimg","squared")
+    ]
+  ]
+  <!--(if:$strapon_inserted is "false")[
+      (display:"pegging sex transactional insert attempt")
+    ](else:)[-->
+  (if:$events's last is $position)[
+    (vid:$current_img)
+  ](else:)[
+    (if:$npc's "traits" contains "pegging")[
+      ($bargirl_passage:"girl pegging insert",[{
+        (vid:"npc/girls/" + $npc's "id" + "/sex/pegging/insert " + (text:$position) + ".mp4")
+      }],[{
+        (vid:"npc/girls/" + $npc's "id" + "/sex/pegging/insert " + (text:$position) + ".mp4")
+      }])
+    ](else:)[
+      (if:$position is "doggy")[
+        (if:$cock_is_caged)[
+          (vid:"scenes/generic/sex/doggy/pegging/caged insert 1.mp4")
+        ](else:)[
+          (vid:"scenes/generic/sex/doggy/pegging/insert w " + (text:(twist:1,3)) + ".mp4")
+        ]
+      ](else:)[
+        (vid:"scenes/generic/sex/missionary/pegging/insert w " + (text:(twist:1,4)) + ".mp4")
+      ]
+    ]
+  ]
+  (unless:$events's last is $position)[
+    (if:(mod:"Neon Desires") and ((safeget:$accessories,"asshole") is not ""))[
+      (print:(upperfirst:$her_name) + " goes to insert the strapon and immediately notices the " + (safeget:$accessories,"asshole") + ". Her eyes widen with surprise and curiosity. \"Oh, what's this?\" she asks, reaching down to touch it. \"I didn't know you were already into this kind of thing,\" she says with a teasing smile, as she gently pulls it out. \"Can't have this in the way, can we?\" she says with a wink, before tossing it aside and lining up the strapon with your gaping hole. ")
+      (set:$accessories's "asshole" to "")
+
+      (set:$gain to 1)
+      (display:"pegging gain readiness")
+    ]
+    (if:(count:$events,"riding","missionary","doggy") is 0)[
+      (twirl:"You") 
+      (twirl:"moan","groan","whimper") 
+      (twirl:"in pleasure","loudly","pleasurably","softly") 
+      (twirl:"when ","as ","as ")
+      (if:$position is "riding")[
+        (twirl:"you lower yourself onto","you sit down on","you impale yourself on","you lower your ass onto","you start riding") (twirl:"her strapon","her dildo","her latex cock").
+      ](else:)[
+        (twirl:"she slides her strapon into your boypussy","she slowly inserts herself in between your cheeks","she inserts her dick","she finally inserts her strapon","she puts her cock inside you","her strapon enters you","her cock enters you ass").
+      ]
+    ]
+  ]
+  (set:$stage to 3)
+  <div class='options'>
+  (if:$position is "riding")[
+    (link:"Just enjoy it")[
+      (set:$type to (twirl:"normal","she rough"))
+      (cs:"girl pegging sex")]
+    (if:(get_stamina:) >= 1)[
+      (link:"Edge ⚡")[
+        (gain_stamina:-1)
+        (set:$type to (twirl:"edge","she rough edge"))
+        (cs:"girl pegging sex")
+      ]
+    ]
+  ](else-if:$position is "doggy")[
+    (link:(twirl:"Enjoy her pounding","Enjoy her anal assault"))[
+      (set:$type to (twirl:"slow","normal","rough"))
+      (cs:"girl pegging sex")]
+    (if:(get_stamina:) >= 1)[
+      (link:"Edge ⚡")[
+        (gain_stamina:-1)
+        (set:$type to (twirl:"edge","she rough edge"))
+        (cs:"girl pegging sex")]]
+  ](else:)[
+    (link:(twirl:"Enjoy her pounding","Enjoy her anal assault"))[
+      (set:$type to (twirl:"slow","normal","rough"))
+      (cs:"girl pegging sex")]
+    (if:(get_stamina:) >= 1)[
+      (link:"Edge ⚡")[
+        (gain_stamina:-1)
+        (set:$type to (twirl:"edge","she rough edge"))
+        (cs:"girl pegging sex")]]
+  ]
+  </div>
+}
+
+:: girl pegging cum options
+{
+  (if:(get_npc_pleasure:) >= (get_npc_pleasure:"max"))[
+    (link:(twirl:"She orgasms","She cums"))[
+      (cs:"girl pegging she cums")
+    ]
+  ](else:)[
+    (link:"You cum")[
+      (if:$position is "doggy")[
+        (set:$type to "cum doggy")
+      ](else-if:$position is "missionary")[
+        (set:$type to "cum missionary")
+      ](else:)[
+        (set:$type to "pullout")
+      ]
+      (cs:"girl pegging cum")
+    ]
+  ]
+}
+
+:: girl pegging cum edge sound
+{
+  <!-- Just a trampoline to display sound -->
+  <!--(set:$sex_loop to (text:$position) + " loop " + $npc's "id" + " " + (text:$img))(display:"play sex loop")-->
+  (display:"girl cum edge")
+}
+
+:: girl pegging sex edge
+{
+  <!-- (set:$sex_loop to (text:$position) + " loop " + $npc's "id" + " " + (text:$img))(display:"play sex loop") -->
+  (if:$type is "she rough edge")[
+    (set:$quicktime_params to (dm:
+      "objective","Keep your pleasure under control!",
+      "skill check","orgasm control",
+      "skill check difficulty",75,
+      "timing message","but not faster than she fucks you.",
+      "result passage","girl pegging sex edge result",
+      "backdrop",$current_img,
+      "time",25,
+      "rhythm",500,
+      "interrupt passage","girl pegging sex interrupt",
+      "type","resist cum",
+      "interrupts", 2
+    ))
+  ](else:)[
+    (set:$quicktime_params to (dm:
+      "objective","Keep your pleasure under control!",
+      "skill check","orgasm control",
+      "skill check difficulty",50,
+      "sound type","ride",
+      "timing message","but not faster than she fucks you.",
+      "result passage","girl pegging sex edge result",
+      "backdrop",$current_img,
+      "time",25,
+      "rhythm",600,
+      "interrupt passage","girl pegging sex interrupt",
+      "type","resist cum",
+      "interrupts", 1
+    ))
+  ]
+  (cs:"dont cum initialize")
+}
+
+:: girl check pegging next action
+{
+  (set:$her_next_action to "false")
+  (if:$stage > 0 and $stage < 3 and not ($events contains "bj"))[
+    (if:$events does not contain "bj")[
+      (if:(twist:1,2) is 1)[
+        (set:$her_next_action to "bj")
+      ]
+    ](else-if:$events does not contain "rimjob")[
+      (if:(twist:1,2) is 1)[
+        (set:$her_next_action to "rimjob")
+      ]
+    ]
+  ](else-if:$stage > 0 and $stage < 3)[
+    (if:(count:$events,"bj") < 2)[
+      (if:(twist:1,4) is 1)[
+        (set:$her_next_action to "bj")
+      ]
+    ](else-if:(count:$events,"rimjob") < 2)[
+      (if:(twist:1,4) is 1)[
+        (set:$her_next_action to "rimjob")
+      ]
+    ](else-if:$cock_is_caged and (count:$events,"tease") < 1)[
+      (if:(twist:1,4) is 1)[
+        (set:$her_next_action to "tease")
+      ]
+    ]
+  ](else-if:(twist:1,10) is 1 and ($events's length > 0))[
+    (if:$events's last is not "insert")[
+      (if:$cock_is_caged)[
+        (set:$her_next_action to "tease")
+      ](else-if:(twist:1,3) is 1)[
+        (set:$her_next_action to "rimjob")
+      ](else:)[
+        (set:$her_next_action to "bj")
+      ]
+    ]
+  ]
+  (if:$her_next_action is not "false" and (safeget:$character,"cock") is "away")[
+    (set:$her_next_action to "strip")
+  ]
+  <!---->
+}
+
+:: girl pegging bj begin
+{ 
+  (set:$pegging to true)
+  (set:$position to "bj")
+  (set:$select to "bj_strapon")
+  (display:"refresh portrait")
+  (display:"pegging girl update npc image")
+  (if:$npc's "traits" contains "pegging")[
+    ($bargirl_passage:"girl pegging bj",[{
+      (if:$stage is 1)[
+        (set:$current_img to "npc/girls/" + $npc's "id" + "/sex/pegging/bj 1.mp4")
+      ](else:)[
+        (set:$current_img to "npc/girls/" + $npc's "id" + "/sex/pegging/bj 2.mp4")
+      ]
+    }],[{
+      (if:$stage is 1)[
+        (set:$current_img to "npc/girls/" + $npc's "id" + "/sex/pegging/bj 1.mp4")
+      ](else:)[
+        (set:$current_img to "npc/girls/" + $npc's "id" + "/sex/pegging/bj 2.mp4")
+      ]
+    }])
+  ](else:)[
+    (if:$cock_is_caged)[
+      (set:$current_img to "scenes/generic/sex/bj/caged strapon " + (text:(twist:1,2)) + ".mp4")
+    ](else:)[
+      (set:$current_img to "scenes/generic/sex/bj/strapon " + (text:(twist:1,8)) + ".mp4")
+    ]
+  ]
+
+  <!-- (display: "play sex loop") -->
+
+  (vid:$current_img)(nl:1)
+
+  (if:$events contains "bj")[
+    (if:$events's last is "bj" or $events's last is "bj edge pass" or $events's last is "bj edge fail")[
+      (if:(twist:1,2) is 1)[
+        (display:"girl pegging sex she speaks")
+      ](else:)[
+        (twirl:(upperfirst:$her_name),"She","She") (if:(twist:1,2) is 1)[
+          (twirl:"isn't done") (twirl:"with your mouth","being sucked").
+        ](else:)[
+          (twirl:"isn't done with your mouth","wants you to keep lubing up the strapon").
+        ]
+      ]
+    ]
+    (else:)[
+      (twirl:(upperfirst:$her_name),"She","She") (if:(twist:1,2) is 1)[
+        (twirl:"isn't done") (twirl:"with your mouth","being sucked").
+      ](else:)[
+        (twirl:"isn't done with your mouth","wants you to keep lubing up the strapon").
+      ]
+    ]
+  ]
+  (else:)[
+    ($set_arousal:(arousal:) + 1)
+    (if:(twist:1,2) is 1)[
+      (twirl:(upperfirst:$her_name),"She") (twirl:"smiles and gently rubs the phallus over your lips","guides the dildo towards your face","grabs your hair and pulls you towards the large fake cock").
+    ]
+    (else:)[
+      "(twirl:"You're going to want to lube this up,","This dick isn't going to suck itself,","I'm all out of lube, guess I'll have to use your mouth,","I want you to... suck on it,","Can you suck on it?")" she says(if:(twist:1,2) is 1)[, (twirl:"sweetly","innocently","cheerfully","dominantly")]
+    ]
+  ]
+
+  (set:$blowjob to (dm:"result passage",""))
+
+  (set:$events to it + (a:"bj"))
+  []<text|
+  <div class='options'>|options>[
+    (set:$next to "girl pegging bj")
+    (set:$type to "normal")
+    (link:(twirl:"Suck her strapon","Lube her pole","Suck","Begin"))[
+      ($cs:"girl pegging blowjob")
+      (replace:?text)[
+        (set:$her_pleasure_gain to 0)
+        (display:"girl pegging sex register her pleasure")
+      ]
+      (replace:?options)[
+        (display:"girl pegging fuck options")
+      ]
+    ]
+  ]
+  </div>
+}
+
+:: girl pegging sex rough
+{
+  <!-- (set:$sex_loop to (text:$position) + " loop " + $npc's "id" + " " + (text:$img))(display:"play sex loop") -->
+  (set:$quicktime_params to (dm:
+  "objective",(twirl:"Don't cum!","Steel yourself!","Focus your mind!","Hold it in!","Handle the pleasure!"),
+      "timing message",(twirl:"but don't let her notice.","just don't disappoint her.","but make sure she's having fun."),
+  "result passage","girl pegging sex rough result",
+  "backdrop",$current_img,
+  "sex loop",0,
+  "skill check","passive sex",
+  <!--
+    $your_pleasure is the OFFICE coworker variable and is never set in this
+    engine, so this read 0 and the difficulty was a flat 50 in every rough
+    round. The bar-girl engine's player meter is sissy_pleasure - the same
+    passage's siblings already read it via (get_sissy_pleasure:). Substituting
+    the correct meter is the faithful repair, but it restores a ramp that has
+    never actually run: difficulty now climbs 50 -> 150 as you approach orgasm.
+    Thematically right for a don't-cum check, but the coefficient is the
+    author's and has never been played. Review in the balance pass. #balance
+  -->
+  "skill check difficulty",50 + (10 * (get_sissy_pleasure:)),
+  "time",25,
+  "rhythm",500,
+  "interrupt passage","girl pegging sex interrupt",
+  "interrupts", 2,
+  "type","resist cum"
+  ))
+  ($cs:"dont cum initialize")
+}
+
+<!--
+  Was a verbatim copy of an OFFICE coworker passage: it printed "Can't
+  disappoint your coworkers!" in a bar-girl bedroom, read $npc's "fitness"
+  (a coworker field a bar girl does not have, so it threw on every rough
+  interrupt), wrote the office $her_pleasure / $your_pleasure variables rather
+  than the scene's own meters, topped up $energy and $cycle_messages, and
+  called "Update Office NPC Pleasure".
+
+  An interrupt passage is flavour only - base "girl sex edge interrupt" and this
+  mod's own "girl pegging sex interrupt" are both pure (twirl:) banks, and
+  "girl pegging sex rough result" already does the pleasure maths. Rewritten to
+  match, so the meters that move are the ones the scene is actually showing.
+-->
+:: girl pegging sex rough interrupt
+{
+  (twirl:"She is not being gentle about this.",
+    "Fuck, she is really giving it to you.",
+    "You brace against the headboard and take it.",
+    "Every thrust drives the breath out of you.",
+    "Don't cum too early... just don't.",
+    "She has got you exactly where she wants you.")
+}
+
+:: girl pegging sex edge result
+(vid:$current_img)
+{(if:(win:))[(display:"girl pegging sex her pleasure gain")(display:"girl pegging sex you pleasure gain edge")(if:$position is "riding")[(if:(twist:1,2) is 1)[(twirl:"It takes all your concentration","It's so difficult","You do your best") (twirl:"to resist her pleasurable assault","to keep from cumming","to suppress your orgasm","to suppress the pleasure","to keep your orgasm at bay").](else:)[
+(twirl:"She pounds your asshole mercilessly,") (twirl:"but you concentrate on resisting the pleasure","forcing you to clench your teeth and resist the pleasure","but you manage to suppress your orgasm","but you keep your orgasm at bay").
+]](else:)[(if:(twist:1,2) is 1)[(twirl:"It takes all your concentration","It's so difficult","You do your best") (twirl:"to keep from cumming","to suppress your orgasm","to suppress the pleasure","to keep your orgasm at bay").](else:)[
+(twirl:"This feels SO good,","It's difficult,") (twirl:"but you concentrate to resist the pleasure","forcing you to clench your teeth and resist the pleasure","but you manage to suppress your orgasm","but you keep your orgasm at bay").]
+]](else:)[(display:"girl pegging sex her pleasure gain")(if:$type is "she rough edge")[(display:"girl pegging sex you pleasure gain rough")](else:)[(display:"girl pegging sex you pleasure gain")](twirl:"The pleasure is too much to resist.","It's too difficult to suppress your pleasure.","This feels good. Too good.","It's going to be really difficult not to cum.","This is going to be tougher than you thought.","Fuck, this feels way too good.","Goddamn this feels incredible.")] (display:"girl pegging sex you close")($set_arousal:(arousal:) + 1)}
+(display:"girl pegging fuck options")
+
+:: girl pegging sex rough result
+{
+  <!-- (set:$sex_loop to (text:$position) + " loop " + $npc's "id" + " " + (text:$img))
+  (display:"play sex loop") -->
+  (vid:$current_img)
+
+  (if:(win:))[
+  (display:"girl pegging sex you pleasure gain rough")
+  (display:"girl pegging sex her pleasure gain rough")
+  (if:$position is "doggy")[
+  (if:(twist:1,2) is 1)[
+  She (twirl:"pounds you","fucks you") (twirl:"roughly","vigorously","energetically","rhythmically")(if:(twist:1,2) is 1)[ from behind].
+  ](else:)[
+  (twirl:"She gives your ass a playful spank","She smacks your ass","She calls you her little butt slut","She calls you her boy toy")
+  (twirl:"as she pounds you","as she fucks you").
+  ]
+  (display:"girl pegging sex her pleasure text")
+  ](else:)[
+    (twirl:"Her tits jiggle and bounce","She moans","She looks down into your eyes","She looks down at you","Her breasts bounce and jiggle")
+    (twirl:"as she","while she") (twirl:"pounds you","fucks you")
+    (if:(twist:1,2) is 1)[ (twirl:"roughly","vigorously","energetically","rhythmically","hard")].
+    (display:"girl pegging sex her pleasure text")
+  ]
+    <div class='options'>
+      (set:$gain_base to 1)
+      (if:$combo > 4)[(set:$gain_base to 2)]
+      (if:$combo > 9)[(set:$gain_base to 3)]
+      (set:$stat_change_reasons to it + (dm:"fitness","Turns out sex can be quite the workout!"))
+      (display:"fitness gain xp")
+    </div>
+  ](else:)[
+    (if:(twist:1,2) is 1)[
+      (twirl:"You struggle","You fail","You don't manage","It's difficult") (twirl:"to match her rhythm","to keep up").
+    ](else:)[
+      (twirl:"She doesn't seem that impressed.","You need to work on your rhythm.","You start sweating a little too much.","Your positioning is a bit awkward.")
+      (display:"girl pegging sex you pleasure gain rough")
+      (display:"girl pegging sex her pleasure gain")
+    ]
+  ]
+  (display:"girl pegging fuck options")
+}
+
+:: girl pegging sex you pleasure gain
+{
+  (set: $your_pleasure_gain to
+  (cond:
+    $character's "arousal" > 8, 4,
+    $character's "arousal" > 4, 3,
+    2))
+}
+
+:: girl pegging sex you pleasure gain edge
+{
+  (set: $your_pleasure_gain to
+    (cond:
+      $character's "arousal" > 8, 2,
+      1))
+}
+
+:: girl pegging sex her pleasure core calc
+{
+  (set:$her_pleasure_gain to 1)
+  (unless:$pegging is true)[
+    (unless:$position is "lick")[
+      (set:$pleasure_factors to (a:"cock"))
+    ](else:)[
+      (set:$pleasure_factors to (a:"lick"))
+    ]
+  ](else:)[
+    (set:$pleasure_factors to (a:"strap"))
+  ]
+  (if:$npc's "likes" contains $position)[
+    (inc:"her_pleasure_gain")
+    (set:$pleasure_factors to it + (a:"likes position"))
+  ]
+  (if:(get_npc_arousal:) > 7)[
+  (set:$pleasure_factors to it + (a:"arousal"))
+  (inc:"her_pleasure_gain")
+  ]
+  ($passage_tags:"girl_sex_her_pleasure")
+}
+
+:: calculate strap pleasure multiplier
+  {
+    (if:$strapon_used is "strapon")[
+      (set:$cock_factor to 1.25)
+    ](else-if:($strapon_used is "black strapon" or $strapon_used is "ejaculating strapon"))[
+      (set:$cock_factor to 1.75)
+    ](else:)[ 
+      (set:$cock_factor to 1)
+    ]
+    (if:$npc's "traits" contains "feminist")[(set:$cock_factor to (it + 0.125))]
+  }
+
+:: girl pegging sex her pleasure finish calc
+{
+  (if:$pegging is true)[
+    (display:"calculate strap pleasure multiplier")
+  ](else:)[
+    (display:"calculate cock pleasure multiplier")
+  ]
+  (set:$her_pleasure_gain to (max:0.5, $her_pleasure_gain))
+  (set:$her_pleasure_gain to (ceil:$her_pleasure_gain * $cock_factor))
+  (display:"girl pegging sex register her pleasure")
+}
+
+:: girl pegging sex her pleasure gain
+{
+  (display:"girl pegging sex her pleasure core calc")
+  (display:"girl pegging sex her pleasure finish calc")
+}
+
+:: girl pegging sex her pleasure gain slow
+{
+  (display:"girl pegging sex her pleasure core calc")
+  (if:$npc's "likes" contains "gentle sex")[
+    (inc:"her_pleasure_gain")
+  ](else-if:$npc's "dislikes" contains "gentle sex")[
+    (dec:"her_pleasure_gain", 1)
+  ]
+  (display:"girl pegging sex her pleasure finish calc")
+}
+
+:: girl pegging sex her pleasure gain rough
+{
+  (display:"girl pegging sex her pleasure core calc")
+  (if: $npc's "likes" contains "rough sex")[
+    (set:$pleasure_factors to it + (a:"rough sex"))
+    (inc:"her_pleasure_gain", 2)
+  ](else:)[
+    (set:$pleasure_factors to it + (a:"no rough sex"))
+    (set:$her_pleasure_gain to (max:0.5, $her_pleasure_gain - 1))
+  ]
+  (display:"girl pegging sex her pleasure finish calc")
+}
+
+:: girl pegging she cums image
+{
+	<!--
+	  Two audiences, so two paths - this passage is the one place the split was
+	  missed.
+
+	  A girl with the "pegging" trait ships the Pegged media set, so she gets
+	  sex/post/pegging_good.jpg. That path was chosen because it is the one
+	  pegging still EVERY Pegged-aware girl has: brandilove and kendralust are
+	  the only two with sex/orgasm/pegging_*, and both override this passage
+	  anyway. Before 2.1.0 she got sex/orgasm/<position>.jpg - her VANILLA
+	  orgasm still - so she came on a strapon and the picture showed her being
+	  fucked by a cock.
+
+	  A girl WITHOUT the trait is only here because the player set "PEGGED Bar
+	  Girls: All Bar Girls", which dresses the whole scene in PEGGED's own generic
+	  clips. She has no pegging_* stills, and PEGGED ships no generic still of a
+	  woman orgasming - its only generic stills are the 13 topping-side
+	  "transactional insert" shots, which are the wrong side of the act entirely.
+
+	  So she falls back to her own PORTRAIT. That is the deliberate line: dress a
+	  non-supporting girl in PEGGED media wherever PEGGED has it, and reach for
+	  base media only where the asset is the girl HERSELF. Her base
+	  sex/orgasm/<position>.jpg would resolve, but it shows her being fucked by a
+	  cock, which is exactly the mismatch this setting exists to avoid. 2.1.0
+	  briefly sent both audiences to the prefixed path and 404'd this half.
+	-->
+	(if:(safeget:$npc,"traits") contains "pegging")[
+		($bargirl_passage:"girl pegging she cums image",[{
+			(pic:"npc/girls/" + (text:"id" of $npc) + "/sex/post/pegging_good.jpg")
+		}],[{
+			(pic:"npc/girls/" + (text:"id" of $npc) + "/sex/post/pegging_good.jpg")
+		}])
+	](else:)[
+		(pic:"npc/girls/" + (text:"id" of $npc) + "/portrait_happy.jpg")
+	]
+}
+
+:: girl pegging she cums
+{
+	(set:$sex_loop to 0)
+  (display:"play sex loop")
+  (set:$se to "orgasm " + $npc's "id" + " " + (text:(twist:1,2)))
+	(if:$events's "last" is "breasts")[
+    (set:$position to "missionary")
+  ]
+	(set:$events to $events + (a:"orgasm"))
+  (display:"girl pegging she cums image")
+	(display:"play sound")
+	(if:(count:$events, "orgasm") is 1)[
+    (set_npc_pleasure:(floor:(get_npc_pleasure:"max")/(twist:2,3)))
+    (gain_npc_arousal:-1)
+  ](else:)[
+    (set_npc_pleasure:(floor:(get_npc_pleasure:"max")/(twist:3,4)))
+    (gain_npc_arousal:-2)
+  ]
+	(if:$stage < 3 and $position is "lick")[
+    (gain_npc_lubrication:3)
+  ]
+	(if:(get_npc_arousal:) > (get_npc_lubrication:))[
+    (set_npc_lubrication:(get_npc_arousal:))
+  ]
+	($passage_tags:"girl_pegging_she_cums")
+
+  (set:_orgasms to (count:$events,"orgasm"))
+  (set:_penetrative to $position is "missionary" or $position is "doggy" or $position is "riding")
+
+  <!-- STAGE 1: PHYSICAL — her body peaking. Tier by orgasm count. -->
+  (cond:
+    _orgasms is 1, (twirl:
+      "She breaks her rythmic pounding and rams the strapon as deep as it will go. A high, broken sound tears out of her throat.",
+      "Her hips JERK. \"Hhhh... oh GOD...\"",
+      "Her fingers dig into your shoulders hard enough to bruise. She arches, her belly twitching against yours, and a wrecked little \"hhhah\" punches out of her like a hiccup she swallowed wrong.",
+      "Her whole body goes RIGID against yours, every muscle locking at once. Then she breaks, a wet helpless tremor running from her thighs to her shoulders."
+    ),
+    _orgasms is 2, (twirl:
+      "\"I- I'm c- cumming again-!!\" Her hips BUCK up against you.",
+      "\"Mmm-mm- ohfuck- oh FUCK-!!\" She grips her hands around your waist. She pulls herself in deeper.",
+      "\"Ohhh fuck ohhh-!\" Fingers dig into your ass. She pulls herself in HARD.",
+      "\"Hhhh- AGAIN-!\" She slams herself against you."
+    ),
+    _orgasms is 3, (twirl:
+      "Her third orgasm rolls through her and she just SOBS, no words left.",
+      "Number three. She is WRECKED. \"I... oh god... I can't...\"",
+      "She experiences her blissful third orgasm, eyes glassy and unfocused."
+    ),
+    _orgasms > 3, (twirl:
+      "She just SHAKES. No words. No sound. Just a wet, helpless tremor.",
+      "She comes again, just a wrecked little \"hhh,\" eyes rolling.",
+      "Her body has stopped trying to process. She comes in a loose tremor.",
+      "Orgasm number (print:_orgasms). She doesn't even register it. She just shakes.",
+      "A wet helpless \"guh\" leaks out of her. Her body folds. Her brain is gone.",
+      "Her cunt clamps weakly, then lets go, then clamps again. She doesn't notice.",
+      "\"Hhh.... hhh....\" That's all that's left of her vocabulary.",
+      "Another one rolls through her like a hiccup. Her eyes don't even close this time.",
+      "She makes a tiny broken sound, more breath than voice. Her hips twitch once and still."
+    )
+  )
+
+  <!-- STAGE 2: SOUND / WORDS — full trait-aware nonsense dialogue. -->
+  (if:(twist:1,2) is 1)[(nl:2)(display:"girl pegging she cums her words")]
+
+	(nl:1)
+	(display:"girl pegging fuck options")
+}
+
+:: girl pegging she cums her words
+<!--
+  =====================================================================
+  WRITER'S GUIDE — NONSENSE-HOT DIALOGUE WHEN SHE'S CUMMING
+  =====================================================================
+  Her words during orgasm should sound like NEUROLOGY GIVING OUT. She's
+  not composing sentences; her body is, and the words are leaking around
+  the edges of the noise. This is the dialogue companion to "girl she
+  cums" — STAGE 2 in that passage's three-stage structure.
+
+  THE FORMULA for hot orgasm dialogue:
+    (1) Primal vocalization  +  (2) fragment of language  +  (3) body beat
+
+  Examples:
+    Primal           Fragment              Body beat
+    "Oh fuck"        "I'm cumming"         "she sobs, shaking"
+    "Mmmmm hhhh"     "don't stop"          "she breathes, dazed"
+    "Hhh hhh hhh"    "oh god"              "she pants, eyes glassy"
+
+  Composed:
+    "Oh fuck, oh fuck, I'm cumming, I'm CUMMING," she sobs, shaking.
+    "Mmmmm... hhhh... don't... don't stop...," she breathes, dazed.
+
+  REGISTERS (gate by trait, orgasm count, near-orgasm vs riding-the-high):
+
+    BASE POOL (always available)
+      "\"Oh fuck oh fuck oh fuck...\" she whimpers, body still trembling."
+      "\"Mmnnh... mmmmm... oh god...\" she breathes, eyes glassy."
+      "\"Holy shit... holy shit...\" she pants, chest heaving."
+      "\"Don't stop... please don't stop...\" she whines, riding the high."
+      "\"Fuck... fuck... fuck...\" she gasps, fingers twitching."
+      "\"Oh god oh god oh god...\" she breathes, dazed."
+      "\"Mmmmm... mmmmm...\" she just moans. Words are gone."
+      "She just whines, breath ragged, no words at all."
+
+    FIRST-ORGASM POOL (surprised-at-herself energy)
+      "\"Holy shit, you actually...\" she breathes, surprised at herself."
+      "\"Oh my god, oh my god,\" she pants, blinking."
+      "\"That was... fuck, that was...\" she trails off, unable to finish."
+      "\"I didn't think I... oh god...\" she whispers, shaking."
+
+    SLUT TRAIT POOL (no shame, immediate want for more)
+      "\"Fuck yes fuck yes fuck yes...\" she purrs, already wanting more."
+      "\"More... give me more... don't stop...\" she begs, hips still rolling."
+      "\"Don't you fucking pull out... again... AGAIN...\""
+      "\"Mmmm baby... again... I want another...\""
+
+    BITCH TRAIT POOL (hate-pleasure, refusing to admit it was good)
+      "\"Fuck. FUCK. I hate you for that,\" she pants, fucked."
+      "\"That. Don't get smug,\" she grits out, body still shaking."
+      "\"You're going to pay for that. Later. After. More now.\""
+
+    KIND TRAIT POOL (grateful, overwhelmed)
+      "\"Thank you, thank you, thank you...\" she whispers, eyes wet."
+      "\"Oh, oh, you're so good to me...\" she breathes, soft."
+      "\"I love how you... oh god...\" she trails off."
+
+    RELIGIOUS TRAIT POOL (shame-and-bliss)
+      "\"Oh god forgive me oh god oh god...\" she whispers, hand pressed flat."
+      "\"Oh sweet mercy oh sweet mercy...\" she breathes, eyes squeezed shut."
+      "\"This is so wrong this is so wrong oh god more...\""
+
+    NERDY TRAIT POOL (surprised at her own body, stammering)
+      "\"I don't... I can't... oh GOD...\" she stammers, dazed."
+      "\"My body... my body just... oh fuck...\" she breathes, blinking."
+      "\"That. That just happened. Oh wow.\""
+
+    FEMINIST TRAIT POOL (body betraying her)
+      "\"I refuse. I refuse. Oh FUCK I'm cumming,\" she sobs, furious."
+      "\"This doesn't count. This doesn't... oh god...\""
+      "\"Hate. Hate. Hate. More. More. More.\""
+
+    BIMBO TRAIT POOL (giggly, broken, dumb)
+      "\"Hehe... ohmigawd... wow...\" she giggles, dazed."
+      "\"Heeheee... oh fuck baby... again, please...\""
+      "\"Teehee, my brain just... oh wow...\""
+
+    SPORTY TRAIT POOL (surprised at the force of it)
+      "\"Holy SHIT that hit hard,\" she pants, grinning."
+      "\"Christ. That. Wow. Okay,\" she breathes, dazed."
+      "\"You FUCKED that out of me. Holy shit.\""
+
+  PACING:
+    Use ellipses (...) generously. Triple ellipses are fine here
+    ("...... fuck......") because they convey the BROKEN cadence.
+    Repetition is a feature, not a bug ("oh fuck oh fuck oh fuck").
+    Short attribution: "she sobs", "she pants", "she breathes",
+    "she whimpers", "she whines", "she gasps", "she moans" — pick the
+    one whose SOUND matches the line.
+
+  RULES:
+    * NO em dashes (use ellipses or commas).
+    * NO complete sentences with proper punctuation. The whole point
+      is that her grammar is FALLING APART.
+    * Mix CONSONANT-heavy moans (mmmm, hhh, ngh, guh) with VOWEL ones
+      (ohhh, ahhh, uhhh). Variety stops it sounding like the same girl.
+    * Body beat at the end is non-negotiable — gives the line a
+      physical anchor.
+
+  TODO (writer): expand each trait pool below to 6-10 entries. Add
+  trait pools currently missing if you want sharper voice (bitch / kind /
+  nerdy / feminist / bimbo / sporty). Use the formula above.
+  =====================================================================
+-->
+{
+(set:_relig to $npc's "traits" contains "religious")
+(set:_slut to $npc's "traits" contains "slut")
+(set:_bitch to $npc's "traits" contains "bitch")
+(set:_kind to $npc's "traits" contains "kind")
+(set:_nerdy to $npc's "traits" contains "nerdy")
+(set:_feminist to $npc's "traits" contains "feminist")
+(set:_bimbo to $npc's "traits" contains "bimbo")
+(set:_sporty to $npc's "traits" contains "sporty")
+(set:_first to (count:$events,"orgasm") is 1)
+(set:_pool to (a:
+  "\"Oh fuck oh fuck oh fuck...\" she whimpers, body still trembling.",
+  "\"Mmnnh... mmmmm... oh god...\" she breathes, eyes glassy.",
+  "\"Holy shit... holy shit...\" she pants, chest heaving.",
+  "\"Fuck... fuck... fuck...\" she gasps, fingers twitching.",
+  "\"Oh god oh god oh god...\" she breathes, dazed.",
+  "\"Mmmmm... mmmmm...\" she just moans, words gone.",
+  "\"Ahhhh... ahhhh... fuck...\" she whispers, shaking."
+))
+(if:_first)[(set:_pool to it + (a:
+  "\"Holy shit, you actually...\" she breathes, surprised at herself.",
+  "\"Oh my god, oh my god,\" she pants, blinking.",
+  "\"That was... fuck, that was...\" she trails off, unable to finish.",
+  "\"I didn't think I... oh god...\" she whispers, shaking."
+))]
+(if:_relig)[(set:_pool to it + (a:
+  "\"Oh god forgive me oh god oh god...\" she whispers, hand pressed flat to her chest.",
+  "\"Oh sweet mercy oh sweet mercy...\" she breathes, eyes squeezed shut.",
+  "\"This is so wrong this is so wrong oh god more...\""
+))]
+(if:_slut)[(set:_pool to it + (a:
+  "\"Fuck yes fuck yes fuck yes...\" she purrs, already wanting more."
+))]
+(if:_bitch)[(set:_pool to it + (a:
+  "\"Fuck. FUCK. I hate you for that,\" she pants, fucked.",
+  "\"That. Don't get smug,\" she grits out, body still shaking.",
+  "\"You're paying for that. Later. More now.\""
+))]
+(if:_kind)[(set:_pool to it + (a:
+  "\"Thank you, thank you, thank you...\" she whispers, eyes wet.",
+  "\"Oh, oh, you're so good to me...\" she breathes, soft.",
+  "\"I love how you... oh god...\" she trails off."
+))]
+(if:_nerdy)[(set:_pool to it + (a:
+  "\"I don't... I can't... oh GOD...\" she stammers, dazed.",
+  "\"That. That just happened. Oh wow.\""
+))]
+(if:_feminist)[(set:_pool to it + (a:
+  "\"I refuse. I refuse. Oh FUCK I'm cumming,\" she sobs, furious.",
+  "\"This doesn't count. This doesn't... oh god...\"",
+  "\"Hate. Hate. Hate. More. More. More.\""
+))]
+(if:_bimbo)[(set:_pool to it + (a:
+  "\"Hehe... ohmigawd... wow...\" she giggles, dazed.",
+  "\"Heeheee... oh fuck baby... again, please...\"",
+  "\"Teehee, my brain just... oh wow...\""
+))]
+(if:_sporty)[(set:_pool to it + (a:
+  "\"Holy SHIT that hit hard,\" she pants, grinning.",
+  "\"Christ. That. Wow. Okay,\" she breathes, dazed."
+))]
+(print:(either:..._pool))
+}
+
+:: girl pegging sex you pleasure gain slow
+{
+  (set: $your_pleasure_gain to
+    (cond:
+      $character's "arousal" > 7, 3,
+      2))
+}
+
+:: girl pegging sex you pleasure gain rough
+{
+  (set: $your_pleasure_gain to
+    (cond:
+      $character's "arousal" > 8, 4,
+      $character's "arousal" > 6, 3,
+      $character's "arousal" > 4, 2,
+      1))
+}
+
+:: girl pegging sex her pleasure text
+{
+  (if:(twist:1,2) is 1)[
+    (if:(get_npc_pleasure:) > $her_pleasure_edge)[
+      "(if:$npc's "traits" contains "religious")[(twirl:"Oh gosshhh!!! I think I'm gonna...","Oh shooot... I feel so... OH MY GOODNESS!","Oh shootttt!!!","OHHHH LORDY!!!","OH MY GOODNESS!!! I'm gonna... gonna... do it...","Oh my WORD!!! OH! OHHH!")](else:)[(twirl:"OH FUCK, OH FUCK! OH FUCK!!!!","Oh god oh god oh god oh godddd...","Nnnnghh... I think I'm gonna...","Oh shittttttt oh yess... I'm gonna...","Oh fuckkkk I'm gonna....","Oh fuckkkkk!!! Oh my goddd- dd-")]"](else-if:(get_npc_pleasure:) > $her_pleasure_close)["(twirl:"I'm... getting... close!","I think I'm getting close...","Fuckkkk... I'm getting close!","Oh yes...","Ohhhnnnn nnghh...","MMMMmmm!","MMmnnn...","Unnnhh...")"] (if:(twist:1,2) is 1)[She (twirl:"whimpers","moans","murmurs","gasps").]
+    ](else:)[
+      (if:(get_npc_pleasure:) > $her_pleasure_edge)[
+        (if:$npc's "traits" contains "religious")[
+          (twirl:"Holy heavens...I'm...I'm about to...","Oh by the saints...I feel so...","Blessed Virgin...I'm...","Oh mercy...mercy!","Oh sweet Lord...I'm going to...to...","Oh holy... OH! OHHH!")
+        ](else-if:$npc's "traits" contains "slut")[
+          (twirl:"Hell yeah...I'm gonna...","Oh fuck yeah...I'm close...","Daaamn...I'm gonna...","Oh that's it...I'm gonna...","Oh fuck I'm gonna...","Ah shit...I'm gonna...")
+        ](else-if:$npc's "traits" contains "bitch")[
+          (twirl:"Oh fuck...I'm gonna...","Damn it...I'm gonna...","Shit...I'm close...","Fuck...I'm so close...","Oh, you're actually making me...","Oh, you're actually good at this...")
+        ](else-if:$npc's "traits" contains "nerdy")[
+          (twirl:"Oh my gosh...I'm gonna...","Oh geez...I'm close...","Oh wow...I'm gonna...","Oh my...I'm so close...","Oh boy...I'm gonna...","Gosh...I'm gonna...")
+        ](else:)[
+          (twirl:"OH FUCK, OH FUCK! OH FUCK!!!!","Oh god oh god oh god oh godddd...","Nnnnghh... I think I'm gonna...","Oh shittttttt oh yess... I'm gonna...","Oh fuckkkk I'm gonna....","Oh fuckkkkk!!! Oh my goddd- dd-")
+        ]](else-if:(get_npc_pleasure:) > $her_pleasure_close)[
+          "(twirl:"I'm... getting... close!","I think I'm getting close...","Fuckkkk... I'm getting close!","Oh yes...","Ohhhnnnn nnghh...","MMMMmmm!","MMmnnn...","Unnnhh...")"
+        ]
+        She lets out a (twirl:"breathy moan that fills the room","high-pitched whimper of pleasure","long-winded gasp that fades to a soft moan","loud grunt of ecstasy","sharp inhale, followed by a soft groan","soft, shaky moan","husky sigh of pleasure").
+    ]
+}
+
+:: girl pegging sex sound text
+{
+  (set:$text to (twirl:"smack","slap","smak","fwap"))
+  (set:$text_div to (twirl:"...",",","-"))
+  *(print:(upperfirst:$text))(print:$text_div) (print:$text)(print:$text_div)(unless:(twist:1,3) is 1)[ (print:$text)(print:$text_div)(if:(twist:1,2) is 1)[ (print:$text)(print:$text_div)]] (print:$text)... *
+}
+
+:: girl pegging sex register her pleasure
+{
+  (unless:$her_pleasure_gain is 0 and $your_pleasure_gain is 0)[
+    <div class='options'>
+    (if:$her_pleasure_gain > 0)[
+      (show_tooltip:[
+        <mark>(print:(upperfirst:$her_name))'s pleasure increases! (repeat:(round:$her_pleasure_gain),"💦")</mark>
+      ],[{
+        (if:$pleasure_factors contains "lick")[
+          Oral skill modifier: (print:(ceil:($pleasuring_girls_talent's level) * 10))% 👅 (Skill level: (print:$pleasuring_girls_talent's level)/10)<br/>
+          ]
+        (if:$pleasure_factors contains "cock")[
+          Cock modifier: (print:(ceil:$cock_factor * 100))% 🍆<br/>
+        ]
+        (if:$pleasure_factors contains "strap")[
+          Strap modifier: (print:(ceil:$cock_factor * 100))% 🦄<br/>
+        ]
+        (if:$pleasure_factors contains "likes position")[
+          She likes this position!<br/>
+        ]
+        (if:$pleasure_factors contains "rough sex")[
+          She likes rough sex!<br/>
+        ]
+        (if:$pleasure_factors contains "no rough sex")[
+          She doesn't seem to enjoy rough sex...<br/>
+        ]
+        (if:$pleasure_factors contains "arousal")[
+          High arousal bonus!<br/>
+        ]
+      }]
+)
+(gain_npc_pleasure:$her_pleasure_gain)
+        (set:$her_pleasure_gain to 0)
+]
+(if:$your_pleasure_gain > 0)[
+        <mark>
+            Your pleasure increases(print:(cond:$your_pleasure_gain < 1," slightly",""))! (repeat:(round:$your_pleasure_gain),"🍾")
+        </mark>
+        (gain_sissy_pleasure:$your_pleasure_gain)
+(set:$your_pleasure_gain to 0)
+]
+</div>]
+}
+
+:: girl pegging sex you moan text
+{
+  "(print:(twirl:"Unnnnnhhhhh...","'NNnggnnnnn...","Unh, unh, unhhhh...","'Nnn, nnn, nnnn...","Ungghh, unggghhhh, unnnn...","Nggh, nngggggh, nggh...","NNnannn, naa, nnnnnn...","Ngghhhh-","Aaahhhnnn...","Ahhhn- ahnnnn- hnnnn...","Hnnn, hnnnnn, hNnnNNn...","NnnNNn- nnnnNNNnn- nnNNngghhn- nnn...","Unnnnnn- nnn- nnnnghhh-"))
+  (if:(twist:1,2) is 1)[
+    (twirl:"oh yeah...","oh my goddd...","godddd...","yesss...","fuck yes...","that's it...","yesss...","oh god, oh yes...","oh yes, fuck me...","oh yes, that's it, fuck me...","fuck me...")
+  ]" you (twirl:"moan","groan","whimper").
+}
+
+:: girl pegging sex she speaks
+{
+  (if:(twist:1,2) is 1)[
+    (display:"girl pegging gentle she dirty talk")
+  ](else:)[
+    (display:"girl pegging rough she dirty talk")
+  ]
+}
+
+:: girl pegging gentle she dirty talk
+{
+  (nl:2)
+  "(twirl:"Fuck yes","Yesss","Mmmm","Oh fuck yes","Oh god, yes","Oh yeah, fuck","Yeah")
+  (twirl:"...","!") 
+  (if:$position is "bj")[
+    (twirl:"That's a good boy","Good boy","You're good at this","Just like that")
+  ](else-if:$position is "riding")[
+    (twirl:"Just like that","Ride me just like that","Keep going, just like that","Your ass is so tight","Ride me, yeah, keep going","Keep going","Just like that","That feels amazing")
+  ](else-if:$position is "rimjob")[
+    (twirl:"You like having your asshole licked don't you?")
+  ](else:)[
+    (twirl:"Take my cock","Take my dick","Your boypussy is so tight","You feel so good")
+  ](twirl:"...",",")" she says.
+  (unless:$npc's "traits" contains "slut")[
+    (gain_npc_arousal:1)
+  ]
+}
+
+:: girl pegging rough she dirty talk
+{
+  (nl:2)
+  "(twirl:"Fuck yes","Yesss","Mmmm","Oh fuck yes","Oh god, yes","Oh yeah, fuck","Yeah")(twirl:"...","!") 
+  (if:$position is "bj")[
+    (twirl:"That's a good little slut","Good bitch","You're such a well-trained little whore","You're good at this, slut","You're obviously an experienced little whore","Just like that, slut")
+  ](else-if:$position is "riding")[
+    (twirl:"Just like that","Ride me just like that","Keep going, just like that","Ride me, yeah, keep going","Keep going","Just like that","That feels amazing"), (twirl:"bitch","you slut","slut","whore")
+  ](else:)[
+    (if:(twist:1,2) is 1)[
+      (twirl:"Take my cock","Take my dick","This feels amazing","You feel so good clenching mama's cock"), (twirl:"bitch","you slut","slut","whore")
+    ](else-if:$position is "rimjob")[
+      (twirl:"You like having your asshole licked don't you slut?")
+    ](else:)[
+      (twirl:"You're such a good little fuck-slut","You're mama's little fuck-hole now","You're my little fuck-hole","You're just a set of holes to me, slut")
+    ]
+  ]
+  (twirl:"...",",")" she says.
+  (unless:$npc's "traits" contains "religious")[
+    (gain_npc_arousal:2)
+  ]
+}
+
+:: girl pegging sex aftermath image
+{
+  (if:$npc's "traits" contains "pegging")[
+    ($bargirl_passage:"girl pegging sex aftermath image",[{
+      (pic:"npc/girls/" + (text:"id" of $npc) + "/sex/post/pegging_" + (cond:$select is "happy","good",$select is "unhappy","bad","normal") +".jpg", "portrait","wobbly",(dm:"width","50%"))
+    }],[{
+      (pic:"npc/girls/" + (text:"id" of $npc) + "/sex/post/pegging_" + (cond:$select is "happy","good",$select is "unhappy","bad","normal") +".jpg", "portrait","wobbly",(dm:"width","50%"))
+    }])
+  ](else:)[
+    ($bargirl_passage:"girl sex aftermath image",[{
+      (pic:"npc/girls/" + (text:"id" of $npc) + "/sex/post/" + (cond:$select is "happy","good",$select is "unhappy","bad","normal") +".jpg")
+    }],[{
+      (pic:"npc/girls/" + (text:"id" of $npc) + "/sex/post/" + (cond:$select is "happy","good",$select is "unhappy","bad","normal") +".jpg")
+    }])
+  ]
+}
+
+:: girl pegging sex aftermath
+{
+  (display:"girl pegging sex add stats")
+  (set:$sex_loop_continue to "false")
+  {
+    ($set_arousal:0)
+    (remove_meters:)
+    (set:$satisfaction to 0)
+    (if: (count:$events,"orgasm") is 1)[
+      (set:$satisfaction to 5)
+    ]
+    (if: (count:$events,"orgasm") is 2)[
+      (set:$satisfaction to 8)
+    ]
+    (if: (count:$events,"orgasm") > 2)[
+      (set:$satisfaction to 10)
+    ]
+    (if: (count:$events,"orgasm") is 0)[
+      (if:$stage < 3)[
+        (set:$satisfaction to 0)
+      ]
+      (if:$events's length > 8)[
+        (set:$satisfaction to 4)
+      ]
+    ]
+    (if:$satisfaction < 5)[
+      (set:$select to "unhappy")
+    ](else-if:$satisfaction > 7)[
+      (set:$select to "happy")
+    ](else:)[
+      (set:$select to "normal")
+    ]
+    (display:"girl pegging sex aftermath image")
+    (display:"girl update portrait")
+    (set:$continue_pegging to "false")
+    (display:"pegging reset portrait")
+    ($notification_still:"Her satisfaction: " + (text:$satisfaction) + "/10")
+    <!--
+      X-Fans capture. Placed here because $satisfaction is final by this point
+      and the scene's clips have all played, which is exactly what the capture
+      consumes. "pegged" is the player TAKING it, so it carries the submissive
+      tag set. The capture passage also clears our arm.
+    -->
+    (set:$pegged_capture_direction to "pegged")
+    (set:$pegged_capture_quality to $satisfaction)
+    (display:"pegging xfans capture")
+    (display:"pegging xfans disarm")
+  }
+
+<!-- Definitely shouldn't use the same mood as vanilla sex. TBD -->
+<!--(if:$satisfaction > 8)[(set:$new_mood to (dm:
+    "mood","super confident",
+    "emoji","🤩",
+    "strength",10,
+    "length",4,
+    "cause","since you had great sex, and made your partner cum so many times.",
+    "charm buff",2,
+    "intellect buff",1
+    ))](else-if:$satisfaction > 4)[(set:$new_mood to (dm:
+    "mood","really confident",
+    "emoji","😎",
+    "strength",10,
+    "length",4,
+    "cause","since you had great sex, and made your partner cum.",
+    "charm buff",2,
+    "intellect buff",0
+    ))](else:)[(set:$new_mood to (dm:
+    "mood","confident",
+    "emoji","😏",
+    "strength",10,
+    "length",4,
+    "cause","since you banged a smoking hot babe!",
+    "charm buff",1,
+    "intellect buff",0
+    ))]-->
+  {  
+    (display:"new mood")
+    (display:"refresh stats")
+    (set:$npc_select to $npc's id)
+    (if:$satisfaction < 5)[
+      "(twirl:"Well atleast one of us got off?",
+      "You enjoyed yourself, I hope?",
+      "I hope you liked that, hehe.",
+      "Did you like that?",
+      "I hope you had a good time.",
+      "It seems like you really enjoyed yourself - I'm glad.")"
+
+        (set:$gain_dom to 3)
+        (set:$gain_attraction to 1)
+        (set:$gain_friendship to 1)
+        (set:$max_friendship to 12)
+        (display:"change relationship")
+    ](else-if:$satisfaction > 7)[
+      (if:$npc's "traits" contains "sporty")[
+        (twirl:"Her toned, athletic body is slick with sweat.",
+          "She's smiling so wide.",
+          "She gives you a big grin.")
+        "(twirl:"And THAT'S our workout for today, right?",
+          "That was a workout in itself, haha.",
+          "Wow, let's 'work out' together again soon, hahaha. That was great!")"
+        (set:$gain_respect to 2)
+      ](else-if:$npc's "traits" contains "nerdy")[
+        (twirl:"Her cheeks are rosy - she's absolutely breathless.",
+          "She's breathing heavily, with a big ol' smile on her cute, nerdy face.",
+          "She just gazes at you happily, in the afterglow.") "(twirl:"I really liked that...",
+          "That was... REALLY good... like, wow!",
+          "That was amazing!!")"
+      ](else:)[
+        (twirl:"Her cheeks are rosy - she's absolutely breathless.",
+          "She's breathing heavily, with a big ol' smile on her pretty face.",
+          "I like how you managed to get me off in between me railing your ass, hehe.")
+        "(twirl:"That was amazing! You can really take it!","You might have a hard time walking later, hahaha.",
+          "I hope you liked it. Liked me. Hehe.")"
+      ]
+      (set:$gain_dom to 1)
+      (set:$gain_attraction to 4)
+      (set:$gain_friendship to 2)(set:$max_friendship to 12)
+      (display:"change relationship")
+    ](else:)[
+      "(twirl:"Mmm, that was pretty good!",
+        "I like how you managed to get me off in between me railing your ass, hehe.")
+      (twirl:"Did you have a good time too?",
+        "You might have a hard time walking later, hahaha.",
+        "I hope you liked it. Liked me. Hehe.")"
+      (set:$gain_dom to 2)
+      (set:$gain_attraction to 3)
+      (set:$gain_friendship to 1)
+      (set:$max_friendship to 8)
+      (display:"change relationship")
+    ]
+    (if:($pegged_stats's "sex as guy" is 1))[
+      ($set_status:"walking funny","You're not walking straight... maybe because your ass was pounded by " + (upperfirst:$her_name) + "'s strapon...")
+    ]
+  }
+  (display:"girl pegging sex aftermath options")
+}
+
+:: girl pegging sex aftermath options
+{
+  (set:$gain to 0)
+  (if:$satisfaction < 4)[
+    (set:$gain to -1)
+  ](else-if:$satisfaction < 8)[
+    (set:$gain to -3)
+  ](else:)[
+    (set:$gain to -5)
+  ]
+  (unless:$gain is 0)[
+    (display:"gain masculinity")
+  ]
+  (nl:1)
+  (if:($pegged_stats's "sex as guy" is 1))[
+    (if: $cock_is_caged is true)[
+      After getting dressed you say goodbye and start to head home. As you walk home you think about how the evening did not go exactly as planned...(nl:2)
+      
+      My cock was locked in a chastity cage, leaving me powerless. She took charge instantly, no need for my pathetic dick, and made me hers with that strapon. Will other girls feel the same? What should I do?(nl:2)
+    ](else-if: $femdom_pegging is true)[
+      After getting dressed you say goodbye and start to head home. As you walk home you think about how the evening did not go exactly as planned...(nl:2)
+      
+      She made me hers without hesitation, is it really that humiliating? Will other girls share the same feeling? What should I do?(nl:2)
+    ](else-if: $offer_pegging is true)[
+      After getting dressed you say goodbye and start to head home. As you walk home you think about how the evening went exactly as you hoped...(nl:2)
+
+      I asked her to take charge, and she threw herself into it with such eagerness. Is it really that rewarding? Will other girls share this same joy? What should I do?(nl:2)
+    ](else:)[
+      After getting dressed you say goodbye and start to head home. As you walk home you think about how the evening did not go exactly as planned...(nl:2)
+
+      She wanted nothing to do with your cock, is it really that small? Are other girls going to have the same reaction? What should I do?(nl:2)
+    ]
+
+  ($simple_option:"girl pegging sex aftermath thoughts","Pegging was a mistake","Pegging was amazing!")
+  ](else:)[
+  <div class='options'>(link:"Goodbye")[(display:"pegging xfans disarm")(display:"advance time")]</div>
+  ]
+}
+
+:: girl pegging sex aftermath thoughts
+{
+  (if:$choice is "Pegging was a mistake")[
+    (if:$npc's "traits" contains "bitch")[
+      (twirl:(upperfirst:$her_name) + " was just a bitch") you tell yourself. I'll have better luck with the next girl.
+    ](else-if:$npc's "traits" contains "slut")[
+      (twirl:(upperfirst:$her_name) + " was just a slut") you tell yourself. Who knows how many guys she's been with. You shouldn't compare yourself to them.
+    ]
+
+    (if: $cock_is_caged is true)[
+      You need to free your cock so this doesn't happen again.(nl:2)
+
+      "What were you thinking trying to pick up a girl with this thing trapping your dick?" you say to yourself.(nl:2)
+
+      You'll need to find a way to free your cock in the future.(nl:2)
+    ](else-if: $femdom_pegging is true)[
+      You were too wrapped up in her confidence to notice the shift, how confidently she asserted her desires.(nl:2)
+
+      “She took charge instantly, didn't even ask for permission, and made you hers with that strap-on.”(nl:2)
+
+      “I need to work on my own confidence,” you tell yourself. "Or try hitting on other girls."(nl:2)
+    ](else-if: $offer_pegging is true)[
+      You didn’t register the nerves until after it was done, the butterflies in your stomach when you’d asked her hadn’t mattered then.(nl:2)
+
+      You asked the woman to fuck you with a strapon, it was not as enjoyable as you thought it'd be though.(nl:2)
+
+      “It never hurts to try new things,” you tell yourself. “My ass is fucking sore though.”(nl:2)
+    ](else:)[
+      You tell yourself that your dick isn't that small.(nl:2)
+
+      "It's how you use it afterall, right?" you say to yourself.(nl:2)
+
+      Still though, it could always be bigger. With all the pills and everything they have in Summer City maybe there is something at the mall to make your cock bigger.(nl:2)
+    ]
+
+  ](else-if:$choice is "Pegging was amazing!")[
+    (if: $cock_is_caged is true)[
+      You lost yourself in the moment, how much you missed being able to use your dick hadn’t registered until now.(nl:2)
+
+      “My cock was locked in a chastity cage, leaving me powerless. She took charge instantly, no need for my pathetic dick, and made me hers with that strapon.”(nl:2)
+
+      “Control isn’t everything,” you tell yourself now. “Maybe surrendering it isn’t such a bad thing either.”(nl:2)
+    ](else-if: $femdom_pegging is true)[
+      You were too wrapped up in her confidence to notice the shift, how confidently she asserted her desires, eyes gleaming as she strapped it on.(nl:2)
+
+      “She took charge instantly, never once looking to you for permission, and made you hers with that strap-on.”(nl:2)
+
+      “Authority isn’t everything,” you tell yourself. “Sometimes being completely at someone’s mercy is… liberating.”(nl:2)
+    ](else-if: $offer_pegging is true)[
+      You didn’t register the nerves until after it was done, the butterflies in your stomach when you’d asked her hadn’t mattered then.(nl:2)
+
+      You asked the woman to fuck you with a strapon, she eagerly made you hers without hesitation.(nl:2)
+
+      “Bravery isn’t about size,” you tell yourself. “Sometimes asking for the unknown is where real growth happens.”(nl:2)
+    ](else:)[
+      You had a great time. You almost forget about how she said your dick was too small.(nl:2)
+
+      "Size isn't everything", you tell yourself. But maybe being small isn't such a bad thing.(nl:2)
+    ]
+
+    You start to think about how exciting the role reversal was. You wonder if other girls in Summer City would be interested in trying something like that.(nl:2)
+    (if:$stats's "sex as girl" > 0)[
+        Your mind continues to wander. Does getting pegged as a guy really compare to getting fucked as a girl though...(nl:2)
+    ](else:)[
+        Your mind continues to wander. You wonder how getting pegged as a guy would compare to getting fucked as a girl...(nl:2)
+    ]
+  ]
+  <div class='options'>(link:"Next")[(display:"pegging xfans disarm")(display:"advance time")]</div>
+}
+
+:: girl pegging sex you close
+{
+  (if:(get_sissy_pleasure:) > $your_pleasure_close and (get_sissy_pleasure:) < (get_sissy_pleasure:"max"))[
+    (if:(twist:1,2) is 1)[
+      "(twirl:"I'm getting close,","I'm gonna cum soon!","I'm cumming soon,","I'm getting pretty close,","Nngh... pretty close...","Fuck, I'm pretty close...")" 
+      (twirl:"you say","you announce","you tell her").
+    ](else:)[
+      (twirl:
+        "You warn her that you're close to cumming.",
+        "You tell her that you're close to cumming.",
+        "You tell her you're pretty close.")
+    ]
+  ](else-if:(get_sissy_pleasure:) > $your_pleasure_edge)[
+    (if:(twist:1,2) is 1)[
+      "(if:(twist:1,2) is 1)[(twirl:"Oh fuck","Fuck","MMnngh"), ]I'm gonna cum(twirl:"!","...")" (twirl:"You announce.","You say.")
+    ](else:)[
+      (twirl:"You tell her you're gonna cum.","You say you're gonna cum.","In keeping with ancient male tradition, you announce you're about to cum.")
+    ]
+  ]
+  (if:(get_sissy_pleasure:) > 7)[
+    (unless:$position is "bj")[
+      (if:(get_npc_pleasure:) > $her_pleasure_edge)[
+        (nl:2)"(twirl:"Me too!","Oh fuck, me too!")" she (twirl:"squeals","whimpers").
+      ](else:)[
+        (nl:2)
+        (display:"girl pegging sex her cum response")
+      ]
+    ]
+  ]
+}
+
+:: girl pegging sex her cum response
+{
+  (set:$events to $events + (a:"her cum response"))
+  (if:(count:$events,"orgasm") is 0)[
+    "(twirl:"Already?","Really, already?","Oh my god, already?")" she says.
+  ](else:)[
+    "(twirl:"I knew I'd get you to cum from this!","Mmmm, yeah you are.")
+  ]
+}
+
+:: girl pegging rough sex response text
+{
+<!--(set:$events to $events + (a:"girl pegging rough sex response"))
+(if:(count:$events,"girl pegging rough sex response" is 1))[
+
+(if:$npc's "likes" contains "rough sex")[(if:(twist:1,2) is 1)["(twirl:"Fuck yes!","Nggh, yes!","Fuckkk yes!","MMm yes!") (twirl:"Fuck me just like that!","You like it rough, don't you slut?","JUST like that!","Fuck me hard!","Treat me like your little slut, yes!","Give it to me!")(if:(twist:1,2) is 1)[ (twirl:"Fu- u- u- uck!","Godddd!","Mmmmm!")]" (if:(twist:1,2) is 1)[(twirl:"she squeals","she says","she whimpers","she mewls","she moans").]](else:)[(twirl:"She clearly enjoys being manhandled.","She is obviously loving it.","She seems not to mind how rough you are.","She seems to like being treated this way.")]](else-if:$npc's "likes" contains "gentle sex")[(if:(twist:1,2) is 1)["(twirl:"Oh my gaww- w- ddd...","Oh fuckkk- k-","Oh god, oh god!","Oh my god...") (twirl:"Can you be a little more gentle?","Can you go a little slower?","Could you be a little gentler?","Go easy on me!")"](else:)[(twirl:"She moans loudly","She squeals quite loudly","She's moaning a LOT")(twirl:"-","...") (twirl:"hard to tell if its from pain or pleasure.","hard to tell if she's enjoying it this rough.","it's hard to tell how much she's enjoying being man-handled like this.")]]
+
+]-->
+}
+
+:: girl pegging sex you pleasure gain she rough
+{
+  (set: $your_pleasure_gain to
+  (cond:
+    $character's "arousal" > 8, 4,
+    $character's "arousal" > 6, 3,
+    $character's "arousal" > 4, 2,
+    2)
+  )
+}
+
+:: girl pegging sex interrupt
+{
+  (if:$type is "she rough edge")[
+    (twirl:"She's pounding you like a total pro...","Fuck she's good at this.","She's pounding your ass... HARD")]
+  (else:)[
+    (twirl:"She's really filling you up.","Fuck she really knows how to do this.","Fuck she's good at this.")
+  ]
+}
+
+:: girl pegging sex add stats
+{
+  (if:$sex_events contains "blowjobs given")[
+    (set:$pegged_stats's "blowjobs given" to it + 1)
+  ]
+  (if:$sex_events contains "rimjob")[
+    (set:$pegged_stats's "rimjobs received" to it + 1)
+  ]
+  (if:$sex_events contains "licked")[
+    (set:$pegged_stats's "cunnilingus given as guy" to it + 1)
+  ]
+}

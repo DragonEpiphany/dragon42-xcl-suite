@@ -1,0 +1,413 @@
+<!--
+Bar Girls on X Change - which pill she is on
+
+The trait says she takes X-Change. This file says which one, and until when.
+
+State lives in $bgxc_pills, a datamap of npc id -> (dm:
+    "pill",    a $pills_db id
+    "until",   the $day it wears off
+    "granted", the traits this mod added on her behalf, so a lapse removes exactly those
+)
+
+Nothing here is cosmetic. Every pill in the pool changes something the base game already reads:
+
+    Basic       the default, and the shortest, so she is the one asking you to cover a refill.
+                The ONLY pill in the pool that actually protects her
+    Breeder     wants a creampie and says so, and is the most fertile thing in the game
+    Bimbo       gains a temporary `bimbo` trait, which base gates a great deal of prose and her
+                makeup persona on
+    Compliant   a forced yes on the ask-to-fuck gate
+    Show-Off    a bold makeup persona, and she is much harder to bore
+
+> The pill wearing off is the point. It is what makes her ask you for a hundred dollars on the way
+> to the Pickle, and it is why the woman you met on Tuesday is not there on Friday.
+-->
+
+
+<!-- ============================ the registry ============================ -->
+
+<!--
+Idempotent. Rolls a pill for any flagged girl who has none, and re-rolls anyone whose pill has
+lapsed. Cheap enough to call on every bar-girl load.
+-->
+:: bgxc pill ensure
+{
+    (if:(datatype:$bgxc_pills) is not datamap)[(set:$bgxc_pills to (dm:))]
+    (if:(datatype:$npcs) is datamap)[
+        (for: each _bgxc_pg, ...(datanames:$npcs))[
+            (set:_bgxc_pgirl to $npcs's _bgxc_pg)
+            (if:(datatype:_bgxc_pgirl) is datamap)[
+                (if:(datanames:_bgxc_pgirl) contains "traits")[
+                    (if:(datatype:_bgxc_pgirl's "traits") is array)[
+                        (if:_bgxc_pgirl's "traits" contains "xchange")[
+                            (set:_bgxc_due to true)
+                            (if:(datanames:$bgxc_pills) contains _bgxc_pg)[
+                                (if:$bgxc_pills's _bgxc_pg's "until" > $day)[(set:_bgxc_due to false)]
+                            ]
+                            (if:_bgxc_due)[(display:"bgxc pill roll")]
+                        ](else:)[
+                            <!-- She lost the trait, so the frequency setting was turned off or she
+                                 was cleared. Take back whatever we granted and forget her. -->
+                            (if:(datanames:$bgxc_pills) contains _bgxc_pg)[(display:"bgxc pill revoke")]
+                        ]
+                    ]
+                ]
+            ]
+        ]
+    ]
+}
+
+
+<!--
+Roll one girl. Reads _bgxc_pg (her id), writes $bgxc_pills's _bgxc_pg.
+
+Basic is half the pool on purpose: it is the ordinary answer, it lasts a single day, and it is what
+makes the refill conversation a regular part of knowing her. The other four are the interesting
+minority. #balance
+-->
+<!--
+Read one odds setting into a weight. Takes _bgxc_odds_s, writes _bgxc_odds_w.
+
+> [!warning] Check "Very common" and "Uncommon" BEFORE "Common"
+> `contains` on a string is a substring test, and "Uncommon" contains "common" in lower case.
+> Only the capitalised "Common" is unique, so the arms are ordered longest-first and the two
+> compound words are matched before the plain one. Reorder them and every Uncommon pill silently
+> becomes Common.
+-->
+:: bgxc odds weight
+{
+(set:_bgxc_odds_w to (cond:
+    _bgxc_odds_s contains "Very common",10,
+    _bgxc_odds_s contains "Uncommon",3,
+    _bgxc_odds_s contains "Common",6,
+    _bgxc_odds_s contains "Rare",2,
+    0
+))
+}
+
+
+<!--
+Build the weighted draw pool from the player's five settings. Writes _bgxc_pool.
+
+The defaults reproduce the mix this mod shipped with before the settings existed: Basic 10, the
+three middle pills 3 each, Breeder 2, out of 21.
+
+> [!warning] (range:1,0) counts DOWN
+> It yields (a:1,0), two iterations, not none. A pill the player set to Off would be added twice.
+> Every push is guarded on the weight being above zero, and that guard is the whole reason Off works.
+
+An empty pool means every pill was switched off, which is the player asking for the vanilla answer:
+she is on the pill, and the pill is birth control. That is Basic.
+-->
+:: bgxc pool build
+{
+(set:_bgxc_pool to (a:))
+(set:_bgxc_odds_pairs to (a:
+    (a:$bgxc_odds_basic,"Basic"),
+    (a:$bgxc_odds_breeder,"Breeder"),
+    (a:$bgxc_odds_bimbo,"Bimbo"),
+    (a:$bgxc_odds_compliant,"Compliant"),
+    (a:$bgxc_odds_showoff,"Show-Off")
+))
+(for: each _bgxc_pair, ..._bgxc_odds_pairs)[
+    (set:_bgxc_odds_s to _bgxc_pair's 1st)
+    (display:"bgxc odds weight")
+    (if:_bgxc_odds_w > 0)[
+        (for: each _bgxc_slot, ...(range:1,_bgxc_odds_w))[
+            (set:_bgxc_pool to it + (a:_bgxc_pair's 2nd))
+        ]
+    ]
+]
+(if:_bgxc_pool's length is 0)[(set:_bgxc_pool to (a:"Basic"))]
+}
+
+
+<!--
+Write one specific pill onto one girl. Reads _bgxc_pg (her id) and _bgxc_pick (the pill), and is
+the single place a pill is ever granted, whether it was rolled or bought for her.
+
+Split out of `bgxc pill roll` when the player gained the ability to ask her to take something, so
+that a requested pill goes through exactly the same revoke, grant and ledger as a rolled one. There
+must never be a second way to write $bgxc_pills.
+-->
+:: bgxc pill apply
+{
+    (if:(datanames:$bgxc_pills) contains _bgxc_pg)[(display:"bgxc pill revoke")]
+
+    (set:_bgxc_days to (cond:
+        _bgxc_pick is "Basic",1,
+        _bgxc_pick is "Breeder",(twist:4,7),
+        _bgxc_pick is "Compliant",(twist:2,4),
+        (twist:2,3)
+    ))
+
+    <!-- Traits this mod is responsible for while the pill lasts. Recorded so the lapse removes
+         exactly what it added and never a trait that was hers all along. -->
+    <!-- BASIC IS THE ONLY ONE THAT PROTECTS HER, and the game says so itself. The Basic
+         description reads "It's impossible to get pregnant on Basic and the pill provides STD
+         protection", `preg_chance` 0. Breeder is "greatly increases fertility". Bimbo, Compliant
+         and Show-Off promise nothing about pregnancy at all and carry `preg_chance` 20.
+
+         Base has exactly one lever for an NPC, the `pill` trait, and it does two jobs at once:
+         she cannot conceive, AND she is happy about a creampie. Everyone on X-Change keeps it,
+         because she believes she is covered and behaves accordingly. Everyone except a Basic also
+         gets `pill sabotaged`, which splits the two jobs apart — she still says "cum inside, I am
+         on the pill", and she is still wrong. That is what the value is for. -->
+    (set:_bgxc_grant to (a:))
+    (unless:_bgxc_pick is "Basic")[
+        (unless:$npcs's _bgxc_pg's "traits" contains "pill sabotaged")[
+            (set:_bgxc_grant to it + (a:"pill sabotaged"))
+        ]
+    ]
+    (if:_bgxc_pick is "Bimbo")[
+        (unless:$npcs's _bgxc_pg's "traits" contains "bimbo")[
+            (set:_bgxc_grant to it + (a:"bimbo"))
+        ]
+    ]
+    (for: each _bgxc_t, ..._bgxc_grant)[
+        (set:$npcs's _bgxc_pg's "traits" to it + (a:_bgxc_t))
+    ]
+
+    (set:$bgxc_pills's _bgxc_pg to (dm:
+        "pill",_bgxc_pick,
+        "until",$day + _bgxc_days,
+        "granted",_bgxc_grant
+    ))
+}
+
+
+<!-- Roll a pill for one girl and apply it. Reads _bgxc_pg. -->
+:: bgxc pill roll
+{
+    (display:"bgxc pool build")
+    (set:_bgxc_pick to (twirl:..._bgxc_pool))
+    (display:"bgxc pill apply")
+}
+
+
+<!-- Take back only what we granted, then drop her record. Reads _bgxc_pg. -->
+:: bgxc pill revoke
+{
+    (set:_bgxc_rec to $bgxc_pills's _bgxc_pg)
+    (if:(datatype:_bgxc_rec) is datamap)[
+        (if:(datanames:_bgxc_rec) contains "granted")[
+            (if:(datatype:_bgxc_rec's "granted") is array)[
+                (for: each _bgxc_t, ..._bgxc_rec's "granted")[
+                    (if:(datanames:$npcs) contains _bgxc_pg)[
+                        (set:$npcs's _bgxc_pg's "traits" to it - (a:_bgxc_t))
+                    ]
+                ]
+            ]
+        ]
+    ]
+    <!-- Subtracting a datamap does not reliably remove a key in X-Lowe, so the record is blanked
+         rather than deleted. `bgxc pill of` treats a missing "pill" exactly like a missing girl. -->
+    (set:$bgxc_pills's _bgxc_pg to (dm:"pill","none","until",0,"granted",(a:)))
+}
+
+
+<!--
+Read helper. Writes _bgxc_pill for the currently loaded $npc, or "none".
+
+Everything downstream reads _bgxc_pill and never $bgxc_pills directly, so a girl with no record
+behaves exactly like a girl who is not on X-Change at all.
+-->
+:: bgxc pill of
+{
+    (set:_bgxc_pill to "none")
+    (set:_bgxc_pill_days to 0)
+    (if:(npc:"traits") contains "xchange")[
+        (if:(datatype:$bgxc_pills) is datamap)[
+            (if:(datanames:$bgxc_pills) contains (npc:"id"))[
+                (set:_bgxc_rec to $bgxc_pills's (npc:"id"))
+                (if:(datanames:_bgxc_rec) contains "pill")[
+                    (unless:_bgxc_rec's "pill" is "none")[
+                        (set:_bgxc_pill to _bgxc_rec's "pill")
+                        (set:_bgxc_pill_days to _bgxc_rec's "until" - $day)
+                    ]
+                ]
+            ]
+        ]
+    ]
+}
+
+
+<!-- Nets. The daily one is the real clock; the bar load catches a girl mid-day. -->
+:: bgxc pill daily [daily]
+(display:"bgxc pill ensure")
+
+:: bgxc pill on bar load [bar_girl_load]
+(display:"bgxc pill ensure")
+
+
+<!-- ============================ what each pill does ============================ -->
+
+<!--
+Compliant: she says yes.
+
+`girl_ask_fuck` fires after base has computed $required and $result and after it has cancelled a
+`fail attraction`, so a forced yes has to clear the verdict too. Base's success branch then runs
+`(display:"check relationship")`, which re-derives the printed verdict from $required, and leaving a
+stale one there prints "Attraction check failed" immediately above her agreeing.
+
+The `$reason is "none"` guard is what keeps this from trampling another mod's character. Base opens
+the passage with `(set:$reason to "none")` and only names a reason alongside a yes, so "none" means
+base declined on charm and **nothing else has spoken**. Tiger's own hook, which sorts before this one
+and so cannot defend itself, refuses a small cock with `(set:$reason to "size")` — a deliberate
+refusal by her author, and a Compliant pill has no business overruling it.
+
+(A lesbian girl is safe without any help: LESBIANED's hook sorts *after* this one and sets
+`$get_number` back to "false", which is the right outcome and costs nothing.)
+-->
+:: bgxc pill ask fuck [girl_ask_fuck]
+{
+(display:"bgxc pill of")
+(if:_bgxc_pill is "Compliant" and $get_number is "false" and $reason is "none" and $approachable is "true")[
+    (set:$get_number to "true")
+    (set:$required to (dm:))
+    (set:$result to "pass")
+    (set:$reason to "bgxc compliant")
+]
+}
+
+
+<!--
+Show-Off: a bolder face, and she is much harder to bore.
+
+`bar_girl_makeup` fires before base's trait-derived fallback, so declaring a look here beats the
+fallback. It does NOT beat another mod's girl, and it must not try: `($passage_tags:)` runs in
+alphabetical passage-name order, `bgxc pill makeup` sorts after `bar girl makeup look tiger` and
+`bar girl makeup chanelpreston claim`, and a plain write clobbers theirs (measured: both `(dm-add:)`
+and a direct set overwrite an existing key). A girl whose author chose her look keeps it, and simply
+does not show a Show-Off face.
+-->
+:: bgxc pill makeup [bar_girl_makeup]
+{
+(display:"bgxc pill of")
+(if:_bgxc_pill is "Show-Off")[
+    (unless:$npc is 0)[
+        (set:_bgxc_look_id to (npc:"id"))
+        (if:(datatype:$bar_girl_looks) is datamap)[
+            (unless:(datanames:$bar_girl_looks) contains _bgxc_look_id)[
+                (set:$bar_girl_looks's _bgxc_look_id to "Bold, Rich Red")
+            ]
+        ]
+    ]
+]
+}
+
+
+<!--
+Breeder: she wants it, and she is the only one who can be given it.
+
+She keeps her `pill` trait, so base never runs the angry-creampie branch on her and never halves her
+satisfaction. She also carries `pill sabotaged`, which is base's own dormant escape hatch in
+`npc pregnancy inseminate logic`:
+
+    (if:("pill" is not in (npc:"traits") or "pill sabotaged" is in (npc:"traits")) and ...)
+
+Nothing in the shipped game ever sets that value. It exists for precisely this case and this mod is
+its first user.
+
+Her body is in `bgxc breeder.twee`: she cannot come during sex at all, and the creampie is the only
+thing that will let her. The orgasm itself is granted there, at the moment it happens, rather than
+being quietly added to the count afterwards.
+-->
+
+
+<!--
+Her line while the "Cum inside" option is on screen. A Breeder who has already been carried to the
+edge and dropped is not making the same request in the same tone, so the pool splits on whether
+`bgxc breeder edge` has fired tonight.
+
+> [!warning] The marker div is load-bearing
+> `($passage_tags:"girl_cum_options")` fires BETWEEN base's cum links and "Hold it in!", inside
+> `<div class='options'>`, and that block is inline flow. Printed bare, her line renders in the
+> middle of the option grid on the same row as a button. Harlowe cannot move it: `?options` and
+> `?screen` are named hooks, nothing names the prose, and there is no insert-before-a-hook macro.
+> `liftCumDemand` in `bgxc-hooks.js` finds `div.bgxc-cum-demand` and lifts it above the option
+> block. Rename the class in one place and it silently stops being lifted, so rename both.
+-->
+:: bgxc pill cum options [girl_cum_options]
+{
+(display:"bgxc pill of")
+(if:_bgxc_pill is "Breeder")[
+    (set:_bgxc_cum_edged to (count:$events,"bgxc breeder edge") > 0)
+    <div class="bgxc-cum-demand" style="margin:0.4em 0 0.8em 0">
+    (unless:_bgxc_cum_edged)[
+        "(twirl:
+            "Inside. I am not asking.",
+            "You are finishing in me tonight. That is the whole point of the pill I took.",
+            "Do not you dare pull out.",
+            "I did not spend five hundred dollars for you to make a mess of my stomach.",
+            "Inside me. Say it back so I know you heard."
+        )"
+    ]
+    (if:_bgxc_cum_edged)[
+        "(twirl:
+            "Inside. You know what happens to me if you do not, you have watched it three times.",
+            "Do not you dare. Not on me, not anywhere else. In me.",
+            "I have been asking all night. Ask yourself whether you want to be the man who said no.",
+            "If you pull out now I will never forgive you, and neither will my body.",
+            "Please. You have seen what this is doing to me. Please just finish inside me."
+        )"
+    ]
+    </div>
+]
+}
+
+
+<!--
+Discovery. She names the pill once she trusts you, and how she says it depends on which one it is.
+Called from the personality hook at friendship above 9.
+
+_bgxc_pill_days is how long she has left, which is what makes the refill conversation land: a girl
+one day from the end of a Basic is the girl who rings you about a hundred dollars.
+-->
+:: bgxc pill she names it
+{
+(if:_bgxc_pill is "Breeder")[
+    "(twirl:
+        "Breeder. I know. I know what that sounds like and I do not care, it is the best week of my month.",
+        "I am on a Breeder, since you asked so nicely. So be very sure before you take me home.",
+        "Breeder. Five hundred dollars and worth every cent, and no, I have not thought it through.",
+        "You want the truth? Breeder. It makes everything about a man feel like the point."
+    )"
+](else-if:_bgxc_pill is "Bimbo")[
+    "(twirl:
+        "It is a Bimbo one. I know, I know. It is like a holiday from having opinions.",
+        "Bimbo pill. Do not let me sign anything.",
+        "Bimbo. Two days off from being clever, and honestly? Recommended.",
+        "It is a Bimbo. I am aware of what that does and I bought it anyway."
+    )"
+](else-if:_bgxc_pill is "Compliant")[
+    "(twirl:
+        "Compliant. I take it when I do not want to be the one deciding things.",
+        "It is a Compliant. Ask me for something and find out.",
+        "Compliant one. It is very restful, being agreeable.",
+        "Compliant. Which means the only word I have said no to this week is the bus."
+    )"
+](else-if:_bgxc_pill is "Show-Off")[
+    "(twirl:
+        "Show-Off. Obviously. Why else would I be dressed like this on a Tuesday?",
+        "It is a Show-Off pill. I want to be looked at and I have stopped pretending otherwise.",
+        "Show-Off. It is a bit much. That is the entire idea.",
+        "Show-Off, and before you ask, yes, I did notice you looking."
+    )"
+](else:)[
+    "(twirl:
+        "Just a Basic. I am not made of money.",
+        "Basic. One day at a time, like everything else in this city.",
+        "It is only a Basic, which is why I am out tonight and not tomorrow.",
+        "A Basic. Cheap, cheerful, gone by morning."
+    )"
+]
+(if:_bgxc_pill_days <= 1)[
+    (nl:1)
+    (twirl:
+        "She checks the time while she says it, which tells you most of what you need to know about how long she has left.",
+        "She says it lightly, but she is counting the hours and you can hear it.",
+        "There is a slightly rushed quality to how she is enjoying herself tonight."
+    )
+]
+}

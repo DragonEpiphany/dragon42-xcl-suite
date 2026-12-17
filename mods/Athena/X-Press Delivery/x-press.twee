@@ -1,0 +1,1996 @@
+<!-- X-Press Delivery. Metadata lives in metas/xpress.meta (the single source of truth for the
+     version - the old inline meta block here went stale twice and is gone for good).
+     Config tables (ranks, routes, named deliveries) are rebuilt at point of use by
+     "x-press config", so tuning changes reach existing saves with no migration. -->
+
+:: x-press initialise [initialize init_new]
+{
+    (display:"x-press ensure state")
+    (set:$xpress_outfit to (a:))
+    (if:$workday_work_default is 0)[(set:$workday_work_default to true)]
+}
+
+<!-- Idempotent state guard, displayed from init AND from the planner refresh, so a resumed
+     session that skipped [init_new] still heals at the player's first move. New fields added
+     after 1.1.x get field-level backfills here (a whole-datamap guard never re-fires on an
+     existing save). -->
+:: x-press ensure state
+{
+    (unless:(checkdm:$x_press_job,"initialised","is","true"))[
+        (set:$x_press_job to (dm:"name","x-press",
+        "status","not hired",
+        "base",250,
+        "rank", "Trainee",
+        "satisfied_count", 0,
+        "pill_cost", 0,
+        "days worked", 0,
+        "earnings", 0,
+        "initialised","true",
+        "work days", (a:"Monday","Tuesday","Wednesday","Thursday","Friday"),
+        "regulars",(a:),
+        "named seen",(dm:),
+        "strikes",0,
+        "theft pending",""
+        ))
+    ]
+    (unless:(datanames:$x_press_job) contains "regulars")[(set:$x_press_job's "regulars" to (a:))]
+    <!-- Heal saves that recruited a regular from an adopted placeholder record (1.2.0 - 1.2.4):
+         he has no stats, so he can never run a scene. Drop him and free the slot. -->
+    (if:$x_press_job's "regulars"'s length > 0)[
+        (set:_keptRegulars to (a:))
+        (for: each _rgRec, ...$x_press_job's "regulars")[
+            (if:_rgRec is a datamap)[
+                (if:(datanames:_rgRec) contains "fitness")[(set:_keptRegulars to it + (a:_rgRec))]
+            ]
+        ]
+        (unless:_keptRegulars's length is $x_press_job's "regulars"'s length)[
+            (set:$x_press_job's "regulars" to _keptRegulars)
+        ]
+    ]
+    (unless:(datanames:$x_press_job) contains "named seen")[(set:$x_press_job's "named seen" to (dm:))]
+    (unless:(datanames:$x_press_job) contains "strikes")[(set:$x_press_job's "strikes" to 0)]
+    (unless:(datanames:$x_press_job) contains "theft pending")[(set:$x_press_job's "theft pending" to "")]
+    (unless:(datanames:$x_press_job) contains "earnings")[(set:$x_press_job's "earnings" to 0)]
+    (unless:(datanames:$x_press_job) contains "satisfied_count")[(set:$x_press_job's "satisfied_count" to 0)]
+    (unless:(datanames:$x_press_job) contains "routes worked")[(set:$x_press_job's "routes worked" to (a:))]
+    (unless:(datanames:$x_press_job) contains "packages delivered")[(set:$x_press_job's "packages delivered" to 0)]
+    (display:"x-press config")
+    (if:$xpress_route is not a string)[(set:$xpress_route to "standard")]
+    (unless:(datanames:$xpress_routes) contains $xpress_route)[(set:$xpress_route to "standard")]
+    (set:$xpress_route_row to $xpress_routes's $xpress_route)
+    (display:"x-press rank sync")
+    <!-- Safety net: if a shift ended by any route that skipped sign-out (an interruption,
+         a save resumed off shift), she must not still be standing in the depot's uniform.
+         A no-op when nothing is stashed, and it cannot fire mid-shift. -->
+    (unless:$xpress_on_shift is true)[(display:"x-press uniform restore")]
+}
+
+<!-- All tuning tables. Rebuilt every time this is displayed, so numbers are never stored
+     state and never need migrating. All values provisional pending a balance pass. -->
+:: x-press config
+{
+    (set:$xpress_ranks to (a:
+        (dm:"rank","Trainee","req",0,"base",250,"tipmult",1.0,"pkgmin",5,"pkgmax",8,"special",30,"perk","Prove yourself on the doorsteps of Summer City."),
+        (dm:"rank","Courier","req",5,"base",325,"tipmult",1.25,"pkgmin",5,"pkgmax",8,"special",32,"perk","Pick your own route each shift, and tips start climbing."),
+        (dm:"rank","Senior Courier","req",12,"base",400,"tipmult",1.5,"pkgmin",6,"pkgmax",9,"special",34,"perk","A bigger bag means more doors every shift."),
+        (dm:"rank","Route Captain","req",20,"base",475,"tipmult",1.75,"pkgmin",6,"pkgmax",9,"special",36,"perk","Regulars start asking the depot for you by name."),
+        (dm:"rank","Lead Driver","req",30,"base",550,"tipmult",2.0,"pkgmin",7,"pkgmax",10,"special",38,"perk","The good van, the full routes, the serious money."),
+        (dm:"rank","X-Press Elite","req",45,"base",650,"tipmult",2.5,"pkgmin",7,"pkgmax",10,"special",40,"perk","The name they mention to new hires in hushed tones.")
+    ))
+    <!-- 1.3.0 balance: suburbs earn a small tip edge (fewer specials, nicer customers) so the
+         quiet route has an identity beyond safety; docks trimmed to 1.3 because its multiplier
+         stacks with rank and it already wins on volume. -->
+    (set:$xpress_routes to (dm:
+        "suburbs",(dm:"key","suburbs","name","Maple Grove suburbs","icon","🏡","specialmult",0.5,"dommod",-2,"tipmult",1.15,"desc","Quiet streets and polite customers who tip on the generous side. Few surprises out here."),
+        "standard",(dm:"key","standard","name","Standard route","icon","📦","specialmult",1.0,"dommod",0,"tipmult",1.0,"desc","The usual mix of Summer City doorsteps."),
+        "docks",(dm:"key","docks","name","The Docks district","icon","⚓","specialmult",1.5,"dommod",2,"tipmult",1.3,"desc","A rougher crowd down there, and pushier customers. The tips are better for a reason.")
+    ))
+    (set:$xpress_named to (a:
+        (dm:"id","bruce","kind","sexual","cooldown",6),
+        (dm:"id","dredd","kind","sexual","cooldown",8),
+        (dm:"id","stepdad","kind","flavor","cooldown",10),
+        (dm:"id","hailey","kind","flavor","cooldown",9),
+        (dm:"id","vince","kind","flavor","cooldown",12)
+    ))
+    (set:$xpress_ui to (dm:
+        "bar","linear-gradient(90deg,#e84393,#fd79a8)",
+        "barbg","#333"
+    ))
+}
+
+<!-- Resolves the player's rank name to its config row, and re-syncs stored base pay to the
+     table so tuning changes (and the 6-rank restructure) reach existing saves. -->
+:: x-press rank sync
+{
+    (set:$xpress_rank_row to $xpress_ranks's 1st)
+    (set:$xpress_rank_idx to 1)
+    (set:_i to 0)
+    (for: each _r, ...$xpress_ranks)[
+        (set:_i to it + 1)
+        (if:_r's "rank" is $x_press_job's "rank")[
+            (set:$xpress_rank_row to _r)
+            (set:$xpress_rank_idx to _i)
+        ]
+    ]
+    (set:$x_press_job's "base" to $xpress_rank_row's "base")
+}
+
+:: x-press day cleanup [advance_day_pre]
+{
+    (set:$xpress_on_shift to false)
+}
+
+:: x-press status icon [mod_status]
+{
+    (if:$x_press_job is a datamap)[
+        (if:(checkdm:$x_press_job,"status","is","hired"))[
+            (if:$xpress_on_shift is true)[
+                (print:" ")
+                (show_tooltip:[📦],[<b>X-Press</b> shift in progress(nl:1)(print:$packages_left) (cond:$packages_left is 1,"package","packages") left(nl:1)Tips so far: (currency:$tips)])
+            ]
+        ]
+    ]
+}
+
+:: x-press anyjob register [any_job_nightset]
+{
+    (if:$x_press_job's "status" is "hired")[(set:$any_job to "true")(set:$any_job_list to it + (a:"X-Press"))]
+}
+
+<!-- Mall entry, two routes (Paradise Mall Expanded is NOT required):
+     - Without PME: the [mall_options] tag renders the kiosk on the flat mall
+       page, hidden once hired.
+     - With PME: the kiosk appears on the East Wing Lower Level via the
+       registry (named in the floor's menu and hover tooltip), same hired
+       check via the visible passage, and the [mall_options] passage steps
+       aside at render time via the $pmx_installed guard. -->
+
+:: x-press mall kiosk [mall_options]
+{
+    (unless:$pmx_installed is defined)[
+        (display:"x-press mall kiosk link")
+    ]
+}
+
+:: x-press mall kiosk link
+{
+    (unless:(checkdm:$x_press_job,"status","is","hired"))[
+        ($show_tooltip:[{
+            (link:"X-Press Delivery")[
+                ($cs:"x-press mall flyer")
+            ]
+        }],[Delivery courier service. They're always hiring!])
+    ]
+}
+
+:: x-press east wing place [register_places]
+{
+    (set:$registered_places to it + (a:(dm:
+        "id","x_press:east_wing",
+        "parent","mall_east_lower",
+        "label","X-Press Delivery",
+        "tooltip","Delivery courier service. They're always hiring!",
+        "kind","passage",
+        "passage","x-press mall flyer",
+        "visible passage","x-press mall kiosk visible",
+        "sort",40
+    )))
+}
+
+:: x-press mall kiosk visible
+{
+    (if:(checkdm:$x_press_job,"status","is","hired"))[
+        (set:$registry_visible to false)
+    ]
+}
+
+:: x-press mall flyer
+{
+    (media:'places/xpress/xpress_depot.png')
+    You notice a bright yellow flyer pinned to the mall noticeboard:
+
+    <div class='options'><mark>📦 X-PRESS DELIVERY — COURIERS WANTED!</mark>
+        (nl:1)
+        NEED A NIMBLE COURIER WHO IS WILLING TO GO THE EXTRA MILE
+        (nl:2)
+        NO EXPERIENCE REQUIRED — $250/DAY + TIPS
+        (nl:2)
+        //Apply in person at the X-Press Depot, Summer City Industrial District//
+    </div>
+
+    (nl:2)
+    The flyer has a little map showing the depot's location. It doesn't look too far from here.
+
+    <div class='options'>
+        (link:"Head to the X-Press Depot")[($cs:"x-press apply")]
+        (link:"Back to the mall")[($cs:"mall screen")]
+    </div>
+}
+
+:: x-press apply
+{(display:"x-press ensure state")}(set:$current_location to "Employment Agency")(masteraudio: 'stopall')($play:"ambience","break room ambience")
+(media:'places/xpress/xpress_office.png')
+You approach the X-Press Delivery desk. The recruiter looks you up and down.
+
+"We need nimble couriers to deliver packages around Summer City. The pay is $250 a day, plus whatever tips you can earn from... satisfied customers."
+
+He gives you a knowing wink.
+
+"The work is physical, and you might get invited inside occasionally. Interested?"
+
+(if:(is_fem:) or $character's gender is "female")[
+    <!-- Each choice replaces the whole option row, so no stale sibling link survives the click
+         (the old shape left the decline "Leave" on screen next to the hired text). -->
+    |xpress_apply_opts>[
+    <div class='options'>
+    (link:"Apply")[
+        (set:$x_press_job's "status" to "hired")
+        ($remember_update:"add","job interview","x-press accept job")
+        (replace:?xpress_apply_opts)[
+            "You're hired! Start whenever you're ready."
+            <div class='options'>
+                (link:"Leave")[(display:"advance time")]
+            </div>
+        ]
+    ]
+    (link:"Leave")[(display:"advance time")]
+    </div>
+    ]
+](else:)[
+    <br><br>
+    The recruiter frowns. "Sorry, we're looking for female couriers right now. Company policy."
+    <br><br>
+    He lowers his voice. "However... if you're willing to make a change, we have a partnership with X-Change."
+
+    <div class='options'>
+        (link:"Take the Basic Pill")[($cs:"x-press apply swallow")]
+        (link:"Leave")[(display:"advance time")]
+    </div>
+]
+
+:: x-press apply swallow
+{
+    (media:'places/xpress/xpress_office.png')
+    The recruiter produces a familiar pink box from under the desk and slides it across to you, one eyebrow raised in polite challenge.
+    (nl:2)
+    "Company benefit," he says. "The first one is free, and the paperwork will be waiting when you're... settled in."
+    (nl:2)
+    You turn the box over in your hands. The pill inside is small and pink and heavier than it has any right to feel, and the recruiter watches you weigh it with the patience of a man who has seen this exact hesitation before.
+    <div class='options'>
+        (link:"Swallow it")[
+            (set:$take_card_disabled to "x-press apply post")
+            (set:$pill_taken to "Basic")
+            (set:$select to "Basic")
+            ($cs:"take pill")
+        ]
+        (link:"Hand it back")[($cs:"x-press apply")]
+    </div>
+}
+
+
+:: day right sidebar [around]
+{
+    (display:_around)
+    (if:$x_press_job's "status" is "hired")[
+        (append:?right_post_options)[
+            (color:$palette_colors's 4th)[
+                (nl:1)(checkbox: 2bind $workday_work_default, " Work at X-Press on work days")
+            ]
+        ]
+    ]
+}
+
+:: refresh possible activities [around]
+{
+    (display:_around)
+    (display:"x-press ensure state")
+    (set:_isWorkday to $x_press_job's "work days" contains $day_of_week)
+    (set:_isAltHired to $x_press_job's "status" is "hired")
+
+    (activities:(_isAltHired and _isWorkday),"Work at X-Press","daytime",false,"none","📦",false)
+
+    (if:_isAltHired and $workday_work_default and _isWorkday)[
+        (set:$daytime_activity to "Work at X-Press")
+    ]
+}
+
+:: Work at X-Press
+{
+    (if:$x_press_job's "status" is "hired")[(set:$daytime_activity to "Go to work")]
+    (set:$current_activity to "Go to work")
+    (display:"x-press work link")
+}
+
+:: x-press location params
+{
+    (set:$current_location to "X-Press Depot")
+    (set:$location_params to (dm:
+        "name","X-Press Depot",
+        "location pic","places/xpress/xpress_depot.png",
+        "options passage","x-press office options",
+        "home","x-press office"
+    ))
+}
+
+:: x-press work link
+{(collapse:)[
+    (set:_xpCanWork to false)
+    (if:$x_press_job's "status" is "hired")[
+        (if:$time is 2)[
+            (if:$x_press_job's "work days" contains $day_of_week)[(set:_xpCanWork to true)]
+        ]
+    ]
+    (if:_xpCanWork)[
+        (display:"x-press office")
+    ](else:)[
+        <!-- A stale planner selection can dispatch here on a non-workday or off-hours; the old
+             silent gates rendered a completely blank screen (observed in testing). -->
+        (display:"x-press depot closed")
+    ]
+]}
+
+:: x-press depot closed
+{(collapse:)[
+    (masteraudio: 'stopall')
+    (display:"x-press location params")
+    (screen:"location and time", [{
+        (media:'places/xpress/xpress_depot.png')
+        The depot is locked up tight, the vans nested in their rows behind the fence. Whatever brought you out here, nobody is handing you a route today.
+        <div class='options'>
+            ($simple_option:"advance time","Head back","display")
+        </div>
+    }])
+]}
+
+:: x-press office [fullscreen]
+{(collapse:)[
+    (set:$events to (a:))
+    (masteraudio: 'stopall')
+    ($play:"ambience","break room ambience")
+    (display:"x-press ensure state")
+    (display:"x-press location params")
+    (screen:"location and time", [{
+        (media:'places/xpress/xpress_depot.png')
+        You are at the X-Press depot. Drivers are loading up vans and checking their routes.
+
+        Your supervisor nods at you. "Ready to roll?"
+
+        (display:"x-press office status strip")
+        (display:"x-press office options")
+    }])
+]}
+
+:: x-press office status strip
+{
+    <div class='options'>
+        (show_tooltip:[<mark>🚚 (print:$x_press_job's "rank") · $(print:$x_press_job's "base")/day · tips x(print:$xpress_rank_row's "tipmult")</mark>],[(print:$xpress_rank_row's "perk")])
+        (nl:1)
+        <span class='shadow'>⭐ (print:$x_press_job's "satisfied_count") satisfied · 📅 (print:$x_press_job's "days worked") (cond:$x_press_job's "days worked" is 1,"shift","shifts") worked · 💰 (currency:$x_press_job's "earnings") earned</span>
+        {(if:$x_press_job's "regulars"'s length > 0)[
+            (nl:1)<span class='shadow'>💌 Regulars on your route: (set:_names to (a:))(for: each _rg, ...$x_press_job's "regulars")[(set:_names to it + (a:_rg's "name"))](print:(joined:", ",..._names))</span>
+        ]}
+    </div>
+}
+
+:: x-press schedule
+{(collapse:)[
+    (set:$events to (a:))
+
+    (display:"x-press location params")
+    (set:$location_params's "location pic" to "places/xpress/xpress_office.png")
+    (screen:"location and time", [
+        |page>[
+            (media:'places/xpress/xpress_office.png')
+            <h3>Work Schedule</h3>
+            Select which days you'd like to work. You can toggle days on or off.
+            |xpress_sched>[(display:"x-press schedule days")]
+            <div class='options'>
+                (link:"Back")[($cs:"x-press office")]
+            </div>
+        ]
+    ])
+]}
+
+:: x-press schedule days
+{
+    <div style="margin:0.5em 0">(for: each _day, "Monday", "Tuesday", "Wednesday", "Thursday", "Friday")[<div style="margin:0.2em 0">(if:$x_press_job's "work days" contains _day)[(link-rerun:"✅ " + _day)[(set:$x_press_job's "work days" to it - (a:_day))(replace:?xpress_sched)[(display:"x-press schedule days")]]](else:)[(link-rerun:"❌ " + _day)[(set:$x_press_job's "work days" to it + (a:_day))(replace:?xpress_sched)[(display:"x-press schedule days")]]]</div>]</div>
+    <div class='options'>
+        <mark>Days scheduled: (print:$x_press_job's "work days"'s length) / 5</mark>
+    </div>
+}
+
+:: x-press office options
+<div class='options'>
+    (link:"Start Shift")[($cs:"x-press work day")]
+    (link:"Enquire about Promotion")[($cs:"x-press promotion")]
+    (link:"Change Schedule")[($cs:"x-press schedule")]
+    (link:"Leave")[(display:"advance time")]
+</div>
+
+:: x-press work day [fullscreen]
+{
+    (if:(is_fem:) or $character's gender is "female")[
+        (display:"x-press ensure state")
+        (if:$xpress_rank_idx >= 2)[
+            (display:"x-press route select")
+        ](else:)[
+            (set:$xpress_route to "standard")
+            (display:"x-press shift begin")
+        ]
+    ](else:)[
+        (screen:"location and time", [{
+            (media:'places/xpress/xpress_depot.png')
+            You try to clock in, but the supervisor stops you.
+            <br><br>
+            "Look, you need to fit the uniform properly," he says, eyeing your masculine frame. "Come back when you're... suitable."
+            <br><br>
+            He offers you a familiar pink box. "Standard issue. Costs a hundred bucks - comes out of your pay."
+            |options>[
+                <div class='options'>
+                    (link:"Take the Basic Pill (Pay $100 later)")[
+                         (set:$x_press_job's "pill_cost" to 100)
+                         ($cs:"x-press work swallow")
+                    ]
+                    (link:"Back to Office")[($cs:"x-press office")]
+                </div>
+            ]
+        }])
+    ]
+}
+
+:: x-press work swallow
+{
+    (media:'places/xpress/xpress_depot.png')
+    The supervisor hands over the pink box and folds his arms, making no move at all to give you privacy.
+    (nl:2)
+    "On your own time is fine," he says, in the tone of a man whose own time is being wasted. "But the route won't wait forever."
+    (nl:2)
+    Drivers wheel their trolleys past behind him, entirely uninterested. Apparently you are not the first hire whose uniform has needed... adjusting.
+    <div class='options'>
+        (link:"Swallow it")[
+            (set:$take_card_disabled to "x-press work post")
+            (set:$pill_taken to "Basic")
+            (set:$select to "Basic")
+            ($cs:"take pill")
+        ]
+        (link:"Give it back")[
+            (set:$x_press_job's "pill_cost" to 0)
+            ($cs:"x-press office")
+        ]
+    </div>
+}
+
+:: x-press route select
+{(collapse:)[
+    (display:"x-press location params")
+    (screen:"location and time", [
+        |page>[{
+            (media:'places/xpress/streets.png')
+            <h3>Pick Your Route</h3>
+            The dispatcher slides the route board toward you. Rank has its privileges.
+            (nl:1)
+            <!-- Click hooks read only the loop BINDING (_rk) and re-derive: a (set:) temp in a
+                 loop body holds its last value by the time a deferred click fires. -->
+            (for: each _rk, "suburbs","standard","docks")[
+                (set:_rt to $xpress_routes's _rk)
+                <div class='options'>
+                    (link:(_rt's "icon") + " " + (_rt's "name"))[
+                        (set:$xpress_route to _rk)
+                        (set:$xpress_route_row to $xpress_routes's _rk)
+                        ($cs:"x-press shift begin")
+                    ]
+                    (nl:1)<span class='shadow'>(print:_rt's "desc")</span>
+                </div>
+            ]
+        }]
+    ])
+]}
+
+:: x-press shift begin [fullscreen]
+{
+    (collapse:)[
+        (set:$time to 2)
+        (set:$xpress_route_row to $xpress_routes's $xpress_route)
+        (set:$packages_left to (random:$xpress_rank_row's "pkgmin", $xpress_rank_row's "pkgmax"))
+        (set:$tips to 0)
+        (set:$xpress_tempted to false)
+        (set:$xpress_on_shift to true)
+        (set:$xpress_named_id to "")
+        (set:$xpress_regulars_today to (a:))
+        <!-- Into uniform. Her own clothes are stashed here and given back at sign-out. -->
+        (display:"x-press uniform equip")
+        (unless:$x_press_job's "routes worked" contains $xpress_route)[(set:$x_press_job's "routes worked" to it + (a:$xpress_route))]
+        (if:$x_press_job's "routes worked"'s length >= 3)[(achievement:"xpress_all_roads")]
+        (screen:"location and time", [{
+            |work_content>[
+                 (media:'places/xpress/xpress_depot.png')
+                You clock in at the X-Press depot. Your bag is loaded with packages(if:$xpress_route is "suburbs")[ and your van is pointed at the quiet end of town](else-if:$xpress_route is "docks")[ and your van is pointed at the Docks].
+
+                (display:"x-press delivery loop")
+            ]
+        }])
+    ]
+}
+
+:: x-press delivery loop
+{($play:"ambience","city ambience")(set:$xpress_outfit to $outfit)
+
+    (if:$packages_left > 0)[
+        <br><br>
+        You have $packages_left (if:$packages_left is 1)[package](else:)[packages] left to deliver.
+        |options>[
+            <div class='options'>
+                (if:$packages_left is 1)[
+                    (link:"Deliver final package")[
+                        (set:$packages_left to it - 1)
+                        (replace:?work_content)[(display:"x-press delivery event")]
+                    ]
+                ](else:)[
+                    (link:"Deliver next package")[
+                        (set:$packages_left to it - 1)
+                        (replace:?work_content)[(display:"x-press delivery event")]
+                    ]
+                ]
+            </div>
+        ]
+    ](else:)[
+        (goto:"x-press end shift")
+    ]
+}
+
+:: x-press delivery event
+{
+    (set:$x_press_job's "packages delivered" to it + 1)
+    (if:$x_press_job's "packages delivered" >= 100)[(achievement:"xpress_century_club")]
+    (set:$event_roll to (random:1, 100))
+    (set:_specialcut to (round:($xpress_rank_row's "special") * ($xpress_route_row's "specialmult")))
+    (if:$event_roll <= _specialcut)[
+        (masteraudio: 'stopall')
+        (display:"x-press named check")
+        (if:$xpress_named_go is not "")[
+            (display:$xpress_named_go)
+        ](else:)[
+            (display:"x-press special delivery")
+        ]
+    ](else-if:$xpress_tempted is not true and (random:1,100) <= 10)[
+        (set:$xpress_tempted to true)
+        (display:"x-press package temptation")
+    ](else:)[
+        (display:"x-press delivery")
+    ]
+}
+
+:: x-press delivery
+{
+    (set:_house to (random:1,8))
+    (media:'places/xpress/house_' + (str:_house) + '.png')
+
+    (twirl:
+        "You step up to the front door and drop off the package. A digital signature later, and you're heading back to the van.",
+        "You leave the parcel on the porch as instructed. You can hear a dog barking inside as you walk away.",
+        "You buzz the intercom and leave the package with a resident who comes to the door. Quick and easy.",
+        "You double-check the address before handing the box to an elderly man who answers your knock.",
+        "A car pulls into the driveway just as you arrive. You hand the package directly to the owner.",
+        "Music is blaring from inside. You have to knock loudly before a sleepy-looking guy answers and takes the delivery.",
+        "It's a quiet neighborhood. You drop the package at the doorstep, verify the delivery on your scanner, and move on.",
+        "You struggle to find the house number at first, but eventually verify it. You leave the package in the designated safe spot."
+    )
+
+    |options>[
+        <div class='options'>
+         (link:"Back to work")[(goto:"x-press work resume")]
+        </div>
+    ]
+}
+
+:: x-press package temptation
+{
+    (set:_house to (random:1,8))
+    (media:'places/xpress/house_' + (str:_house) + '.png')
+    <!-- Roll the contents once, up front, so peeking and keeping agree. Pool is the live
+         pharmacy shelf minus permanent pills, the Mystery Pill pattern. -->
+    (set:_pool to (a:))
+    (if:$pill_shop_inventory is a datamap)[
+        (for: each _n, ...(datanames:$pill_shop_inventory))[
+            (set:_keep to true)
+            (if:$pills_db is a datamap)[
+                (if:(datanames:$pills_db) contains _n)[
+                    (if:(safeget:$pills_db's _n,"min_length","num",1) < 0)[(set:_keep to false)]
+                ]
+            ]
+            (if:_keep)[(set:_pool to it + (a:_n))]
+        ]
+    ]
+    (if:_pool's length is 0)[(set:_pool to (a:"Basic"))]
+    (set:$xpress_parcel_pill to _pool's (random:1,_pool's length))
+
+    This one is different. The parcel is small, discreetly wrapped, and the return label reads <b>X-Change Pharmacy</b>. When you tilt it, something rattles inside like a bottle of pills.
+    (nl:2)
+    Nobody is home. The delivery instructions just say to leave it in the safe spot.
+
+    |options>[
+        <div class='options'>
+            (link:"Leave it and move on")[
+                (set:$tips to it + 15)
+                (replace:?work_content)[{
+                    (media:'places/xpress/house_' + (str:(random:1,8)) + '.png')
+                    (twirl:
+                    "You set it down gently, photograph the drop, and walk away. The pharmacy pays a small discretion bonus for handling their parcels without questions. An extra $15 lands in your tip balance.",
+                    "You tuck it behind the planter, mark it delivered, and head back to the van. The app pings: a $15 discretion bonus from the sender for careful handling.")
+                    |options>[
+                        <div class='options'>
+                            (link:"Back to work")[(goto:"x-press work resume")]
+                        </div>
+                    ]
+                }]
+            ]
+            (link:"Peek inside")[
+                (replace:?work_content)[{
+                    (media:'places/xpress/house_' + (str:(random:1,8)) + '.png')
+                    You work a corner of the wrapping loose, careful not to tear it. Inside is a pharmacy bottle with a printed label: <b>(print:$xpress_parcel_pill)</b>. You could reseal it and nobody would ever know you looked. Or nobody would ever know it arrived at all.
+                    |options>[
+                        <div class='options'>
+                            (link:"Reseal it and deliver")[
+                                (replace:?work_content)[{
+                                    You smooth the wrapping back down and leave the parcel in the safe spot. Curiosity satisfied, conscience clean.
+                                    |options>[
+                                        <div class='options'>
+                                            (link:"Back to work")[(goto:"x-press work resume")]
+                                        </div>
+                                    ]
+                                }]
+                            ]
+                            (link:"Keep it")[(display:"x-press parcel keep")]
+                        </div>
+                    ]
+                }]
+            ]
+            (link:"Keep it")[(display:"x-press parcel keep")]
+        </div>
+    ]
+}
+
+:: x-press parcel keep
+{
+    (replace:?work_content)[{
+        (media:'places/xpress/streets.png')
+        (unless:(datanames:$pill_inventory) contains $xpress_parcel_pill)[(set:$pill_inventory's ($xpress_parcel_pill) to 0)]
+        (set:$pill_inventory's ($xpress_parcel_pill) to it + 1)
+        The parcel goes into your bag, and the delivery gets marked "no safe location". Your heart thumps the whole walk back to the van.
+        <div class='options'><mark>💊 (print:$xpress_parcel_pill) added to your pill inventory.</mark></div>
+        (achievement:"xpress_porch_pirate")
+        (if:(random:1,100) <= 35)[
+            (set:$x_press_job's "theft pending" to $xpress_parcel_pill)
+        ]
+        |options>[
+            <div class='options'>
+                (link:"Back to work")[(goto:"x-press work resume")]
+            </div>
+        ]
+    }]
+}
+
+<!-- Named special deliveries. Rolled when a special fires: 25% chance one of the named beats
+     replaces the generic stranger, if any are off cooldown. Cooldowns live in
+     $x_press_job's "named seen" (id -> day last seen). -->
+:: x-press named check
+{
+    (set:$xpress_named_go to "")
+    (set:_pool to (a:))
+    (set:_seen to $x_press_job's "named seen")
+    (for: each _row, ...$xpress_named)[
+        (set:_ok to true)
+        (if:(datanames:_seen) contains (_row's "id"))[
+            (if:($day - (_seen's (_row's "id"))) < _row's "cooldown")[(set:_ok to false)]
+        ]
+        (if:_row's "id" is "vince")[(unless:$bas is a datamap)[(set:_ok to false)]]
+        <!-- Bruce sits out his beat while he is Bree (the bar-bet transformation): the base's
+             own bar exclusion uses exactly this check, and during Bree mode the $npcs_men record
+             carries HER name and portrait, so his doorstep would load the wrong person entirely
+             (reported in the wild). -->
+        (if:_row's "id" is "bruce")[
+            (if:$bruce is a datamap)[
+                (if:(checkdm:$bruce,"pill timer",">",0))[(set:_ok to false)]
+                (if:(checkdm:$bruce,"pill taken","is not","none"))[(set:_ok to false)]
+            ]
+        ]
+        <!-- Dredd is BLACKED content: the base game ships no media of the player characters
+             with black partners, so his beat only offers when BLACKED is installed, the current
+             body is on its compatibility list, and encounters aren't set to Never. Mirrors
+             BLACKED's own "blacked compatibility check" logic, computed live.
+             GATE RULE (learned the hard way): every gate in this loop may only EXCLUDE. The
+             original shape set _ok back to true here, which resurrected Dredd after the
+             cooldown had excluded him - with BLACKED installed he ignored his cooldown entirely
+             and could answer two doors on one route (reported in the wild). Availability is
+             computed on its own flag and applied as an exclusion only. -->
+        (if:_row's "id" is "dredd")[
+            (set:_dreddAvailable to false)
+            (if:$blacked_mod_installed is true)[
+                (unless:$blackfreq is "Black Encounters: Never")[
+                    (if:(checkdm:$blacked_compatible_list, ($character's id),"is",1))[
+                        (if:$blacked_npcs_men is a datamap)[
+                            (if:(datanames:$blacked_npcs_men) contains "dredd")[(set:_dreddAvailable to true)]
+                        ]
+                    ]
+                ]
+            ]
+            (unless:_dreddAvailable)[(set:_ok to false)]
+        ]
+        (if:_ok)[(set:_pool to it + (a:_row))]
+    ]
+    (if:_pool's length > 0)[
+        (if:(random:1,100) <= 25)[
+            (set:_pick to _pool's (random:1,_pool's length))
+            (set:_seen's (_pick's "id") to $day)
+            (set:$x_press_job's "named seen" to _seen)
+            (set:$xpress_named_go to "x-press named " + (_pick's "id"))
+        ]
+    ]
+}
+
+:: x-press named bruce
+{
+    <!-- Belt and braces: if Bree mode was entered between the roll and this render (or another
+         mod meddled), fall through to an ordinary delivery rather than greeting Bree as Bruce. -->
+    (set:$found to "false")
+    (if:$bruce is a datamap)[
+        (unless:(checkdm:$bruce,"pill timer",">",0) or (checkdm:$bruce,"pill taken","is not","none"))[
+            (set:$npc_to_load to "bruce")
+            (display:"load npc male")
+        ]
+    ](else:)[
+        (set:$npc_to_load to "bruce")
+        (display:"load npc male")
+    ]
+    (if:$found is "true")[
+        (set:$npc_type to "customer")
+        (set:$xpress_is_regular to false)
+        (set:$xpress_fan to false)
+        (set:$xpress_named_id to "bruce")
+        (display:"npc screen update")
+        (set:_house to (random:1,8))
+        (media:'places/xpress/house_' + (str:_house) + '.png')
+        The door swings open before you can knock, and you recognize him instantly. Bruce fills the doorframe, and his grin spreads slow and wide as he looks you over.
+        <br><br>
+        (twirl:"\"Well, look who's bringing me presents,\" he says. \"And here I thought today was going to be boring.\"","\"X-Press, huh?\" he says, leaning on the frame. \"They really do deliver anything these days.\"","\"You lost, sweetheart? Because this is the best wrong address I've ever seen.\"")
+        <br><br>
+        He takes the package without looking at it and sets it inside the door, eyes never leaving you.
+        <br><br>
+        (twirl:"\"I'm a generous tipper,\" he says. \"Ask anyone. Come in and find out.\"","\"You've got more deliveries, I bet. Shame to rush the important ones,\" he says, stepping aside to make room.")
+
+        <div class='options'>
+            (link:"\"I've heard about your tips\"")[
+                (set:$xpress_eager to true)
+                ($cs:"x-press special delivery accept")
+            ]
+            (link:"\"Fine, but make it quick\"")[
+                (set:$xpress_eager to false)
+                ($cs:"x-press special delivery accept")
+            ]
+            (link:"\"Sign here, Bruce\"")[
+                (set:$npc to 0)
+                (set:$xpress_named_id to "")
+                (replace:?work_content)[{
+                    He signs with a theatrical sigh. (twirl:"\"Your loss. The offer stands,\" he says.","\"One of these days,\" he says, shaking his head as he closes the door.")
+                    |options>[
+                        <div class='options'>
+                            (link:"Back to work")[(goto:"x-press work resume")]
+                        </div>
+                    ]
+                }]
+            ]
+        </div>
+    ](else:)[
+        (display:"x-press delivery")
+    ]
+}
+
+:: x-press named dredd
+{
+    <!-- Load BLACKED's own Dredd record (race, portrait, stats), not the base one - its media
+         swaps key off the record's race, so this is what makes the scene play its content.
+         The named check already guaranteed the record exists and the body is compatible. -->
+    (set:$found to "false")
+    (if:$blacked_npcs_men is a datamap)[
+        (if:(datanames:$blacked_npcs_men) contains "dredd")[
+            (set:$npc to $blacked_npcs_men's "dredd")
+            (set:$found to "true")
+        ]
+    ]
+    (if:$blacked_mod_installed is true)[(display:"blacked compatibility check")]
+    (if:$found is "true")[
+        (set:$npc_type to "customer")
+        (set:$xpress_is_regular to false)
+        (set:$xpress_fan to false)
+        (set:$xpress_named_id to "dredd")
+        (display:"npc screen update")
+        (media:'places/xpress/streets.png')
+        The address is a penthouse unit, and the man who answers is unmistakable: Dredd, the owner of the Electric Pickle, in a silk robe like it's the most natural thing in the world at midday.
+        <br><br>
+        (twirl:"\"Club supplies,\" he says, taking the box. \"You didn't see anything.\" His gaze slides over your uniform. \"Though I'm seeing plenty.\"","\"Ah. Faster than usual,\" he says, weighing the box in one hand while he weighs you with his eyes.")
+        <br><br>
+        (twirl:"\"I tip performers and I tip couriers,\" he says, holding the door wide. \"Sometimes the line blurs.\"","\"Come in. The paperwork can wait,\" he says, in a voice that suggests it isn't really an offer he expects refused.")
+
+        <div class='options'>
+            (link:"Step inside")[
+                (set:$xpress_eager to true)
+                ($cs:"x-press special delivery accept")
+            ]
+            (link:"\"Only for the tip\"")[
+                (set:$xpress_eager to false)
+                ($cs:"x-press special delivery accept")
+            ]
+            (link:"\"Just a signature, sir\"")[
+                (set:$npc to 0)
+                (set:$xpress_named_id to "")
+                (replace:?work_content)[{
+                    He signs without a word, one eyebrow raised, and closes the door with the softest click you've ever heard a door make.
+                    |options>[
+                        <div class='options'>
+                            (link:"Back to work")[(goto:"x-press work resume")]
+                        </div>
+                    ]
+                }]
+            ]
+        </div>
+    ](else:)[
+        (display:"x-press delivery")
+    ]
+}
+
+:: x-press named stepdad
+{
+    (set:_house to (random:1,8))
+    (media:'places/xpress/house_' + (str:_house) + '.png')
+    You check the label twice, because you know this address. It's your own family's house. And the man waiting at the door, arms folded, is your stepdad.
+    <br><br>
+    (twirl:"The package is plain gray wrapping with no store name anywhere on it, which somehow makes it worse.","The box is heavier than it looks and rattles faintly, and the return address is just a PO box.")
+    <br><br>
+    He squints at you, at the uniform, at the van, and something like recognition crosses his face without ever landing anywhere.
+    <br><br>
+    (twirl:"\"You seem familiar,\" he says slowly, taking the box and holding it behind his back in the least casual way imaginable.","\"Do you work this street often?\" he asks, folding the package under one arm like it might try to escape.")
+    <br><br>
+    He fishes two twenties out of his wallet and presses them into your hand.
+    <br><br>
+    "For your discretion," he says. "About the... about deliveries. In general."
+    (set:$tips to it + 40)
+    <div class='stat-change'>You received $40 for your discretion!</div>
+
+    |options>[
+        <div class='options'>
+            (link:"Back to work")[(goto:"x-press work resume")]
+        </div>
+    ]
+}
+
+:: x-press named hailey
+{
+    (set:_house to (random:1,8))
+    (media:'places/xpress/house_' + (str:_house) + '.png')
+    The door opens on a small apartment and a familiar face: Hailey, glasses pushed up into her hair, looking like she's been interrupted mid-project.
+    <br><br>
+    (twirl:"\"Oh! That was fast,\" she says, signing for the package with quick, neat strokes. \"It's components. For a build. It's a whole thing.\"","\"Thank goodness,\" she says, hugging the box to her chest. \"I've been refreshing the tracking page all morning. That's embarrassing to admit out loud.\"")
+    <br><br>
+    She rummages in a bowl by the door and hands you a folded bill with the earnest formality of someone who read online that couriers should be tipped.
+    <br><br>
+    (twirl:"\"Thank you for your service,\" she says, and then visibly regrets phrasing it that way.","\"Have a really good route,\" she says, and means it completely.")
+    (set:$tips to it + 20)
+    <div class='stat-change'>You received a $20 tip!</div>
+
+    |options>[
+        <div class='options'>
+            (link:"Back to work")[(goto:"x-press work resume")]
+        </div>
+    ]
+}
+
+:: x-press named vince
+{
+    (set:_house to (random:1,8))
+    (media:'places/xpress/house_' + (str:_house) + '.png')
+    The delivery is three heavy crates of what the manifest calls "photographic equipment", and the man who opens the door is all watch and shoes and appraisal: Vince.
+    <br><br>
+    (twirl:"\"Careful with those,\" he says, in a tone that suggests the crates cost more than your van. \"Lighting rigs. Delicate.\"","\"Studio gear,\" he says, tapping the top crate. \"The good kind. You'd be surprised what the right lighting is worth.\"")
+    <br><br>
+    He watches you work with a professional's eye, and when you're done he peels a bill off a money clip without counting.
+    <br><br>
+    (twirl:"\"You move well,\" he says. \"People pay attention to that. I pay attention to that.\"","\"Ever thought about being on the other side of a camera?\" he asks, and leaves it hanging exactly one beat too long. \"Food for thought.\"")
+    (set:$tips to it + 30)
+    <div class='stat-change'>You received a $30 tip!</div>
+
+    |options>[
+        <div class='options'>
+            (link:"Back to work")[(goto:"x-press work resume")]
+        </div>
+    ]
+}
+
+:: x-press special delivery
+{
+    <!-- Only adopt a pre-set customer if it is actually a usable NPC record. A scene elsewhere
+         in the game (or another mod) can leave a thin placeholder in $npc; 1.2.0 through 1.2.4
+         adopted anything non-zero, which put a nameless, statless man on the doorstep, ate his
+         pronouns, and (from 1.2.4) threw the position builder a record with no "fitness".
+         "fitness" is the marker for a fully generated guy: base customers, Bruce and Dredd all
+         carry it. Anything else means generate a fresh customer. -->
+    (set:_customerOk to false)
+    (if:$npc is a datamap)[
+        (if:(datanames:$npc) contains "fitness")[(set:_customerOk to true)]
+    ]
+    (unless:_customerOk)[(set:$npc to 0)]
+
+    (if:$npc is 0)[
+        (set:$xpress_is_regular to false)
+        (set:$xpress_named_id to "")
+        (set:_regs to $x_press_job's "regulars")
+        (unless:$xpress_regulars_today is an array)[(set:$xpress_regulars_today to (a:))]
+        <!-- A regular's house is on one route: he is only eligible on the route he was recruited
+             on, and at most once per shift (both reported broken in 1.2.0 - the same man could
+             answer several doors a day, on any route). Records from before the route stamp
+             existed are eligible anywhere once and get bound to the route they next appear on. -->
+        (set:_eligible to (a:))
+        (set:_ri to 0)
+        (for: each _rg, ..._regs)[
+            (set:_ri to it + 1)
+            <!-- A regular saved while a placeholder was on the doorstep (see the adoption note
+                 below) is not a usable man: skip him rather than put him at another door. -->
+            (set:_rgOk to false)
+            (if:_rg is a datamap)[
+                (if:(datanames:_rg) contains "fitness")[(set:_rgOk to true)]
+            ]
+            (if:_rgOk)[
+                (unless:$xpress_regulars_today contains _ri)[
+                    (if:(datanames:_rg) does not contain "xpress route")[(set:_eligible to it + (a:_ri))]
+                    (else-if:_rg's "xpress route" is $xpress_route)[(set:_eligible to it + (a:_ri))]
+                ]
+            ]
+        ]
+        (if:_eligible's length > 0 and (random:1,100) <= (cond:$xpress_rank_idx >= 4, 45, 30))[
+            (set:$xpress_regular_idx to _eligible's (random:1,_eligible's length))
+            (set:_pickrec to _regs's ($xpress_regular_idx))
+            (unless:(datanames:_pickrec) contains "xpress route")[
+                (set:_pickrec's "xpress route" to $xpress_route)
+                (set:$x_press_job's "regulars"'s ($xpress_regular_idx) to _pickrec)
+            ]
+            (set:$xpress_regulars_today to it + (a:$xpress_regular_idx))
+            (set:$npc to _pickrec)
+            (set:$xpress_is_regular to true)
+            (set:$npc_type to "customer")
+            (if:(datanames:$npc) contains "dominance")[(set:$xpress_regular_dom to $npc's "dominance")]
+        ](else:)[
+            (display:"generate random guy")
+            (set:$npc's "relationship status" to "stranger")
+        ]
+    ](else:)[
+        (set:$npc_type to "customer")
+        (set:$xpress_is_regular to false)
+        (set:$xpress_named_id to "")
+    ]
+
+    <!-- Route flavor: the docks crowd is pushier, the suburbs gentler. Applied to the working
+         copy only; a regular's stored dominance is restored before the write-back. -->
+    (if:(datanames:$npc) contains "dominance")[
+        (set:$npc's "dominance" to (max:1,(min:10, ($npc's "dominance") + ($xpress_route_row's "dommod"))))
+    ]
+
+    <!-- X-Fans recognition: fame-scaled chance the customer knows exactly who just knocked. -->
+    (set:$xpress_fan to false)
+    (if:$x_fans_init is true)[
+        (if:$x_fans is a datamap)[
+            (if:(checkdm:$x_fans,"subscribers",">",0))[
+                <!-- 1.3.0 balance: trimmed from min(40, 10+fame/2) - at high fame the beat fired
+                     on two specials in three, which wore the surprise out fast. -->
+                (if:(random:1,100) <= (min:30, 5 + (round:(safeget:$x_fans,"fame","num",0) / 2)))[
+                    (set:$xpress_fan to true)
+                ]
+            ]
+        ]
+    ]
+
+(display:"npc screen update")
+(set:_house to (random:1,8))
+(media:'places/xpress/house_' + (str:_house) + '.png')
+
+(if:$xpress_is_regular is true)[
+    You know this door before you check the label. (set:$case to "upper")(display:"npc pronoun") opens it grinning, like he's been listening for the van.
+    <br><br>
+    (twirl:"\"There she is,\" he says. \"I was hoping the depot would send you.\"","\"My favorite courier,\" he says, leaning on the frame. \"I ordered something small on purpose.\"","\"You know,\" he says, \"I've started ordering things I don't even need.\"")
+    <br><br>
+    He doesn't reach for the package. He just holds the door open.
+](else-if:$xpress_fan is true)[
+    You knock on the door of a nice suburban home. (set:$case to "upper")(display:"npc pronoun") opens the door, starts the usual once-over, and then freezes halfway through it.
+    <br><br>
+    (twirl:"\"No way,\" he says quietly. \"You're... I subscribe to you. Oh my god, you deliver PACKAGES?\"","\"Wait. Wait wait wait,\" he says, pointing at you and then hiding the hand like it embarrassed him. \"I know you. From... online. I'm a huge fan.\"","\"Holy... you're really her,\" he breathes. \"From the site. I watch everything you post.\"")
+    <br><br>
+    He's flustered now, holding the door open like he can't decide whether to be smooth or starstruck.
+    <br><br>
+    (twirl:"\"I'm a very generous tipper,\" he blurts. \"Like, VERY. If you wanted to come in.\"","\"Can I... would you come in? I'll make it worth your while, I swear.\"")
+](else:)[
+    You knock on the door of a nice suburban home. (set:$case to "upper")(display:"npc pronoun") opens the door and looks you up and down with a slow smile.
+    <br><br>
+    (twirl:"\"Well, hello there... you're much cuter than the usual courier.\"","\"Oh, finally! I've been waiting for this package... and maybe something extra.\"","\"Mmm, they really do hire the prettiest girls at X-Press, don't they?\"")
+    <br><br>
+    (set:$case to "upper")(display:"npc pronoun") leans against the doorframe, clearly in no hurry to take the package.
+    <br><br>
+    (twirl:"\"Why don't you come inside for a bit? I could use some... company. And I'm a very generous tipper.\"","\"You know, I could really use some help with something inside. I'll make it worth your while.\"","\"How about you bring that package in personally? I've got a nice tip waiting for you... if you're interested.\"")
+]
+
+    <div class='options'>
+        (if:$xpress_fan is true)[
+            (if:$x_fans is a datamap)[
+                (if:(checkdm:$x_fans,"handheld_camera_owned","is",true))[
+                    (unless:(checkdm:$x_fans,"recording_active","is",true))[
+                        (link:"\"Want to be in one of my videos?\"")[
+                            (set:$x_fans's "recording_active" to true)
+                            (set:$xfans_take_ctx to "scene")
+                            (set:$x_fans_npc to $npc)
+                            <script>if(window.GE&&window.GE.xfansClips&&window.GE.xfansClips.mark){window.GE.xfansClips.mark();}</script>
+                            (set:$xpress_eager to true)
+                            ($cs:"x-press special delivery accept")
+                        ]
+                    ]
+                ]
+            ]
+        ]
+        (link:"\"Sure, I'd love to come in\"")[
+            (set:$xpress_eager to true)
+            ($cs:"x-press special delivery accept")
+        ]
+        (link:"\"I guess... if there's a good tip in it\"")[
+            (set:$xpress_eager to false)
+            ($cs:"x-press special delivery accept")
+        ]
+        (link:"\"Sorry, I've got more deliveries to make\"")[
+            ($cs:"x-press special delivery decline polite")
+        ]
+        (link:"\"Not interested. Sign here please\"")[
+            ($cs:"x-press special delivery decline firm")
+        ]
+    </div>
+}
+
+:: x-press special delivery accept
+{
+    (display:"npc screen update")
+    [(vid:"places/home/bedroom/bedroom 1.mp4")]<image|
+
+    [{
+        (if:$xpress_fan is true)[
+            You smile and step inside. (twirl:"\"Careful,\" you tell him, \"I might put you in the next one,\"","\"Relax,\" you say. \"I don't bite. Unless the comments ask nicely,\"") you say, and watch him nearly walk into his own coffee table.
+            <br><br>
+            (set:$case to "upper")(display:"npc pronoun") leads you toward the bedroom in a daze, like this is a dream he's had and he's afraid of waking up from it.
+        ](else-if:$xpress_is_regular is true)[
+            You step inside like you've done it before, because you have. (twirl:"\"You're going to get me fired one of these days,\" you tell him.","\"One of these days I'm going to just leave the package,\" you say, and neither of you believes it.")
+            <br><br>
+            (set:$case to "upper")(display:"npc pronoun") laughs and leads the way to the bedroom without any pretense at all.
+        ](else-if:$xpress_eager)[
+            You smile and step inside. (twirl:"\"I thought you'd never ask,\"","\"Lead the way,\"","\"I could use a break from deliveries,\"") you say playfully.
+            <br><br>
+            (set:$case to "upper")(display:"npc pronoun") grins widely and leads you toward the bedroom. (twirl:"\"I knew you were the adventurous type.\"","\"This is going to be fun.\"","\"You won't regret this.\"")
+        ](else:)[
+            You hesitate for a moment, then step inside. (twirl:"\"This better be a really good tip,\"","\"I'm on the clock, so let's make this quick,\"","\"My supervisor is going to wonder where I am,\"") you mutter.
+            <br><br>
+            (set:$case to "upper")(display:"npc pronoun") chuckles. (twirl:"\"Don't worry, I'll make it worth every minute.\"","\"Relax, you'll enjoy yourself.\"","\"Trust me, you'll leave here very satisfied... in more ways than one.\"")
+        ]
+        <br><br>
+        <!-- Named guests arrive as raw records (BLACKED's Dredd, base Bruce) that never pass
+             through the customer generator, so nothing has built their "position inventory".
+             The bedroom position picker gives dominance > 8 guys most of the pick slots, and
+             low player identity hands over the rest; with an empty inventory every slot then
+             renders nothing, leaving a position screen with zero links (the Dredd freeze).
+             Build the inventory here if missing. With BLACKED loaded this display resolves to
+             its race-aware builder, which is exactly what a Dredd scene needs. -->
+        <!-- The builder reads $npc's "fitness" and "dominance" raw, so it throws a cascade of
+             errors on a record that lacks them (a mod-supplied guest, a placeholder). Give it
+             middling values rather than skipping the build, because skipping is the empty
+             position screen this guard exists to prevent. -->
+        (if:$npc is a datamap)[
+            <!-- 1.2.6: an EMPTY inventory is as fatal as a missing one and 1.2.4 only checked
+                 for the key. The position builder filters its pool on the customer's fitness
+                 and dominance, and for some rolls (and with BLACKED's race-aware overwrite in
+                 play) both filters come back empty, so it stores an empty array. The picker
+                 then hands a dominant customer every pick slot, he has nothing to pick from,
+                 and the screen renders with no options at all: the same dead end as the Dredd
+                 freeze, reached through a different door. Treat empty as missing. -->
+            (set:_xpInvOk to false)
+            (if:(datanames:$npc) contains "position inventory")[
+                (if:(datatype:$npc's "position inventory") is array)[
+                    (if:$npc's "position inventory"'s length > 0)[(set:_xpInvOk to true)]
+                ]
+            ]
+            (unless:_xpInvOk)[
+                (unless:(datanames:$npc) contains "fitness")[(set:$npc's "fitness" to 5)]
+                (unless:(datanames:$npc) contains "dominance")[(set:$npc's "dominance" to 5)]
+                (display:"npc position inventory")
+
+                <!-- Still nothing? Then his own pool genuinely bottomed out, so borrow from the
+                     positions you already know. Never leave this scene with an empty list. -->
+                (set:_xpInvOk to false)
+                (if:(datanames:$npc) contains "position inventory")[
+                    (if:(datatype:$npc's "position inventory") is array)[
+                        (if:$npc's "position inventory"'s length > 0)[(set:_xpInvOk to true)]
+                    ]
+                ]
+                (unless:_xpInvOk)[
+                    (set:_xpMine to (a:))
+                    (if:$position_inventory is a datamap)[
+                        (if:(datanames:$position_inventory) contains ($character's "id"))[
+                            (set:_xpMine to $position_inventory's ($character's "id"))
+                        ]
+                    ]
+                    (if:(datatype:_xpMine) is array)[
+                        (if:_xpMine's length > 0)[
+                            (set:$npc's "position inventory" to (subarray:_xpMine, 1, (min:_xpMine's length, 4)))
+                        ]
+                    ]
+                ]
+            ]
+        ]
+        (display:"sex x-press location initialize")
+        (display:"x-press sex initialize")
+
+        (if:$xpress_eager)[
+            (set:$gain to 1)
+            (display:"gain his satisfaction")
+        ]
+        (if:$xpress_is_regular is true)[
+            (set:$gain to 1)
+            (display:"gain his satisfaction")
+        ]
+
+        (display:"x-press sex room outfit reception")
+        (display:"display outfit")
+    }]<text|
+
+    [
+        <div class='options'>
+            (display:"sex transactional option links")
+        </div>
+    ]<options|
+}
+
+:: x-press special delivery decline polite
+{
+    (set:_house to (random:1,8))
+    (media:'places/xpress/house_' + (str:_house) + '.png')
+
+    (twirl:"You give an apologetic smile and hold out the scanner.","You take a small step back and offer the package with a professional smile.","You shake your head gently, keeping things friendly.")
+    <br><br>
+    (twirl:"\"Sorry, I've got a packed schedule today. Just need your signature.\"","\"That's flattering, but I really do have to keep moving. Sign here?\"","\"I appreciate the offer, but I'm just here for the delivery. Can you sign for me?\"")
+    <br><br>
+    (set:$case to "upper")(display:"npc pronoun") looks a little disappointed but takes the scanner and signs.
+    <br><br>
+    (twirl:"\"Your loss, sweetie. Maybe next time.\"","\"Shame. Well, if you ever change your mind, you know where I live.\"","\"Can't blame a guy for trying, right?\"") (display:"npc pronoun") says with a shrug.
+    <br><br>
+    You grab the scanner back and head to your van. Another delivery done.
+    (set:$npc to 0)
+
+    |options>[
+        <div class='options'>
+            (link:"Back to work")[(goto:"x-press work resume")]
+        </div>
+    ]
+}
+
+:: x-press special delivery decline firm
+{
+    (set:_house to (random:1,8))
+    (media:'places/xpress/house_' + (str:_house) + '.png')
+
+    You keep your expression flat and professional, holding out the digital scanner.
+    <br><br>
+    (twirl:"\"I'm here to deliver a package. That's it. Sign here.\"","\"Not happening. I need a signature and then I'm gone.\"","\"Let's keep this professional. Sign the scanner, please.\"")
+    <br><br>
+    (set:$case to "upper")(display:"npc pronoun") blinks, clearly not used to being shut down.
+    <br><br>
+    (twirl:"\"Wow. Okay then,\"","\"Alright, alright, no need to be so cold,\"","\"Sheesh, tough crowd,\"") (display:"npc pronoun") mutters, scribbling a signature on the screen.
+    <br><br>
+    You take the scanner back without another word and walk back to the van. Strictly business.
+    (set:$npc to 0)
+
+    |options>[
+        <div class='options'>
+            (link:"Back to work")[(goto:"x-press work resume")]
+        </div>
+    ]
+}
+
+:: x-press work resume [fullscreen]
+{
+    <!-- Re-assert the uniform on every return to the van. A scene can leave her nude, in
+         lingerie or in a cum-stained set, and the next doorstep should always be answered
+         in uniform. The stash is only ever taken once, so this cannot clobber her own
+         clothes. -->
+    (unless:(checkdm:$outfit,"id","is","xpress uniform"))[(display:"x-press uniform equip")]
+    (screen:"location and time", [{
+        |work_content>[
+            (media:'places/xpress/streets.png')
+            You clock back in. The delivery van is waiting.
+
+            (display:"x-press delivery loop")
+        ]
+    }])
+}
+
+
+
+:: x-press end shift [fullscreen]
+{(collapse:)[
+    (masteraudio: 'stopall')
+    (display:"x-press ensure state")
+    (display:"x-press location params")
+    (set:$xpress_outfit to (a:))
+    (set:$xpress_on_shift to false)
+    <!-- Out of uniform, back into her own clothes. -->
+    (display:"x-press uniform restore")
+    (screen:"location and time", [{
+        (media:'places/xpress/xpress_depot.png')
+        Back at the depot, you sign out for the day.
+        (nl:1)
+        (set:$pay to $x_press_job's "base")
+        <div class='options'>
+            <span class='shadow'>💵 Base Pay ((print:$x_press_job's "rank")): (currency:$x_press_job's "base")</span>
+            (nl:1)<span class='shadow'>💸 Tips: (currency:$tips)</span>
+            {(if:(datanames:$x_press_job) contains "pill_cost")[(if:$x_press_job's "pill_cost" > 0)[
+                (nl:1)<span class='shadow'>💊 Pill Cost: -(currency:$x_press_job's "pill_cost")</span>
+                (set:$pay to it - $x_press_job's "pill_cost")
+                (set:$x_press_job's "pill_cost" to 0)
+            ]]}
+        </div>
+        {(if:$x_press_job's "theft pending" is not "")[
+            (nl:1)
+            Your supervisor waves you over before you can leave, holding a complaint slip.
+            (nl:1)
+            (set:_dock to (cond:$x_press_job's "strikes" >= 3, 250, 150))
+            (if:$x_press_job's "strikes" >= 3)[
+                "Another missing parcel on your route," he says flatly. "The pharmacy is threatening to pull the contract. This one costs you, and next time we're done being polite."
+            ](else:)[
+                (twirl:"\"A customer says a pharmacy parcel never arrived,\" he says, watching your face carefully. \"Comes out of your pay while they investigate.\"","\"Missing parcel on your route today,\" he says. \"Pharmacy stuff, of course it is. The claim comes out of your pay.\"")
+            ]
+            (set:$pay to (max:0, $pay - _dock))
+            (set:$x_press_job's "strikes" to it + 1)
+            (set:$x_press_job's "theft pending" to "")
+            (nl:1)<div class='options'><mark>⚠️ Complaint filed: -(currency:_dock)</mark></div>
+            (achievement:"xpress_signed_filed")
+        ]}
+        (nl:1)
+        <div class='options'><mark>💰 Total: (currency:$pay + $tips)</mark></div>
+        ($gain_money: $pay + $tips)
+
+        (set:$x_press_job's "days worked" to it + 1)
+        (set:$x_press_job's "earnings" to it + $pay + $tips)
+
+        {(set:_next to (find:_r where _r's "req" > $xpress_rank_row's "req", ...$xpress_ranks))
+        (if:_next's length > 0)[
+            (nl:1)<span class='shadow'>⭐ Satisfied customers: (print:$x_press_job's "satisfied_count") · next rank ((print:_next's 1st's "rank")) at (print:_next's 1st's "req")</span>
+            (if:$x_press_job's "satisfied_count" >= _next's 1st's "req")[
+                (nl:1)<div class='options'><mark>You're eligible for a promotion! Enquire at the office.</mark></div>
+            ]
+        ]}
+
+        <!-- Return to main game loop time advance -->
+        ($simple_option:"advance time","Finish Day","display")
+    }])
+]}
+
+
+<!-- ===== Nobody from your household walks in on a delivery =====
+     1.2.6, reported from the field: Alexia (or your stepdad) interrupting sex with Dredd at a
+     customer's house, triggered by a loud orgasm. The base getting-caught system is a HOME
+     system and the delivery borrows a home scene, so it follows the courier to the doorstep by
+     two routes, both ultimately keyed on $today_events holding "threesome chance" (raised for
+     the day by the stepsis storyline while Alexia is seeing Bruce):
+
+       1. "sex transactional check caught" fires the "You think you hear Alexia down the
+          hallway..." notification and ADDS (twist:4,17) to the scene's interrupt chance.
+          Starting the scene at 0 does not save us: the escalator
+          ("sex transactional interrupt chance increase") is multiplicative and stays at 0, but
+          this one is additive. Above 0 the d20 appears, and a lost roll reaches
+          "sex transactional caught family", which picks (twirl:"stepdad","stepsis").
+       2. "sex transactional bed position options" ends with a bare
+          (gt:"bruce fuck stepsis interrupt") once $orgasms clears a (twist:1,10). No roll, no
+          escape, it re-checks on EVERY position pick, and the passage it lands on sets
+          $current_location to "Your Bedroom" - so the courier is teleported home mid-delivery.
+
+     X-Press's own [around] on "sex transactional caught" already covers a caught that arrives
+     through the front door, and it works; neither of these arrives that way. Route 2 in
+     particular is a bare goto inside a borrowed passage, which no advice can intercept.
+
+     Suppress for exactly the length of the base passage and put everything straight back, so
+     the rest of the player's day is untouched and the storyline beat still fires at home.
+     Zeroing the interrupt chance as well as hiding the flag means any OTHER additive source a
+     mod might add cannot produce a roll at a customer's house either. $disable_caught would
+     also work, but it is a player SETTING and leaving it flipped if a scene is abandoned would
+     be a worse bug than the one being fixed. Pattern borrowed from Paradise Mall Expanded,
+     which solved the same problem for the security office; both wraps call _around, so they
+     compose. -->
+<!-- ===== The company uniform =====
+     While she is on shift the uniform is the ONLY thing she wears. It is not a wardrobe
+     item and is never bought: it is handed out at clock-in and taken back at sign-out, so
+     it never pollutes the player's own wardrobe, laundry or outfit planner.
+
+     The art is keyed by RACE rather than by character, because it is a body shot with no
+     face: four images cover all ten playable characters instead of thirty. The portrait
+     layer renders whatever `$outfit`'s "image" holds (see GE.portrait's
+     currentOutfitImagePath), so an explicit path is all it takes.
+
+     "lingerie","none" is load bearing. The base `strip` passage branches on
+     (checkdm:$outfit,"lingerie","is","none"), and checkdm fails CLOSED on a missing key,
+     so an outfit without it takes the else branch and tries to strip down to a lingerie
+     set that does not exist - which leaves $outfit as the number 0 and breaks every scene
+     that follows. -->
+:: x-press uniform build
+{
+    (set:_xpRace to "white")
+    (if:(datanames:$character) contains "race")[
+        (if:(a:"white","black","latin","asian") contains ($character's "race"))[
+            (set:_xpRace to $character's "race")
+        ]
+    ]
+    (set:$xpress_uniform to (dm:
+        "id","xpress uniform",
+        "name","X-Press uniform",
+        "description","X-Press uniform",
+        "image","characters/xpress/uniform " + _xpRace + ".jpg",
+        "category","office",
+        "type","uniform",
+        "style","slutty",
+        "price",0,
+        "sluttiness",8,
+        "comfort",4,
+        "durability",5,
+        "breast support",2,
+        "colors",(a:"brown","yellow"),
+        "tags",(a:"work","uniform","temp"),
+        "emphasizes",(a:"butt","boobs"),
+        "reveals",(a:"tummy","legs"),
+        "top","cropped brown work shirt",
+        "breasts","cropped brown work shirt",
+        "bottom","brown hot pants",
+        "pussy","brown hot pants",
+        "outer","none",
+        "shoes","black boots",
+        "lingerie","none",
+        "bra under","cannot",
+        "panties under","cannot",
+        "locations",(a:),
+        "status","clean"
+    ))
+}
+
+:: x-press uniform equip
+{
+    <!-- Stash her own clothes exactly once. Re-equipping mid-shift (after a scene, or on
+         re-entering the van) must not overwrite the stash with the uniform itself. -->
+    (display:"x-press uniform build")
+    (unless:$xpress_player_outfit is a datamap)[
+        (if:$outfit is a datamap)[(set:$xpress_player_outfit to $outfit)]
+    ]
+    (set:$outfit to $xpress_uniform)
+    (display:"display outfit")
+}
+
+:: x-press uniform restore
+{
+    (if:$xpress_player_outfit is a datamap)[
+        (set:$outfit to $xpress_player_outfit)
+        (set:$xpress_player_outfit to 0)
+        (display:"display outfit")
+    ]
+}
+
+:: x-press caught suppress begin
+{
+    (set:$xpress_caught_events to (a:))
+    (set:$xpress_caught_held to false)
+    (if:$current_location is "X-Press Customer House")[
+        (if:(datatype:$today_events) is array)[
+            (set:$xpress_caught_events to $today_events)
+            (set:$xpress_caught_held to true)
+            (set:$today_events to $today_events - (a:"threesome chance"))
+        ]
+        (if:(datatype:$scene) is datamap)[(set:$scene's "interrupt chance" to 0)]
+        (set:$caught_chance to 0)
+    ]
+}
+
+:: x-press caught suppress end
+{
+    (if:$xpress_caught_held is true)[
+        (set:$today_events to $xpress_caught_events)
+        (set:$xpress_caught_held to false)
+    ]
+}
+
+<!-- Route 1: the d20 roll and Alexia's hallway notification. -->
+:: sex transactional check caught [around]
+{
+    (display:"x-press caught suppress begin")
+    (display:_around)
+    (display:"x-press caught suppress end")
+}
+
+<!-- Route 2: the position picker's bare goto. -->
+:: sex transactional bed position options [around]
+{
+    (display:"x-press caught suppress begin")
+    (display:_around)
+    (display:"x-press caught suppress end")
+}
+
+:: x-press sex initialize
+{
+  (set:$minigame to (dm:
+    "difficulty",7,
+    "babe type","clothed",
+    "cock type","nsfw",
+    "masculinity level",80,
+    "reason 1", "All that just for a signature?",
+    "reason 2","How did you like handling his package?",
+    "reason 3","You looked so cute and desperate for that tip.",
+    "afterwards","x-press sex end dress"
+  ))
+
+  (insert_meters:"your","pleasure","stamina","control","lubrication")
+    (insert_meters:"npc","npc_pleasure","npc_satisfaction")
+
+  (display:"sex common initialize")
+
+  <!-- Same stale-selection leak as the 1.2.1 aftermath fix, but mid-scene: the inter-position
+       beats (slut claim etc.) run "npc inter position beat relationship prepare", which trusts
+       a non-zero $npc_select left over from anywhere earlier in the day (an Alexia chat) and
+       credits that story NPC with the beat's dom change ("Alexia becomes more submissive").
+       The end-of-scene wrap resets it too late for these. Set it at scene START: the named
+       partner's real row when there is one, else 0 so the beats fall back to the customer's
+       own row. -->
+  (set:$npc_select to (cond:
+      $xpress_named_id is not "" and $relationships contains $xpress_named_id, $xpress_named_id,
+      0
+  ))
+
+  (set:$scene_type to "sex bedroom")
+  (set:$scene's "status" to "foreplay")
+
+  (set:$max_attraction to 5)
+
+  (if:(datanames:$npc) contains "dominance")[
+    (set_control: (max:1,10 - $npc's "dominance"))
+  ]
+  (set_lubrication:(ceil:(arousal:)/2))
+
+  (unless:(is_nude:))[
+    (set:$character's "pussy" to "inaccessible")
+  ](else:)[
+    (set:$character's "pussy" to "accessible")
+  ]
+
+  (display:"sex common initialize part 2")
+}
+
+:: sex x-press location initialize
+{
+(set:$current_location to "X-Press Customer House")
+    (set:$location_params to (dm:
+    "name","His Bedroom",
+    "crowded","no",
+    "sleaze",0,
+    "intro passage","sex bedroom intro",
+    "options passage","sex bedroom options",
+    "ambience","bedroom",
+    "changing location name","his room",
+    "changing location pic","places/home/bedroom/bedroom 1.mp4",
+    "bj location passage","sex your bedroom",
+    "bj location name","his bedroom",
+    "bj location pic","places/home/bedroom/bedroom 1.mp4",
+    "sex location passage","sex your bedroom",
+    "sex location name","his bedroom",
+    "sex location pic","places/home/bedroom/bedroom 1.mp4",
+    "location refresh","location and time and inventory no saving",
+    "tags",(a:"clean"),
+    "home","Night",
+    "bed","his bed",
+    "home option","Go to bed"
+    ))
+
+    (set:$social_timer to 0)
+    (set:$room to "bedroom")
+    (display:"npc position inventory")
+    (set:$couch to "couch")
+    (set:$wall to "bedroom wall")
+    (set:$floor to "bedroom floor")
+    (set:$desk to "desk")
+    (set:$scene to (dm:
+    "events", (a:"begin"),
+    "status", "foreplay",
+    "interrupt chance", 0
+    ))
+    (display:"npc screen update")
+}
+
+:: x-press sex room outfit reception
+{
+  (if:$robe is "true")[
+    (twirl:"You drop","You open") (twirl:"your bathrobe","the robe","your robe","the bathrobe"),
+    (if:(is_nude:))[
+      (twirl:"revealing your naked body","baring your naked body to him","revealing that underneath, you were naked").
+    ](else:)[
+      revealing your (print:$outfit's description).
+    ]
+    (nl:2)
+  ]
+  (display:"npc describe outfit")
+  (set:$gain to 0)
+  (set:$gain_attraction to 0)
+  (if:(checkdm:$outfit,"category","is","fetish") or $outfit's locations contains "fetish")[
+    (quote:)(twirl:"Wow...","Holy crap...","WOW...","God...")(quote:) he says, gazing at your (print:$outfit's description). (quote:)(twirl:"That's epic.","You look amazing in that.","That is... wow. Yum.","Yummy.")(quote:)
+    (set:$gain to 3)
+    (set:$gain_attraction to 2)
+  ](else-if:(checkdm:$outfit,"tags","contains","mens"))[
+    (quote:)(twirl:"Are you wearing guys' clothes?","Why are you wearing mens' clothes?","Why are you wearing dude clothes?")(quote:) (display:"npc pronoun") says. (quote:)(twirl:"They look weird on you.","They look super weird on you.")(quote:)
+    (set:$gain to -1)
+    (set:$gain_attraction to -1)
+  ](else-if:(is_nude:))[
+    (quote:)(twirl:"Haha","Wow","Nice"), (twirl:"you're totally naked","you're completely naked","you're naked under there","you weren't wearing anything under there"),(quote:) (display:"npc pronoun") says.
+    (set:$gain to 1)
+  ](else-if:(checkdm:$outfit,"emphasizes","contains","cleavage") and (twist:1,2) is 1)[
+    (quote:)(twirl:"Damn","Honestly","Sheesh","Shit"), (display:"npc calls you"),(quote:) (display:"npc pronoun") says. (quote:)(twirl:"I love how your cleavage looks in ","I just can't take my eyes off that cleavage when you're wearing ") $outfit_desc.(quote:)
+    (set:$gain to 1)
+  ](else-if:(checkdm:$outfit,"category","is","lingerie"))[
+    (quote:)Whoa,(quote:) (display:"npc pronoun") says. (quote:)(twirl:"Just wearing your lingerie, I see.","Just wearing lingerie.")(quote:)
+    (set:$gain to 1)
+    (set:$gain_attraction to 1)
+  ](else-if:(checkdm:$outfit,"sluttiness",">",8) and $npc's personality < 3 and (twist:1,2) is 1)[
+    (quote:)(twirl:"Haha, you look like a whore,","Ha, you look like a total slut,","Damn, you're really trying to get me excited, huh?","You're such a whore, $your_name,")(quote:) (display:"npc pronoun") laughs at your (print:$outfit's description).
+  ](else-if:(checkdm:$outfit,"style","is","slutty") or (checkdm:$outfit,"sluttiness",">",7))[
+    (quote:)(twirl:"Fuck, that's slutty,","Damn, that's a slutty outfit,","That outfit really shows off your body,")(quote:) (display:"npc pronoun") says.
+    (set:$gain to 2)
+    (set:$gain_attraction to 1)
+  ](else-if:(checkdm:$outfit,"style","is","relaxed"))[
+    (quote:)Really looking relaxed there, huh?(quote:) (display:"npc pronoun") says, obviously not too impressed with your outfit.
+    (set:$gain to -1)
+  ](else-if:(checkdm:$outfit,"type","is","bikini"))[
+    (quote:)I can't believe you just wore a bikini,(quote:) (display:"npc pronoun") laughs at you. (if:$npc's "tags" contains "nerd")[(quote:)You're like those anime girls!(quote:)](else-if:$npc's tags contains "fuckboy")[(quote:)Guess you're a bit of a ditz.(quote:)]
+  ](else-if:(checkdm:$outfit,"style","is","professional"))[
+    (quote:)This isn't a job interview, you know,(quote:) (display:"npc pronoun") chuckles at your outfit.
+    (if:(checkdm:$outfit,"sluttiness",">",6))[
+      (quote:)It's nice and slutty, at least!(quote:)(set:$gain to 1)
+    ]
+    (else-if:$npc's "tags" contains "chad")[
+      (quote:)Guess you really wanted to impress me, huh?(quote:)
+    ](else-if:$npc's age > 35)[
+      (quote:)Guess that's what the kids must be doing these days!(quote:)
+    ]
+  ](else-if:(checkdm:$outfit,"style","is","modest"))[
+    (quote:)So modest,(quote:) (display:"npc pronoun") laughs. (quote:)Let's get those clothes off of you.(quote:)
+  ](else-if:(checkdm:$outfit,"style","is","sexy"))[
+    (if:$npc's "personality" > 5)[
+      (quote:)(twirl:"Wow","Damn","God"), (display:"npc calls you"),(quote:) (display:"npc pronoun") says. (quote:)(twirl:"You look absolutely stunning in that outfit.","I can't stop looking at you. You're so sexy in that outfit.","You'd always be able to make my head turn in an outfit like that.","I love the way that outfit hugs your curves. You're a goddess.","That outfit almost takes my breath away.","I don't think I've ever seen anyone look as sexy as you do right now.","You have an incredible body, and that outfit shows it off perfectly.","I'm a lucky guy - you look so sexy in that outfit!","You're a vision in that outfit. I feel super lucky.","I could stare at you all day in that outfit.")(quote:)
+      (set:$gain to 2)
+      (set:$gain_attraction to 1)
+    ](else:)[
+      (quote:)(twirl:"You look hot as hell in that outfit.","I love how that outfit shows off your assets. You're killin' it.","You're a total smokeshow in that outfit. I can't look away.","I don't think I've ever seen anyone rock a trashy look as well as you do.","You're giving me all kinds of dirty thoughts in that outfit. Good thing I got the chance to act on them now!","I love how confident and sassy you look in that outfit.","You have no idea how sexy you are right now. I can't stop staring.","You're lookin' pretty sexy.")(quote:)
+    ]
+  ](else:)[
+    (set:$case to "upper")
+    (display:"npc pronoun") looks you up and down, in anticipation.
+  ]
+
+  (display:"x-press update seen outfit")
+}
+
+:: x-press update seen outfit
+{
+  (set:$seen to "none")
+  (unless:(checkdm:$outfit,"tags","contains","mens") or (is_nude:))[
+    (unless:(datanames:$npc) contains "seen outfits")[
+      (if:(datanames:$outfit) contains "id")[
+        (set:$npc's "seen outfits" to (a:$outfit's id))
+      ](else:)[
+        (set:$npc's "seen outfits" to (a:))
+      ]
+      (set:$seen to "false")
+    ](else-if:$npc's "seen outfits" contains $outfit's id)[
+      (set:$seen to "true")
+    ](else:)[
+      (set:$seen to "false")
+      (set:$npc's "seen outfits" to it + (a:$outfit's id))
+    ]
+  ]
+  (if:$seen is "false")[
+    (inc:'gain')
+    (inc:'gain_attraction')
+    <div class='options'><mark>Satisfaction/attraction boosted because he hasn't seen you wear your (print:$outfit's description) before.</mark></div>
+  ]
+
+  <!-- magnet-based satisfaction / attraction bonus -->
+  (set:_magnetMatched to false)
+
+  (if:(checkdm:$outfit,"tags","contains","jock magnet") and ($npc's "tags" contains "jock"))[
+    (inc:'gain')
+    (inc:'gain_attraction')
+    (set:_magnetMatched to true)
+    <div class='options'><mark>As a jock, (print:$npc's "sex name") really digs your outfit. (Jock magnet tag)</mark></div>
+  ]
+
+  (if:(checkdm:$outfit,"tags","contains","fuckboy magnet") and ($npc's "tags" contains "fuckboy"))[
+    (inc:'gain')
+    (inc:'gain_attraction')
+    (set:_magnetMatched to true)
+    <div class='options'><mark>(print:$npc's "sex name") is a complete fuckboy, and he absolutely eats this look up. (Fuckboy magnet tag)</mark></div>
+  ]
+
+  (if:(checkdm:$outfit,"tags","contains","chad magnet") and ($npc's "tags" contains "chad"))[
+    (inc:'gain')
+    (inc:'gain_attraction')
+    (set:_magnetMatched to true)
+    <div class='options'><mark>Your outfit is pure chad bait, and (print:$npc's "sex name") loves it. (Chad magnet tag)</mark></div>
+  ]
+
+  (if:(checkdm:$outfit,"tags","contains","gentleman magnet") and ($npc's "tags" contains "gentleman"))[
+    (inc:'gain')
+    (inc:'gain_attraction')
+    (set:_magnetMatched to true)
+    <div class='options'><mark>For a gentleman like (print:$npc's "sex name"), the way you're dressed is perfect. (Gentleman magnet tag)</mark></div>
+  ]
+
+  (if:(checkdm:$outfit,"tags","contains","rich magnet") and ($npc's "wealth" >= 8))[
+    (inc:'gain')
+    (inc:'gain_attraction')
+    (set:_magnetMatched to true)
+    <div class='options'><mark>With the kind of money (print:$npc's "sex name") throws around, he can't help appreciating how your outfit screams high-maintenance in the best way. (Rich magnet)</mark></div>
+  ]
+
+  (if:(checkdm:$outfit,"tags","contains","nerd magnet") and ($npc's "tags" contains "nerd"))[
+    (inc:'gain')
+    (inc:'gain_attraction')
+    (set:_magnetMatched to true)
+    <div class='options'><mark>Since (print:$npc's "sex name") is a total nerd, he loves your outfit. (Nerd magnet)</mark></div>
+  ]
+
+  (unless:$gain is 0)[
+    (display:"gain his satisfaction")
+  ]
+  <!-- The reception (cloned from the invite-guy flow) sets $gain_attraction, but unlike that
+       flow nothing here ever consumes it - it went stale and the NEXT change relationship call
+       anywhere (an Alexia chat, a bar girl) silently applied it. Customers are transactional;
+       zero it. -->
+  (set:$gain_attraction to 0)
+}
+
+<!-- The scene ending. Mirrors the base passage's own shape: meters and audio down, then either
+     straight to results or through the post-coitus aftermath first (restored in 1.2.0 - a
+     creampie now gets its reaction beat instead of jump-cutting to the tip screen). -->
+:: transactional bedroom sex end [around]
+{
+    (if:$current_location is "X-Press Customer House")[
+        (remove_meters:)
+        (display:"bedroom sex restore post audio")
+        (display:"breathing ambience")
+        (if:$his_choice is "none" or $his_choice is 0 or $his_choice is "")[
+            (cs:"x-press delivery results")
+        ](else:)[
+            <!-- The aftermath's resolve scenes apply relationship deltas to $npc_select and KEEP
+                 a stale selection if it has a relationship row - which meant a delivery creampie
+                 credited attraction to whoever the player last interacted with (reported in the
+                 wild as Alexia). Select the named partner's real row when there is one, else 0 so
+                 change relationship's own guard makes the delta a no-op for generated customers. -->
+            (set:$npc_select to (cond:
+                $xpress_named_id is not "" and $relationships contains $xpress_named_id, $xpress_named_id,
+                0
+            ))
+            (cs:"npc post coitus aftermath")
+        ]
+    ](else:)[(display:_around)]
+}
+
+<!-- The aftermath's own exit points at the base bedroom results; divert it back to the
+     delivery results at a customer's house. -->
+:: npc post coitus aftermath finish [around]
+{
+    (if:$current_location is "X-Press Customer House")[
+        (cs:"x-press delivery results")
+    ](else:)[(display:_around)]
+}
+
+:: x-press delivery results
+{
+  <div class='options'>
+    (display:"refresh stats")
+    <span class='shadow'>(font-size:1.6)[(color:"white")[Delivery Sex Results]]</span>
+  </div>
+  (if:(get_npc_satisfaction:) > 9)[
+    (set:$stats's "guys fully satisfied" to it + 1)
+    (if:($has_ap_mod:"happy and satisfied mod"))[(display:"action point mod trigger")
+    ]
+    (if:(is_pp:))[
+      (set:$gain to 3)
+      (set:$reason to "Since you're a people pleaser and satisfied " + $npc's name )
+      (display:"gain positive mood")
+      (nl:2)
+    ]
+  ]
+
+  (set:$tip_amount to 0)
+  (set:_basetip to (cond:(get_npc_satisfaction:) >= 8, 150, (get_npc_satisfaction:) >= 5, 75, 25))
+  (set:_tipmult to ($xpress_rank_row's "tipmult") * ($xpress_route_row's "tipmult"))
+  (if:$xpress_fan is true)[(set:_tipmult to it * 1.5)]
+  (if:$xpress_is_regular is true)[(set:_tipmult to it * 1.25)]
+  (set:$tip_amount to (round:_basetip * _tipmult))
+
+        (achievement:"xpress_first_special")
+        (if:$xpress_fan is true)[(achievement:"xpress_recognized")]
+        (if:(get_npc_satisfaction:) >= 8)[
+            "Wow..." he breathes. "That was incredible."
+            (set:$x_press_job's "satisfied_count" to it + 1)
+            (achievement:"xpress_first_satisfied")
+        ](else-if:(get_npc_satisfaction:) >= 5)[
+            "That was nice," he smiles. "Worth the wait."
+        ](else:)[
+             "Well," he sighs. "It was okay."
+        ]
+
+        <br><br>
+        (if:$xpress_fan is true)[
+            "Here," he says, pressing the folded bills into your hand like an offering. "Seriously. Best delivery of my life."
+        ](else:)[
+            "Here," he says, handing you the money. "For your trouble."
+        ]
+        (set:$tips to it + $tip_amount)
+        <div class='stat-change'>You received (currency:$tip_amount) in tips!</div>
+
+  {(if:$xpress_named_id is "bruce")[
+      (if:(get_npc_satisfaction:) >= 8)[
+          (nl:1)
+          Bruce reaches into a drawer and tosses you something small and pink on your way out. "House special," he says. "On me."
+          (unless:(datanames:$pill_inventory) contains "Basic")[(set:$pill_inventory's "Basic" to 0)]
+          (set:$pill_inventory's "Basic" to it + 1)
+          <div class='options'><mark>💊 Bruce tipped you a Basic pill.</mark></div>
+          (achievement:"xpress_house_special")
+      ]
+  ]}
+
+  {(if:$xpress_is_regular is true)[
+      <!-- Write the visit back to the stored record (seen outfits and the rest), restoring
+           his real dominance first so route flavor never accumulates on the saved copy. -->
+      (if:$xpress_regular_dom is a number)[(set:$npc's "dominance" to $xpress_regular_dom)]
+      (set:$x_press_job's "regulars"'s ($xpress_regular_idx) to $npc)
+      (set:$xpress_regular_dom to 0)
+  ](else-if:$xpress_named_id is "")[
+      (if:(get_npc_satisfaction:) >= 8)[
+          (if:$x_press_job's "regulars"'s length < 5)[
+              (if:(random:1,100) <= 50)[
+                  <!-- His house is on this route; bind him to it, and mark him seen so he cannot
+                       answer a second door on the same shift he was recruited. -->
+                  (set:$npc's "xpress route" to $xpress_route)
+                  (set:$x_press_job's "regulars" to it + (a:$npc))
+                  (unless:$xpress_regulars_today is an array)[(set:$xpress_regulars_today to (a:))]
+                  (set:$xpress_regulars_today to it + (a:$x_press_job's "regulars"'s length))
+                  (nl:1)
+                  (twirl:"\"When are you next on this route?\" he calls after you, and he sounds like he means it.","\"I'm going to be ordering a lot more,\" he says as you leave, and you believe him.")
+                  <div class='options'><mark>💌 He's going to be watching for your van. New regular!</mark></div>
+                  (achievement:"xpress_preferred_courier")
+                  (if:$x_press_job's "regulars"'s length >= 5)[(achievement:"xpress_whole_neighborhood")]
+              ]
+          ]
+      ]
+  ]}
+
+  [<div class='options'><mark>(text-style:"fade-in-out")[Checking for unlockable sex positions...]</mark></div>]<new_position|
+  <!-- The base defers this check on a (live:0.1s), but this passage resets $npc below, and
+       BLACKED's overwritten check reads the CURRENT $npc via (is_npc_black:) - which returns
+       false for an empty slot, so the deferred check unlocked white positions after black
+       customers (reported in the wild). Run it synchronously while the customer is loaded. -->
+  (display:"check for new positions")
+  (live:2s)[
+    (replace:?new_position)[{
+      (if:$found is "true")[
+        (set:$position_inventory's (text:$character's id) to $position_inventory's (text:$character's id) + (a:$unlocked_position))
+        (replace:?new_position)[{
+          <div class='options'><mark>(text-style:"fade-in-out")[New Active sex position unlocked!]</mark></div>
+          (vid:$select_position's "video")
+          (set:$unlocked_ids to (a:))
+          (for: each _owned_position, ...($position_inventory's (text:$character's id)))[(set:$unlocked_ids to it + (a:_owned_position's id))]
+          (display:"position stats")
+        }]
+      ](else:)[
+        <div class='options'><mark>(text-style:"fade-in-out")[No new positions earned... train yo skills!]</mark></div>
+      ]
+    }]
+    (stop:)
+  ]
+  ($passage_tags:"xpress_post_sex")
+  (unless:$cum_text is 0)[(if:$cum_text contains "clothes" and (datanames:$outfit) contains "colors")[
+    (display:"cum on clothes")
+    (if:(datanames:$outfit) contains "image")[(media:$outfit's "image","left")]
+  ]]
+  (nl:2)
+  (remember_update:"add",(cond:$orgasms is 0,"didnt cum",$orgasms is 1,"came",$orgasms is 2,"came twice","came lots"))
+  (if:$orgasms > 0)[($set_arousal:0)(display:"refresh stats")]
+     (set:$minigame to (dm:
+    "difficulty",7,
+    "babe type","clothed",
+    "cock type","nsfw",
+    "masculinity level",80,
+    "reason 1","All that just for a signature?",
+    "reason 2","How did you like handling his package?",
+    "reason 3","You looked so cute and desperate for that tip.",
+    "afterwards","x-press sex end dress"
+  ))
+
+  (set:$npc to 0)
+  <!-- 1.2.6: hand the selection back. The scene deliberately points $npc_select at the delivery
+       partner (bruce/dredd, or the row the aftermath resolves for a generated customer), and
+       leaving it pointed there outlives the shift: base beats that apply a relationship change
+       WITHOUT setting $npc_select first - Alexia's dirty-talk lines are the clearest example -
+       credit whoever is still selected, so an evening with Alexia or your stepdad silently
+       paid Bruce instead. Backpage, Beach Party and PMX all zero it on the way out; so do we. -->
+  (set:$npc_select to 0)
+  (set:$xpress_named_id to "")
+  (set:$xpress_fan to false)
+  (set:$xpress_is_regular to false)
+  <div class='options'>
+    (display:"masculinity crisis link")
+  </div>
+}
+
+<!-- The scene sets interrupt chance to 0, so this should be unreachable; if another mod ever
+     raises it mid-scene, fail gracefully: no fresh customer at the door, just grab your
+     clothes and get back on the route. -->
+:: sex transactional caught [around]
+{
+    (if:$current_location is "X-Press Customer House")[
+        (remove_meters:)
+        (set:$sex_loop to 0)
+        (display:"play sex loop")
+        (set:$npc to 0)
+        (set:$npc_select to 0)
+        (set:$xpress_named_id to "")
+        (set:$xpress_fan to false)
+        (set:$xpress_is_regular to false)
+        Someone's key turns in the front door, and the mood dies on the spot. You grab your things in a hurry while your customer hisses apologies and stuffs you toward the back hall.
+        <div class='options'>
+            (link:"Get dressed and get out")[(cs:"x-press sex end dress")]
+        </div>
+    ](else:)[(display:_around)]
+}
+
+:: x-press promotion [fullscreen]
+{(collapse:)[
+    (set:$events to (a:))
+    (masteraudio: 'stopall')
+    (display:"x-press ensure state")
+    (display:"x-press location params")
+    (set:$location_params's "location pic" to "places/xpress/xpress_office.png")
+    (screen:"location and time", [
+        |page>[{
+            (media:'places/xpress/xpress_office.png')
+            <h3>Promotion Status</h3>
+            <div style="margin:0.3em 0">
+            <table style="width:100%;border-collapse:collapse">
+            <tr><td style="padding:0.3em 0">📋 <b>Current Rank:</b></td><td style="padding:0.3em 0">(print:$x_press_job's "rank")</td></tr>
+            <tr><td style="padding:0.3em 0">💰 <b>Base Pay:</b></td><td style="padding:0.3em 0">$(print:$x_press_job's "base")</td></tr>
+            <tr><td style="padding:0.3em 0">💸 <b>Tip Rate:</b></td><td style="padding:0.3em 0">x(print:$xpress_rank_row's "tipmult")</td></tr>
+            <tr><td style="padding:0.3em 0">⭐ <b>Satisfied Customers:</b></td><td style="padding:0.3em 0">(print:$x_press_job's "satisfied_count")</td></tr>
+            </table>
+            </div>
+
+            (set:_next to (find:_r where _r's "req" > $xpress_rank_row's "req", ...$xpress_ranks))
+            (if:_next's length > 0)[{
+                (set:_nr to _next's 1st)
+                <div style="margin:0.3em 0">
+                <b>Next Rank:</b> (print:_nr's "rank") — 💰$(print:_nr's "base") · tips x(print:_nr's "tipmult")
+                <br>
+                (set:_pct to (floor:((min:$x_press_job's "satisfied_count",_nr's "req") / _nr's "req") * 100))
+                (print:"<div style='background:" + ($xpress_ui's "barbg") + ";border-radius:4px;height:20px;margin:0.4em 0;overflow:hidden'><div style='background:" + ($xpress_ui's "bar") + ";height:100%;width:" + (text:_pct) + "%;border-radius:4px'></div></div>")
+                <span style="font-size:0.9em">(print:(min:$x_press_job's "satisfied_count",_nr's "req")) / (print:_nr's "req") satisfied customers</span>
+                </div>
+                (if:$x_press_job's "satisfied_count" >= _nr's "req")[
+                    <div class='options'><mark>✅ You are eligible for a promotion!</mark></div>
+                    <div class='options'>(link:"Accept Promotion")[(set:$x_press_job's "rank" to _nr's "rank")(set:$x_press_job's "base" to _nr's "base")(goto:"x-press promotion success")]</div>
+                ](else:)[
+                    <div class='options'><mark>You need (print:_nr's "req" - $x_press_job's "satisfied_count") more satisfied customers.</mark></div>
+                ]
+            }](else:)[
+                <div class='options'><mark>🏆 You have reached the highest rank!</mark></div>
+            ]
+
+            <div style="margin:0.5em 0 0.2em 0"><b>The Ladder</b></div>
+            {(set:_i to 0)
+            (for: each _r, ...$xpress_ranks)[
+                (set:_i to it + 1)
+                <div style="margin:0.15em 0">
+                (if:_i is $xpress_rank_idx)[<mark>🚚 (print:_r's "rank") — $(print:_r's "base")/day, tips x(print:_r's "tipmult")</mark>]
+                (else-if:_i < $xpress_rank_idx)[<span class='shadow'>✓ (print:_r's "rank") — $(print:_r's "base")/day, tips x(print:_r's "tipmult")</span>]
+                (else:)[<span class='shadow'>🔒 (print:_r's "rank") — (print:_r's "req") satisfied — $(print:_r's "base")/day, tips x(print:_r's "tipmult")</span>]
+                (nl:1)<span style="font-size:0.85em;opacity:0.75">(print:_r's "perk")</span>
+                </div>
+            ]}
+            <div class='options'>
+                (link:"Back")[($cs:"x-press office")]
+            </div>
+        }]
+    ])
+]}
+
+:: x-press apply post
+(set:$current_location to "Employment Agency")
+(media:'places/xpress/xpress_office.png')
+You stand up, your body feeling... different. The recruiter blinks, his eyes widening as he takes in your new form.
+
+"Well now," he says, a slow smile spreading across his face. "That is... much better. I think you'll fit right in."
+
+He slides the employment contract across the desk.
+
+<div class='options'>
+    (link:"Sign Contract")[
+        (set:$x_press_job's "status" to "hired")
+        ($remember_update:"add","job interview","x-press accept job")
+        (display:"advance time")
+    ]
+</div>
+
+:: x-press work post [fullscreen]
+{(collapse:)[
+    (masteraudio: 'stopall')
+    (display:"x-press location params")
+    (screen:"location and time", [{
+        (media:'places/xpress/xpress_depot.png')
+        You return to the supervisor, looking significantly different than before. He looks you up and down, nodding with approval.
+        <br><br>
+        "Much better," he grunts. "The uniform will fit perfectly now. Get out there."
+        <br><br>
+        <div class='options'>
+            (link:"Start Shift")[($cs:"x-press work day")]
+            (link:"Check Schedule")[($cs:"x-press schedule")]
+        </div>
+    }])
+]}
+
+<!-- Wash up before getting back in the van.
+
+     "Clean yourself up" used to be (portrait:($core_female_status:)), which was how cum
+     was cleared before 0.25: the portrait OWNED the state, so re-rendering it with the
+     female status was the whole job. 0.25 moved cum out of the portrait and into saved
+     Presentation face debris, and left the old macro working. So the link kept doing
+     exactly what it says on the tin - it re-rendered the portrait - which switched the
+     picture from the uniform to her face and showed the cum still on it. Nothing was
+     cleaned, and there was no way to clean up until she got home (reported on 1.3.0).
+
+     `clear face debris` is the base game's own clean-up and does the lot: female status,
+     debris cleared, portrait refreshed. The link is now offered only when there is
+     actually something to wash off, the way base's own post-sex screens gate it. Base
+     also requires the location to be tagged "clean"; this mod's $location_params carries
+     no tags key at all, so asking for one would throw rather than gate. A courier at a
+     customer's house gets to use the bathroom. -->
+
+:: x-press sex end dress
+{(set:$outfit to $xpress_outfit)(set:$xpress_outfit to (a:))[<div class='options'><span class='shadow'>Getting changed...</span></div>]<message|(live:1s)[(replace:?message)[(display:"clothes sound")<div class='options'><span class='shadow'>(if:(checkdm:$outfit,"tags","contains","collar"))[Adjusting collar...](else-if:(checkdm:$outfit,"tags","contains","straps"))[Adjusting straps...](else-if:(checkdm:$outfit,"tags","contains","garter"))[Adjusting garter...](else-if:(checkdm:$outfit,"tags","contains","stockings"))[Adjusting stockings...](else-if:(checkdm:$outfit,"tags","contains","zipper"))[Pulling up zipper...](else-if:(checkdm:$outfit,"tags","contains","long changing"))[This takes a really long time to put on...](else-if:(checkdm:$outfit,"tags","contains","strings"))[Tying strings...](else:)[Finishing up...]</span></div>](stop:)](live:3s)[(replace:?message)[
+(display:"thought clothes")
+(display:"display outfit")
+<div class='options'>(if:(presentation-has-face-debris:"cum"))[(link:"Clean yourself up")[(display:"clear face debris")(display:"refresh portrait")]](link:"Back to work")[(goto:"x-press work resume")]</div>](stop:)]}
+
+:: x-press promotion success [fullscreen]
+{(collapse:)[
+    (set:$events to (a:))
+    (masteraudio: 'stopall')
+    (display:"x-press ensure state")
+    (display:"x-press location params")
+    (set:$location_params's "location pic" to "places/xpress/xpress_office.png")
+    (screen:"location and time", [
+        |page>[
+            (media:'places/xpress/xpress_office.png')
+            <h3>Congratulations!</h3>
+            You have been promoted to <b>(print:$x_press_job's "rank")</b>!
+            <br>
+            Your base pay has increased to $(print:$x_press_job's "base").
+            (if:$x_press_job's "rank" is "Courier")[(achievement:"xpress_moving_up")]
+            (if:$x_press_job's "rank" is "X-Press Elite")[(achievement:"xpress_elite")]
+            <br><br>
+            <span class='shadow'>(print:$xpress_rank_row's "perk")</span>
+            <br><br>
+            <div class='options'>
+                (link:"Back")[($cs:"x-press office")]
+            </div>
+        ]
+    ])
+]}

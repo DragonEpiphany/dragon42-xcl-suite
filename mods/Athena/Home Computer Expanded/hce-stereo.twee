@@ -1,0 +1,288 @@
+:: hce stereo notes
+<!--
+Summer City Stereo (summercitystereo.sc): Camelot Music and the Radio Shack counter online,
+present only when U666 Summer City Stereo is installed (the app registration checks for its
+Camelot store passage).
+
+The shelf is the mod's own catalogue through its public provider API, so a third-party release
+pack registered with (u666-pm-register-album:) is on the site untouched:
+
+  (u666-pm-store-genres:"camelot")                  the genre chips
+  (u666-pm-store-albums-by-genre:"camelot", genre)  the rack (owned releases drop off it, as at Camelot)
+  (u666-pm-album: id)                               the release with its tracks, for the product page
+  (u666-pm-owned-albums:)                           My Music
+  (u666-pm-owns-album: id)                          ownership
+  (u666-pm-radio-stations:)                         the dial
+
+Prices are the catalogue's (its own track-count curve, or an authored price). The SC-30 is
+Radio Shack's $75, the price its counter charges. Previews are the mod's own: the track rows carry
+the same data-u666-scs-preview-* buttons its detail screen uses, and its document-level handler
+plays them. Delivery does the counter's own writes: (u666-pm-grant-album:) for a cassette,
+$u666_pm_device's "owned" for the SC-30. Favorites and the device menu stay in the bedroom.
+
+The product page hands a `.hce-ss-stage` to hce-shops.js: the cassette with its J-card.
+
+State: $hce_ss_tab (rack / genre), $hce_ss_pick (release id, or "sc30"). Basket and orders are
+the framework's, shop key "Summer City Stereo".
+-->
+
+:: hce stereo app [hce_apps]
+{
+  (if:(passages: where its name is "u666 Camelot Music store")'s length > 0)[
+    <span class="hce-app" data-id="stereo" data-kind="site" data-label="Summer City Stereo" data-icon="📼"
+          data-url="summercitystereo.sc" data-open="hce stereo" data-minutes="5" data-desktop="1"
+          data-tooltip="Camelot Music online: cassettes, the SC-30, and the radio dial"></span>
+  ]
+}
+
+:: hce stereo
+{
+  (display:"hce shop ensure")
+  (if:$hce_ss_tab is 0)[(set:$hce_ss_tab to "all")]
+  (if:$hce_ss_pick is 0)[(set:$hce_ss_pick to "")]
+  <div class="hce-rx hce-ss">
+    <div class="hce-rx-appbar">
+      <span class="hce-rx-logo"><i>▶</i>Summer City Stereo<small>Camelot Music · Radio Shack · the dial</small></span>
+      <span class="hce-rx-nav">|hcessnav>[(display:"hce stereo nav")]</span>
+    </div>
+    <div class="hce-rx-main">|hcess>[(display:"hce stereo shop")]</div>
+    <div class="hce-rx-foot">Delivered next morning by <b>X-Press</b>, $15 per order, free over $300. Cassettes go straight into your collection; play them on the SC-30 from your bedroom.</div>
+  </div>
+}
+
+:: hce stereo nav
+{
+  (set:_hce_shop to "Summer City Stereo")(display:"hce basket total")
+  (link-repeat:"Shop")[(replace:?hcess)[(display:"hce stereo shop")]]
+  (link-repeat:"My Music")[(replace:?hcess)[(display:"hce stereo mine")]]
+  (link-repeat:"Radio")[(replace:?hcess)[(display:"hce stereo radio")]]
+  (link-repeat:"Basket (" + (text:_hce_count) + ")")[(replace:?hcess)[(display:"hce stereo basket")]]
+  (link-repeat:"Orders")[(replace:?hcess)[(display:"hce stereo orders")]]
+}
+
+:: hce stereo refresh nav
+{(replace:?hcessnav)[(display:"hce stereo nav")]}
+
+:: hce stereo album card
+{
+  <!-- _hce_ss_a in: one catalogue row as a rack card -->
+  (set:_hce_ss_cover to (safeget:_hce_ss_a,"thumbnail","string",""))
+  (if:_hce_ss_cover is "")[(set:_hce_ss_cover to (safeget:_hce_ss_a,"cover","string",""))]
+  <div class="hce-rx-card">
+    (if:_hce_ss_cover is not "")[(print:'<span class="hce-ss-cover" style="background-image:url(&quot;img/' + _hce_ss_cover + '&quot;)"></span>')]
+    (else:)[<span class="hce-ss-cover hce-ss-blank"><b>(print:_hce_ss_a's "title")</b></span>]
+    <span class="hce-rx-meta">
+      <b>(print:_hce_ss_a's "title")<sup>(print:_hce_ss_a's "artist")</sup></b>
+      <em>(if:_hce_ss_a's "owned")[In your collection](else:)[(currency:_hce_ss_a's "price")] · (print:(safeget:_hce_ss_a,"release type","string","Album")) · (print:_hce_ss_a's "track count") (cond:_hce_ss_a's "track count" is 1, "track", "tracks")</em>
+      (set:_hce_ss_labels to (safeget:_hce_ss_a,"store labels","array",(a:)))
+      (if:(length of _hce_ss_labels) > 0)[<em class="hce-ss-labels">(print:(joined:" · ", ..._hce_ss_labels))</em>]
+      (link-repeat:"View")[(set:$hce_ss_pick to _hce_ss_a's "id")(replace:?hcess)[(display:"hce stereo product")]]
+    </span>
+  </div>
+}
+
+:: hce stereo shop
+{
+  <div class="hce-ss-hero"><div><span class="hce-rx-eyebrow">Camelot Music · Summer City Mall</span><h2>Every cassette on the wall, without the kid behind the counter judging you.</h2><p>Camelot's whole rack, previews and all, and the Realistic SC-30 from Radio Shack to play them on. Delivered by X-Press in the morning.</p></div></div>
+  (set:_hce_ss_genres to (u666-pm-store-genres:"camelot"))
+  <div class="hce-rx-tabs">
+    (if:$hce_ss_tab is "all")[<span class="hce-rx-tab-on">All cassettes</span>](else:)[(link-repeat:"All cassettes")[(set:$hce_ss_tab to "all")(replace:?hcess)[(display:"hce stereo shop")]]]
+    (for: each _hce_ss_g, ..._hce_ss_genres)[
+      (if:_hce_ss_g's "id" is $hce_ss_tab)[<span class="hce-rx-tab-on">(print:_hce_ss_g's "label")</span>]
+      (else:)[(link-repeat:_hce_ss_g's "label")[(set:$hce_ss_tab to _hce_ss_g's "id")(replace:?hcess)[(display:"hce stereo shop")]]]
+    ]
+    (if:$hce_ss_tab is "sc30")[<span class="hce-rx-tab-on">The SC-30</span>](else:)[(link-repeat:"The SC-30")[(set:$hce_ss_tab to "sc30")(replace:?hcess)[(display:"hce stereo shop")]]]
+  </div>
+  (if:$hce_ss_tab is "sc30")[
+    <h3 class="hce-rx-h">Radio Shack<small>the one personal stereo that takes Camelot's tapes</small></h3>
+    <div class="hce-rx-grid hce-ss-grid">
+      <div class="hce-rx-card">
+        <span class="hce-ss-cover hce-ss-device"><b>SC-30</b><small>Personal Stereo</small></span>
+        <span class="hce-rx-meta">
+          <b>Realistic SC-30<sup>Radio Shack</sup></b>
+          (if:(datatype:$u666_pm_device) is datamap and (safeget:$u666_pm_device,"owned","bool",false))[<em>Already yours</em>](else:)[<em>$75 · radio and cassettes</em>]
+          (link-repeat:"View")[(set:$hce_ss_pick to "sc30")(replace:?hcess)[(display:"hce stereo product")]]
+        </span>
+      </div>
+    </div>
+  ](else:)[
+    (set:_hce_ss_rack to (u666-pm-store-albums-by-genre:"camelot", $hce_ss_tab))
+    (set:_hce_ss_glabel to "The rack")
+    (for: each _hce_ss_g, ..._hce_ss_genres)[(if:_hce_ss_g's "id" is $hce_ss_tab)[(set:_hce_ss_glabel to _hce_ss_g's "label")]]
+    <h3 class="hce-rx-h">(print:_hce_ss_glabel)<small>(print:(length of _hce_ss_rack)) (cond:(length of _hce_ss_rack) is 1, "cassette", "cassettes") you do not own yet</small></h3>
+    (if:(length of _hce_ss_rack) is 0)[<p class="hce-rx-muted">Nothing left on this rack that you do not already have. Check My Music.</p>]
+    <div class="hce-rx-grid hce-ss-grid">
+    (for: each _hce_ss_a, ..._hce_ss_rack)[(display:"hce stereo album card")]
+    </div>
+  ]
+}
+
+:: hce stereo mine
+{
+  <h3 class="hce-rx-h">My Music<small>your collection, as the SC-30 sees it</small></h3>
+  (set:_hce_ss_mine to (u666-pm-owned-albums:))
+  (if:(length of _hce_ss_mine) is 0)[<p class="hce-rx-muted">Nothing yet. The rack is that way.</p>]
+  <div class="hce-rx-grid hce-ss-grid">
+  (for: each _hce_ss_a, ..._hce_ss_mine)[(display:"hce stereo album card")]
+  </div>
+  <p class="hce-rx-desc hce-rx-muted">Favorites, the rotation and what is in the deck are set on the SC-30 itself, in your bedroom.</p>
+  <div class="hce-rx-actions">(link-repeat:"Back to the shop")[(replace:?hcess)[(display:"hce stereo shop")]]</div>
+}
+
+:: hce stereo radio
+{
+  <div class="hce-ss-hero"><div><span class="hce-rx-eyebrow">The dial</span><h2>Six stations and the city between them.</h2><p>Everything the SC-30 picks up, with what each of them plays and when to tune in.</p></div></div>
+  (set:_hce_ss_stations to (u666-pm-radio-stations:))
+  <div class="hce-rx-grid hce-ss-grid">
+  (for: each _hce_ss_s, ..._hce_ss_stations)[
+    <div class="hce-rx-card hce-ss-station">
+      (set:_hce_ss_img to (safeget:_hce_ss_s,"image","string",""))
+      (if:_hce_ss_img is not "")[(print:'<span class="hce-ss-cover hce-ss-wide" style="background-image:url(&quot;img/' + _hce_ss_img + '&quot;)"></span>')]
+      (else:)[<span class="hce-ss-cover hce-ss-wide hce-ss-blank"><b>(print:(safeget:_hce_ss_s,"frequency","string",""))</b></span>]
+      <span class="hce-rx-meta">
+        <b>(print:(safeget:_hce_ss_s,"call sign","string","")) (print:(safeget:_hce_ss_s,"frequency","string",""))<sup>(print:_hce_ss_s's "name")</sup></b>
+        <em>(print:(safeget:_hce_ss_s,"format","string",""))</em>
+        (if:(safeget:_hce_ss_s,"flagship","string","") is not "")[<em>Flagship: (print:_hce_ss_s's "flagship")</em>]
+        <p class="hce-ss-blurb">(print:(safeget:_hce_ss_s,"description","string",""))</p>
+      </span>
+    </div>
+  ]
+  </div>
+  <p class="hce-rx-desc hce-rx-muted">Radio is free with the SC-30. Tune it from your bedroom.</p>
+  <div class="hce-rx-actions">(link-repeat:"Back to the shop")[(replace:?hcess)[(display:"hce stereo shop")]]</div>
+}
+
+:: hce stereo product
+{
+  (if:$hce_ss_pick is "sc30")[
+    (set:_hce_ss_have30 to false)
+    (if:(datatype:$u666_pm_device) is datamap)[(if:(safeget:$u666_pm_device,"owned","bool",false))[(set:_hce_ss_have30 to true)]]
+    <div class="hce-rx-product">
+      <div class="hce-ss-stage hce-ss-sc30" data-item="sc30"></div>
+      <div class="hce-rx-leaflet">
+        <span class="hce-rx-eyebrow">Radio Shack · hardware</span>
+        <h1>Realistic SC-30 Personal Stereo</h1>
+        <div class="hce-rx-price">(if:_hce_ss_have30)[<b>Already yours</b><span>On your nightstand.</span>](else:)[<b>$75</b><span>Radio Shack's price</span>]</div>
+        <p class="hce-rx-desc">The satisfying feel of a cassette deck with none of the hiss, rewinding, or worn tape. Old ritual, very new hardware. Radio on the dial, Camelot's cassettes in the deck, and it lives on your bedroom shelf.</p>
+        <div class="hce-rx-facts">
+          <div class="hce-rx-fact"><span>Plays</span><b>Radio and Camelot cassettes</b></div>
+          <div class="hce-rx-fact"><span>Delivery</span><b>Tomorrow morning</b></div>
+        </div>
+        <div class="hce-rx-buy">|hcessbuy>[(display:"hce stereo buy")]</div>
+        <div class="hce-rx-actions">(link-repeat:"◀ Back to the shop")[(replace:?hcess)[(display:"hce stereo shop")]]</div>
+      </div>
+    </div>
+  ](else:)[
+    (set:_hce_ss_al to (u666-pm-album:$hce_ss_pick))
+    (set:_hce_ss_ok to (datatype:_hce_ss_al) is datamap)
+    (if:_hce_ss_ok)[(unless:_hce_ss_al contains "id")[(set:_hce_ss_ok to false)]]
+    (unless:_hce_ss_ok)[(replace:?hcess)[(display:"hce stereo shop")]]
+    (if:_hce_ss_ok)[
+      (set:_hce_ss_cover to (safeget:_hce_ss_al,"cover","string",""))
+      (set:_hce_ss_owned to (u666-pm-owns-album:_hce_ss_al's "id"))
+      <div class="hce-rx-product">
+        (print:'<div class="hce-ss-stage hce-ss-tape" data-item="' + _hce_ss_al's "id" + '" data-cover="' + (cond:_hce_ss_cover is "", "", "img/" + _hce_ss_cover) + '" data-artist="' + (str-replaced:'"', "", _hce_ss_al's "artist") + '" data-title="' + (str-replaced:'"', "", _hce_ss_al's "title") + '" data-type="' + (safeget:_hce_ss_al,"release type","string","Album") + '"></div>')
+        <div class="hce-rx-leaflet">
+          <span class="hce-rx-eyebrow">Camelot Music · (print:(safeget:_hce_ss_al,"release type","string","Album")) · (print:(safeget:_hce_ss_al,"format","string","High-fidelity cassette"))</span>
+          <h1>(print:_hce_ss_al's "title")<sup>(print:_hce_ss_al's "artist")</sup></h1>
+          <div class="hce-rx-price">(if:_hce_ss_owned)[<b>In your collection</b><span>Play it on the SC-30.</span>](else:)[<b>(currency:_hce_ss_al's "price")</b><span>Camelot's price</span>]</div>
+          (if:(safeget:_hce_ss_al,"store blurb","string","") is not "")[<p class="hce-ss-blurb"><b>Camelot says</b>(print:_hce_ss_al's "store blurb")</p>]
+          (if:(safeget:_hce_ss_al,"description","string","") is not "")[<p class="hce-rx-desc">(print:_hce_ss_al's "description")</p>]
+          (set:_hce_ss_genres2 to (safeget:_hce_ss_al,"genres","array",(a:)))
+          (if:(length of _hce_ss_genres2) > 0)[<p class="hce-rx-desc hce-rx-muted">(print:(joined:" · ", ..._hce_ss_genres2))</p>]
+          <h2>Tracks</h2>
+          <ol class="hce-ss-tracks">
+          (for: each _hce_ss_t, ...(safeget:_hce_ss_al,"tracks","array",(a:)))[
+            (set:_hce_ss_tid to (safeget:_hce_ss_t,"id","string",""))
+            (set:_hce_ss_dur to (safeget:_hce_ss_t,"sample duration","num",0))
+            (print:'<li><span>' + (safeget:_hce_ss_t,"title","string","Track") + '</span>' + (cond:_hce_ss_dur > 0 and _hce_ss_tid is not "", '<button type="button" class="hce-ss-preview u666-scs-preview" data-u666-scs-preview-album="' + _hce_ss_al's "id" + '" data-u666-scs-preview-track="' + _hce_ss_tid + '">▶ Preview</button>', '') + '</li>')
+          ]
+          </ol>
+          <div class="hce-rx-buy">|hcessbuy>[(display:"hce stereo buy")]</div>
+          <div class="hce-rx-actions">(link-repeat:"◀ Back to the shop")[(replace:?hcess)[(display:"hce stereo shop")]]</div>
+        </div>
+      </div>
+    ]
+  ]
+}
+
+:: hce stereo buy
+{
+  (set:_hce_shop to "Summer City Stereo")(display:"hce basket total")
+  (set:_hce_ss_lines to (a:))(if:$hce_basket contains _hce_shop)[(set:_hce_ss_lines to $hce_basket's (_hce_shop))]
+  (set:_hce_ss_have to (length of (find: _l where _l's "id" is $hce_ss_pick, ..._hce_ss_lines)))
+  (if:$hce_ss_pick is "sc30")[
+    (set:_hce_ss_have30 to false)
+    (if:(datatype:$u666_pm_device) is datamap)[(if:(safeget:$u666_pm_device,"owned","bool",false))[(set:_hce_ss_have30 to true)]]
+    (if:_hce_ss_have30)[<span class="hce-rx-muted">Already yours. One deck is plenty.</span>]
+    (else-if:_hce_ss_have > 0)[<span class="hce-rx-added">In your basket.</span> (link-repeat:"View basket")[(replace:?hcess)[(display:"hce stereo basket")]]]
+    (else:)[
+      (link-repeat:"Add to basket")[
+        (set:_hce_kind to "sc30")(set:_hce_id to "sc30")(set:_hce_label to "Realistic SC-30 Personal Stereo")(set:_hce_qty to 1)(set:_hce_price to 75)
+        (display:"hce basket add")(display:"hce stereo refresh nav")
+        (replace:?hcessbuy)[<span class="hce-rx-added">Added to basket.</span> (link-repeat:"View basket")[(replace:?hcess)[(display:"hce stereo basket")]]]
+      ]
+    ]
+  ](else:)[
+    (set:_hce_ss_al to (u666-pm-album:$hce_ss_pick))
+    (if:(u666-pm-owns-album:$hce_ss_pick))[<span class="hce-rx-muted">In your collection already.</span>]
+    (else-if:_hce_ss_have > 0)[<span class="hce-rx-added">In your basket.</span> (link-repeat:"View basket")[(replace:?hcess)[(display:"hce stereo basket")]]]
+    (else:)[
+      (link-repeat:"Add to basket")[
+        (set:_hce_kind to "album")(set:_hce_id to _hce_ss_al's "id")(set:_hce_label to _hce_ss_al's "artist" + ", " + _hce_ss_al's "title")(set:_hce_qty to 1)(set:_hce_price to _hce_ss_al's "price")
+        (display:"hce basket add")(display:"hce stereo refresh nav")
+        (replace:?hcessbuy)[<span class="hce-rx-added">Added to basket.</span> (link-repeat:"View basket")[(replace:?hcess)[(display:"hce stereo basket")]]]
+      ]
+    ]
+  ]
+}
+
+:: hce stereo basket
+{
+  (set:_hce_shop to "Summer City Stereo")(display:"hce basket total")
+  <h3 class="hce-rx-h">Your basket</h3>
+  (if:_hce_count is 0)[
+    <p class="hce-rx-muted">Nothing in it yet.</p>
+    <div class="hce-rx-actions">(link-repeat:"Back to the shop")[(replace:?hcess)[(display:"hce stereo shop")]]</div>
+  ](else:)[
+    <table class="hce-rx-table">
+    (for: each _hce_line, ...($hce_basket's (_hce_shop)))[
+      <tr><td>(print:_hce_line's "qty") x (print:_hce_line's "label")</td><td class="num">(currency:_hce_line's "price" * _hce_line's "qty")</td><td>(link-repeat:"Remove")[(set:_hce_kind to _hce_line's "kind")(set:_hce_id to _hce_line's "id")(display:"hce basket remove")(display:"hce stereo refresh nav")(replace:?hcess)[(display:"hce stereo basket")]]</td></tr>
+    ]
+    <tr class="sum"><td>Subtotal</td><td class="num">(currency:_hce_sub)</td><td></td></tr>
+    <tr class="sum"><td>X-Press delivery, tomorrow morning</td><td class="num">(if:_hce_fee is 0)[Free](else:)[(currency:_hce_fee)]</td><td></td></tr>
+    <tr class="total"><td>Total</td><td class="num">(currency:_hce_total)</td><td></td></tr>
+    </table>
+    <div class="hce-rx-actions">
+      (link-repeat:"Place order")[
+        (display:"hce checkout")
+        (set:_hce_paid to _hce_total)
+        (display:"hce stereo refresh nav")
+        (replace:?hcess)[
+          (if:_hce_result is "ok")[<h3 class="hce-rx-h">Order placed</h3><p>Paid (currency:_hce_paid). Camelot is shrink-wrapping it, badly. At your door tomorrow morning.</p><div class="hce-rx-actions">(link-repeat:"Orders")[(replace:?hcess)[(display:"hce stereo orders")]] (link-repeat:"Back to the shop")[(replace:?hcess)[(display:"hce stereo shop")]]</div>]
+          (else-if:_hce_result is "poor")[<h3 class="hce-rx-h">Card declined</h3><p>You have (currency:(money:)) and the order is (currency:_hce_paid).</p><div class="hce-rx-actions">(link-repeat:"Back to basket")[(replace:?hcess)[(display:"hce stereo basket")]]</div>]
+          (else:)[(display:"hce stereo basket")]
+        ]
+      ]
+      (link-repeat:"Keep shopping")[(replace:?hcess)[(display:"hce stereo shop")]]
+    </div>
+  ]
+}
+
+:: hce stereo orders
+{
+  (display:"hce shop ensure")
+  <h3 class="hce-rx-h">Your orders</h3>
+  (set:_hce_mine to (find: _o where _o's "shop" is "Summer City Stereo", ...$hce_orders))
+  (if:(length of _hce_mine) is 0)[<p class="hce-rx-muted">No orders yet.</p>]
+  (for: each _hce_o, ...(reversed:..._hce_mine))[
+    <div class="hce-rx-order">
+      <span class="id">(print:_hce_o's "id")</span>
+      <span class="when">Ordered day (print:_hce_o's "day")</span>
+      (print:'<span class="status ' + _hce_o's "status" + '">' + (cond:_hce_o's "status" is "delivered", "Delivered day " + (text:_hce_o's "due"), "Arrives tomorrow morning") + '</span>')
+      <span class="lines">(for: each _hce_line, ...(_hce_o's "items"))[(print:_hce_line's "qty") x (print:_hce_line's "label")(nl:1)]</span>
+      <span class="total">(currency:_hce_o's "total")</span>
+    </div>
+  ]
+  <div class="hce-rx-actions">(link-repeat:"Back to the shop")[(replace:?hcess)[(display:"hce stereo shop")]]</div>
+}

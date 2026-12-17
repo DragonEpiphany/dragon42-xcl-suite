@@ -1,0 +1,2758 @@
+:: bfh notes
+{
+<!-- GENERATED clone of the base morning-home (chores.twee + breakfast/laundry subset), prefixed
+     "bfh " (boyfriend home). Return idioms + copy-set cross-refs rewired to the bfh copies; shared
+     systems (advance time, masturbate, use computer, makeup/nails/hair/mirror, refresh stats,
+     the $advance_morning_time clock, morningclockwidget) still point at base. FAMILY CALLS ARE
+     STILL PRESENT and must be hand-stripped (stepsis/stepdad location description, family option
+     links, stepdad chores/breakfast reactions, the Alexia/Bruce peek interrupts, morning npc tick).
+     Then wire the partner + entry. NOT YET WIRED / NOT SHIPPED. -->
+}
+:: bfh morning home reset
+{
+(set:
+	$morning_home_active to false,
+	$morning_chore_mode to false,
+	$morning_clock to 0,
+	$morning_clock_start to 420,
+	$morning_clock_end to 120,
+	$current_clock to 420,
+	$morning_actions_done to (a:),
+	$morning_return_location to "Your Bedroom",
+	$morning_prev_location to 0,
+	$morning_chore_rooms_start to 0,
+	$morning_chore_rooms_cleaned to 0,
+	$morning_chore_mess_start to 0,
+	$last_ambience to "",
+	$morning_home_entry to "none"
+)
+}
+
+:: bfh morning home params
+{
+(set:$location_name to "Your House")
+(set:$location_params to (dm:
+	"name","Your House",
+	"changing location name","your bedroom",
+	"changing location pic","places/home/bedroom/bedroom 2.mp4",
+	"bj location name","your bedroom",
+	"bj location pic","places/home/bedroom/bedroom 1.mp4",
+	"location refresh","location and time and inventory",
+	"tags",(a:"clean","indoors","home"),
+	"ambience","morning",
+	"pause screen option","Your Bedroom",
+	"home","bfh house chores location post change",
+	"home option","Bedroom"
+))
+}
+
+<!-- Keep the family invisible at his place. Parking them "away" BACKFIRES: the base `morning npc tick`
+     (fired by $advance_morning_time on every move/chore/shower) treats an off-pool location as invalid
+     and snaps them back into a real room. Instead we park them in their OWN rooms, which ARE in the tick's
+     valid pool but are NOT in the his-place nav, and flag stepsis as done-moving so the tick leaves her be.
+     Stepdad's pool is {Office, Master Bedroom}; neither is reachable here, so he stays put too. -->
+:: bfh suppress family
+{
+(if:$stepsis is a datamap)[
+	(set:$stepsis's "morning location" to "Alexia's Bedroom")
+	(set:$stepsis's "morning activity" to "none")
+	(set:$stepsis's "morning locations visited" to (a:"Alexia's Bedroom","Lounge"))
+	(set:$stepsis's "morning next move" to 99999)
+]
+(if:$stepdad is a datamap)[
+	(set:$stepdad's "morning location" to "Master Bedroom")
+	(set:$stepdad's "morning activity" to "none")
+]
+}
+
+:: bfh morning home start
+{
+(display:"bfh suppress family")
+(unless:$morning_home_active is true)[
+	(set:$morning_home_active to true)
+	(set:$morning_chore_mode to false)
+	(set:$morning_clock to 0)
+	(set:$morning_clock_start to 420)
+	(set:$morning_clock_end to 120)
+	(set:$current_clock to 420)
+	(set:$morning_actions_done to (a:))
+	(set:$morning_prev_location to 0)
+	(set:$morning_chore_rooms_start to 0)
+	(set:$morning_chore_rooms_cleaned to 0)
+	(set:$morning_chore_mess_start to 0)
+	(set:$morning_home_entry to $current_activity)
+	(if:$current_location is 0 or $current_location is "Your House")[(set:$current_location to "Your Bedroom")]
+	(display:"bfh chores tracks")
+]
+(display:"bfh morning home params")
+(display:"bfh morning ambience")
+}
+
+:: bfh Free morning
+{
+(set:$current_activity to "bfh Free morning")
+(display:"bfh morning home start")
+(set:$morning_chore_mode to false)
+(set:$current_location to "Your Bedroom")
+(screen:[],"bfh house chores location")
+}
+
+:: bfh morning home sidebar
+{
+(replace:?right_post_options)[{
+		(morningclockwidget:)
+		(if:$morning_chore_mode is true)[
+			<div><mark>
+				(if:length of $messy_rooms > 0)[
+					Rooms to (color:"CornflowerBlue")[clean]: (print:length of $messy_rooms)
+				](else:)[
+					Cleaning complete!
+				]
+			</mark></div>
+			(if:length of $messy_rooms < 1)[
+				(color:"Bisque")[(link:"Finish chores")[(cs:"bfh Do chores finish")]]
+			]
+			](else:)[
+				(if:length of $messy_rooms > 0)[
+					(color:"Bisque")[(link:"Do chores")[(cs:"bfh morning chores init")]]
+				]
+				(color:"Bisque")[(link:"End morning")[($notification_still:"Have a great day!")(defer:)[(cs:"bfh morning home end")]]]
+			]
+	}]
+}
+
+:: bfh morning home shower sidebar
+{
+	(replace:?right_post_options)[{
+		(morningclockwidget:)
+		(if:$morning_chore_mode is true)[
+			<div><mark>
+				(if:length of $messy_rooms > 0)[
+					Rooms to (color:"CornflowerBlue")[clean]: (print:length of $messy_rooms)
+				](else:)[
+					Cleaning complete!
+				]
+			</mark></div>
+		]
+	}]
+}
+
+:: bfh morning home end
+{
+($notification:(twirl:"Morning wraps up.","You call it a morning.","You move on with your day."))
+(set:$morning_home_active to false)
+(set:$morning_chore_mode to false)
+(display:"advance time")
+}
+
+:: bfh morning home time up
+{
+(set:$morning_home_active to false)
+(set:$morning_chore_mode to false)
+(set:$morning_clock to $morning_clock_end)
+(set:$current_clock to $morning_clock_start + $morning_clock_end)
+(if:$current_location is 0)[
+	(set:$current_location to "Your House")
+]
+(if:$current_location is "")[
+	(set:$current_location to "Your House")
+]
+(set:$location_name to "Your House")
+(screen:"bfh morning home time up sidebar","bfh morning home time up screen")
+}
+
+:: bfh morning home time up sidebar
+{
+(display:"location and time")
+(replace:?right_post_options)[{
+	(morningclockwidget:)
+	<div><mark>Morning ends at 9:00 AM.</mark></div>
+}]
+}
+
+:: bfh morning home time up screen
+{
+(set:_bpv_next_morning_line to "Time to move on to the daytime slot.")
+($play:"ambience","morning")
+($format:[
+	The clock hits 9:00 AM before you can squeeze anything else out of the morning.
+	(print:_bpv_next_morning_line)
+])
+<div class='options'>(link:"Continue")[(display:"advance time")]</div>
+}
+
+:: bfh morning home post shower
+{
+(set:$current_location to "Your Bathroom")
+(unless:$morning_actions_done contains "shower")[(set:$morning_actions_done to it + (a:"shower"))]
+(if:$morning_home_active is true and not ($time_events contains "shower advanced"))[
+	(set:$time_events to it + (a:"shower advanced"))
+	($advance_morning_time:20)
+]
+(display:"bfh morning home post shower outfit")
+(if:$morning_home_active is true)[(screen:[],"bfh house chores location")]
+}
+
+:: bfh morning home post shower outfit
+{
+(if:$morning_home_active is true)[
+	(if:(is_nude:))[
+		(set:_bpv_post_shower_dressed to false)
+		(if:(is_fem:))[
+			(if:(outfitplan:"pick current"))[
+				(display:"wear clothes")
+				(set:_bpv_post_shower_dressed to true)
+				($notification_still:"You get dressed into today's planned outfit.")
+			]
+		]
+		(if:_bpv_post_shower_dressed is false)[
+			(unless:$outside_outfit is "sleep naked")[
+				(unless:$outside_outfit is 0)[
+					(display:"wear clothes")
+					($notification_still:"You get dressed back into your morning outfit.")
+				]
+			]
+		]
+	]
+]
+}
+
+:: bfh morning home post makeup
+{
+<!-- Restore the flag we parked off in the makeup option so the shell keeps behaving as morning. -->
+(set:$morning_home_active to true)
+(set:$current_location to "Your Bathroom")
+(unless:$morning_actions_done contains "makeup")[(set:$morning_actions_done to it + (a:"makeup"))]
+($advance_morning_time:(cond:
+	(get_makeup:) >= 8,5,
+	(get_makeup:) >= 6,10,
+	(get_makeup:) >= 4,15,
+	30
+))
+(if:$morning_actions_done contains "shower")[
+	(display:"bfh morning home post shower outfit")
+]
+(if:$morning_home_active is true)[(screen:[],"bfh house chores location")]
+}
+
+:: bfh home bathroom makeup option
+{
+(set:_bpv_makeup_bathroom_blocked to false)
+(if:false)[
+	(if:$stepsis's "morning activity" is "post mast shower")[
+		(set:_bpv_makeup_bathroom_blocked to true)
+	]
+]
+(if:_bpv_makeup_bathroom_blocked is false)[
+	(if:$current_location is "Your Bathroom")[
+		(if:(is_fem:))[
+			(if:$morning_home_active is true)[
+				<!-- Base 'Do your makeup' force-resets $after_makeup to its OWN post-makeup passage whenever
+				     $morning_home_active is true, which bounces us to the base house. Park the flag off for the
+				     makeup call so our $after_makeup survives; the bfh post-makeup passage restores it to true. -->
+				(link:"Do your makeup")[(set:$morning_home_active to false)(set:$after_makeup to "bfh morning home post makeup")(cs:"Do your makeup")]
+			](else:)[
+				(if:(makeup:"not wearing"))[
+					(if:$global_events contains "makeup")[
+						(if:not ($morning_actions_done contains "makeup"))[
+							(link:"Do your makeup")[(set:$after_makeup to "bfh house chores location post makeup")(cs:"Do your makeup")]
+						]
+					]
+				]
+			]
+		]
+	]
+	]
+}
+
+:: bfh home nails option
+{
+(if:$morning_home_active is true)[
+	(if:(a:"Your Bedroom","Your Bathroom") contains $current_location)[
+		(if:(nailsavailable:))[
+			(if:(presentation-active:))[
+				(if:$character's "temp pill" is not "true")[
+					(if:not ($morning_actions_done contains "nails"))[
+						(link:"Do your nails")[
+							(set:$nails_return to "bfh house chores location")
+							(set:$nails_surface to "choice")
+							(cs:"do nails at home","nostop")
+						]
+					]
+				]
+			]
+		]
+	]
+]
+}
+
+:: bfh morning home post laundry
+{
+(set:$current_location to "Laundry Room")
+(unless:$morning_actions_done contains "laundry")[(set:$morning_actions_done to it + (a:"laundry"))]
+($advance_morning_time:25)
+(if:$morning_home_active is true)[(screen:[],"bfh house chores location")]
+}
+
+:: bfh morning npc tick [nocollapse]
+<!-- No family at his place: the roaming tick is a no-op so nobody gets re-placed into your rooms. -->
+
+:: bfh Do chores
+{
+(cs:"bfh morning chores init")
+}
+
+:: bfh morning chores init
+{
+(if:$morning_actions_done contains "chores")[
+	(set:$morning_chore_mode to false)
+	(if:$morning_home_active is true)[
+		(cs:"bfh house chores location post change")
+	](else:)[
+		(cs:"bfh morning home time up")
+	]
+	(stop:)
+]
+(display:"bfh morning home start")
+(set:$morning_chore_mode to true)
+(set:$morning_chore_rooms_start to length of $messy_rooms)
+(set:$morning_chore_rooms_cleaned to 0)
+(set:$morning_chore_mess_start to $mess)
+(set:$current_location to "Living Room")
+(screen:[], "bfh house chores location")
+}
+
+:: bfh morning chores return
+{
+(set:$morning_chore_mode to false)
+(unless:$morning_actions_done contains "chores")[(set:$morning_actions_done to it + (a:"chores"))]
+(if:$morning_return_location is 0)[
+	(set:$current_location to "Living Room")
+](else:)[
+	(set:$current_location to $morning_return_location)
+]
+(screen:[], "bfh house chores location")
+}
+
+:: bfh morning ambience [nocollapse]
+<!-- nocollapse: hot functional audio micro-passage; keep brace-free so X-Lowe skips render-time whitespace collapse. -->
+(set:$ambience to (cond:$is_raining,"morning rain ambience","morning"))(display:"play ambience")
+
+:: bfh chores tracks
+{
+(display:"bfh house dirty rooms")
+(newtrack:'morning office','aud/ambience/house/morning office.mp3')
+(newtrack:'open fridge','aud/se/open fridge.mp3')
+(newtrack:'bubba zipple tv','aud/se/bubba zipple tv spot.mp3')
+(newtrack:'morning tv 1','aud/ambience/house/morning tv 1.mp3')
+(newtrack:'morning tv 2','aud/ambience/house/morning tv 2.mp3')
+(newtrack:'morning tv 3','aud/ambience/house/morning tv 3.mp3')
+(newtrack:'morning tv 4','aud/ambience/house/morning tv 4.mp3')
+(newtrack:'morning tv 5','aud/ambience/house/morning tv 5.mp3')
+(newtrack:'morning tv 6','aud/ambience/house/morning tv 6.mp3')
+(newtrack:'morning tv 7','aud/ambience/house/morning tv 7.mp3')
+(newtrack:'morning tv 8','aud/ambience/house/morning tv 8.mp3')
+(newtrack:'morning tv 9','aud/ambience/house/morning tv 9.mp3')
+(newtrack:'morning tv 10','aud/ambience/house/morning tv 10.mp3')
+(newtrack:'morning tv 11','aud/ambience/house/morning tv 11.mp3')
+(newtrack:'morning tv 12','aud/ambience/house/morning tv 12.mp3')
+(newtrack:'shower muffled','aud/ambience/house/shower muffled.mp3')
+(newtrack:'overheard masturbation','aud/ambience/house/stepsis/overheard masturbation.mp3')
+(newtrack:'overheard purple masturbation','aud/ambience/house/stepsis/overheard purple masturbation.mp3')
+(newtrack:'purple masturbation','aud/ambience/house/stepsis/purple masturbation.mp3')
+(newtrack:'purple orgasm 1','aud/ambience/house/stepsis/purple orgasm 1.mp3')
+(newtrack:'purple orgasm 2','aud/ambience/house/stepsis/purple orgasm 2.mp3')
+(newtrack:'purple orgasm muffled','aud/ambience/house/stepsis/purple orgasm muffled.mp3')
+(newtrack:'masturbation','aud/ambience/house/stepsis/masturbation.mp3')
+(newtrack:'dishes','aud/ambience/house/chores/dishes.mp3')
+(newtrack:'folding','aud/ambience/house/chores/folding.mp3')
+(newtrack:'mopping','aud/ambience/house/chores/mopping.mp3')
+(newtrack:'vacuuming','aud/ambience/house/chores/vacuuming.mp3')
+(newtrack:'wiping','aud/ambience/house/chores/wiping.mp3')
+
+(newtrack:'up stairs','aud/ambience/house/chores/up stairs.mp3')
+(newtrack:'down stairs','aud/ambience/house/chores/down stairs.mp3')
+(newtrack:'sheets','aud/ambience/house/chores/sheets.mp3')
+(newtrack:'scrubbing','aud/ambience/house/chores/scrubbing.mp3')
+}
+
+:: bfh chores image
+{
+(if:$character's "gender" is "male")[
+	(display:"bfh chores image " + $character's "id")
+	(pic:"scenes/generic/chores/cleaning/" + $img + ".jpg")
+	(if:$request is "chores" or $mess > 4)[
+		(set:$reward to (twirl:35,25,30))
+	](else:)[
+		(set:$reward to (twirl:10,15,10))
+	]
+](else:)[
+	(display:"bfh chores image 2 " + $character's "id")
+	(if:$request is "chores" or $mess > 4)[
+		(set:$reward to (twirl:30,35,45))
+	](else:)[
+		(set:$reward to (twirl:15,25,20))
+	]
+	(set:_bpv_chores_outfit_used to ($used_outfit_check:(safeget:"outfit","id")))
+	(if:_bpv_chores_outfit_used is false)[
+		(if:(checkdm:$outfit,"tags","contains","chores"))[
+			(set:$reward to it + (twirl:5,10))
+		]
+	]
+]
+}
+
+:: bfh chores image alina
+{(set:$img to (twirl:"chores light 1","chores light 2","chores light 3","chores light 4","chores 1"))}
+
+:: bfh chores image cassidy [nocollapse]
+<!-- nocollapse: hot functional Cassidy image selector; keep brace-free so X-Lowe skips render-time whitespace collapse. -->
+(set:$img to (twirl:"chores dark 1","chores dark 2","chores 1"))
+
+:: bfh chores image ella
+{(set:$img to (twirl:"chores light 1","chores light 2","chores light 3","chores light 4","chores 1"))}
+
+:: bfh chores image jade
+{(set:$img to (twirl:"chores light 1","chores light 2","chores light 3","chores light 4","chores 1"))}
+
+:: bfh chores image jia
+{(set:$img to (twirl:"chores light 1","chores light 2","chores light 3","chores light 4","chores 1"))}
+
+:: bfh chores image lana
+{(set:$img to (twirl:"chores light 1","chores light 2","chores light 3","chores light 4","chores 1"))}
+
+:: bfh chores image liya
+{(set:$img to (twirl:"chores light 1","chores light 2","chores light 3","chores light 4","chores 1"))}
+
+:: bfh chores image mia
+{(set:$img to (twirl:"chores light 1","chores light 2","chores light 3","chores light 4","chores 1"))}
+
+:: bfh chores image rae
+{(set:$img to (twirl:"chores light 1","chores light 2","chores light 3","chores light 4","chores 1"))}
+
+:: bfh chores image scarlit
+{(set:$img to (twirl:"chores dark 1","chores dark 2","chores 1"))}
+
+:: bfh chores image 2 alina
+{(vid:"scenes/characters/" + $character's "id" + "/chores/cleaning.mp4")}
+
+:: bfh chores image 2 cassidy [nocollapse]
+<!-- nocollapse: hot functional Cassidy media micro-passage; keep brace-free so X-Lowe skips render-time whitespace collapse. -->
+(vid:"scenes/characters/" + $character's "id" + "/chores/cleaning.mp4")
+
+:: bfh chores image 2 ella
+{(vid:"scenes/characters/" + $character's "id" + "/chores/cleaning.mp4")}
+
+:: bfh chores image 2 jade
+{(vid:"scenes/characters/" + $character's "id" + "/chores/cleaning.mp4")}
+
+:: bfh chores image 2 jia
+{(vid:"scenes/characters/" + $character's "id" + "/chores/cleaning.mp4")}
+
+:: bfh chores image 2 lana
+{(vid:"scenes/characters/" + $character's "id" + "/chores/cleaning.mp4")}
+
+:: bfh chores image 2 liya
+{(if:(twist:1,2) is 1)[(vid:"scenes/characters/" + $character's "id" + "/chores/cleaning tall.mp4","right")]}
+
+:: bfh chores image 2 mia
+{(vid:"scenes/characters/" + $character's "id" + "/chores/cleaning.mp4")}
+
+:: bfh chores image 2 rae
+{(vid:"scenes/characters/" + $character's "id" + "/chores/cleaning.mp4")}
+
+:: bfh chores image 2 scarlit
+{(vid:"scenes/characters/" + $character's "id" + "/chores/cleaning.mp4")}
+
+:: bfh watch tv
+{
+(set:$current_location to "Living Room")
+(newtrack:'morning tv 1','aud/ambience/house/morning tv 1.mp3')($play:"sound","morning tv 1")
+<!-- Each 20-min segment charges morning time first; if that empties the budget, $advance_morning_time
+     auto-fires the time-up screen, so we only render the TV when the morning is still going. -->
+($advance_morning_time:20)
+(if:$morning_home_active is true and $morning_clock < $morning_clock_end)[
+	<!-- Pick a channel. Global (not a temp) so the screen hooks can read it. -->
+	(set:$fp_tv_show to (either:
+		(dm:"ch","📺 Morning news","desc","A perky anchor runs through Summer City headlines: a ribbon-cutting at the Monarch, a snarl on the strip, weather warm and clear. You half-listen, coffee going cold."),
+		(dm:"ch","🍳 Daytime cooking","desc","A chef in a spotless kitchen debones something with terrifying confidence. You will never do this, but it's oddly soothing to watch."),
+		(dm:"ch","💋 Trashy talk show","desc","Two guests are screaming about a paternity result while the audience bays for blood. It's awful. You can't look away."),
+		(dm:"ch","🎬 An old movie","desc","Some black-and-white romance you've caught the middle of. You don't know the plot and it doesn't matter, the light's nice and the couch is soft."),
+		(dm:"ch","🛍 Shopping channel","desc","A woman is very excited about a set of nesting pans. For a dangerous moment, so are you."),
+		(dm:"ch","🏟 Sports highlights","desc","Men in bright shirts run at each other while a commentator loses his mind. You don't follow it, but the energy is nice with breakfast.")
+	))
+	(screen:"location and time",[{
+		[(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+		[
+			<h3>(print:$fp_tv_show's "ch")</h3>
+			(print:$fp_tv_show's "desc")(nl:2)
+			<small>You've got the place to yourself and nowhere to be for a bit.</small>
+		]<text|
+		[<div class='options'>
+			(link:"Keep watching (20 min)")[(cs:"bfh watch tv")]
+			(link:"Turn it off")[(set:$current_location to "Living Room")(screen:[],"bfh house chores location")]
+		</div>]<options|
+	}])
+]
+}
+
+<!-- The his-place computer is now a full clone of the base computer (frontpage-computer-clone.twee):
+     :: bfh use computer + its sub-apps, returning to the his-place shell. -->
+
+<!-- Morning-activity entry wrappers: when you pick Shower / Make breakfast as your MORNING slot while
+     moved in, jump straight to the cloned action (not the wake screen). They stand up the morning
+     context first so the action returns cleanly into the bfh shell. -->
+:: bfh morning shower
+{(display:"bfh morning home start")(set:$current_location to "Your Bathroom")(cs:"bfh Shower")}
+
+:: bfh morning breakfast
+{(display:"bfh morning home start")(set:$current_location to "Kitchen")(cs:"bfh make breakfast menu")}
+
+<!-- Do chores as the morning slot: stand up the morning FIRST (clears stale $morning_actions_done and sets
+     the home active) so `bfh morning chores init` doesn't short-circuit on yesterday's state. -->
+:: bfh morning chores
+{(display:"bfh morning home start")(cs:"bfh morning chores init")}
+
+:: bfh watch tv morning announcement
+{
+(newtrack:'weather','aud/ambience/house/weather.mp3')($play:"sound","weather")
+(replace:?text)[(print:$summer_city's "morningAnnouncement")(set:$time_events to it + (a:"morning announcement"))(display:"bfh house chores location options")]
+}
+
+:: bfh house chores location options
+{(display:"bfh suppress family")(if:$frontpage is a datamap and $frontpage's "residence" is not "home" and $fp_chore_request_day is $day and $fp_chore_request_done is false)[<div class='options'><mark>🧹 (display:"frontpage chore request text")</mark></div>]
+	(set:_bpv_stepdad_cum_breakfast_pending_here to false)
+	(if:$time_events contains "stepdad cum breakfast invited")[
+		(if:not ($time_events contains "stepdad cum breakfast"))[
+			(if:false)[
+				(set:_bpv_stepdad_cum_breakfast_pending_here to true)
+			]
+		]
+	]
+	(if:$morning_home_active is true)[
+		(if:_bpv_stepdad_cum_breakfast_pending_here is false)[
+			(display:"bfh morning home sidebar")
+		]
+		(if:$morning_clock >= $morning_clock_end)[
+			<mark>You're out of morning time.</mark>
+			<div class='options'>(if:$morning_chore_mode is true)[
+				(link:"Wrap up chores")[(cs:"bfh Do chores partial finish")]
+			](else:)[
+				(link:"Continue")[(cs:"bfh morning home time up")]
+			]</div>
+			(stop:)
+		]
+	](else:)[
+		(replace:?right_post_options)[{
+			<div class="options">
+				<mark>
+					(if:length of $messy_rooms > 0)[
+						Rooms to (color:"CornflowerBlue")[clean]: (print:length of $messy_rooms)
+					](else:)[
+						Cleaning complete!
+					]
+				</mark>
+			</div>
+		}]
+	]
+	(if:_bpv_stepdad_cum_breakfast_pending_here is true)[
+		(display:"stepdad cum breakfast interrupt options")
+	](else:)[
+		(if:false and (recall:"stepdad saw xchange"))[(unless:$memory's "tags" contains "chores thought" or $time_events contains "xchange seen comment")[(if:$memory's "tags" contains "thinks spiked")[(nl:2)*He thinks I was spiked now... Should I tell him the truth? Nah, maybe better this way. At least he's being supportive in his weird, awkward dad way.*](else:)[(nl:2)*God, that talk (memory_time:$memory) was so awkward... I swear he's looking at me differently today. Keeps doing that thing where he glances up and then immediately pretends he wasn't looking.*](remember_update:"add","stepdad saw xchange","chores thought")]]
+	<div class='options'>
+			(if:(is_fem:))[
+				(if:(presentation-active:))[
+					(if:(a:"Your Bedroom","Your Bathroom","Master Bathroom","Alexia's Bedroom") contains $current_location)[
+						(link:"Use mirror")[
+							(set:$presentation_return to "bfh house chores location")
+							(cs:"look in mirror","nostop")
+						]
+					]
+				]
+			]
+			(if:$morning_home_active is true)[
+				(if:$current_location is "Your Bedroom")[
+					<!-- His-place computer: self-contained so it can't bounce to the base house shell. -->
+					(link:"Use computer")[(set:$morning_return_location to $current_location)(cs:"bfh use computer")]
+					(if:false)[<!-- morning masturbate disabled: bounces to base -->
+						(unless:$time_events contains any of (a:"masturbate","masturbate no porn","masturbate porn"))[
+							(unless:$morning_actions_done contains "masturbate")[
+								(color:"Bisque")[(link:(cond:(is_male:),"Jerk off","Masturbate"))[
+									(if:(is_male:))[
+										(if:(masc:) < 35)[
+											*You're not masculine enough to get hard without porn...*
+										](else:)[
+											(set:$masturbation_type to "morning")
+											(set:$time_events to it + (a:"masturbate"))
+											(cs:"bfh house chores location")
+										]
+									](else:)[
+										(set:$masturbation_type to "morning")
+										(set:$time_events to it + (a:"masturbate"))
+										(cs:"bfh house chores location")
+									]
+								]]
+							]
+						]
+					]
+				]
+			]
+			(if:$current_location is "Alexia's Bedroom" and (not: (false)) and (is_fem:) and not ($time_events contains "search alexia drawers"))[
+	            (display:"stepsis drawers search option")
+	        ]
+		(if:$current_location is "Living Room" and not ($time_events contains "morning announcement"))[
+			(link:"Check the Weather")
+			[(display:"bfh watch tv morning announcement")]
+		]
+		<!-- Watch TV: a repeatable morning time-sink, unique to his place (relax on the couch). -->
+		(if:$current_location is "Living Room" and $morning_home_active is true and $morning_clock < $morning_clock_end)[
+			(link:"Watch TV")[(cs:"bfh watch tv")]
+		]
+		(if:$morning_chore_mode is true and ($messy_rooms contains $current_location))[
+			(color:"CornflowerBlue")[(link:"Clean " + $current_location)[(display:"bfh house chores clean")]](nl:1)
+		]
+		(if:$morning_chore_mode is true)[
+			(if:$current_location is "Upstairs Hallway")[
+				(if:$messy_rooms contains "Alexia's Bedroom")[
+					(if:$stepsis's "morning activity" is "post purple masturbate")[
+						(color:"CornflowerBlue")[(link:"Clean Alexia's mess")[(cs:"stepsis chores purple cleanup route")]](nl:1)
+					]
+				]
+			]
+		]
+		(if:$current_location is "Kitchen" and not ($today_events contains "check fridge"))[
+			(link:"Check fridge")[(display:"check fridge")]
+		]
+			(if:$current_location is "Kitchen" and $morning_home_active is true)[
+				<!-- Hide once both have been served: ate yourself AND served stepdad. Until then, allow re-cooking even if the remaining recipient isn't currently in the house — toss-it path handles dead plates. -->
+				(set:_bpv_stepdad_cup_breakfast_pending to false)
+				(if:$time_events contains "stepdad cum breakfast invited")[
+					(if:not ($time_events contains "stepdad cum breakfast"))[
+						(set:_bpv_stepdad_cup_breakfast_pending to true)
+					]
+				]
+				(if:_bpv_stepdad_cup_breakfast_pending is false)[
+					(if:not ($time_events contains "ate breakfast") or not ($time_events contains "served breakfast stepdad"))[
+					(display:"breakfast init")(display:"fridge tier")
+					(set:_bpv_fridge_desc to (cond:
+						$fridge_tier is 4,"top shelf, fully stocked",
+					$fridge_tier is 3,"solidly stocked",
+					$fridge_tier is 2,"basics covered",
+					$fridge_tier is 1,"bare essentials",
+					"almost empty"))
+					(show_tooltip:[(link:"Make breakfast")[
+						(set:$time_events to it + (a:"made breakfast"))
+						(cs:"bfh make breakfast menu")
+					]],[Cook something for yourself or your stepdad.<br>Cooking skill: (print:(get_cooking:)).<br>Fridge: (print:_bpv_fridge_desc).])
+					]
+				]
+			]
+		(if:$current_location is "Your Bathroom" and not (false and $stepsis's "morning activity" is "post mast shower") and not ($morning_actions_done contains "shower"))[
+			(link:"Shower")[(cs:"bfh Shower")]
+		]
+		(if:$current_location is "Your Bathroom" and not (false and $stepsis's "morning activity" is "post mast shower") and (is_fem:) and (presentation-has-face-debris:"cum"))[
+			(link:"Wash up")[(display:"clear face debris")(display:"refresh portrait")]
+		]
+			(display:"bfh home bathroom makeup option")
+			(if:(a:"Your Bedroom","Your Bathroom","Master Bathroom") contains $current_location and (is_fem:) and (presentation-active:) and not ($morning_actions_done contains "hair styling"))[
+				(link:"Style your hair")[
+					(set:$hair_styling_return to "bfh house chores location")
+					(cs:"style hair at home","nostop")
+				]
+			]
+			(display:"bfh home nails option")
+			(if:$current_location is "Laundry Room")[
+				(if:$ruined_outfits is 0)[
+					(set:$ruined_outfits to (a:))
+				]
+				(set:_bpv_laundry_due_count to (smartoutfit:"laundry due count"))
+			(if:length of $ruined_outfits > 0 or _bpv_laundry_due_count > 0)[
+					(link:"Do laundry")[(cs:"bfh morning home laundry")]
+				]
+			]
+		(if:$current_location is $stepsis's "morning location")[
+			(if:not ($time_events contains "talk stepsis"))[
+				(link:"Chat with Alexia")[(if:(recall:"bruce threesome"))[ She pretends not to hear you. ](else:)[(replace:?text)[(display:"stepsis comment")(display:"bfh house chores location options")]]]
+			]
+			(if:$current_location is "Lounge" and not ($today_events contains "morning yoga") and not (recall:"bruce threesome"))[
+				(link:"Do yoga with Alexia")[(cs:"yoga with stepsis")]
+			]
+			(if:$evening_activity is "Go clubbing" and not ($time_events contains "invite stepsis clubbing"))[
+				(link:"Invite Alexia clubbing")[(replace:?text)[(display:"stepsis invite clubbing")(display:"bfh house chores location options")]]
+			]
+			]
+			(if:false)[
+				(display:"stepdad cum breakfast room link")
+				(if:not ($time_events contains "stepdad cum breakfast invited"))[
+					(if:$morning_home_active is true)[
+						(if:not ($time_events contains "talk stepdad"))[
+							(link:"Chat with " + $stepdad's name)[(replace:?text)[(display:"morning home stepdad chat")(if:$stepdad_chat_shows_options is true)[(display:"bfh house chores location options")]]]
+						]
+					]
+				]
+				(if:$evening_activity is "Go clubbing" and not ($time_events contains "invite stepdad clubbing"))[
+					(link:"Invite " + $stepdad's name + " clubbing")[(replace:?text)[(display:"stepdad invite clubbing")(display:"bfh house chores location options")]]
+				]
+			]
+
+		<!-- Boyfriend's home: one flat room list (Living Room absorbs Lounge; Phillip's Bedroom = spare). -->
+		Around the house:(nl:1)
+		<!-- During chores, messy rooms are flagged CornflowerBlue with a 🧹 so you can find each one. -->
+		(unless:$current_location is "Your Bedroom")[(if:$morning_chore_mode is true and $messy_rooms contains "Your Bedroom")[(color:"CornflowerBlue")[(link:"Bedroom 🧹")[(set:$current_location to "Your Bedroom")(cs:"bfh house chores location")]] ](else:)[(link:"Bedroom")[(set:$current_location to "Your Bedroom")(cs:"bfh house chores location")] ]]
+		(unless:$current_location is "Your Bathroom")[(if:$morning_chore_mode is true and $messy_rooms contains "Your Bathroom")[(color:"CornflowerBlue")[(link:"Bathroom 🧹")[(set:$current_location to "Your Bathroom")(cs:"bfh house chores location")]] ](else:)[(link:"Bathroom")[(set:$current_location to "Your Bathroom")(cs:"bfh house chores location")] ]]
+		(unless:$current_location is "Kitchen")[(if:$morning_chore_mode is true and $messy_rooms contains "Kitchen")[(color:"CornflowerBlue")[(link:"Kitchen 🧹")[(set:$current_location to "Kitchen")(cs:"bfh house chores location")]] ](else:)[(link:"Kitchen")[(set:$current_location to "Kitchen")(cs:"bfh house chores location")] ]]
+		(unless:$current_location is "Living Room")[(if:$morning_chore_mode is true and $messy_rooms contains "Living Room")[(color:"CornflowerBlue")[(link:"Living room 🧹")[(set:$current_location to "Living Room")(cs:"bfh house chores location")]] ](else:)[(link:"Living room")[(set:$current_location to "Living Room")(cs:"bfh house chores location")] ]]
+		(unless:$current_location is "Laundry Room")[(if:$morning_chore_mode is true and $messy_rooms contains "Laundry Room")[(color:"CornflowerBlue")[(link:"Laundry 🧹")[(set:$current_location to "Laundry Room")(cs:"bfh house chores location")]] ](else:)[(link:"Laundry")[(set:$current_location to "Laundry Room")(cs:"bfh house chores location")] ]]
+		(unless:$current_location is "Phillip's Bedroom")[(link:"Spare room")[(set:$current_location to "Phillip's Bedroom")(cs:"bfh house chores location")] ]
+		(if:$morning_chore_mode is true and (length of $messy_rooms) < 1)[(nl:1)(color:"Bisque")[(link:"Finish")[(cs:"bfh Do chores finish")]]]
+		</div>
+	(display:"hotkeys")
+	]
+}
+
+:: bfh house dirty rooms
+{
+<!-- Once chores are underway the messy set is FROZEN: never regenerate on a re-render, or cleaning
+     never converges and a phantom room lingers forever. (Family-room injection dropped; family is away.) -->
+(if:$morning_chore_mode is true)[(stop:)]
+<!-- Boyfriend's home messy-room pool: only your actual rooms. -->
+(if:$mess < 0)[(set:$messy_rooms to (a:))](else-if:$mess > 13)[(set:$messy_rooms to (a:"Living Room","Kitchen","Your Bathroom","Your Bedroom","Laundry Room"))](else:)[(set:$messy_rooms to (subarray:(twisted:"Living Room","Kitchen","Your Bathroom","Your Bedroom","Laundry Room"),1,(min:5,(ceil:($mess+2)/2))))]
+}
+
+:: bfh house chores location
+{(display:"bfh breakfast character defaults")<!-- Belt-and-suspenders: re-park the family in their own rooms on EVERY room render. -->(display:"bfh suppress family")
+(if:$morning_home_active is true)[
+	<!-- 2 minutes to move between rooms. Only charges on an actual change of $current_location;
+	     the very first room render of the morning ($morning_prev_location is 0) is free. -->
+	(if:$morning_prev_location is not 0 and $morning_prev_location is not $current_location)[($advance_morning_time:2)]
+	(if:$morning_home_active is false)[(stop:)]
+	(set:$morning_prev_location to $current_location)
+	(set:$morning_return_location to $current_location)
+]
+<!-- stepdad breakfast location lock removed: no family to move at his place. -->
+(if:not (istrack:"overheard masturbation"))[
+	(display:"bfh chores tracks")
+]
+(if:$current_location is "Alexia's Bedroom" and false and $stepsis's "morning activity" is "masturbation")[(if:($alexia_pill:"purple"))[(set:$current_location to "Upstairs Hallway")(set:$song to 0)(display:"play song")(remember:"stepsis purple cum",3,"stepsis","npc/family/stepsis/purple/masturbate cum.jpg","masturbation","came in bed")($play:"ambience","overheard purple masturbation")(pic:'places/home/upstairs.jpg')(if:(is_bim:))[($bimbo:[*omg STICKY moany noises are coming from (twirl:"Alexia's room","your big sis's bedroom") and you can FEEL the horny energy right through the WALL!! is she doing the thing?? is she doing the COCK thing??*])](else:)[(twirl:"Noises","Conspicuous sounds") are coming from (twirl:"Alexia's room","your stepsister's bedroom").]
+
+You hear wet, slick sounds. Heavy breathing. A low, frustrated groan.
+
+Your hand trembles as you press against Alexia's door. It gives an inch. Then another. (if:$messy_rooms contains "Alexia's Bedroom")[Maybe you should leave her alone, and let her clean her own room.]<div class='options'>(link:"Peek")[(unless:$stepsis's "events" contains "peeked")[(set:$stepsis's "events" to it + (a:"peeked"))](cs:"house chores purple masturbate peek 1")](link:"Give her privacy")[(set:$stepsis's "morning activity" to "post purple masturbate")(unless:$time_events contains "stepsis purple masturbate resolved")[(set:$time_events to it + (a:"stepsis purple masturbate resolved"))](set:$messy_rooms to $messy_rooms - (a:"Alexia's Bedroom"))(cs:"bfh house chores location")]</div>](else:)[(set:$current_location to "Upstairs Hallway")(set:$song to 0)(display:"play song")($play:"ambience","overheard masturbation")(pic:'places/home/upstairs.jpg')(twirl:"Noises","Conspicuous sounds") are coming from (twirl:"Alexia's room","your stepsister's bedroom"). (if:$messy_rooms contains "Alexia's Bedroom")[Maybe you should leave her alone, and let her clean her own room.]
+<div class='options'>(link:"Peek")[(unless:$stepsis's "events" contains "peeked")[(set:$stepsis's "events" to it + (a:"peeked"))](cs:"house chores masturbate peek")](link:"Give her privacy")[(set:$stepsis's "morning activity" to "none")(set:$messy_rooms to $messy_rooms - (a:"Alexia's Bedroom"))(cs:"bfh house chores location")]</div>
+]](else-if:$current_location is "Alexia's Bedroom" and false and $stepsis's "morning activity" is "bruce")[(set:$current_location to "Upstairs Hallway")(set:$song to 0)(display:"play song")(set:$scene_id to (text:($day % 3) + 4))(replacetrack:"bruce alexia muffled sex distant","aud/se/npc/stepsis/bruce/muffled " + $scene_id + " distant.mp3")(replacetrack:"bruce alexia muffled sex","aud/se/npc/stepsis/bruce/muffled " + $scene_id + ".mp3")($play:"sex loop","bruce alexia muffled sex")(pic:"places/home/upstairs.jpg")(if:$time_events contains "peeked")[*Bruce is in there with her...*($centered:[(link:"Back to the hallway.")[(set:$messy_rooms to $messy_rooms - (a:"Alexia's Bedroom"))(cs:"bfh house chores location")]])](else:)[
+(twirl:"Noises","Conspicuous sounds") are coming from (twirl:"Alexia's room","your stepsister's bedroom"). (if:$messy_rooms contains "Alexia's Bedroom")[Maybe you should leave her alone, and let her clean her own room.]
+<div class='options'>(link:"Peek")[(unless:$stepsis's "events" contains "peeked")[(set:$stepsis's "events" to it + (a:"peeked"))](cs:"house chores bruce sex peek")](link:"Give her privacy")[(set:$messy_rooms to $messy_rooms - (a:"Alexia's Bedroom"))(cs:"bfh house chores location")]</div>]
+](else:)[(display:"bfh house location picture")<image|(display:"bfh house chores location text")
+(set:$location_params's "pause screen option" to (cond:$current_location is "Your Bedroom","Plan","Your Bedroom"))
+(display:$location_params's "location refresh")
+[<!-- No family descriptions at his place: family is never "present" in this shell. -->(display:"bfh house chores location options")]<text|
+]}
+
+:: bfh house location picture
+{
+(if:not ((a:"Living Room","Kitchen","Lounge","Master Bedroom","Alexia's Bedroom","Upstairs Hallway","Phillip's Bedroom","Your Bedroom","Office","Master Bathroom","Your Bathroom","Laundry Room") contains $current_location))[
+	(set:$current_location to "Living Room")
+]
+(set:_bpv_img_arr to $current_location of (dm:
+"Living Room",(a:"living room" + (cond:$is_raining," rain","") + (cond:false," alexia","") + (cond:false," stepdad","") + ".jpg","center"),
+"Kitchen",(a:"kitchen.jpg","right"),
+"Lounge",(a:"lounge" + (cond:$is_raining," rain","") + (cond:false," alexia","") + (cond:false and ($alexia_pill:"purple")," purple","") + ".jpg",(cond:false and ($alexia_pill:"purple")," center","right")),
+"Master Bedroom",(a:"stepdad room.jpg","center"),
+"Alexia's Bedroom",(a:"stepsis room.jpg","center"),
+"Upstairs Hallway",(a:"upstairs.jpg","center"),
+"Phillip's Bedroom",(a:"stepbro room.jpg","center"),
+"Your Bedroom",(a:"bedroom/bedroom 2.mp4","center"),
+"Office",(cond:false,(a:"office stepdad.jpg","center"),(a:"office.jpg","right")),
+"Master Bathroom",(a:"master bathroom" + (cond:$is_raining," rain","") + ".jpg","left"),
+"Your Bathroom",(a:"bathroom day.jpg","center"),
+"Laundry Room",(a:"laundry.mp4","left")
+))
+(if:$current_location is "Alexia's Bedroom" and $stepsis's "morning activity" is "post purple masturbate" and $messy_rooms contains "Alexia's Bedroom")[(set:_bpv_img_arr to (a:"stepsis room messy purple.jpg","center"))]
+(media:"places/home/" + _bpv_img_arr's 1st,_bpv_img_arr's 2nd)
+}
+
+:: bfh house chores location post change
+(if:$morning_home_active is true and $morning_return_location is not 0)[(set:$current_location to $morning_return_location)](else:)[(set:$current_location to "Your Bedroom")](screen:[], "bfh house chores location")
+
+:: bfh house chores location post makeup
+(set:$current_location to "Your Bathroom")(screen:[], "bfh house chores location")
+
+
+:: bfh house chores clean
+{
+(set:$action to $current_location of (dm:
+"Living Room","Vacuuming",
+"Kitchen","Washing the dishes",
+"Lounge",(twirl:"Vacuuming","Dusting"),
+"Master Bedroom",(twirl:"Vacuuming","Dusting","Changing the sheets","Changing the sheets","Folding clothes"),
+"Alexia's Bedroom",(twirl:"Vacuuming","Dusting","Changing the sheets","Changing the sheets","Folding clothes"),
+"Phillip's Bedroom",(twirl:"Vacuuming","Dusting","Changing the sheets","Changing the sheets","Folding clothes"),
+"Your Bedroom",(twirl:"Vacuuming","Dusting","Changing the sheets","Changing the sheets","Folding clothes"),
+"Office",(twirl:"Vacuuming","Dusting","Mopping"),
+"Master Bathroom",(twirl:"Scrubbing","Mopping"),
+"Your Bathroom",(twirl:"Scrubbing","Mopping"),
+"Laundry Room",(twirl:"Vacuuming","Dusting","Mopping")
+))
+(set:$se to $action of (dm:
+"Vacuuming","vacuuming",
+"Washing the dishes","dishes",
+"Dusting","wiping",
+"Changing the sheets","sheets",
+"Folding clothes","folding",
+"Scrubbing","scrubbing",
+"Mopping","mopping"
+))(display:"play sound")(set:$chores_se to $se)
+(replace:?text)[<div class='options'><span class='shadow'>(chore:$action)</span></div>](live:1.2s)[(set:$se to $action of (dm:
+"Vacuuming","vacuuming",
+"Washing the dishes","dishes",
+"Dusting","wiping",
+"Changing the sheets","sheets",
+"Folding clothes","folding",
+"Scrubbing","scrubbing",
+"Mopping","mopping"
+))(set:$chores_se to $se)(if:$morning_chore_mode is true)[
+	(if:$messy_rooms contains $current_location)[
+		(set:$morning_chore_rooms_cleaned to $morning_chore_rooms_cleaned + 1)
+		(unless:$today_events contains "chores worked")[(set:$today_events to it + (a:"chores worked"))]
+	]
+](set:$messy_rooms to $messy_rooms - (a:$current_location))(if:$morning_home_active is true)[
+	(set:_bpv_chore_minutes to 15)
+	(if:$mess >= 14)[
+		(set:_bpv_chore_minutes to 10)
+	](else-if:$mess >= 10)[
+		(set:_bpv_chore_minutes to 12)
+	]
+	($advance_morning_time:_bpv_chore_minutes)
+](nailwear:"chores","chores-" + (text:$day) + "-" + $current_location,"hands",1)(stop:)(replace:?text)[(set:$stepdad_chore_onramp_active to false)(if:(not:$current_location is $stepsis's "morning location") and $current_location is "Alexia's Bedroom" and ("dom" of ("stepsis" of $relationships)) > (twist:1,25))[
+		(display:"stepsis chores bratty")
+	]
+	(else-if:false)[
+		(display:"stepdad watch chores")
+	]
+
+	(if:$stepdad_chore_onramp_active is not true)[
+		(if:$character's "side effects" contains "maid")[
+			(display:"chores maid arousal")
+			(remember:"aroused chores",1,"none","none","none")
+		]
+
+		(display:"bfh house chores location options")
+	]
+]
+]
+(if:$current_location is "Alexia's Bedroom" and $stepsis's "morning activity" is "post purple masturbate")[(cs:"stepsis chores purple cleanup")]
+}
+
+
+:: bfh Do chores partial finish
+{
+(if:length of $messy_rooms < 1)[
+	(display:"bfh Do chores finish")
+](else:)[
+	(set:$morning_chore_mode to false)
+	(if:$morning_home_active is false)[
+		(set:$current_location to "Your House")
+	]
+		(unless:$morning_actions_done contains "chores")[
+			(set:$morning_actions_done to it + (a:"chores"))
+		]
+		(set:$next to "bfh morning home time up")
+		($play:"ambience","morning")
+		(set:$location_name to "Your House")
+		(display:"location and time")
+	(if:(presentation-has-face-debris:"cum") and (twist:1,2) is 1)[
+		(display:"stepdad cum anger")
+	](else:)[
+		(set:_bpv_partial_rooms_total to $morning_chore_rooms_start)
+		(if:_bpv_partial_rooms_total < 1)[
+			(set:_bpv_partial_rooms_total to $morning_chore_rooms_cleaned + (length of $messy_rooms))
+		]
+		(if:_bpv_partial_rooms_total < 1)[
+			(set:_bpv_partial_rooms_total to 1)
+		]
+		(set:_bpv_partial_rooms_cleaned to (min:$morning_chore_rooms_cleaned,_bpv_partial_rooms_total))
+		(set:_bpv_partial_fraction to _bpv_partial_rooms_cleaned / _bpv_partial_rooms_total)
+		(set:_bpv_partial_mess_start to $morning_chore_mess_start)
+		(if:_bpv_partial_mess_start < 1)[
+			(set:_bpv_partial_mess_start to $mess)
+		]
+		(set:_bpv_partial_mess_reduction to (ceil:_bpv_partial_mess_start * _bpv_partial_fraction))
+		(set:$mess to (max:0,_bpv_partial_mess_start - _bpv_partial_mess_reduction))
+		(display:"bfh chores image")
+		(set:_bpv_partial_full_reward to $reward)
+		(set:_bpv_partial_reward to (floor:_bpv_partial_full_reward * _bpv_partial_fraction))
+		(if:_bpv_partial_rooms_cleaned > 0)[
+			(set:_bpv_partial_reward to (max:5,_bpv_partial_reward))
+		]
+		(set:$reward to _bpv_partial_reward)
+		($format:[
+			(if:_bpv_partial_rooms_cleaned > 0)[
+				You run out of time before the whole place is clean, but you still got (print:_bpv_partial_rooms_cleaned) of (print:_bpv_partial_rooms_total) rooms done. It's tidier than it was, and he left you (currency:$reward) for the effort.
+			](else:)[
+				You run out of time before you get any real cleaning done. The place looks much the same as when you started.
+			]
+		])
+		(if:_bpv_partial_rooms_cleaned > 0)[
+			(gain_money:$reward)
+		]
+		(set:$morning_chore_rooms_start to 0)
+		(set:$morning_chore_rooms_cleaned to 0)
+		(set:$morning_chore_mess_start to 0)
+		(if:($has_ap_mod:"compulsive cleaner mod"))[
+			(display:"action point mod trigger")
+		]
+		<div class='options'>(link:"Finish")[(live:0.1)[($notification:(twirl:"You did what you could.","Good enough for now."))(display:"bfh chores finish next")(stop:)]]</div>
+	]
+]
+}
+
+:: bfh Do chores finish
+{(set:_bpv_chores_already_finished to false)(if:$morning_actions_done contains "chores")[(set:_bpv_chores_already_finished to true)](if:_bpv_chores_already_finished is true)[(set:$morning_chore_mode to false)(if:$morning_home_active is true)[(cs:"bfh house chores location post change")](else:)[(cs:"bfh morning home time up")](stop:)](if:$morning_home_active is true)[(set:$morning_chore_mode to false)](else:)[(set:$morning_home_active to false)(set:$morning_chore_mode to false)(set:$current_location to "Your House")]($play:"ambience","morning")(set:$location_name to "Your House")(display:"location and time")(if:(presentation-has-face-debris:"cum") and (twist:1,2) is 1)[(display:"stepdad cum anger")](else:)[(unless:$morning_actions_done contains "chores")[(set:$morning_actions_done to it + (a:"chores"))](set:$morning_chore_rooms_start to 0,$morning_chore_rooms_cleaned to 0,$morning_chore_mess_start to 0)(if:$morning_home_active is true)[(set:$next to "bfh house chores location post change")](display:"bfh chores image")($format:[(if:false)[(print:$stepdad's "name") (twirl:"watches you with a smug smile on his face.","watches you work with a satisfied grin on his face.","watches you with a smirk.")(nl:2)(if:(twist:1,2) is 1)["(twirl:"What?","What is it?","Why are you watching me?")" you ask, confused.
+
+"(twirl:"No reason...","Just glad you're finally taking responsibility around here.","Just glad you're finally listening to me,") he says." ]](display:"frontpage residence partner")(set:_bpv_fin_pname to (cond:_ridx > 0 and ($frontpage's "partners"'s (_ridx))'s "name" is a string, ($frontpage's "partners"'s (_ridx))'s "name", "He"))(if:$mess > 5)[The place was a real state, but it's spotless now. (print:_bpv_fin_pname) left you (currency:$reward) on the counter for keeping the place nice.](else:)[The place looks clean and cared-for now. (print:_bpv_fin_pname) left you (currency:$reward) for the trouble.]])(set:$mess to 0)(if:(is_fem:))[(if:($used_outfit_check:(safeget:"outfit","id")))[
+<div class='options'><mark>(if:$realism_laundry is "Realism laundry: Enabled")[Wash this outfit to refresh its bonus.](else:)[Outfit used this week already, so no bonus money!]</mark></div>
+]](if:(checkdm:$outfit,"tags","contains","chores"))[(display:"current outfit used")](if:($has_ap_mod:"compulsive cleaner mod"))[(display:"action point mod trigger")]<div class='options'>(link:"Finish")[(live:0.1)[($notification:(twirl:"Good job!","Whew..."))(display:"bfh chores finish next")(stop:)]]</div>(gain_money:$reward)]}
+
+:: bfh chores finish next
+{
+<!-- If your partner asked you to tidy today, doing the chores fulfils it (affection). -->
+(display:"frontpage chore request fulfil")
+(set:_bpv_chores_outfit_scold to false)
+(unless:($frontpage is a datamap and $frontpage's "residence" is not "home") or $stepdad's events contains "sex eligible")[
+	(if:(is_fem:))[
+		(if:(datanames:$outfit) contains "id")[
+			(if:(checkdm:$outfit,"sluttiness",">",7))[
+				(if:not ($stepdad's "seen outfits" contains $outfit's "id"))[
+					(set:_bpv_chores_outfit_scold to true)
+				]
+			]
+		]
+	]
+]
+(if:_bpv_chores_outfit_scold is true)[
+	(cs:"chores outfit scold")
+](else:)[
+	(if:$morning_clock >= $morning_clock_end)[
+		(cs:"bfh morning home time up")
+	](else-if:$morning_home_active is true)[
+		(display:"bfh morning chores return")
+	](else:)[
+		(display:"advance time")
+	]
+]
+}
+
+
+:: bfh house chores location text
+{
+(set:_bpv_stepsis_bathroom_shower_blocked_today to false)(if:$today_events contains "bfh shower event")[(set:_bpv_stepsis_bathroom_shower_blocked_today to true)](if:$today_events contains "stepsis shower event")[(set:_bpv_stepsis_bathroom_shower_blocked_today to true)](if:$current_location is "Your Bathroom" and false and $stepsis's "morning activity" is "post mast shower")[($play:"ambience","shower")Alexia's in there taking a shower. You can't go in right now.](else-if:_bpv_stepsis_bathroom_shower_blocked_today is false and $current_location is "Your Bathroom" and false and ((is_male:) or ((is_fem:) and $stepsis's "xchange seen" is 0)))[($play:"ambience","shower")(if:(is_fem:) and $stepsis's "xchange seen" is 0)[(cs:"stepsis shower tease")](else-if:(is_male:))[(cs:(cond:($alexia_pill:"purple"),"stepsis purple shower encounter","stepsis shower encounter"))]](else:)[
+(set:$ambience to (cond:$is_raining,"morning rain ambience","morning"))(if:$current_location is "Living Room" or $current_location is "Kitchen")[(if:false or false)[(set:$ambience to (cond:$is_raining,"morning rain ambience","morning tv " + (text:($day % 12) + 1)))]]
+(if:$current_location is "Office" and false)[(set:$ambience to (cond:$is_raining,"morning rain ambience","morning office"))]
+(if:false and ($current_location is "Upstairs Hallway" or $current_location is "Alexia's Bedroom"))[(set:$ambience to "shower muffled")]
+(if:false and $current_location is "Your Bathroom" and not ($image is "makeup"))[(set:$ambience to "shower")]
+(if:false and $current_location is "Upstairs Hallway" and $stepsis's "morning activity" is "masturbation")[(if:($alexia_pill:"purple"))[(set:$ambience to "overheard purple masturbation")](else:)[(set:$ambience to "overheard masturbation")]]
+(if:false and $current_location is "Upstairs Hallway" and $stepsis's "morning activity" is "bruce")[(set:$scene_id to (text:($day % 3) + 4))(replacetrack:"bruce alexia muffled sex distant","aud/se/npc/stepsis/bruce/muffled " + $scene_id + " distant.mp3")($play:"sex loop","bruce alexia muffled sex distant")](else:)[($play:"sex loop",0)]
+
+(display:"play ambience")(set:$location_params's "location refresh" to "location and time and inventory")
+(if:false)[(set:$npc to (dm:"name","Alexia","img","img/npc/family/stepsis/alexia/portrait_normal.jpg"))(set:$location_params's "location refresh" to "npc screen update location")](else-if:false)[(set:$npc to (dm:"name","Your Stepdad","img","img/npc/family/stepdad/portrait_normal.jpg"))(set:$location_params's "location refresh" to "npc screen update location")]
+<!-- One short italic ambience line, ~1/3 fire rate. Skipped during chores-busy mode to avoid clutter. -->
+(if:$morning_home_active is true and $morning_chore_mode is false)[(display:"bfh home morning ambience")]]
+}
+
+
+:: bfh home morning ambience
+{
+<!--
+	One small immersive ambience beat. Fires ~1/5 of the time on room entry while Morning Home
+	is active and you're NOT in busy chores mode. Pure flavor: a smell, a sound from another room,
+	rain on the windows, birds out back, etc. Output is ALWAYS one short italic sentence so it
+	never breaks the flow of the room shell.
+
+	Pools are weighted by context:
+	  - rain ON: rain-pool gets extra weight; outside-pool drops
+	  - someone in another room: their-room-sound pool active
+	  - kitchen-adjacent after breakfast: coffee smell, frying, etc.
+	  - weekend morning: lazy-pool active (quieter neighborhood)
+	  - high temp: heat-pool (AC hum, cicadas)
+	  - low temp: cold-pool (heater click)
+
+	Writing direction:
+	  - ONE short flowing sentence per line. Never staccato.
+	  - Sensory: smell, sound, light, texture — not action.
+	  - No NPC dialogue in here; the room itself does the talking.
+	  - Avoid "you" verbs where possible. Let the world be the subject.
+-->
+
+<!-- Fire rate: roughly 1/5 of room entries. -->
+(if:(twist:1,5) is not 1)[(stop:)]
+
+<!-- ============================================================
+	Context flags.
+============================================================ -->
+(set:_bpv_room to $current_location)
+(set:_bpv_weekend to (a:"Saturday","Sunday") contains $day_of_week)
+(set:_bpv_t to (clamp:$time,1,4))
+(set:_bpv_temp to _bpv_t of $today_temp)
+(set:_bpv_storm to ((clamp:$time+1,1,4) of $today_weather) is "Thunderstorms")
+(set:_bpv_alexia_room to $stepsis's "morning location")
+(set:_bpv_dad_room to $stepdad's "morning location")
+(set:_bpv_alexia_upstairs to (a:"Alexia's Bedroom","Your Bathroom","Master Bedroom","Master Bathroom","Phillip's Bedroom","Your Bedroom","Upstairs Hallway") contains _bpv_alexia_room)
+(set:_bpv_alexia_downstairs to (a:"Living Room","Lounge") contains _bpv_alexia_room)
+(set:_bpv_dad_upstairs to (a:"Master Bedroom","Master Bathroom","Upstairs Hallway") contains _bpv_dad_room)
+(set:_bpv_dad_downstairs to (a:"Living Room","Office") contains _bpv_dad_room)
+(set:_bpv_you_upstairs to (a:"Alexia's Bedroom","Your Bathroom","Master Bedroom","Master Bathroom","Phillip's Bedroom","Your Bedroom","Upstairs Hallway") contains _bpv_room)
+
+<!-- ============================================================
+	Pool selection. We build up a "_pool" twirl call lazily by setting _bpv_pool to
+	one of the category twirls. Highest-priority context wins; otherwise fall to general.
+	(Most categories also live as their own (twirl:) so they're easy to extend per-line.)
+============================================================ -->
+
+(set:_bpv_pool to 0)
+
+<!-- ============================================================
+	PRIORITY 1: Storm. Loud, dramatic; overrides most other ambience.
+============================================================ -->
+(if:(_bpv_storm) is true and (twist:1,2) is 1)[
+	(set:_bpv_pool to (twirl:
+		"*Thunder rolls somewhere out over the ocean in a low gut-deep note.*",
+		"*The window flashes white for half a second before the rumble follows.*",
+		"*Rain hammers the glass in sideways sheets.*",
+		"*A gust slams a screen door somewhere on the block.*",
+		"*Palm fronds scrape and shudder against the side of the house.*",
+		"*The lights flicker for a second and then steady themselves.*"))
+]
+
+<!-- ============================================================
+	PRIORITY 2: Rain (non-storm).
+============================================================ -->
+(else-if:($is_raining) is true and (twist:1,2) is 1)[
+	(set:_bpv_pool to (twirl:
+		"*Rain pats against the windows in a soft irregular rhythm.*",
+		"*Water gargles down the gutter just outside the wall.*",
+		"*The light through the streaked glass has gone pale and grey.*",
+		"*The whole house smells faintly of wet pavement.*",
+		"*A car hisses past on the wet road outside.*",
+		"*Drips tick steadily from the eaves outside.*",
+		"*The rain looks settled in for the rest of the morning.*"))
+]
+
+<!-- ============================================================
+	PRIORITY 3: NPC sounds from elsewhere in the house.
+	Each one is location-and-distance aware.
+============================================================ -->
+(else-if:_bpv_alexia_room is "Alexia's Bedroom" and not (_bpv_room is "Alexia's Bedroom") and (twist:1,4) is 1)[
+	(if:_bpv_you_upstairs)[
+		(set:_bpv_pool to (twirl:
+			"*Bass thumps faintly through Alexia's bedroom door.*",
+			"*You can hear Alexia laughing at something on her phone one room over.*",
+			"*Music drifts out of Alexia's room with a familiar autotune hook.*",
+			"*Alexia's bed creaks once and then goes still.*",
+			"*A muffled \"oh my GOD\" rolls out of Alexia's room at no one in particular.*",
+			"*The hum of Alexia's vanity light is just barely audible from the hall.*"))
+	](else:)[
+		(set:_bpv_pool to (twirl:
+			"*Music thumps faintly through the ceiling from Alexia's room.*",
+			"*Footsteps cross the ceiling above as Alexia paces around her room.*",
+			"*A muffled cackle filters down through the floor from upstairs.*",
+			"*The bass line of one of Alexia's songs bleeds through the joists.*",
+			"*Something thumps in Alexia's room and a giggle follows a beat later.*"))
+	]
+]
+(else-if:_bpv_alexia_room is "Your Bathroom" and not (_bpv_room is "Your Bathroom") and (twist:1,4) is 1)[
+	(if:_bpv_you_upstairs)[
+		(set:_bpv_pool to (twirl:
+			"*Water runs in the bathroom down the hall where Alexia is getting ready.*",
+			"*The hairdryer whines on the other side of the bathroom door.*",
+			"*You can hear Alexia humming over the shower spray.*",
+			"*A bottle clatters in the bathroom and Alexia mutters something under her breath.*"))
+	](else:)[
+		(set:_bpv_pool to (twirl:
+			"*The shower is running upstairs.*",
+			"*Pipes tick in the wall as someone showers upstairs.*",
+			"*The hairdryer whines faintly from upstairs.*"))
+	]
+]
+(else-if:_bpv_dad_room is "Living Room" and not (_bpv_room is "Living Room") and (twist:1,4) is 1)[
+	(if:_bpv_you_upstairs)[
+		(set:_bpv_pool to (twirl:
+			"*The living room TV burbles up to the landing, low and steady.*",
+			"*Morning-news voices drift up from the living room below.*",
+			"*A commercial jingle rises from the TV downstairs.*",
+			"*A quiet couch creak answers the TV below.*"))
+	](else:)[
+		(set:_bpv_pool to (twirl:
+			"*The living room TV filters through the open plan, low and steady.*",
+			"*Morning-news voices leak from the living room.*",
+			"*A commercial jingle carries in from the couch area.*",
+			"*The TV's soft static hush hangs around the living room doorway.*"))
+	]
+]
+(else-if:_bpv_dad_room is "Office" and not (_bpv_room is "Office") and (twist:1,4) is 1)[
+	(if:_bpv_you_upstairs)[
+		<!-- Office is downstairs; from upstairs muffled and rare. -->
+		(set:_bpv_pool to (twirl:
+			"*A low office murmur carries up from downstairs.*",
+			"*Faint keyboard clatter rises through the floor from the office.*",
+			"*The office printer hums faintly through the floorboards.*"))
+	](else:)[
+		<!-- Same floor, closer. -->
+		(set:_bpv_pool to (twirl:
+			"*A low office murmur sits behind the closed door.*",
+			"*A thin keyboard clatter carries through the office wall.*",
+			"*The office phone line gives off a faint polite murmur.*",
+			"*The office printer hums behind the door.*"))
+	]
+]
+(else-if:_bpv_dad_room is "Master Bathroom" and not (_bpv_room is "Master Bathroom") and (twist:1,4) is 1)[
+	(if:_bpv_you_upstairs)[
+		(set:_bpv_pool to (twirl:
+			"*Stepdad's electric razor buzzes from down the hall.*",
+			"*The master bathroom faucet is running.*",
+			"*The smell of aftershave drifts out of the master bath.*"))
+	](else:)[
+		(set:_bpv_pool to (twirl:
+			"*Pipes hum quietly as someone showers upstairs.*",
+			"*Water moves through the pipes overhead.*"))
+	]
+]
+(else-if:_bpv_dad_room is "Master Bedroom" and not (_bpv_room is "Master Bedroom") and (twist:1,4) is 1)[
+	(if:_bpv_you_upstairs)[
+		(set:_bpv_pool to (twirl:
+			"*The bed in the master bedroom creaks as stepdad takes his time getting up.*",
+			"*The TV is on low in the master bedroom playing the morning news.*",
+			"*A dresser drawer slides shut down the hall.*"))
+	](else:)[
+		(set:_bpv_pool to (twirl:
+			"*Footsteps cross the ceiling above from the master bedroom.*",
+			"*The morning news plays faintly through the upstairs floor.*"))
+	]
+]
+
+<!-- ============================================================
+	PRIORITY 4: Smell drift near the kitchen.
+============================================================ -->
+(else-if:(a:"Kitchen","Living Room","Lounge","Office") contains _bpv_room and ($time_events contains "made breakfast" or $today_events contains "ate breakfast") and (twist:1,2) is 1)[
+	(set:_bpv_pool to (twirl:
+		"*The kitchen still smells like butter and eggs.*",
+		"*The smell of breakfast lingers in the air, warm and buttery and a little syrupy.*",
+		"*The smell of a cooked pan hangs in the air and fades slowly.*",
+		"*The faint sweetness of breakfast hasn't left the downstairs yet.*"))
+]
+
+<!-- ============================================================
+	PRIORITY 4.5: TV drift into the kitchen when stepdad's watching from the couch.
+============================================================ -->
+(else-if:_bpv_room is "Kitchen" and _bpv_dad_room is "Living Room" and (twist:1,2) is 1)[
+	(set:_bpv_pool to (twirl:
+		"*The TV in the living room wafts in faintly, morning news and ads.*",
+		"*A weather report drifts in from the living room TV.*",
+		"*The living room TV burbles through the doorway, low and steady.*",
+		"*A jingle from a commercial carries in from the living room.*"))
+]
+
+<!-- ============================================================
+	PRIORITY 5: Per-room visual / tactile signatures. Each room has its own pool.
+============================================================ -->
+(else-if:_bpv_room is "Kitchen")[
+	<!-- Signature detail is the skylight. It carries light, weather, and birdsong straight into the room. -->
+	(if:$is_raining)[
+		(set:_bpv_pool to (twirl:
+			"*Rain patters steadily on the kitchen skylight overhead.*",
+			"*The skylight is a grey square against the morning, water tracking down its glass.*",
+			"*The orange coffee pot gurgles under the soft rattle of rain on the skylight.*",
+			"*Light through the wet skylight has gone soft and pearlescent across the yellow cabinets.*",
+			"*The fridge hums a steady low note under the rain on the skylight.*",
+			"*The tile backsplash looks cooler than usual in the rain-grey light.*",
+			"*A drip taps slow and steady in the kitchen sink, almost in time with the rain.*"))
+	](else:)[
+		(set:_bpv_pool to (twirl:
+			"*Morning sun pours straight down through the skylight onto the counter.*",
+			"*Birds chirp clearly through the open skylight, close enough to feel near.*",
+			"*The skylight catches the yellow cabinets and the whole kitchen glows warm.*",
+			"*A bright square of sky sits over the kitchen, fading the linoleum to pale gold.*",
+			"*Birdsong rolls down through the skylight in clean clear chips.*",
+			"*The orange coffee pot gurgles to itself on the warmer.*",
+			"*The old percolator sputters through the last of its cycle.*",
+			"*The fridge hums a steady low note under everything.*",
+			"*A drip taps slow and steady in the kitchen sink.*",
+			"*The stepping stool is tucked beside the counter where someone left it.*",
+			"*The tile backsplash catches the morning light in a row of pale squares.*",
+			"*The oven's pilot ticks faintly through the steel.*",
+			"*The kitchen smells of dish soap and old coffee.*"))
+	]
+]
+(else-if:_bpv_room is "Living Room")[
+	(if:_bpv_dad_room is "Living Room" and _bpv_alexia_room is "Living Room")[
+		(set:_bpv_pool to (twirl:
+			"*The CRT throws soft color over the leather couch while the morning news drones on.*",
+			"*TV static and low voices fill the living room around the couch.*",
+			"*A commercial jingle brightens the living room for a few seconds and fades.*",
+			"*The glass coffee table catches a pale flicker from the TV.*",
+			"*The couch leather creaks softly under the low wash of television noise.*"))
+	](else-if:_bpv_dad_room is "Living Room")[
+		(set:_bpv_pool to (twirl:
+			"*The CRT throws soft color over the leather couch while the morning news drones on.*",
+			"*TV static and low voices fill the living room around the couch.*",
+			"*A commercial jingle brightens the living room for a few seconds and fades.*",
+			"*The glass coffee table catches a pale flicker from the TV.*",
+			"*The couch leather creaks softly under the low wash of television noise.*"))
+	](else-if:_bpv_alexia_room is "Living Room" and (twist:1,2) is 1)[
+		<!-- Alexia in the room with the player. She's just very Alexia in the morning. -->
+		(set:_bpv_pool to (twirl:
+			"*Alexia is stretching in the middle of the rug, grey yoga pants and not much else.*",
+			"*Alexia arches her back across the couch with a quiet groan, half her tits out of her shirt.*",
+			"*Alexia is bent forward in a long stretch, the seam of her yoga pants pulling tight.*",
+			"*Alexia raises her arms overhead in a slow stretch, the hem of her shirt riding up.*",
+			"*Alexia rolls her shoulders, scrolling her phone in her grey yoga pants without looking up.*",
+			"*Alexia is doing the slow part of her morning stretches, breathing audibly through her nose.*",
+			"*Alexia's hair is up in a sloppy clip and her tank top is doing about half its job.*",
+			"*Alexia drops into a low lunge in front of the TV and holds it for a long beat.*"))
+	](else-if:$is_raining)[
+		(set:_bpv_pool to (twirl:
+			"*The wood floor reflects the grey light coming in off the rainy street.*",
+			"*The CRT TV's dark curved glass holds a pale reflection of the storm light.*",
+			"*Rain pats against the front windows behind the leather couch.*",
+			"*The bookcase fades into shadow without the morning sun on it.*",
+			"*The leather couch looks cooler than it does on bright mornings.*"))
+	](else:)[
+		(set:_bpv_pool to (twirl:
+			"*Morning sun stripes the polished wood floor in long warm bars.*",
+			"*Sunlight slides across the back of the leather couch.*",
+			"*Dust motes drift in the morning light over the bookcase.*",
+			"*The CRT TV sits dark in its big wood cabinet, glass curved and slightly dusty.*",
+			"*The CRT clicks once inside its plastic shell as it warms or cools.*",
+			"*A bar of sunlight stretches across the dining table behind the couch.*",
+			"*Books on the shelf catch a stripe of sun across their spines.*",
+			"*The wood floor creaks just inside the doorway.*",
+			"*Sounds from the kitchen carry across the island in the open plan.*",
+			"*A chrome floor lamp by the couch picks up the morning sun in a clean line.*",
+			"*The glass coffee table catches a glint of sun off its chrome legs.*",
+			"*A teal throw pillow sits propped at the end of the couch.*",
+			"*A geometric area rug under the coffee table has gone a little dusty along its edges.*",
+			"*The wood paneling behind the bookcase glows warm under the morning sun.*"))
+	]
+]
+(else-if:_bpv_room is "Lounge")[
+	(if:_bpv_alexia_room is "Lounge" and (twist:1,2) is 1)[
+		<!-- Alexia in here is quieter than her living-room energy; she uses this room to lounge. -->
+		(set:_bpv_pool to (twirl:
+			"*Alexia is sprawled across the blue sofa chair, one leg up, scrolling her phone.*",
+			"*Alexia is curled into the blue chair with her hair in a messy clip, half asleep.*",
+			"*Alexia stretches in the sun pouring through the high windows, eyes closed.*",
+			"*Alexia is painting her nails on the arm of the blue chair, tongue poking out in concentration.*",
+			"*Alexia tilts her face up to the high window and lets the sun hit her.*",
+			"*Alexia hums something off-key while she scrolls, legs draped over the chair arm.*"))
+	](else-if:$is_raining)[
+		(set:_bpv_pool to (twirl:
+			"*Rain blurs the palm trees outside the high windows into long green smears.*",
+			"*Grey light fills the whole room evenly, softening every edge.*",
+			"*The marble floor has gone cool and pearl-grey under the storm light.*",
+			"*A sculpture against the wall stands heavier without the sun on it.*",
+			"*The abstract painting on the wall has gone quiet in the diffuse rain-light.*",
+			"*The blue sofa chair sits a deeper blue with the sun gone.*",
+			"*Rain ticks against the high windows in an irregular soft rhythm.*"))
+	](else:)[
+		(set:_bpv_pool to (twirl:
+			"*Light pours through the high windows and fills the whole room.*",
+			"*Palm fronds move gently outside the high windows in the morning breeze.*",
+			"*The marble floor reflects the morning sky back across the ceiling.*",
+			"*A sculpture by the window throws a long thin shadow across the floor.*",
+			"*Sun crosses the abstract painting on the wall and lifts the colors.*",
+			"*The blue sofa chair glows where the morning sun lands on it.*",
+			"*The white ceiling holds the warm light and softens it everywhere.*",
+			"*A bird flickers past the high window in a flash of shape.*",
+			"*The air is warm and clean in here, the kind of warm that wakes you up gently.*",
+			"*Morning light catches the edge of a sculpture and lights up its profile.*"))
+	]
+]
+(else-if:_bpv_room is "Office")[
+	(if:_bpv_dad_room is "Office" and (twist:1,2) is 1)[
+		<!-- Stepdad working at his desk. Quiet, focused, very in-his-element. -->
+		(set:_bpv_pool to (twirl:
+			"*Stepdad is bent over the drafting table, a yellow pencil moving steady across the paper.*",
+			"*Stepdad taps at the keyboard with one hand and rests the other on a roll of blueprints.*",
+			"*Stepdad squints at a wireframe diagram, scratching a note in the margin.*",
+			"*The bending lamp on the desk is pulled low over a sheet of General Magic letterhead.*",
+			"*Stepdad sips from a yellow ceramic mug without looking up from his work.*",
+			"*Stepdad rolls his shoulder once and goes back to whatever he's drawing.*",
+			"*A pencil eraser taps a thoughtful rhythm against the edge of the desk.*"))
+	](else-if:$is_raining)[
+		(set:_bpv_pool to (twirl:
+			"*The bending lamp throws a sharp white circle on the drafting table in the otherwise grey room.*",
+			"*Pinned blueprints of a city block glow faintly under the lamp, rain on the window behind them.*",
+			"*The CRT mounted on the wall has gone darker in the storm light.*",
+			"*The yellow notepad on the desk is the brightest thing in here.*",
+			"*Rain runs down the office window behind the desk in slow tracks.*",
+			"*The leather chair has a quiet creak left in it from the last person who sat down.*"))
+	](else:)[
+		(set:_bpv_pool to (twirl:
+			"*Bending lamps stand poised over the drafting table, arms folded, heads tipped down.*",
+			"*A roll of blueprints leans against the wall by the door, edges going soft.*",
+			"*Pinned to the wall above the desk are sketches of a curving overpass and a city block in plan view.*",
+			"*The CRT TV mounted on the wall sits dark, screen catching a slice of skylight from the hall.*",
+			"*A glass jar of mechanical pencils sits at the corner of the desk, points up.*",
+			"*A T-square hangs from a brass hook on the wall above the drafting table.*",
+			"*The yellow ceramic mug on the desk is rimmed with the brown ghost of a hundred refills.*",
+			"*A stack of yellow legal pads sits neatly squared on the corner of the desk.*",
+			"*The leather chair holds the shape of a man who sits in it the same way every day.*",
+			"*A neat row of architectural reference books fills the lowest shelf.*",
+			"*Morning sun lights a strip of the drafting table along its raised edge.*",
+			"*The office smells faintly of pencil graphite and warm leather.*",
+			"*A small Bauhaus model sits under a glass cloche on the bookshelf.*",
+			"*The General Magic logo is printed in the lower corner of every blueprint on the wall.*"))
+	]
+]
+(else-if:_bpv_room is "Master Bedroom")[
+	(if:_bpv_dad_room is "Master Bedroom" and (twist:1,2) is 1)[
+		<!-- Stepdad in his own room, getting ready for the day. Domestic and unhurried. -->
+		(set:_bpv_pool to (twirl:
+			"*Stepdad sits on the edge of the platform bed pulling on a sock.*",
+			"*Stepdad stands at the dresser buttoning a fresh shirt in the mirror.*",
+			"*Stepdad runs a comb through his 'hair' without really looking, eyes still half asleep.*",
+			"*Stepdad tugs the yellow sheets back into a rough approximation of made.*",
+			"*Stepdad stretches with both arms overhead and lets out a quiet groan.*",
+			"*Stepdad takes a slow sip from a glass of water on the chrome nightstand.*"))
+	](else-if:$is_raining)[
+		(set:_bpv_pool to (twirl:
+			"*The yellow sheets have gone muted under the grey light from the window.*",
+			"*The chrome lamps reflect the rain-grey ceiling back in cool slivers.*",
+			"*The black wall trim stands sharper than ever against the storm light.*",
+			"*Rain runs in long tracks down the bedroom window.*",
+			"*Stepdad's cologne hangs heavier in the closed-up rainy air.*"))
+	](else:)[
+		(set:_bpv_pool to (twirl:
+			"*The room is the quietest in the house at this hour.*",
+			"*Stepdad's cologne hangs faintly in the still air.*",
+			"*A breeze through the cracked window stirs the curtain edge.*",
+			"*The bed still holds the warmth of someone just getting up.*",
+			"*Clean laundry smell drifts faintly from the open closet.*",
+			"*Birdsong comes clear through the cracked window.*",
+			"*The AC vent overhead hums a low steady note.*",
+			"*A car door closes somewhere out on the street.*",
+			"*Palm fronds scrape softly against the side of the house.*",
+			"*The room feels cool against the day already warming outside.*",
+			"*A distant lawnmower starts up somewhere down the block.*",
+			"*The smell of fresh linen lingers around the bed.*"))
+	]
+]
+(else-if:_bpv_room is "Master Bathroom")[
+	(if:$is_raining)[
+		(set:_bpv_pool to (twirl:
+			"*Rain patters steadily on the glass ceiling overhead.*",
+			"*Water tracks down the glass roof in slow uneven lines.*",
+			"*The palm fronds above the ceiling sway and shudder in the rain.*",
+			"*The room smells of wet leaves and damp earth in the rain.*",
+			"*Drips fall from a potted leaf onto the tile in a soft rhythm.*",
+			"*Storm light filters through the glass roof and cools the whole room.*"))
+	](else:)[
+		(set:_bpv_pool to (twirl:
+			"*Birdsong echoes faintly down through the glass ceiling.*",
+			"*Palm fronds shift above the glass roof in the morning breeze.*",
+			"*The air is humid and faintly green from the tropical plants.*",
+			"*Tile stays cool under bare feet even as the room warms up.*",
+			"*The smell of damp earth and tropical leaves fills the air.*",
+			"*A bird passes overhead and throws a quick shadow across the floor.*",
+			"*The room is warmer than the rest of the house with all that sun coming in.*",
+			"*Sound carries strangely in here, every drip echoing twice.*",
+			"*A drop of water falls from a potted leaf onto the tile.*",
+			"*Steam still lingers in the air from someone's earlier shower.*",
+			"*The smell of soap and clean towels mixes with the green of the plants.*",
+			"*The hush of tile bathroom acoustics swallows any small noise.*"))
+	]
+]
+(else-if:_bpv_room is "Alexia's Bedroom")[
+	(if:$messy_rooms contains "Alexia's Bedroom" and ($alexia_pill:"purple"))[
+		<!-- Purple-pill morning after, room is messy. The smell is the dominant sensory fact: heavy, musky, bleachy, biological — never named directly. -->
+		(set:_bpv_pool to (twirl:
+			"*The room reeks of something heavy and bleachy under her perfume.*",
+			"*A dense musky smell hangs in the air, sharp under the sweetness of her usual scent.*",
+			"*The bleachy musk catches in the back of your throat the moment you cross the threshold.*",
+			"*The air is thick and warm with sweat and something almost industrial underneath.*",
+			"*The bedding holds a heavy stiffening musk that hits the moment you breathe in.*",
+			"*A sharp salty-bleachy note cuts through her perfume and won't let go.*",
+			"*The whole room smells like a long night, even hours later.*"))
+	](else-if:($alexia_pill:"purple"))[
+		<!-- Purple but clean room. Her body smell is still here, subtle but undeniable. -->
+		(set:_bpv_pool to (twirl:
+			"*An intense musky undertone runs beneath her perfume, faint but unmistakable.*",
+			"*Her perfume doesn't quite mask the heavy musk underneath.*",
+			"*The air carries something dense and animal beneath the floral sweetness.*",
+			"*A thick warm scent of her body lingers under the perfume.*",
+			"*The room smells heavier than it should, in a way her perfume can't cover.*"))
+	](else-if:$is_raining)[
+		(set:_bpv_pool to (twirl:
+			"*Rain ticks softly on the angled glass above the bed.*",
+			"*The room has gone soft and grey under the storm light from above.*",
+			"*The smell of her perfume hangs heavier in the closed-up rainy air.*",
+			"*Water tracks down the angled window above her bed in slow lines.*",
+			"*Music murmurs faintly from a speaker somewhere in the mess.*"))
+	](else-if:_bpv_alexia_room is _bpv_room and (twist:1,2) is 1)[
+		<!-- Alexia in her own room with you. Just her usual morning energy. -->
+		(set:_bpv_pool to (twirl:
+			"*Alexia is curled in bed scrolling her phone, hair a wreck.*",
+			"*Alexia is sprawled across the sheets in a t-shirt and not much else.*",
+			"*Alexia hums along to something tinny coming out of her phone speaker.*",
+			"*Alexia is doing her eyeliner at the mirror, mouth open in concentration.*",
+			"*Alexia is digging through the clothes pile on the chair, muttering to herself.*",
+			"*Alexia is brushing her hair with her free hand while she scrolls.*",
+			"*Alexia stretches across the bed with a long satisfied sound.*"))
+	](else:)[
+		<!-- Vacant or settled, sunny morning in her room. Pure sensory: smells, sounds, light. -->
+		(set:_bpv_pool to (twirl:
+			"*Her perfume hangs sweet and a little heavy in the air.*",
+			"*Sun pours in from the angled window above the bed and warms the whole room.*",
+			"*The faint smell of nail polish remover lingers from yesterday.*",
+			"*Birdsong drifts in through her cracked window.*",
+			"*A faint shampoo smell rises from her pillow.*",
+			"*Sun-warmed carpet smell rises from the floor.*",
+			"*Her phone buzzes once on the dresser and goes still.*",
+			"*The air carries the soft mixed smell of perfume and clean laundry.*",
+			"*A muffled hum from her vanity light fills the quiet.*",
+			"*The faint sweetness of a half-empty perfume bottle drifts through the room.*"))
+	]
+]
+(else-if:_bpv_room is "Your Bedroom")[
+	(if:$is_raining)[
+		<!-- No exterior window in here; rain only reaches you as a muffled roof sound through the rafters. -->
+		(set:_bpv_pool to (twirl:
+			"*The muffled patter of rain on the roof carries down through the rafters.*",
+			"*Rain on the roof above the rafters sounds far away and soft.*",
+			"*The room feels closer than usual with the rain hushing the world outside.*",
+			"*A faint roof-creak settles overhead as the wood adjusts to the rain.*"))
+	](else:)[
+		<!-- Cocoon room Alexia decorated. No outside light, carpet on the floor and on the bed, sound-dampened.
+		     Lean into the cave-like hush, warm artificial light, and lingering smells. -->
+		(set:_bpv_pool to (twirl:
+			"*The thick purple carpet swallows every footstep.*",
+			"*The seashell sconces hum a low warm note from the walls.*",
+			"*A faint trace of Alexia's perfume still lingers from when she set the room up.*",
+			"*The room is quiet enough to hear your own breathing.*",
+			"*The leather chair stays cool against the warm carpet underfoot.*",
+			"*The closet smells faintly of fabric softener and your own clothes.*",
+			"*Faint sounds from the rest of the house filter through the lavender walls.*",
+			"*The carpet bed gives off a soft warm-wool smell.*",
+			"*The AC hums quietly from somewhere above the rafters.*",
+			"*A muffled thump from the hallway carries through the carpeted floor.*",
+			"*The whole room is sound-dampened, the kind of quiet you can feel on your skin.*",
+			"*The air smells warm and a little floral, the way she set it up.*",
+			"*The seashell sconce above the bed gives off a soft amber light.*",
+			"*A faint smell of leather rises from the comfy chair in the corner.*"))
+	]
+]
+(else-if:_bpv_room is "Upstairs Hallway")[
+	<!-- This hallway opens onto the living room below. It's a sound and smell channel: anything happening
+	     downstairs filters up here. Pool stays reactive to who's where and what's cooking. -->
+	(if:$is_raining)[
+		(set:_bpv_pool to (twirl:
+			"*Rain on the kitchen skylight echoes faintly up to the hallway.*",
+			"*The roof creaks softly somewhere overhead under the rain.*",
+			"*Cooler air rises up from downstairs through the open landing.*",
+			"*The whole house feels closer in than usual with the rain hushing it.*"))
+	](else-if:_bpv_dad_room is "Living Room" and (twist:1,2) is 1)[
+		(set:_bpv_pool to (twirl:
+			"*The TV in the living room burbles up to the landing, low and steady.*",
+			"*Morning-news voices drift up from the couch below.*",
+			"*A commercial jingle rises from the TV downstairs.*",
+			"*A soft couch-side cough carries from somewhere down below.*"))
+	](else-if:_bpv_dad_room is "Office" and (twist:1,2) is 1)[
+		(set:_bpv_pool to (twirl:
+			"*A low office murmur rises from downstairs.*",
+			"*Faint keyboard clatter carries up from the office below.*",
+			"*The office printer hums faintly from somewhere below you.*"))
+	](else-if:$time_events contains "made breakfast" and (twist:1,2) is 1)[
+		(set:_bpv_pool to (twirl:
+			"*Coffee and butter waft up from the kitchen below.*",
+			"*The smell of toast drifts up the stairs.*",
+			"*The whole house smells faintly of breakfast.*"))
+	](else:)[
+		<!-- Default: ambient junction. -->
+		(set:_bpv_pool to (twirl:
+			"*Warm air drifts up from downstairs through the open landing.*",
+			"*The hallway is quieter than the rooms it connects.*",
+			"*A floorboard creaks under your weight as you stand on the landing.*",
+			"*Birdsong from the kitchen skylight echoes faintly up to the hallway.*",
+			"*The smell of the whole house mixes faintly up here at once.*",
+			"*A faint sound from Alexia's room threads with the kitchen sounds below.*",
+			"*The hum of the refrigerator drifts up from below.*",
+			"*The air feels stiller up here than it does anywhere downstairs.*"))
+	]
+]
+(else-if:_bpv_room is "Your Bathroom")[
+	(if:$is_raining)[
+		(set:_bpv_pool to (twirl:
+			"*The faint sound of rain on the roof carries through the tile.*",
+			"*The bathroom feels cooler than usual in the storm light.*",
+			"*The pipes tick more than usual as the house adjusts to the rain.*"))
+	](else:)[
+		<!-- Shared with Alexia. Lean into the steam, her products, the warm humid lingering quality. -->
+		(set:_bpv_pool to (twirl:
+			"*Steam from someone's earlier shower still hangs softly in the air.*",
+			"*The smell of Alexia's shampoo lingers, sweet and a little fruity.*",
+			"*A drip taps slow inside the shower stall.*",
+			"*The pipes tick quietly behind the tile.*",
+			"*The warm humid smell of a just-used bathroom fills the room.*",
+			"*Citrus soap and her shampoo mix in the still air.*",
+			"*A toothbrush stands in the cup with a damp ring at its base.*",
+			"*The exhaust fan ticks slowly down to quiet above your head.*",
+			"*Tile is cool under bare feet despite the warmth in the air.*",
+			"*A faint hairspray haze hangs near the mirror.*",
+			"*The smell of her body lotion lingers near the sink.*",
+			"*A bottle of conditioner sits on its cap and oozes slowly.*"))
+	]
+]
+(else-if:_bpv_room is "Laundry Room")[
+	(if:$is_raining)[
+		(set:_bpv_pool to (twirl:
+			"*Rain ticks against the slats of the high window.*",
+			"*Water tracks down the slats and pools faintly on the sill.*",
+			"*The smell of detergent mixes with damp air from outside.*",
+			"*The room is dimmer than usual without the morning sun coming through the slats.*"))
+	](else:)[
+		(set:_bpv_pool to (twirl:
+			"*The smell of detergent and warm lint fills the air.*",
+			"*Birds chirp just past the slats overhead, sounding close.*",
+			"*Warm air rises slowly up toward the high ceiling.*",
+			"*A faint hum lingers from the old washer's last cycle.*",
+			"*Pipes tick quietly inside the wall.*",
+			"*Every small sound carries up into the tall narrow space and lingers.*",
+			"*The smell of fabric softener hangs in the air from yesterday.*",
+			"*Sun-warmed cotton smell rises from a basket of folded towels.*",
+			"*A breeze through the slats above stirs the dust in a slow drift.*",
+			"*The room is warmer than the rest of the downstairs.*",
+			"*The smell of clean laundry and old metal mixes in the air.*",
+			"*A drop of water taps inside the washer drum and echoes up the walls.*"))
+	]
+]
+
+<!-- ============================================================
+	PRIORITY 6: Time-of-week + weather flavored fallbacks. Used when no room-specific pool hit.
+============================================================ -->
+(if:_bpv_pool is 0 and (_bpv_weekend) is true and (twist:1,2) is 1)[
+	(set:_bpv_pool to (twirl:
+		"*The street outside is quieter than usual for the time of day.*",
+		"*A neighbor's lawnmower starts up two yards over and gets cut off mid-pull.*",
+		"*The street outside is still half-asleep.*",
+		"*Someone is already grilling somewhere down the block.*",
+		"*A kid laughs in a yard a few houses down.*"))
+]
+(else-if:_bpv_pool is 0 and not _bpv_weekend and (twist:1,2) is 1)[
+	(set:_bpv_pool to (twirl:
+		"*A garbage truck rumbles past at the end of the block.*",
+		"*A car eases out of a driveway down the street with no hurry.*",
+		"*A neighbor's dog barks twice at nothing and stops.*",
+		"*A sprinkler cycles in the yard next door.*",
+		"*A door slams a few houses down as someone heads out for the day.*",
+		"*A delivery van idles somewhere on the block.*"))
+]
+(else-if:_bpv_pool is 0 and _bpv_temp >= 88 and (twist:1,2) is 1)[
+	(set:_bpv_pool to (twirl:
+		"*The AC kicks on louder than usual.*",
+		"*Cicadas have already started up in the trees out back.*",
+		"*Heat presses against the windows even through the glass.*",
+		"*The ceiling fan is spinning a notch faster than usual.*"))
+]
+(else-if:_bpv_pool is 0 and _bpv_temp <= 60 and (twist:1,2) is 1)[
+	(set:_bpv_pool to (twirl:
+		"*The heater clicks somewhere in the wall and ticks down again.*",
+		"*Cold air pools near the floor of the house.*",
+		"*Your breath almost fogs in the back hall.*",
+		"*The house feels warmer than the air outside.*"))
+]
+
+<!-- ============================================================
+	PRIORITY 7: General outdoor / house-tone fallback. Always available.
+============================================================ -->
+(if:_bpv_pool is 0)[
+	(set:_bpv_pool to (twirl:
+		"*A mockingbird is going off in the yard and has been since dawn.*",
+		"*The birds are singing loud and busy out the back window.*",
+		"*A breeze moves through the open screens.*",
+		"*A truck rumbles past out on the road and then it goes quiet again.*",
+		"*The house creaks once as it settles.*",
+		"*A pool pump kicks on somewhere on the block.*",
+		"*Wind chimes from the neighbor's porch carry over the fence.*",
+		"*A plane crosses the sky too high to hear.*",
+		"*Morning light spills over the windowsill in a clean pale color.*",
+		"*The house sits quiet and settled around you.*"))
+]
+
+<!-- Skip if this would repeat the last ambience line that fired (avoid two identical lines back-to-back). -->
+(if:$last_ambience is _bpv_pool)[(stop:)]
+(set:$last_ambience to _bpv_pool)
+(print:_bpv_pool)(nl:2)
+}
+
+
+:: bfh house chores shower post
+(set:$stepsis's "morning location" to "Alexia's Bedroom")(set:$time_events to $time_events - (a:"stepsis pic generated"))(set:$stepsis's "bedroom activity" to "none")(set:$current_location to "Your Bathroom")(screen:[],"bfh house chores location")
+
+:: bfh Make breakfast
+{
+<!--
+	Morning slot entry. Renders the kitchen in full (image + ambience + right-screen)
+	with the breakfast menu in place of the usual room options.
+
+	Pattern mirrors morning home laundry: real screen, real ambience, the spatial activity
+	is the breakfast menu itself.
+-->
+(set:$current_activity to "bfh Make breakfast")
+(display:"bfh morning home start")
+(set:$morning_chore_mode to false)
+(set:$current_location to "Kitchen")
+(set:$time_events to it + (a:"made breakfast"))
+(if:$morning_home_active is true)[(set:$morning_return_location to "Kitchen")]
+($play:"ambience","morning")
+
+(screen:"location and time and inventory",[{
+	(display:"bfh house location picture")
+	(display:"bfh make breakfast menu")
+}])
+(display:"bfh morning home sidebar")
+}
+
+:: bfh breakfast request roll
+{
+<!--
+	Called from advance day. Decides whether stepdad's morning request is "breakfast" instead of "chores" or "none".
+
+	Gate is deliberately tight. He only starts expecting breakfast when:
+	  - You've cooked for him 8+ times (used to it)
+	  - You've served at least 2 fancy/slutty plates (submissive arc has begun)
+	  - He's sexually engaged (attraction > 2 OR sex eligible), unless sex has been broken off
+	  - AND a 35% daily roll lands
+
+	Cleanliness still wins if chores were already triggered.
+-->
+(display:"breakfast init")
+(set:_bpv_served to $character's "breakfasts served stepdad")
+(set:_bpv_fancy_slutty to $character's "breakfasts fancy slutty")
+(set:_bpv_stepdad_attraction to "attraction" of ("stepdad" of $relationships))
+(set:_bpv_dom_enough to false)
+(unless:$stepdad's "events" contains "no more sex")[
+	(if:_bpv_stepdad_attraction > 2)[
+		(set:_bpv_dom_enough to true)
+	]
+	(if:$stepdad's "events" contains "sex eligible")[
+		(set:_bpv_dom_enough to true)
+	]
+]
+(set:_bpv_breakfast_eligible to false)
+(if:_bpv_served >= 8)[
+	(if:_bpv_fancy_slutty >= 2)[
+		(if:_bpv_dom_enough is true)[
+			(set:_bpv_breakfast_eligible to true)
+		]
+	]
+]
+
+(if:$request is "chores")[
+	(set:$request_breakfast_roll to false)
+](else-if:_bpv_breakfast_eligible is true)[
+	(if:(twist:1,100) <= 35)[
+		(set:$request to "breakfast")
+		(set:$request_breakfast_roll to true)
+	](else:)[
+		(set:$request_breakfast_roll to false)
+	]
+](else:)[
+	(set:$request_breakfast_roll to false)
+]
+}
+
+:: bfh breakfast character defaults
+{
+(unless:$character contains "breakfasts made")[(set:$character's "breakfasts made" to 0)]
+(unless:$character contains "breakfasts served stepdad")[(set:$character's "breakfasts served stepdad" to 0)]
+(unless:$character contains "breakfasts fancy slutty")[(set:$character's "breakfasts fancy slutty" to 0)]
+(unless:$character contains "breakfasts burned")[(set:$character's "breakfasts burned" to 0)]
+}
+
+:: bfh make breakfast menu
+{
+(display:"breakfast init")(display:"fridge tier")(display:"breakfast recipes")
+
+<!--
+	Compact fridge inventory row. Shows current counts, single line, scales with tier.
+	Empty slots greyed out for visual disambiguation.
+-->
+<div class='options'><mark>
+	🥣 (text:$fridge's "cereal")
+	(if:$fridge_tier >= 1)[
+		(print:" · 🥛 " + (text:$fridge's "milk"))
+		(print:" · 🍞 " + (text:$fridge's "bread"))
+		(print:" · 🧈 " + (text:$fridge's "butter"))
+	]
+	(if:$fridge_tier >= 2)[
+		(print:" · 🥚 " + (text:$fridge's "eggs"))
+		(print:" · 🍊 " + (text:$fridge's "orange juice"))
+	]
+	(if:$fridge_tier >= 3)[
+		(print:" · 🧀 " + (text:$fridge's "cheese"))
+		(print:" · 🥓 " + (text:$fridge's "bacon"))
+		(print:" · 🥞 " + (text:$fridge's "pancake mix"))
+		(print:" · 🍁 " + (text:$fridge's "syrup"))
+	]
+	(if:$fridge_tier >= 4)[
+		(print:" · 🌿 " + (text:$fridge's "herbs"))
+		(print:" · 🐟 " + (text:$fridge's "salmon"))
+		(print:" · ✨ " + (text:$fridge's "hollandaise"))
+	]
+</mark></div>
+
+<div class='options'>
+	(cond:
+		(get_cooking:) >= 8,(twirl:"What are we making?","Pick a dish.","Easy. What's the order?"),
+		(get_cooking:) >= 5,(twirl:"What are you in the mood to cook?","Pick something.","What sounds good?"),
+		(get_cooking:) >= 2,(twirl:"What are you going to try?","Pick a recipe.","What's the plan?"),
+		(twirl:"You can probably manage one of these.","Pick something simple.","Don't get ambitious."))
+</div>
+
+<!--
+	Recipe picker. Compact: dot + label + time. The dot color signals risk relative to your skill.
+	Repeat marker (·*) appears if you made the same recipe yesterday — visual nudge to vary.
+	Difficulty + repeat details live in a per-option tooltip rather than a legend at the bottom.
+	-->
+	<span class='borderless'>
+	(if:$breakfast_available_ids contains "dry_cereal")[
+		(set:_r to $breakfast_catalog's 1st)
+		(set:_bpv_label to _r's "label")
+		(set:_bpv_time to _r's "time")
+		(set:_bpv_skill_gap to _r's "diff" - (get_cooking:))
+	(set:_bpv_dot to (cond:
+		_bpv_skill_gap >= 5,"🔴",
+		_bpv_skill_gap >= 3,"🟠",
+		_bpv_skill_gap >= 1,"🟡",
+		"🟢"))
+	(set:_bpv_diff_desc to (cond:
+		_bpv_skill_gap >= 5,"Risky for your cooking skill. High chance of failure.",
+		_bpv_skill_gap >= 3,"Hard for your cooking skill. Likely tricky.",
+		_bpv_skill_gap >= 1,"A stretch for your current cooking skill.",
+		"Well within your cooking skill."))
+	(set:_bpv_made_yesterday to $yesterday_events contains ("made " + _r's "id"))
+	(set:_bpv_repeat_mark to (cond:_bpv_made_yesterday," ·*",""))
+	(set:_bpv_ing_parts to (a:))
+	(for: each _ing, ...(dm-names:_r's "ingredients"))[
+		(set:_bpv_ing_parts to it + (a:(text:(_r's "ingredients")'s _ing) + " " + _ing))
+	]
+	(set:_bpv_ing_list to _bpv_ing_parts's 1st)
+	(if:length of _bpv_ing_parts > 1)[
+		(for: each _p, ...(subarray:_bpv_ing_parts,2,length of _bpv_ing_parts))[(set:_bpv_ing_list to it + ", " + _p)]
+		]
+		(show_tooltip:[(link:_bpv_dot + " " + _bpv_label + " · " + (text:_bpv_time) + "m" + _bpv_repeat_mark)[
+			(set:$breakfast_selected_id to "dry_cereal")
+			(cs:"bfh make breakfast cook")
+		]],[(print:_bpv_ing_list)<br>(print:_bpv_diff_desc)(if:_bpv_made_yesterday)[<br>You made this yesterday. Repeat dishes give a smaller buff.]])<br>
+	]
+	(if:$breakfast_available_ids contains "cereal")[
+		(set:_r to $breakfast_catalog's 2nd)
+		(set:_bpv_label to _r's "label")
+		(set:_bpv_time to _r's "time")
+		(set:_bpv_skill_gap to _r's "diff" - (get_cooking:))
+		(set:_bpv_dot to (cond:
+			_bpv_skill_gap >= 5,"🔴",
+			_bpv_skill_gap >= 3,"🟠",
+			_bpv_skill_gap >= 1,"🟡",
+			"🟢"))
+		(set:_bpv_diff_desc to (cond:
+			_bpv_skill_gap >= 5,"Risky for your cooking skill. High chance of failure.",
+			_bpv_skill_gap >= 3,"Hard for your cooking skill. Likely tricky.",
+			_bpv_skill_gap >= 1,"A stretch for your current cooking skill.",
+			"Well within your cooking skill."))
+		(set:_bpv_made_yesterday to $yesterday_events contains ("made " + _r's "id"))
+		(set:_bpv_repeat_mark to (cond:_bpv_made_yesterday," ·*",""))
+		(set:_bpv_ing_parts to (a:))
+		(for: each _ing, ...(dm-names:_r's "ingredients"))[
+			(set:_bpv_ing_parts to it + (a:(text:(_r's "ingredients")'s _ing) + " " + _ing))
+		]
+		(set:_bpv_ing_list to _bpv_ing_parts's 1st)
+		(if:length of _bpv_ing_parts > 1)[
+			(for: each _p, ...(subarray:_bpv_ing_parts,2,length of _bpv_ing_parts))[(set:_bpv_ing_list to it + ", " + _p)]
+		]
+		(show_tooltip:[(link:_bpv_dot + " " + _bpv_label + " · " + (text:_bpv_time) + "m" + _bpv_repeat_mark)[
+			(set:$breakfast_selected_id to "cereal")
+			(cs:"bfh make breakfast cook")
+		]],[(print:_bpv_ing_list)<br>(print:_bpv_diff_desc)(if:_bpv_made_yesterday)[<br>You made this yesterday. Repeat dishes give a smaller buff.]])<br>
+	]
+	(if:$breakfast_available_ids contains "toast")[
+		(set:_r to $breakfast_catalog's 3rd)
+		(set:_bpv_label to _r's "label")
+		(set:_bpv_time to _r's "time")
+		(set:_bpv_skill_gap to _r's "diff" - (get_cooking:))
+		(set:_bpv_dot to (cond:
+			_bpv_skill_gap >= 5,"🔴",
+			_bpv_skill_gap >= 3,"🟠",
+			_bpv_skill_gap >= 1,"🟡",
+			"🟢"))
+		(set:_bpv_diff_desc to (cond:
+			_bpv_skill_gap >= 5,"Risky for your cooking skill. High chance of failure.",
+			_bpv_skill_gap >= 3,"Hard for your cooking skill. Likely tricky.",
+			_bpv_skill_gap >= 1,"A stretch for your current cooking skill.",
+			"Well within your cooking skill."))
+		(set:_bpv_made_yesterday to $yesterday_events contains ("made " + _r's "id"))
+		(set:_bpv_repeat_mark to (cond:_bpv_made_yesterday," ·*",""))
+		(set:_bpv_ing_parts to (a:))
+		(for: each _ing, ...(dm-names:_r's "ingredients"))[
+			(set:_bpv_ing_parts to it + (a:(text:(_r's "ingredients")'s _ing) + " " + _ing))
+		]
+		(set:_bpv_ing_list to _bpv_ing_parts's 1st)
+		(if:length of _bpv_ing_parts > 1)[
+			(for: each _p, ...(subarray:_bpv_ing_parts,2,length of _bpv_ing_parts))[(set:_bpv_ing_list to it + ", " + _p)]
+		]
+		(show_tooltip:[(link:_bpv_dot + " " + _bpv_label + " · " + (text:_bpv_time) + "m" + _bpv_repeat_mark)[
+			(set:$breakfast_selected_id to "toast")
+			(cs:"bfh make breakfast cook")
+		]],[(print:_bpv_ing_list)<br>(print:_bpv_diff_desc)(if:_bpv_made_yesterday)[<br>You made this yesterday. Repeat dishes give a smaller buff.]])<br>
+	]
+	(if:$breakfast_available_ids contains "buttered_toast")[
+		(set:_r to $breakfast_catalog's 4th)
+		(set:_bpv_label to _r's "label")
+		(set:_bpv_time to _r's "time")
+		(set:_bpv_skill_gap to _r's "diff" - (get_cooking:))
+		(set:_bpv_dot to (cond:
+			_bpv_skill_gap >= 5,"🔴",
+			_bpv_skill_gap >= 3,"🟠",
+			_bpv_skill_gap >= 1,"🟡",
+			"🟢"))
+		(set:_bpv_diff_desc to (cond:
+			_bpv_skill_gap >= 5,"Risky for your cooking skill. High chance of failure.",
+			_bpv_skill_gap >= 3,"Hard for your cooking skill. Likely tricky.",
+			_bpv_skill_gap >= 1,"A stretch for your current cooking skill.",
+			"Well within your cooking skill."))
+		(set:_bpv_made_yesterday to $yesterday_events contains ("made " + _r's "id"))
+		(set:_bpv_repeat_mark to (cond:_bpv_made_yesterday," ·*",""))
+		(set:_bpv_ing_parts to (a:))
+		(for: each _ing, ...(dm-names:_r's "ingredients"))[
+			(set:_bpv_ing_parts to it + (a:(text:(_r's "ingredients")'s _ing) + " " + _ing))
+		]
+		(set:_bpv_ing_list to _bpv_ing_parts's 1st)
+		(if:length of _bpv_ing_parts > 1)[
+			(for: each _p, ...(subarray:_bpv_ing_parts,2,length of _bpv_ing_parts))[(set:_bpv_ing_list to it + ", " + _p)]
+		]
+		(show_tooltip:[(link:_bpv_dot + " " + _bpv_label + " · " + (text:_bpv_time) + "m" + _bpv_repeat_mark)[
+			(set:$breakfast_selected_id to "buttered_toast")
+			(cs:"bfh make breakfast cook")
+		]],[(print:_bpv_ing_list)<br>(print:_bpv_diff_desc)(if:_bpv_made_yesterday)[<br>You made this yesterday. Repeat dishes give a smaller buff.]])<br>
+	]
+	(if:$breakfast_available_ids contains "scrambled_eggs")[
+		(set:_r to $breakfast_catalog's 5th)
+		(set:_bpv_label to _r's "label")
+		(set:_bpv_time to _r's "time")
+		(set:_bpv_skill_gap to _r's "diff" - (get_cooking:))
+		(set:_bpv_dot to (cond:
+			_bpv_skill_gap >= 5,"🔴",
+			_bpv_skill_gap >= 3,"🟠",
+			_bpv_skill_gap >= 1,"🟡",
+			"🟢"))
+		(set:_bpv_diff_desc to (cond:
+			_bpv_skill_gap >= 5,"Risky for your cooking skill. High chance of failure.",
+			_bpv_skill_gap >= 3,"Hard for your cooking skill. Likely tricky.",
+			_bpv_skill_gap >= 1,"A stretch for your current cooking skill.",
+			"Well within your cooking skill."))
+		(set:_bpv_made_yesterday to $yesterday_events contains ("made " + _r's "id"))
+		(set:_bpv_repeat_mark to (cond:_bpv_made_yesterday," ·*",""))
+		(set:_bpv_ing_parts to (a:))
+		(for: each _ing, ...(dm-names:_r's "ingredients"))[
+			(set:_bpv_ing_parts to it + (a:(text:(_r's "ingredients")'s _ing) + " " + _ing))
+		]
+		(set:_bpv_ing_list to _bpv_ing_parts's 1st)
+		(if:length of _bpv_ing_parts > 1)[
+			(for: each _p, ...(subarray:_bpv_ing_parts,2,length of _bpv_ing_parts))[(set:_bpv_ing_list to it + ", " + _p)]
+		]
+		(show_tooltip:[(link:_bpv_dot + " " + _bpv_label + " · " + (text:_bpv_time) + "m" + _bpv_repeat_mark)[
+			(set:$breakfast_selected_id to "scrambled_eggs")
+			(cs:"bfh make breakfast cook")
+		]],[(print:_bpv_ing_list)<br>(print:_bpv_diff_desc)(if:_bpv_made_yesterday)[<br>You made this yesterday. Repeat dishes give a smaller buff.]])<br>
+	]
+	(if:$breakfast_available_ids contains "fried_eggs")[
+		(set:_r to $breakfast_catalog's 6th)
+		(set:_bpv_label to _r's "label")
+		(set:_bpv_time to _r's "time")
+		(set:_bpv_skill_gap to _r's "diff" - (get_cooking:))
+		(set:_bpv_dot to (cond:
+			_bpv_skill_gap >= 5,"🔴",
+			_bpv_skill_gap >= 3,"🟠",
+			_bpv_skill_gap >= 1,"🟡",
+			"🟢"))
+		(set:_bpv_diff_desc to (cond:
+			_bpv_skill_gap >= 5,"Risky for your cooking skill. High chance of failure.",
+			_bpv_skill_gap >= 3,"Hard for your cooking skill. Likely tricky.",
+			_bpv_skill_gap >= 1,"A stretch for your current cooking skill.",
+			"Well within your cooking skill."))
+		(set:_bpv_made_yesterday to $yesterday_events contains ("made " + _r's "id"))
+		(set:_bpv_repeat_mark to (cond:_bpv_made_yesterday," ·*",""))
+		(set:_bpv_ing_parts to (a:))
+		(for: each _ing, ...(dm-names:_r's "ingredients"))[
+			(set:_bpv_ing_parts to it + (a:(text:(_r's "ingredients")'s _ing) + " " + _ing))
+		]
+		(set:_bpv_ing_list to _bpv_ing_parts's 1st)
+		(if:length of _bpv_ing_parts > 1)[
+			(for: each _p, ...(subarray:_bpv_ing_parts,2,length of _bpv_ing_parts))[(set:_bpv_ing_list to it + ", " + _p)]
+		]
+		(show_tooltip:[(link:_bpv_dot + " " + _bpv_label + " · " + (text:_bpv_time) + "m" + _bpv_repeat_mark)[
+			(set:$breakfast_selected_id to "fried_eggs")
+			(cs:"bfh make breakfast cook")
+		]],[(print:_bpv_ing_list)<br>(print:_bpv_diff_desc)(if:_bpv_made_yesterday)[<br>You made this yesterday. Repeat dishes give a smaller buff.]])<br>
+	]
+	(if:$breakfast_available_ids contains "omelette")[
+		(set:_r to $breakfast_catalog's 7th)
+		(set:_bpv_label to _r's "label")
+		(set:_bpv_time to _r's "time")
+		(set:_bpv_skill_gap to _r's "diff" - (get_cooking:))
+		(set:_bpv_dot to (cond:
+			_bpv_skill_gap >= 5,"🔴",
+			_bpv_skill_gap >= 3,"🟠",
+			_bpv_skill_gap >= 1,"🟡",
+			"🟢"))
+		(set:_bpv_diff_desc to (cond:
+			_bpv_skill_gap >= 5,"Risky for your cooking skill. High chance of failure.",
+			_bpv_skill_gap >= 3,"Hard for your cooking skill. Likely tricky.",
+			_bpv_skill_gap >= 1,"A stretch for your current cooking skill.",
+			"Well within your cooking skill."))
+		(set:_bpv_made_yesterday to $yesterday_events contains ("made " + _r's "id"))
+		(set:_bpv_repeat_mark to (cond:_bpv_made_yesterday," ·*",""))
+		(set:_bpv_ing_parts to (a:))
+		(for: each _ing, ...(dm-names:_r's "ingredients"))[
+			(set:_bpv_ing_parts to it + (a:(text:(_r's "ingredients")'s _ing) + " " + _ing))
+		]
+		(set:_bpv_ing_list to _bpv_ing_parts's 1st)
+		(if:length of _bpv_ing_parts > 1)[
+			(for: each _p, ...(subarray:_bpv_ing_parts,2,length of _bpv_ing_parts))[(set:_bpv_ing_list to it + ", " + _p)]
+		]
+		(show_tooltip:[(link:_bpv_dot + " " + _bpv_label + " · " + (text:_bpv_time) + "m" + _bpv_repeat_mark)[
+			(set:$breakfast_selected_id to "omelette")
+			(cs:"bfh make breakfast cook")
+		]],[(print:_bpv_ing_list)<br>(print:_bpv_diff_desc)(if:_bpv_made_yesterday)[<br>You made this yesterday. Repeat dishes give a smaller buff.]])<br>
+	]
+	(if:$breakfast_available_ids contains "pancakes")[
+		(set:_r to $breakfast_catalog's 8th)
+		(set:_bpv_label to _r's "label")
+		(set:_bpv_time to _r's "time")
+		(set:_bpv_skill_gap to _r's "diff" - (get_cooking:))
+		(set:_bpv_dot to (cond:
+			_bpv_skill_gap >= 5,"🔴",
+			_bpv_skill_gap >= 3,"🟠",
+			_bpv_skill_gap >= 1,"🟡",
+			"🟢"))
+		(set:_bpv_diff_desc to (cond:
+			_bpv_skill_gap >= 5,"Risky for your cooking skill. High chance of failure.",
+			_bpv_skill_gap >= 3,"Hard for your cooking skill. Likely tricky.",
+			_bpv_skill_gap >= 1,"A stretch for your current cooking skill.",
+			"Well within your cooking skill."))
+		(set:_bpv_made_yesterday to $yesterday_events contains ("made " + _r's "id"))
+		(set:_bpv_repeat_mark to (cond:_bpv_made_yesterday," ·*",""))
+		(set:_bpv_ing_parts to (a:))
+		(for: each _ing, ...(dm-names:_r's "ingredients"))[
+			(set:_bpv_ing_parts to it + (a:(text:(_r's "ingredients")'s _ing) + " " + _ing))
+		]
+		(set:_bpv_ing_list to _bpv_ing_parts's 1st)
+		(if:length of _bpv_ing_parts > 1)[
+			(for: each _p, ...(subarray:_bpv_ing_parts,2,length of _bpv_ing_parts))[(set:_bpv_ing_list to it + ", " + _p)]
+		]
+		(show_tooltip:[(link:_bpv_dot + " " + _bpv_label + " · " + (text:_bpv_time) + "m" + _bpv_repeat_mark)[
+			(set:$breakfast_selected_id to "pancakes")
+			(cs:"bfh make breakfast cook")
+		]],[(print:_bpv_ing_list)<br>(print:_bpv_diff_desc)(if:_bpv_made_yesterday)[<br>You made this yesterday. Repeat dishes give a smaller buff.]])<br>
+	]
+	(if:$breakfast_available_ids contains "french_toast")[
+		(set:_r to $breakfast_catalog's 9th)
+		(set:_bpv_label to _r's "label")
+		(set:_bpv_time to _r's "time")
+		(set:_bpv_skill_gap to _r's "diff" - (get_cooking:))
+		(set:_bpv_dot to (cond:
+			_bpv_skill_gap >= 5,"🔴",
+			_bpv_skill_gap >= 3,"🟠",
+			_bpv_skill_gap >= 1,"🟡",
+			"🟢"))
+		(set:_bpv_diff_desc to (cond:
+			_bpv_skill_gap >= 5,"Risky for your cooking skill. High chance of failure.",
+			_bpv_skill_gap >= 3,"Hard for your cooking skill. Likely tricky.",
+			_bpv_skill_gap >= 1,"A stretch for your current cooking skill.",
+			"Well within your cooking skill."))
+		(set:_bpv_made_yesterday to $yesterday_events contains ("made " + _r's "id"))
+		(set:_bpv_repeat_mark to (cond:_bpv_made_yesterday," ·*",""))
+		(set:_bpv_ing_parts to (a:))
+		(for: each _ing, ...(dm-names:_r's "ingredients"))[
+			(set:_bpv_ing_parts to it + (a:(text:(_r's "ingredients")'s _ing) + " " + _ing))
+		]
+		(set:_bpv_ing_list to _bpv_ing_parts's 1st)
+		(if:length of _bpv_ing_parts > 1)[
+			(for: each _p, ...(subarray:_bpv_ing_parts,2,length of _bpv_ing_parts))[(set:_bpv_ing_list to it + ", " + _p)]
+		]
+		(show_tooltip:[(link:_bpv_dot + " " + _bpv_label + " · " + (text:_bpv_time) + "m" + _bpv_repeat_mark)[
+			(set:$breakfast_selected_id to "french_toast")
+			(cs:"bfh make breakfast cook")
+		]],[(print:_bpv_ing_list)<br>(print:_bpv_diff_desc)(if:_bpv_made_yesterday)[<br>You made this yesterday. Repeat dishes give a smaller buff.]])<br>
+	]
+	(if:$breakfast_available_ids contains "eggs_benedict")[
+		(set:_r to $breakfast_catalog's 10th)
+		(set:_bpv_label to _r's "label")
+		(set:_bpv_time to _r's "time")
+		(set:_bpv_skill_gap to _r's "diff" - (get_cooking:))
+		(set:_bpv_dot to (cond:
+			_bpv_skill_gap >= 5,"🔴",
+			_bpv_skill_gap >= 3,"🟠",
+			_bpv_skill_gap >= 1,"🟡",
+			"🟢"))
+		(set:_bpv_diff_desc to (cond:
+			_bpv_skill_gap >= 5,"Risky for your cooking skill. High chance of failure.",
+			_bpv_skill_gap >= 3,"Hard for your cooking skill. Likely tricky.",
+			_bpv_skill_gap >= 1,"A stretch for your current cooking skill.",
+			"Well within your cooking skill."))
+		(set:_bpv_made_yesterday to $yesterday_events contains ("made " + _r's "id"))
+		(set:_bpv_repeat_mark to (cond:_bpv_made_yesterday," ·*",""))
+		(set:_bpv_ing_parts to (a:))
+		(for: each _ing, ...(dm-names:_r's "ingredients"))[
+			(set:_bpv_ing_parts to it + (a:(text:(_r's "ingredients")'s _ing) + " " + _ing))
+		]
+		(set:_bpv_ing_list to _bpv_ing_parts's 1st)
+		(if:length of _bpv_ing_parts > 1)[
+			(for: each _p, ...(subarray:_bpv_ing_parts,2,length of _bpv_ing_parts))[(set:_bpv_ing_list to it + ", " + _p)]
+		]
+		(show_tooltip:[(link:_bpv_dot + " " + _bpv_label + " · " + (text:_bpv_time) + "m" + _bpv_repeat_mark)[
+			(set:$breakfast_selected_id to "eggs_benedict")
+			(cs:"bfh make breakfast cook")
+		]],[(print:_bpv_ing_list)<br>(print:_bpv_diff_desc)(if:_bpv_made_yesterday)[<br>You made this yesterday. Repeat dishes give a smaller buff.]])<br>
+	]
+	(if:$breakfast_available_ids contains "full_spread")[
+		(set:_r to $breakfast_catalog's 11th)
+		(set:_bpv_label to _r's "label")
+		(set:_bpv_time to _r's "time")
+		(set:_bpv_skill_gap to _r's "diff" - (get_cooking:))
+		(set:_bpv_dot to (cond:
+			_bpv_skill_gap >= 5,"🔴",
+			_bpv_skill_gap >= 3,"🟠",
+			_bpv_skill_gap >= 1,"🟡",
+			"🟢"))
+		(set:_bpv_diff_desc to (cond:
+			_bpv_skill_gap >= 5,"Risky for your cooking skill. High chance of failure.",
+			_bpv_skill_gap >= 3,"Hard for your cooking skill. Likely tricky.",
+			_bpv_skill_gap >= 1,"A stretch for your current cooking skill.",
+			"Well within your cooking skill."))
+		(set:_bpv_made_yesterday to $yesterday_events contains ("made " + _r's "id"))
+		(set:_bpv_repeat_mark to (cond:_bpv_made_yesterday," ·*",""))
+		(set:_bpv_ing_parts to (a:))
+		(for: each _ing, ...(dm-names:_r's "ingredients"))[
+			(set:_bpv_ing_parts to it + (a:(text:(_r's "ingredients")'s _ing) + " " + _ing))
+		]
+		(set:_bpv_ing_list to _bpv_ing_parts's 1st)
+		(if:length of _bpv_ing_parts > 1)[
+			(for: each _p, ...(subarray:_bpv_ing_parts,2,length of _bpv_ing_parts))[(set:_bpv_ing_list to it + ", " + _p)]
+		]
+		(show_tooltip:[(link:_bpv_dot + " " + _bpv_label + " · " + (text:_bpv_time) + "m" + _bpv_repeat_mark)[
+			(set:$breakfast_selected_id to "full_spread")
+			(cs:"bfh make breakfast cook")
+		]],[(print:_bpv_ing_list)<br>(print:_bpv_diff_desc)(if:_bpv_made_yesterday)[<br>You made this yesterday. Repeat dishes give a smaller buff.]])<br>
+	]
+	</span>
+
+<!--
+	Why-can't-I-cook-X hint. Two signals matter:
+	  - Fridge tier (rent) controls which recipes ever show up in the catalog
+	  - Ingredient stock controls which catalog recipes are AVAILABLE right now
+	Tier 0 in particular only shows cereal, which surprises players who don't know rent gates the list.
+-->(cond:
+		$fridge_tier is 0,"*Only the basics in the fridge. Helping with rent stocks better ingredients.*",
+		$fridge_tier is 1,"*Pantry's thin. More rent unlocks eggs, OJ, and beyond.*",
+		$fridge_tier is 2,"*Standard stock. Higher rent unlocks bacon, pancake mix, and richer dishes.*",
+		$fridge_tier is 3,"*Well-stocked. Top-tier rent unlocks salmon, herbs, and hollandaise.*",
+		"*Fully stocked. Recipes appear as their ingredients restock.*")
+
+<div class='options'>
+	(link:"Back.")[
+		(set:$current_location to "Kitchen")
+		(screen:[],"bfh house chores location")
+	]
+</div>
+}
+
+:: bfh make breakfast cook
+{
+	<!-- Cereal short-circuits the minigame. Cook flow does the meter. -->
+	(display:"breakfast recipes")
+	(set:$breakfast_selected to 0)
+	(if:$breakfast_selected_id is a string)[
+		(for: each _r, ...$breakfast_catalog)[
+			(if:_r's "id" is $breakfast_selected_id)[
+				(set:$breakfast_selected to _r)
+			]
+		]
+	]
+	(if:$breakfast_selected is not a datamap)[
+		(set:$breakfast_selected to $breakfast_catalog's 1st)
+		(set:$breakfast_selected_id to "dry_cereal")
+	]
+	(set:$minigame_context to "cooking")
+	(set:$makeupGameScore to -1)
+	(set:$breakfast_dish to $breakfast_selected's "label")
+(set:$breakfast_dish_id to $breakfast_selected's "id")
+(set:$breakfast_recipe to $breakfast_selected)
+
+<!--
+	Tag the dish into $time_events so $yesterday_events can detect a repeat tomorrow.
+	Drives the repeat marker in the menu and the buff penalty in serve breakfast self.
+-->
+(set:$time_events to it + (a:"made " + $breakfast_dish_id))
+
+<!-- Consume ingredients from the fridge and announce the usage. -->
+(display:"breakfast consume ingredients")
+
+<!--
+	Sound effect at the moment cooking visually starts. Matches the on-screen twirl.
+	cereal pour     fires on the cereal auto-path
+	egg crack       fires for any egg-based recipe
+	toast butter    fires for buttered toast specifically (the "butter on hot toast" beat)
+-->
+
+(if:$breakfast_selected's "diff" is 0)[
+	<!-- No-minigame path for cereal. Auto-score, no skill needed. Pour SFX, then straight to result. -->
+	($play:"sound","cereal pour")
+	(set:$makeupGameScore to (cond:$fridge_tier is 0,40,80))
+	(display:"bfh cooking minigame result")
+](else:)[
+	<!-- Recipe-specific SFX cue right before the cook screen. -->
+	(if:(a:"scrambled_eggs","fried_eggs","omelette","french_toast","eggs_benedict","full_spread") contains $breakfast_dish_id)[
+		($play:"sound","egg crack")
+	](else-if:$breakfast_dish_id is "buttered_toast")[
+		($play:"sound","toast butter")
+	]
+
+	<!--
+		Difficulty: base + 5 - skill, with extra penalty stacking at low skill so early-game
+		players feel the curve. Caps 1..10.
+		  cooking 1-2: +3 difficulty (you really don't know what you're doing)
+		  cooking 3-4: +1 difficulty (you're learning)
+		  cooking 5+ : no extra penalty
+	-->
+	(set:_bpv_diff to $breakfast_selected's "diff" + 5 - (get_cooking:))
+	(if:(get_cooking:) < 3)[(set:_bpv_diff to it + 3)]
+	(else-if:(get_cooking:) < 5)[(set:_bpv_diff to it + 1)]
+	(set:$makeupDifficulty to (max:1,(min:10,_bpv_diff)))
+	(set:$current_location to "Kitchen")
+	(screen:"location and time and inventory",[{
+		<!-- Stay in the kitchen visually for the cook flow. -->
+		(display:"bfh house location picture")
+		<mark>
+			(cond:
+				$breakfast_dish_id is "toast" or $breakfast_dish_id is "buttered_toast","You start the toaster.",
+				$breakfast_dish_id is "scrambled_eggs" or $breakfast_dish_id is "fried_eggs",(twirl:"You crack eggs into the pan.","Pan on. Eggs in.","You butter the skillet."),
+				$breakfast_dish_id is "omelette",(twirl:"You whisk the eggs.","Pan heating. Eggs whisked.","You get the omelette going."),
+				$breakfast_dish_id is "pancakes",(twirl:"Pancake batter ready.","You pour the first one.","Batter on the griddle."),
+				$breakfast_dish_id is "french_toast",(twirl:"You dip the bread.","Egg-soaked slices on the pan.","French toast going."),
+				$breakfast_dish_id is "eggs_benedict",(twirl:"You start the hollandaise.","Water heating for the poach.","You begin the careful part."),
+				$breakfast_dish_id is "full_spread",(twirl:"You start everything at once.","Three pans, four burners.","You commit to the whole spread."),
+				(twirl:"You get started.","Stove on.","Here we go."))
+		</mark>
+		<!-- Auto-score instead of the base makeup-meter minigame: that minigame's completion hardcodes a
+		     jump to the BASE "cooking minigame result" (base house). Quality scales with cooking skill vs
+		     recipe difficulty, with a little variance. -->
+		<div class='options'>(link:"Cook.")[(set:$makeupGameScore to (max:0,(min:100, 45 + ((get_cooking:) * 6) - ($breakfast_selected's "diff" * 4) + (twist:-8,16))))(display:"bfh cooking minigame result")]</div>
+	}])
+	(display:"bfh morning home sidebar")
+]
+}
+
+:: bfh cooking minigame go
+{
+<!-- Reuses the makeup-meter scaffold. $makeupDifficulty/$makeupGameScore are the shared meter contract. -->
+(display:"makeup minigame go")
+}
+
+:: bfh cooking minigame result
+{
+(set:$minigame_context to "none")
+(set:$breakfast_score to $makeupGameScore)
+
+<!-- Quality buckets. Easy to extend. -->
+(set:$breakfast_quality to (cond:
+	$breakfast_score >= 90,"perfect",
+	$breakfast_score >= 70,"good",
+	$breakfast_score >= 45,"decent",
+	$breakfast_score >= 20,"messy",
+	"burned"))
+
+	<!-- XP gain scales with recipe difficulty and quality. -->
+	(set:_bpv_xp_base to $breakfast_recipe's "xp")
+	(set:_bpv_xp_mult to (cond:
+	$breakfast_quality is "perfect",1.0,
+	$breakfast_quality is "good",0.8,
+	$breakfast_quality is "decent",0.55,
+		$breakfast_quality is "messy",0.35,
+		0.2))
+	(set:$breakfast_xp_gain to (max:1,(round:_bpv_xp_base * _bpv_xp_mult)))
+
+	<!-- Chef-tagged outfit doubles cooking XP until the outfit's bonus is refreshed. -->
+	(set:$breakfast_chef_buff to false)
+	(set:$breakfast_chef_used to false)
+	(if:(checkdm:$outfit,"tags","contains","chef"))[
+		(if:($used_outfit_check:(safeget:"outfit","id")))[(set:$breakfast_chef_used to true)](else:)[(set:$breakfast_chef_buff to true)(set:$breakfast_xp_gain to $breakfast_xp_gain * 2)]
+	]
+
+<!-- Lifetime trackers. -->
+(set:$character's "breakfasts made" to it + 1)
+(nailwear:"cooking","cooking-" + (text:$day) + "-" + $breakfast_dish_id + "-" + (text:$character's "breakfasts made"),"hands",1)
+(if:$breakfast_quality is "burned")[(set:$character's "breakfasts burned" to it + 1)]
+
+(set:$current_location to "Kitchen")
+(screen:"location and time and inventory",[{
+	<!-- Stay in the kitchen visually for the plating beat. -->
+		(display:"bfh house location picture")
+		(if:$breakfast_chef_buff)[<div class='options'><mark>Double cooking XP gained, due to your outfit!</mark></div>(display:"current outfit used")](else-if:$breakfast_chef_used)[<div class='options'><mark>(if:$realism_laundry is "Realism laundry: Enabled")[Wash this outfit to refresh its bonus.](else:)[Cooking outfit already used this week — no XP bonus!]</mark></div>]
+		(gainxp:"cooking",$breakfast_xp_gain,"float")
+	<mark>
+		<!--
+			Cereal's a pour, not a cook — skip the quality twirl and just deadpan it.
+			Everything else gets the three overlays (bimbo / pp / default).
+		-->
+		(if:$breakfast_dish_id is "cereal" or $breakfast_dish_id is "dry_cereal")[
+			*(twirl:"It's cereal.","Another day, another bowl of Freakies!")*
+		](else-if:(is_bim:))[
+			($bimbo:[(cond:
+				$breakfast_quality is "perfect",(twirl:"Omg, look at it! Like, restaurant cute!","Eee, sooo pretty! 💖","Hehe, total chef vibes!"),
+				$breakfast_quality is "good",(twirl:"Yay, it worked!","Hehe, nailed it~","So cute and yummy!"),
+				$breakfast_quality is "decent",(twirl:"Like, it's fine, hee~","It looks okayyy!","Edible, hee!"),
+				$breakfast_quality is "messy",(twirl:"Uhmm... it's a *vibe*?","Hee, oopsie!","Like, abstract food!"),
+				(twirl:"Omg, I, like, totally burned it! 😱","Whoopsie! Toast confetti!","Hee, it's, like, charcoal!"))])
+		](else-if:(is_pp:))[
+			(cond:
+				$breakfast_quality is "perfect",(twirl:"*He's going to love this. He has to.*","*Please let him love it.*","*This is perfect. It's perfect, right?*"),
+				$breakfast_quality is "good",(twirl:"*Good enough. Probably.*","*He'll like this. He'll like this.*","*It's good. It IS good.*"),
+				$breakfast_quality is "decent",(twirl:"*It's... fine. He'll understand.*","*I hope this is okay.*","*Please don't be disappointed.*"),
+				$breakfast_quality is "messy",(twirl:"*Oh no.*","*He's going to think I'm bad at this.*","*I should redo it. Should I redo it?*"),
+				(twirl:"*Oh god. Oh god.*","*I ruined it. I ruined his breakfast.*","*He's going to be disappointed in me.*"))
+		](else:)[
+			(cond:
+				$breakfast_quality is "perfect",(twirl:"*That's a beautiful plate.*","*Nailed it.*","*This looks restaurant-good.*"),
+				$breakfast_quality is "good",(twirl:"*Solid work.*","*That'll do nicely.*","*Came out great.*"),
+				$breakfast_quality is "decent",(twirl:"*It's edible.*","*Not bad.*","*Could be worse.*"),
+				$breakfast_quality is "messy",(twirl:"*Hmm.*","*This is rough.*","*Whatever.*"),
+				(twirl:"*Ruined.*","*The smoke alarm almost went off.*","*Trash.*"))
+		]
+	</mark>
+	<!-- Serve choice. One plate per recipient per morning: eating yourself locks out a second self-serve, serving stepdad locks out a second to him. You can still cook again for the other path. -->
+	<!--
+		Beverage combos: coffee gates on rent >= 50 (he's chipping in enough that coffee's in the budget),
+		OJ gates on fridge stock. Each combo adds the drink with the plate on serve.
+	-->
+	<div class='options'>
+		(if:$breakfast_quality is "burned")[
+			(link:"Toss it.")[
+				($notification_still:(twirl:"You scrape it into the bin.","Straight in the trash.","No one's eating that."))
+				(cs:"bfh breakfast cleanup return")
+			]
+		](else:)[
+			(set:_bpv_already_ate to $today_events contains "ate breakfast")
+			(set:_bpv_stepdad_nearby to false or false or false)
+			(set:_bpv_already_served_stepdad to $time_events contains "served breakfast stepdad")
+			(set:_bpv_breakfast_must_serve_stepdad to false)
+			(if:$request is "breakfast")[
+				(display:"stepdad breakfast hard request check")
+				(if:_stepdad_breakfast_hard_request_ok is true)[
+					(if:_bpv_stepdad_nearby)[
+						(unless:_bpv_already_served_stepdad)[
+							(set:_bpv_breakfast_must_serve_stepdad to true)
+							(remember:"stepdad breakfast hard request cooldown",2,"stepdad","none","breakfast hard request")
+						]
+					]
+				]
+			]
+			<!-- Coffee gates on a token rent contribution (>= $5). OJ is always free. -->
+			(set:_bpv_coffee_ok to (rent:) >= 5)
+			(set:_bpv_oj_ok to true)
+			(unless:_bpv_already_ate)[
+				(if:_bpv_breakfast_must_serve_stepdad)[
+					<mark>(twirl:"He expects this plate.","That plate is for him.","You know better than to eat his breakfast.")</mark>
+				](else:)[
+					(link:"Eat it yourself.")[(set:$breakfast_recipient to "self")(set:$breakfast_beverage to "none")(cs:"bfh serve breakfast self")]
+					(if:_bpv_coffee_ok)[
+						(link:"Brew coffee and eat it yourself.")[(set:$breakfast_recipient to "self")(set:$breakfast_beverage to "coffee")(cs:"bfh serve breakfast self")]
+					]
+					(if:_bpv_oj_ok)[
+						(link:"Pour an OJ and eat it yourself.")[(set:$breakfast_recipient to "self")(set:$breakfast_beverage to "orange juice")(cs:"bfh serve breakfast self")]
+					]
+				]
+			]
+			<!-- Serve your live-in partner (once/day) for a little affection. Shows even after you've eaten. -->
+			(if:$frontpage is a datamap and $frontpage's "residence" is not "home" and not ($time_events contains "served breakfast partner"))[
+				(display:"frontpage residence partner")
+				(if:_ridx > 0)[
+					(set:_bpv_serve_pname to (cond:($frontpage's "partners"'s (_ridx))'s "name" is a string, ($frontpage's "partners"'s (_ridx))'s "name", "him"))
+					(link:"Bring it to " + _bpv_serve_pname + ".")[(set:$breakfast_recipient to "partner")(set:$breakfast_beverage to "none")(cs:"bfh serve breakfast partner")]
+					(if:_bpv_coffee_ok)[
+						(link:"Bring breakfast and a coffee.")[(set:$breakfast_recipient to "partner")(set:$breakfast_beverage to "coffee")(cs:"bfh serve breakfast partner")]
+					]
+					(if:_bpv_oj_ok)[
+						(link:"Bring breakfast and an OJ.")[(set:$breakfast_recipient to "partner")(set:$breakfast_beverage to "orange juice")(cs:"bfh serve breakfast partner")]
+					]
+				]
+			]
+
+			(if:_bpv_already_ate and (not _bpv_stepdad_nearby or _bpv_already_served_stepdad))[
+				(link:"Toss it.")[
+					($notification_still:(twirl:"No one to eat it. Into the bin.","You scrape it into the trash.","Wasted plate. Straight in the bin."))
+					(cs:"bfh breakfast cleanup return")
+				]
+			]
+		]
+	</div>
+}])
+(display:"bfh morning home sidebar")
+}
+
+:: bfh breakfast beverage prep
+{
+<!--
+	Centralized beverage handler. Called from serve self / serve stepdad.
+	Coffee: plays the machine SFX, costs an extra +5 min via beverage time add.
+	OJ: consumes 1 from fridge, costs a smaller +2 min, no SFX.
+	The player AP/drink effects only fire when the player drinks (serve self path), not when serving stepdad.
+-->
+(if:$breakfast_beverage is "coffee")[
+	($play:"sound","secretary coffee")
+	(set:$breakfast_beverage_time to 5)
+](else-if:$breakfast_beverage is "orange juice")[
+	<!-- OJ is free: not gated on fridge stock, doesn't consume an ingredient. -->
+	(set:$breakfast_beverage_time to 2)
+](else:)[
+	(set:$breakfast_beverage_time to 0)
+]
+}
+
+:: bfh breakfast cleanup return
+{
+<!-- Time still passes for a burned/tossed meal. Cooking still gives a tiny XP for the attempt. -->
+($advance_morning_time:$breakfast_recipe's "time")
+(if:$morning_home_active is true or ($frontpage is a datamap and $frontpage's "residence" is not "home"))[(set:$current_location to "Kitchen")(screen:[],"bfh house chores location")](else:)[(display:"advance time")]
+}
+
+:: bfh serve breakfast self
+{
+<!-- Defensive fallback for stale links or interrupted screen changes. A valid
+     serve link always sets $breakfast_recipe, but old live hooks can leave a
+     self-serve passage evaluating after that state has gone stale. -->
+(if:$breakfast_recipe is not a datamap)[
+	(set:$breakfast_recipe to (dm:"id","dry_cereal","label","Dry cereal","tier",0,"diff",0,"time",5,"xp",4,"fancy",false,"ingredients",(dm:"cereal",1)))
+	(set:$breakfast_dish to "Dry cereal")
+	(set:$breakfast_dish_id to "dry_cereal")
+]
+(if:$breakfast_quality is not a string)[
+	(set:$breakfast_quality to "decent")
+]
+<!--
+	Eating your own breakfast grants a Score Multiplier XP buff for the rest of the day.
+
+	Scale anchors:
+	  Cereal / dry cereal      perfect at skill 5  ≈  +2%      (a bite of carbs)
+	  Toast / buttered toast   perfect at skill 5  ≈  +6-8%
+	  Scrambled / fried eggs   perfect at skill 5  ≈  +12-14%  (protein)
+	  Omelette / pancakes      perfect at skill 5  ≈  +20-24%
+	  French toast             perfect at skill 5  ≈  +24%
+	  Eggs Benedict            perfect at skill 5  ≈  +36%
+	  The Full Spread          perfect at skill 10 ≈  +50%     (absolute ceiling)
+
+	Formula:
+	  buff = ((recipe.xp - 2) / 100) * quality_factor * cooking_factor
+	  capped to 0.50
+
+	Quality factor: perfect 1.0 / good 0.75 / decent 0.45 / messy 0.15 / burned 0
+	Cooking factor: 1 + (cooking - 5) * 0.04, clamped 0.7 to 1.30 — rewards skill progression
+-->
+(set:_bpv_quality_factor to (cond:
+	$breakfast_quality is "perfect",1.0,
+	$breakfast_quality is "good",0.75,
+	$breakfast_quality is "decent",0.45,
+	$breakfast_quality is "messy",0.15,
+	0))
+(set:_bpv_cooking_factor to (max:0.7,(min:1.30,1 + ((get_cooking:) - 5) * 0.04)))
+(set:_bpv_buff_raw to (($breakfast_recipe's "xp" - 2) / 100) * _bpv_quality_factor * _bpv_cooking_factor)
+(set:$breakfast_xp_buff to (rnd:(max:0,(min:0.50,_bpv_buff_raw)),2))
+<!-- Compact label: bare 🍳 glyph keeps the buff badge tiny in the gainxp UI. Percentage prefix is auto-prepended by ($score_multiplier_buff:). -->
+(set:$breakfast_xp_label to (cond:
+	$breakfast_xp_buff > 0,"🍳",
+	"none"))
+(set:$time_events to it + (a:"ate breakfast"))
+(if:$breakfast_xp_buff > 0)[
+	(set:$today_events to it + (a:"ate breakfast"))
+	(display:"score multiplier recalc")
+]
+
+<!--
+	Prep the beverage. Player-drink effects fire here for the self path only:
+	  Coffee: +1 AP and diminishing stamina/willpower/wit (matches the office secretary coffee bit).
+	  OJ:     small refresh — sets the drink flag without an AP grant.
+	Both flag $today_events so a second coffee gives reduced effects.
+-->
+(display:"bfh breakfast beverage prep")
+(if:$breakfast_beverage is "coffee")[
+	(set:_bpv_already_had_coffee to $time_events contains "had coffee")
+	(if:_bpv_already_had_coffee)[
+		(gain_stamina:1)(gain_willpower:1)(gain_wit:1)
+	](else:)[
+		(gain_stamina:2)(gain_willpower:2)(gain_wit:2)
+	]
+	(set:$time_events to it + (a:"had coffee","coffee"))
+	(display:"drink something")
+	(set:$gain to 1)(display:"gain action points")
+](else-if:$breakfast_beverage is "orange juice")[
+	(set:$time_events to it + (a:"drink"))
+	(display:"drink something")
+]
+
+(set:$current_location to "Kitchen")
+(screen:"location and time and inventory",[{
+	<!-- Stay in the kitchen visually while you eat. -->
+	(display:"bfh house location picture")
+	<mark>
+		(cond:
+			$breakfast_quality is "perfect",(twirl:"You eat slowly. It's that good.","You enjoy every bite.","You take your time with it."),
+			$breakfast_quality is "good",(twirl:"Tasty. You finish it fast.","Solid breakfast.","Hits the spot."),
+			$breakfast_quality is "decent",(twirl:"Fine. You eat it standing up.","You finish it.","Gets the job done."),
+			(twirl:"You force it down.","It's a struggle.","You give up halfway."))
+	</mark>
+	<!-- Drink companion beat. Short, sits right under the meal twirl. -->
+	(if:$breakfast_beverage is "coffee")[
+		<mark>
+			(twirl:
+				"The first sip clears your head.",
+				"Hot, dark, exactly what you needed.",
+				"Coffee. Real coffee. You exhale.")
+		</mark>
+	](else-if:$breakfast_beverage is "orange juice")[
+		<mark>
+			(twirl:
+				"Cold OJ on the side. Sharp and bright.",
+				"You drain the juice in two pulls.",
+				"The OJ wakes you up before the food does.")
+		</mark>
+	]
+	<!--
+		In-scene confirmation: full descriptive line so the player learns the system once.
+		The gainxp toasts that follow throughout the day show just the compact 🍳 glyph.
+		Tier thresholds match the 0..50% buff scale (cereal ≈ 2%, full spread perfect ≈ 50%).
+	-->
+	(if:$breakfast_xp_buff > 0)[
+		(set:_bpv_buff_word to (cond:
+			$breakfast_xp_buff >= 0.40,"Exquisite breakfast",
+			$breakfast_xp_buff >= 0.25,"Excellent breakfast",
+			$breakfast_xp_buff >= 0.12,"Solid breakfast",
+			$breakfast_xp_buff >= 0.05,"Decent breakfast",
+			"Light breakfast"))
+		<div class='options'><mark>🍳 _bpv_buff_word: +(text:(round:$breakfast_xp_buff * 100))% XP today.</mark></div>
+	]
+	<div class='options'>(link:"Done.")[
+		($advance_morning_time:$breakfast_recipe's "time" + $breakfast_beverage_time)
+		(if:$morning_home_active is true or ($frontpage is a datamap and $frontpage's "residence" is not "home"))[(set:$current_location to "Kitchen")(screen:[],"bfh house chores location")](else:)[(display:"advance time")]
+	]</div>
+}])
+(display:"bfh morning home sidebar")
+}
+
+<!-- Cook breakfast for your live-in partner: once/day affection, warm beat, back into the his-place shell. -->
+:: bfh serve breakfast partner
+{
+(display:"frontpage residence partner")
+(set:_bpv_pname to "him")
+(if:_ridx > 0)[
+	(set:_bpv_pname to (cond:($frontpage's "partners"'s (_ridx))'s "name" is a string, ($frontpage's "partners"'s (_ridx))'s "name", "him"))
+	(unless:$time_events contains "served breakfast partner")[
+		(set:_bpv_p to $frontpage's "partners"'s (_ridx))
+		(set:_bpv_p's "affection" to (min:100, (cond:_bpv_p's "affection" is a number, _bpv_p's "affection", 0) + 3))
+		(set:_bpv_p's "last_seen" to $day)
+		(set:$frontpage's "partners"'s (_ridx) to _bpv_p)
+	]
+]
+(unless:$time_events contains "served breakfast partner")[(set:$time_events to it + (a:"served breakfast partner"))]
+(display:"refresh stats")
+(set:$current_location to "Kitchen")
+(screen:"location and time",[{
+	[(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+	[
+		<h3>🍳 Breakfast for (print:_bpv_pname)</h3>
+		(print:(either:
+			"You plate it up and carry it through. He looks up, surprised and pleased, and pulls you down for a kiss before he even picks up his fork.",
+			"You set it in front of him. \"You made this? For me?\" He grins like a kid, and it's a good look on him.",
+			"He wasn't expecting breakfast, and the way his face softens when you bring it in is worth the effort."
+		))(if:$breakfast_beverage is not "none")[ You brought (print:$breakfast_beverage) too.](nl:2)
+		<small>Cooking for (print:_bpv_pname) brought you a little closer. 💞</small>
+	]<text|
+	[<div class='options'>(link:"Head back ▶")[($advance_morning_time:$breakfast_recipe's "time" + (cond:$breakfast_beverage is "none",0,5))(if:$morning_home_active is true or ($frontpage is a datamap and $frontpage's "residence" is not "home"))[(set:$current_location to "Kitchen")(screen:[],"bfh house chores location")](else:)[(display:"advance time")]]</div>]<options|
+}])
+}
+
+:: bfh Do laundry [fullscreen]
+{
+(if:$morning_home_active is true or ($time is 1 and $current_activity is "bfh Do laundry"))[
+	(cs:"bfh morning home laundry")
+](else:)[
+	($play:"ambience","laundry")(set:$current_location to "Laundry Room")
+
+	(screen:"location and time and inventory",[{(vid:"places/home/laundry.mp4","right")(if:(rent:) < 25 and $items contains "laundry detergent")[(set:$items to (remove:$items,"laundry detergent"))You use your own laundry detergent to do your laundry.
+
+	(display:"bfh wash outfits")](else-if:(rent:) < 25)[There's a note on the washing machine from your stepdad: *We're out of stain remover. If you kids want me to pick up some more, you'll need to pull your weight and help out with some expenses around here.*($notification_still:"You'll need to contribute at least $25 per week to be able to do laundry.")(set:$global_events to $global_events + (a:"ask rent"))](else-if:(rent:) >= 25)[(display:"bfh wash outfits")](else:)[*Looks like we're fresh out of stain remover - I better transfer my stepdad some money so he can buy some.*]($simple_option:"advance time","Next.")}])
+
+	(set:$location_params to (dm:
+		"name","Laundry Room",
+		"changing location name","your bedroom",
+		"changing location pic","places/home/bedroom/bedroom 1.mp4",
+		"bj location name","your bedroom",
+		"bj location pic","places/home/bedroom/bedroom 1.mp4",
+		"location refresh","location and time and inventory",
+		"tags",(a:"clean","indoors","home"),
+		"ambience","bedroom",
+		"home","bfh Do laundry",
+		"home option","Back to the laundry room"))
+]
+}
+
+:: bfh morning home laundry
+{
+(display:"bfh morning home start")
+(set:$current_location to "Laundry Room")
+(set:$morning_return_location to "Laundry Room")
+($play:"ambience","laundry")
+(screen:"location and time and inventory",[{(vid:"places/home/laundry.mp4","right")
+	(if:$ruined_outfits is 0)[(set:$ruined_outfits to (a:))]
+	(set:_bpv_laundry_due_count to (smartoutfit:"laundry due count"))
+	(if:length of $ruined_outfits < 1 and _bpv_laundry_due_count < 1)[
+		Nothing needs washing right now.
+		<div class='options'>(link:"Back")[(screen:[],"bfh house chores location")]</div>
+	](else-if:(rent:) < 25 and $items contains "laundry detergent")[(set:$items to (remove:$items,"laundry detergent"))You use your own laundry detergent to do your laundry.
+
+		(display:"bfh wash outfits")
+		<div class='options'>(link:"Finish laundry")[(display:"bfh morning home post laundry")]</div>
+	](else-if:(rent:) < 25)[
+		There's a note on the washing machine from your stepdad: *We're out of stain remover. If you kids want me to pick up some more, you'll need to pull your weight and help out with some expenses around here.*
+		($notification_still:"You'll need to contribute at least $25 per week to be able to do laundry.")
+		(set:$global_events to $global_events + (a:"ask rent"))
+		<div class='options'>(link:"Back")[(screen:[],"bfh house chores location")]</div>
+	](else-if:(rent:) >= 25)[
+		(display:"bfh wash outfits")
+		<div class='options'>(link:"Finish laundry")[(display:"bfh morning home post laundry")]</div>
+	](else:)[
+		*Looks like we're fresh out of stain remover - I better transfer my stepdad some money so he can buy some.*
+		<div class='options'>(link:"Back")[(screen:[],"bfh house chores location")]</div>
+	]
+}])
+(display:"bfh morning home sidebar")
+}
+
+:: bfh wash outfits
+{
+	(if:$ruined_outfits is 0)[(set:$ruined_outfits to (a:))]
+	(set:_bpv_laundry_due to (smartoutfit:"laundry due ids"))
+	(if:length of $ruined_outfits < 1 and length of _bpv_laundry_due < 1)[
+		Nothing needs washing right now.
+	](else:)[
+		You wash your:
+<ul>(for: each _outfit, ...$ruined_outfits)[<li>(set:$select to _outfit)(display:"get outfit")(set:_bpv_fit to (outfit-words:"description","selected"))(print:_bpv_fit's "phrase")</li>](for: each _outfit, ..._bpv_laundry_due)[(unless:$ruined_outfits contains _outfit)[<li>(set:$select to _outfit)(display:"get outfit")(set:_bpv_fit to (outfit-words:"description","selected"))(print:_bpv_fit's "phrase")</li>]]</ul>
+	]
+	(set:_bpv_outfit_laundry_washed to (smartoutfit:"wash laundry"))
+	(set:$outfit_inventory to $outfit_inventory + $ruined_outfits)
+	(set:$ruined_outfits to (a:))
+}
+:: bfh Shower
+{
+(if:$morning_home_active is true or ($time is 1 and $current_activity is "bfh Shower"))[
+	(display:"bfh morning home start")
+	(set:$current_location to "Your Bathroom")
+]
+($play:"ambience","shower")
+(set:$type to "shower")
+(set:$event to "none")
+(display:"check stepsis shower event")
+(cs:(cond:$event is "none","bfh shower event",$event))
+}
+
+:: bfh shower image
+{(if:(is_male:))[(vid:"places/home/bathroom.mp4")](else:)[(portrait:($core_female_status:))(set:$type to "shower")
+(display:"bfh shower image " + $character's "id")
+(vid:"scenes/" + $img + ".mp4")]}
+
+:: bfh shower image alina [nocollapse]
+<!-- nocollapse: hot functional shower image micro-passage; keep brace-free so X-Lowe skips render-time whitespace collapse. -->
+(set:$img to "characters/alina/chores/shower")
+
+:: bfh shower image cassidy [nocollapse]
+<!-- nocollapse: hot functional shower image micro-passage; keep brace-free so X-Lowe skips render-time whitespace collapse. -->
+(set:$img to "characters/cassidy/chores/shower " + (twirl:"1","2"))
+
+:: bfh shower image ella [nocollapse]
+<!-- nocollapse: hot functional shower image micro-passage; keep brace-free so X-Lowe skips render-time whitespace collapse. -->
+(set:$img to "characters/ella/chores/shower")
+
+:: bfh shower image jade [nocollapse]
+<!-- nocollapse: hot functional shower image micro-passage; keep brace-free so X-Lowe skips render-time whitespace collapse. -->
+(set:$img to "characters/jade/chores/shower " + (twirl:"1","2"))
+
+:: bfh shower image jia [nocollapse]
+<!-- nocollapse: hot functional shower image micro-passage; keep brace-free so X-Lowe skips render-time whitespace collapse. -->
+(set:$img to "characters/jia/chores/shower")
+
+:: bfh shower image lana [nocollapse]
+<!-- nocollapse: hot functional shower image micro-passage; keep brace-free so X-Lowe skips render-time whitespace collapse. -->
+(twirl:[(set:$img to "characters/lana/chores/shower 1" )(set:$type to "bath")],[(set:$img to "characters/lana/chores/shower 2" )])
+
+:: bfh shower image liya [nocollapse]
+<!-- nocollapse: hot functional shower image micro-passage; keep brace-free so X-Lowe skips render-time whitespace collapse. -->
+(set:$img to "characters/liya/chores/shower")(set:$type to "bath")
+
+:: bfh shower image mia [nocollapse]
+<!-- nocollapse: hot functional shower image micro-passage; keep brace-free so X-Lowe skips render-time whitespace collapse. -->
+(set:$img to "characters/mia/chores/shower")
+
+:: bfh shower image rae [nocollapse]
+<!-- nocollapse: hot functional shower image micro-passage; keep brace-free so X-Lowe skips render-time whitespace collapse. -->
+(set:$img to "characters/rae/chores/shower")
+
+:: bfh shower image scarlit [nocollapse]
+<!-- nocollapse: hot functional shower image micro-passage; keep brace-free so X-Lowe skips render-time whitespace collapse. -->
+(set:$img to "characters/scarlit/chores/shower " + (twirl:"1","2"))
+
+:: bfh shower event
+{
+(if:$morning_home_active is true)[
+	(if:false)[
+		(set:$stepsis's "morning location" to "Alexia's Bedroom")
+		(set:$stepsis's "morning activity" to "none")
+		(unless:(datanames:$stepsis) contains "morning locations visited")[
+			(set:$stepsis's "morning locations visited" to (a:"Your Bathroom"))
+		]
+		(unless:$stepsis's "morning locations visited" contains "Alexia's Bedroom")[
+			(set:$stepsis's "morning locations visited" to it + (a:"Alexia's Bedroom"))
+		]
+		(set:$time_events to it - (a:"stepsis pic generated"))
+	]
+	(set:$current_location to "Your Bathroom")(screen:"location and time and inventory", "bfh shower check")(display:"bfh morning home shower sidebar")
+](else:)[(set:$current_location to "Your Bathroom")(screen:"location and time", "bfh shower check")]
+}
+
+:: bfh shower check
+{
+[(vid:"places/home/bathroom.mp4")]<image|
+[]<text|(display:"bfh shower advance")
+}
+
+
+:: bfh shower advance
+{
+(replace:?text)[<div class='options'>(if:(is_fem:))[
+		(unless:(is_nude:))[
+		(link:"Strip.")[
+			(display:"strip")
+			(live:1s)[(display:"bfh shower advance")(stop:)]
+		]](else:)[(link:"Take shower.")[(cs:"bfh shower proceed")]]
+	](else:)[(display:"bfh shower proceed")]
+	</div>]
+}
+
+
+:: bfh shower proceed
+{
+(unless:$today_events contains "bfh shower event")[(set:$today_events to it + (a:"bfh shower event"))]
+	(if:$morning_home_active is true)[
+		(if:not ($time_events contains "shower advanced"))[
+			(set:$time_events to it + (a:"shower advanced"))
+			($advance_morning_time:20)
+			(if:$morning_home_active is true)[
+				(display:"bfh morning home shower sidebar")
+			]
+		]
+	]
+(unless:(is_male:))[(display:"bfh shower image")($combo_portrait_state:"wet")]
+(if:$type is "bath")[(twirl:"You take a nice, relaxing bath.","Taking a bath feels great.","Feels nice to take a bath.","You fill the tub, taking a luxurious bath.","Sometimes, as a girl, it just feels nice to soak in the tub.","You take a bath.","You scrub yourself in the bath.")](else:)[You take a (twirl:"nice, hot shower.","shower.")] (icon:"charm","mark-icon")(display:"clear face debris")(unless:$hairstyle is 0)[(display:"bfh hairstyle shower")](unless:(datanames:$stepdad) contains "temptations")[(set:$stepdad's "temptations" to 0)](if:(is_fem:))[(if:$stepdad's "temptations" > 4 and (twist:1,2) is 1)[
+
+(twirl:"You get the feeling you're being watched.","When you leave the bathroom, you hear footsteps quickly receding.","*Wait, was my stepdad at the bathroom door just now?*","*Was someone watching me?*")
+(if:((is_exhib:)))[(nl:2)(twirl:"The thought","The possibility","The chance") of someone (twirl:"seeing you like this","peeking at you","clearly taking your body in") (twirl:"turns you on","makes you hot","gets you excited")... (nl:1)(set:$gain to 2)(display:"gain arousal")(set:$achievement_condition_select to "soured-shower-exhibitionist")(display:"add achievement to lists")(if:(find:_memory where _memory's id is "slutty clothes") is an empty)[(remember:"slutty clothes",14,"none","none","stepdad","shower")](else:)[(remember_update:"add","slutty clothes","stepdad","shower")]]]](display:"remove mark")(display:"refresh portrait")(set:$shower_timer to 5)(display:"refresh stats")
+	<!-- Ink reaction, mirroring the base shower. This home is a CLONE, so it never runs the base
+	     'shower proceed' and the [around] hook there cannot reach it. Called directly instead. -->
+	<!-- SKIN DEEP: the parallel home is a clone, so no [around] on the base shower can reach it and the
+	     reaction has to be called directly. Guarded, because Skin Deep is a separate optional mod now. -->
+	(if:(passage:"skin deep fire") is not 0)[(set:$skin_ctx to "shower")(display:"skin deep fire")]
+	<div class='options'>
+		(if:not ($morning_home_active is true))[
+			(if:(makeup:"not wearing"))[
+				(if:(get_makeup:) > 3)[
+					(if:(is_fem:))[
+						(link:"Do your makeup")[
+							(set:$shower_timer to 5)
+							($play:"ambience","home bathroom")
+							(set:$after_makeup to 0)
+							(cs:"Do your makeup")
+						]
+					]
+				]
+			]
+		]
+		<!-- stepsis shower call removed -->
+		(link:"Finish")[(set:$event to "none")(if:(is_male:))[(display:"check stepsis shower bj offer")](if:$event is "none")[($notification:(twirl:"All clean...","Feeling fresh!","Let's kill it today!","That was refreshing!"))(live:0.1s)[(if:$morning_home_active is true)[(display:"bfh morning home post shower")](else:)[(display:"advance time")](stop:)]](else:)[(cs:$event)]]
+	</div>}
+
+:: bfh hairstyle shower
+{
+(if:$makeup's "Shower Caps" > 0)[(set:$makeup's "Shower Caps" to it - 1)($notification_still:"You use a shower cap to protect your hair! (" + (text:$makeup's "Shower Caps") + " left)")(display:"refresh portrait")](else-if:(rent:) > 199)[($notification_still:"Since you're contributing at least $200 a week to home expenses, your family can afford a stock of shower caps, and your hairstyle is preserved!")(display:"refresh portrait")](else:)[<div class="options"><mark>Your (display:"bfh hairstyle ruined message") after bathing. Buy shower caps in the makeup section of Bonwit Teller to prevent that!</mark></div>(set:$hairstyle to 0)(set:$hairstyle_timer to 0)(display:"refresh portrait")]
+}
+
+:: bfh ruined hairstyle
+{
+(unless:$hairstyle is 0)[($centered:[Your (display:"bfh hairstyle ruined message").])]
+}
+
+:: bfh hairstyle ruined message
+{
+(set:_bpv_hairstyle_ruined_messages to (dm:
+"bangs","bangs are now limp",
+"blowout","blowout deflates",
+"cornrow braid","cornrow braids unravel",
+"braids","braids come loose",
+"volume","volume flattens",
+"curly","curls lose their bounce",
+"fancy","fancy updo comes undone",
+"high ponytail","high ponytail falls out",
+"odango","odango buns collapse",
+"pigtails","pigtails unravel",
+"ponytail","ponytail unravels",
+"straightened","hair loses its straightened form",
+"updo","updo dissolves",
+"wavy","waves fall flat",
+"crown braid","crown braid loosens",
+"half-up pigtails","half-up pigtails come undone",
+"space buns","space buns disintegrate",
+"sleek waves","sleek waves turn to damp strands",
+"solo braid","solo braid comes untied",
+"braided crown half-up","braided crown half-up disassembles",
+"beach","beach waves become just wet hair",
+"playful waves","playful waves become a wet mop",
+"half updo","half updo washes away",
+"textured bob","textured bob turns into a blunt cut",
+"pixie bob","pixie bob sticks to your head",
+"undercut","undercut is no longer distinguishable",
+"colored bangs","colored bangs fade to dampness",
+"double buns and bangs","double buns and bangs sag",
+"long and layered","long layers cling to each other",
+"colored waves","colored waves merge into wet locks",
+"bob","bob style deflates",
+"messy bun","messy bun falls apart",
+"pigtails and bangs","pigtails and bangs droop down",
+"pigtail buns","pigtail buns lose their form",
+"box braids","box braids start to undo",
+"afro","afro deflates slightly",
+"tousled pony wave","tousled pony wave straightens out",
+"dreadlock bob","dreadlock bob is now just wet dreads",
+"curtain bangs","curtain bangs cling damply to your forehead",
+"french twist","French twist slips apart",
+"high swing ponytail","high swing ponytail falls limp",
+"low soft pigtails","low soft pigtails come loose",
+"bantu knots","bantu knots loosen in the steam",
+"box braids half-up","box braids half-up droops",
+"cornrow ponytail","cornrow ponytail loosens",
+"high puff","high puff shrinks in the steam",
+"long goddess locs","long goddess locs hang heavy with water",
+"silk press blowout","silk press blowout reverts in the steam",
+"two puff pigtails","two puff pigtails deflate"
+))
+(if:_bpv_hairstyle_ruined_messages contains $hairstyle)[
+	(print:$hairstyle of _bpv_hairstyle_ruined_messages)
+](else:)[
+	(print:"hairstyle is ruined")
+]
+}

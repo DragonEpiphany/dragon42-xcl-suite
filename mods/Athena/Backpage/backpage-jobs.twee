@@ -1,0 +1,532 @@
+:: backpage jobs notes
+{
+<!-- ═══════════════════════ PHASE 5 — WORKING-GIRL JOBS ═══════════════════════
+     Self-contained legit gigs sited at the Downtown venues (the venue registry carries a "job"
+     field). They pay LESS than escorting and have NO escort crossover (a groper is just a groper),
+     but they feed the shared self-respect ↔ corruption track: every dignity-for-money call nudges
+     $backpage's "corruption" up. Follows the X-Press job shape (a shift you enter, a minigame loop,
+     a payout that advances time).
+
+     Entry: the venue day/night screen (`backpage venue`) shows a "work a shift" link when the slot
+     is open for that job. It stashes $bp_job_venue + $bp_job_type and routes to `backpage job start`.
+
+     Shift state lives in $bp_job (rebuilt each shift, so no init/migration needed). Increment 1
+     ships the Bikini Barista (The Daily Grind); barmaid + maid land in later increments and are
+     guarded here so wiring them early is safe. -->
+}
+
+<!-- Dispatcher: build the shift state for the chosen job and drop into its loop. -->
+:: backpage job start
+{
+  <!-- Female-only: the barista / barmaid / maid shifts are hired as girls. Turn a male player away,
+       back to the venue interior he asked in. -->
+  (if:not (bp_dosed:))[(set:$bp_gate_kind to "job")(set:$bp_gate_back to (cond:$bp_job_venue is "dive", "backpage dive bar", $bp_job_venue is "cafe", "backpage cafe inside", $bp_job_venue is "motel", "backpage motel inside", $bp_job_venue is "hotel", "backpage monarch inside", "backpage downtown"))(gt:"bp female gate")]
+  (if:$bp_job_type is "barista")[
+    (set:$bp_job to (dm:
+      "type","barista",
+      "venue",$bp_job_venue,
+      "orders",(twist:6,8),
+      "done",0,
+      "tips",0,
+      "streak",0,
+      "best_streak",0,
+      "flubs",0,
+      "gropes_slid",0,
+      "grope",false,
+      "step",0,
+      "order",(dm:),
+      "fumbles",0,
+      "build",(a:)
+    ))
+    (set:$bp_barista_wrong to false)
+    (cs:"backpage barista round")
+  ]
+  (if:$bp_job_type is "barmaid")[
+    (set:$bp_job to (dm:
+      "type","barmaid",
+      "venue",$bp_job_venue,
+      "ticks",12,
+      "tick",0,
+      "tips",0,
+      "served",0,
+      "walkouts",0,
+      "rowdy",15,
+      "gropes_slid",0,
+      "queue",(a:),
+      "pending","none",
+      "next_id",1
+    ))
+    (set:_bpv_seed to (twist:2,3))
+    (for: each _s, ...(range:1, _bpv_seed))[(display:"backpage barmaid arrive")]
+    (cs:"backpage barmaid tick")
+  ]
+  (if:$bp_job_type is "maid")[
+    (set:$bp_job to (dm:
+      "type","maid",
+      "venue",$bp_job_venue,
+      "rooms",(twist:6,8),
+      "done",0,
+      "tips",0,
+      "found",0,
+      "gropes_slid",0,
+      "clean_streak",0,
+      "pending","none"
+    ))
+    (cs:"backpage maid round")
+  ]
+}
+
+
+<!-- ═════════════════════════════ BIKINI BARISTA ═════════════════════════════
+     Build each drink one ingredient at a time, IN ORDER: cup size -> shots -> milk -> syrup. The right
+     ingredient for the current step locks in with a check; a wrong one flags red, costs a fumble, and
+     you repeat that step. A clean drink (zero fumbles) pays well and grows the streak; a fumbled one
+     pays scraps and resets it. After EVERY completed drink a regular may get handsy. -->
+
+:: backpage barista round
+{
+  (set:_bpv_j to $bp_job)
+  <!-- A pending grope resolves first; then end if the queue's done; else keep building. -->
+  (set:_bpv_mode to (cond: _bpv_j's "grope" is true, "grope", _bpv_j's "done" >= _bpv_j's "orders", "end", "build"))
+
+  (if:_bpv_mode is "end")[(cs:"backpage job end")]
+
+  (if:_bpv_mode is "grope")[
+    (set:$current_location to "The Daily Grind")
+    (screen:"location and time", [{
+      [(pic:"scenes/backpage/jobs/barista.jpg")]<image|
+      [
+        <h3>☕ Bikini Barista</h3>
+        (print:(either:
+          "As you set the cup down, a suit lets his hand slide over yours and lingers. \"Cute apron,\" he says, eyes anywhere but your face.",
+          "He leans over the counter while you steam the milk, close enough that you can feel his breath on your neck. \"You're new. I'd remember a girl like you.\"",
+          "His fingers 'accidentally' drag across your hip as he reaches past you for a napkin, and he grins like he's daring you to make it a thing."
+        ))
+        (nl:2)
+        <small>The tip jar's right there. So is your self-respect.</small>
+      ]<text|
+      [<div class='options'>
+        (link:"Smile and let it slide 💰")[
+          (set:$bp_job's "tips" to it + 9)
+          (set:$bp_job's "gropes_slid" to it + 1)
+          (set:$bp_rep_axis to "corruption")(set:$bp_rep_amount to 2)(display:"backpage rep change")
+          (set:$bp_job's "grope" to false)
+          (cs:"backpage barista round")
+        ]
+        (link:"Swat his hand away ✋")[
+          (set:$bp_rep_axis to "corruption")(set:$bp_rep_amount to -1)(display:"backpage rep change")
+          (set:$bp_job's "grope" to false)
+          (cs:"backpage barista round")
+        ]
+      </div>]<options|
+    }])
+  ]
+
+  (if:_bpv_mode is "build")[
+    (set:$current_location to "The Daily Grind")
+    <!-- Roll a fresh ticket when no drink is in progress. -->
+    (if:_bpv_j's "step" is 0)[
+      (set:$bp_job's "order" to (dm:
+        "size",(either:"Small","Regular","Large"),
+        "shots",(either:"single","double","triple"),
+        "milk",(either:"whole","oat","almond","soy"),
+        "syrup",(either:"no syrup","vanilla","caramel","hazelnut")
+      ))
+      (set:$bp_job's "step" to 1)
+      (set:$bp_job's "fumbles" to 0)
+      (set:$bp_job's "build" to (a:))
+      (set:_bpv_j to $bp_job)
+    ]
+    (set:_bpv_ord to _bpv_j's "order")
+    (set:_bpv_step to _bpv_j's "step")
+    (set:_bpv_build to _bpv_j's "build")
+    (set:_bpv_prompts to (a:"Cup size","Shots","Milk","Syrup"))
+    (set:_bpv_cats to (a:"size","shots","milk","syrup"))
+    (set:_bpv_cat to (_bpv_cats's _bpv_step))
+    (set:_bpv_opts to (cond:
+      _bpv_cat is "size", (a:"Small","Regular","Large"),
+      _bpv_cat is "shots", (a:"single","double","triple"),
+      _bpv_cat is "milk", (a:"whole","oat","almond","soy"),
+      (a:"no syrup","vanilla","caramel","hazelnut")
+    ))
+    <!-- Option buttons: bake the chosen ingredient into the printed link (dodges the loop-closure trap). -->
+    (set:_bpv_html to "<div class='options'>")
+    (for: each _o, ..._bpv_opts)[
+      (set:_bpv_html to it + '(link:"' + _o + '")[(set:$bp_barista_pick to "' + _o + '")(cs:"backpage barista step")]')
+    ]
+    (set:_bpv_html to it + "</div>")
+    <!-- Build-so-far strip: locked steps, the current step, and the ones still to come. -->
+    (set:_bpv_strip to "")
+    (for: each _si, ...(a:1,2,3,4))[
+      (if:_si < _bpv_step)[(set:_bpv_strip to it + "&#10003; " + (text:_bpv_build's _si) + " &nbsp; ")]
+      (if:_si is _bpv_step)[(set:_bpv_strip to it + "<b>&#9654; " + (text:_bpv_prompts's _si) + "?</b> &nbsp; ")]
+      (if:_si > _bpv_step)[(set:_bpv_strip to it + "<span style='opacity:.4'>" + (text:_bpv_prompts's _si) + "</span> &nbsp; ")]
+    ]
+    (screen:"location and time", [{
+      [(pic:"scenes/backpage/jobs/barista.jpg")]<image|
+      [
+        <h3>Bikini Barista</h3>
+        <small>Drink (print:_bpv_j's "done" + 1) of (print:_bpv_j's "orders") &nbsp;·&nbsp; streak (print:_bpv_j's "streak") &nbsp;·&nbsp; tips (currency:_bpv_j's "tips")</small>
+        (nl:2)
+        Ticket: <b>(print:_bpv_ord's "size") &middot; (print:_bpv_ord's "shots") shot &middot; (print:_bpv_ord's "milk") &middot; (print:_bpv_ord's "syrup")</b>
+        (nl:1)
+        <small>(print:_bpv_strip)</small>
+        (if:$bp_barista_wrong is true)[(nl:1)<small style="color:#e0556b">&#10007; Not that one. Try the step again.</small>(set:$bp_barista_wrong to false)]
+        (nl:2)
+        <small>What goes in next?</small>
+      ]<text|
+      [
+        (print:_bpv_html)
+        <div class='options'>(link:"Clock out early")[(cs:"backpage job end")]</div>
+      ]<options|
+    }])
+  ]
+}
+
+<!-- One ingredient pick. Right -> lock it and advance (finishing the drink after step 4); wrong -> a
+     fumble, and you repeat the step. On a finished drink: tip + streak by whether it was clean, tick
+     the count, then roll a between-drinks grope. -->
+:: backpage barista step
+{
+  (set:_bpv_step to $bp_job's "step")
+  (set:_bpv_cats to (a:"size","shots","milk","syrup"))
+  (set:_bpv_cat to (_bpv_cats's _bpv_step))
+  (set:_bpv_target to ($bp_job's "order")'s _bpv_cat)
+  (if:$bp_barista_pick is _bpv_target)[
+    (set:$bp_job's "build" to it + (a:$bp_barista_pick))
+    (set:$bp_job's "step" to _bpv_step + 1)
+    (if:$bp_job's "step" > 4)[
+      (if:$bp_job's "fumbles" is 0)[
+        (set:$bp_job's "streak" to it + 1)
+        (if:$bp_job's "streak" > $bp_job's "best_streak")[(set:$bp_job's "best_streak" to $bp_job's "streak")]
+        (set:$bp_job's "tips" to it + 4 + (min:6, $bp_job's "streak"))
+      ](else:)[
+        (set:$bp_job's "streak" to 0)
+        (set:$bp_job's "tips" to it + (max:1, 4 - $bp_job's "fumbles"))
+      ]
+      (set:$bp_job's "done" to it + 1)
+      (set:$bp_job's "step" to 0)
+      (if:(twist:1,100) <= 35)[(set:$bp_job's "grope" to true)]
+    ]
+    (cs:"backpage barista round")
+  ](else:)[
+    (set:$bp_job's "fumbles" to it + 1)
+    (set:$bp_job's "flubs" to it + 1)
+    (set:$bp_barista_wrong to true)
+    (cs:"backpage barista round")
+  ]
+}
+
+
+<!-- ═══════════════════════════ SHARED SHIFT PAYOUT ═══════════════════════════
+     Legit pay: a flat shift wage + the tips you earned. Costs stamina and the time slot. Corruption
+     is already applied per dignity-for-tip call during the shift; we just reflect it in the wrap-up.
+     Job-agnostic: reads $bp_job's "type" for the wage, art, and per-job summary line. -->
+:: backpage job end
+{
+  (set:_bpv_j to $bp_job)
+  (set:_bpv_type to _bpv_j's "type")
+  (set:_bpv_wage to (cond: _bpv_type is "barmaid", 60, _bpv_type is "maid", 50, 45))
+  (set:_bpv_tips to _bpv_j's "tips")
+  (set:_bpv_found to (cond: (datanames:_bpv_j) contains "found", _bpv_j's "found", 0))
+  (set:_bpv_total to _bpv_wage + _bpv_tips + _bpv_found)
+  ($gain_money: _bpv_total)
+  (gain_stamina: (cond: _bpv_type is "barmaid", -30, -25))
+  (set:_bpv_img to (cond:
+    _bpv_type is "barmaid", "scenes/backpage/jobs/barmaid.jpg",
+    _bpv_type is "maid", (cond: _bpv_j's "venue" is "hotel", "places/downtown/hotel_suite.jpg", "places/downtown/motel_room.jpg"),
+    "scenes/backpage/jobs/barista.jpg"
+  ))
+  (set:$current_location to (cond:
+    _bpv_type is "barmaid", "The Bottom Dollar",
+    _bpv_type is "maid", (cond: _bpv_j's "venue" is "hotel", "The Monarch", "Starlite Motel"),
+    "The Daily Grind"
+  ))
+  (screen:"location and time", [{
+    [(pic:_bpv_img)]<image|
+    [
+      (if:_bpv_type is "barista")[<h3>☕ Shift over</h3>You untie the apron, wipe down the machine, and cash out.]
+      (if:_bpv_type is "barmaid")[<h3>🍺 Last call</h3>You cash out the till, shake off a night's worth of grabby hands, and pocket what you made.]
+      (if:_bpv_type is "maid")[<h3>🧹 Rooms done</h3>You wheel the cart back to the closet, sign off the floor, and cash out.]
+      (nl:2)
+      <div class='bp-card bp-card--req'>
+        <span class='bp-card-h'>💵 Paid</span>
+        <span>Shift (currency:_bpv_wage) &nbsp;+&nbsp; tips (currency:_bpv_tips)(if:_bpv_found > 0)[ &nbsp;+&nbsp; found (currency:_bpv_found)] &nbsp;=&nbsp; <b>(currency:_bpv_total)</b></span>
+        <span class='bp-card-x'>(if:_bpv_type is "barista")[(print:_bpv_j's "done") served &nbsp;·&nbsp; best streak (print:_bpv_j's "best_streak")(if:_bpv_j's "flubs" > 0)[ &nbsp;·&nbsp; (print:_bpv_j's "flubs") botched]](if:_bpv_type is "barmaid")[(print:_bpv_j's "served") served(if:_bpv_j's "walkouts" > 0)[ &nbsp;·&nbsp; (print:_bpv_j's "walkouts") walked out]](if:_bpv_type is "maid")[(print:_bpv_j's "done") rooms done(if:_bpv_j's "clean_streak" > 0)[ &nbsp;·&nbsp; (print:_bpv_j's "clean_streak") done right]]</span>
+      </div>
+      (if:_bpv_j's "gropes_slid" > 0)[
+        <div class='bp-card bp-card--req'>
+          <span class='bp-card-h'>😈 The cost of a good tip</span>
+          <span>You let (print:_bpv_j's "gropes_slid") of them get away with it. The money was better for it. So was the ick.</span>
+        </div>
+      ]
+      (if:$backpage is a datamap and $backpage's "corruption" >= 20)[(nl:1)<small><i>(print:(backpage_corr_line: "clockout", $backpage's "corruption"))</i></small>]
+    ]<text|
+    [<div class='options'>(link:"Clock out")[(cs:"advance time")]</div>]<options|
+  }])
+}
+
+
+<!-- ═════════════════════════════════ BARMAID ═════════════════════════════════
+     KEEP UP WITH DEMAND at The Bottom Dollar. Patrons queue at the bar, each wanting a drink, each on
+     a patience that ticks down. You serve one at a time, and a slow drink (wine/cocktail) ties you up
+     for two ticks while the rest of the room gets antsier. Triage the impatient ones; let someone wait
+     too long and they walk out (lost tip, and the bar gets rowdier). Rowdiness fattens tips but makes
+     patrons handsy, and the crowd floods heavier the later it gets, up to last call. -->
+
+<!-- Add ONE patron to the queue. Drink sets the tip and the prep time; handsy odds ride rowdiness. -->
+:: backpage barmaid arrive
+{
+  (set:_bpv_d to (either:"beer","beer","shot","shot","wine","cocktail"))
+  (set:$bp_job's "queue" to it + (a:(dm:
+    "id",$bp_job's "next_id",
+    "drink",_bpv_d,
+    "prep",(cond: _bpv_d is "wine" or _bpv_d is "cocktail", 2, 1),
+    "tip",(cond: _bpv_d is "beer", 3, _bpv_d is "shot", 4, _bpv_d is "wine", 6, 9),
+    "patience",(twist:3,5),
+    "handsy",(twist:1,100) <= (16 + (round: $bp_job's "rowdy" / 5))
+  )))
+  (set:$bp_job's "next_id" to it + 1)
+}
+
+<!-- One tick of bar time: patience drops for everyone, anyone out of patience walks (lost tip, rowdier
+     room), the bar creeps up a notch, and fresh patrons pile in (heavier later; none past last call;
+     capped so it never fully floods). Run once per prep-tick of whatever you just served. -->
+:: backpage barmaid clock
+{
+  (set:$bp_job's "tick" to it + 1)
+  (set:_bpv_kept to (a:))
+  (set:_bpv_walk to 0)
+  (for: each _p, ...$bp_job's "queue")[
+    (set:_p to _p + (dm:"patience", (_p's "patience") - 1))
+    (if:(_p's "patience") > 0)[(set:_bpv_kept to it + (a:_p))](else:)[(set:_bpv_walk to it + 1)]
+  ]
+  (set:$bp_job's "queue" to _bpv_kept)
+  (set:$bp_job's "rowdy" to (min:100, $bp_job's "rowdy" + 1 + (_bpv_walk * 5)))
+  (if:_bpv_walk > 0)[(set:$bp_job's "walkouts" to it + _bpv_walk)]
+  (if:$bp_job's "tick" <= $bp_job's "ticks" and (length of ($bp_job's "queue")) < 8)[
+    (set:_bpv_arr to (cond: $bp_job's "tick" <= 3, 1, $bp_job's "tick" <= 6, (either:1,1,2), (either:1,2,2)))
+    (for: each _a, ...(range:1, _bpv_arr))[(display:"backpage barmaid arrive")]
+  ]
+}
+
+:: backpage barmaid tick
+{
+  (set:_bpv_j to $bp_job)
+  (set:_bpv_qlen to (length of (_bpv_j's "queue")))
+  (set:_bpv_lastcall to _bpv_j's "tick" >= _bpv_j's "ticks")
+  <!-- A pending grope resolves first; last call with an empty bar ends the night; else serve. -->
+  (set:_bpv_mode to (cond: _bpv_j's "pending" is not "none", "grope", _bpv_lastcall and _bpv_qlen is 0, "end", "serve"))
+
+  (if:_bpv_mode is "end")[(cs:"backpage job end")]
+
+  (if:_bpv_mode is "grope")[
+    (set:_bpv_rw to _bpv_j's "rowdy")
+    (set:_bpv_tier to (cond: _bpv_rw >= 65, 3, _bpv_rw >= 35, 2, 1))
+    (set:$current_location to "The Bottom Dollar")
+    (screen:"location and time", [{
+      [(pic:"scenes/backpage/jobs/barmaid.jpg")]<image|
+      [
+        <h3>🍺 The Bottom Dollar</h3>
+        (if:_bpv_tier is 1)[(print:(either:
+          "The regular you just served catches your wrist and won't quite let go. \"Stay and talk a while, gorgeous.\"",
+          "He folds an extra bill into your top as you set the glass down, and winks. \"Keep 'em coming, sweetheart.\""
+        ))]
+        (if:_bpv_tier is 2)[(print:(either:
+          "He leans clear over the bar and palms your ass as you turn for a glass. His whole table howls.",
+          "Two of them pin you against the till, all grins and wandering hands, blocking you in a beat too long."
+        ))]
+        (if:_bpv_tier is 3)[(print:(either:
+          "He gets a fistful of your hair and hauls you halfway across the bar. \"C'mere, I tip real good.\" The rail eggs him on.",
+          "There's a hand up your skirt before you've even let go of the glass, and the pack of them roar like it's a floor show."
+        ))]
+        (nl:2)
+        <small>The room's watching, and there's a line behind him.</small>
+      ]<text|
+      [<div class='options'>
+        (link:"Play along for the tip 💰")[
+          (set:$bp_job's "tips" to it + (_bpv_tier * 4) + 2)
+          (set:$bp_job's "gropes_slid" to it + 1)
+          (set:$bp_job's "rowdy" to (min:100, $bp_job's "rowdy" + 4))
+          (set:$bp_rep_axis to "corruption")(set:$bp_rep_amount to _bpv_tier)(display:"backpage rep change")
+          (set:$bp_job's "pending" to "none")
+          (cs:"backpage barmaid tick")
+        ]
+        (link:"Shut it down ✋")[
+          (set:$bp_job's "rowdy" to (max:0, $bp_job's "rowdy" - (8 + (_bpv_tier * 4))))
+          (set:$bp_rep_axis to "corruption")(set:$bp_rep_amount to -1)(display:"backpage rep change")
+          (set:$bp_job's "pending" to "none")
+          (cs:"backpage barmaid tick")
+        ]
+      </div>]<options|
+    }])
+  ]
+
+  (if:_bpv_mode is "serve")[
+    (set:_bpv_rw to _bpv_j's "rowdy")
+    (set:$current_location to "The Bottom Dollar")
+    <!-- The queue as serve buttons; bake the patron id into the printed link (dodges loop-closure). -->
+    (set:_bpv_html to "<div class='options'>")
+    (for: each _p, ..._bpv_j's "queue")[
+      (set:_bpv_urg to (cond: _p's "patience" <= 1, "🟥", _p's "patience" <= 2, "🟧", "🟩"))
+      (set:_bpv_slow to (cond: _p's "prep" > 1, " · slow", ""))
+      (set:_bpv_lbl to _bpv_urg + " " + (_p's "drink") + " — tip $" + (text:_p's "tip") + _bpv_slow)
+      (set:_bpv_html to it + '(link:"' + _bpv_lbl + '")[(set:$bp_barmaid_pick to ' + (text:_p's "id") + ')(cs:"backpage barmaid serve")]')
+    ]
+    (set:_bpv_html to it + "</div>")
+    (screen:"location and time", [{
+      [(pic:"scenes/backpage/jobs/barmaid.jpg")]<image|
+      [
+        <h3>🍺 The Bottom Dollar</h3>
+        <small>(if:_bpv_lastcall)[<b>Last call.</b> Clear the bar out. ](else:)[Tick (print:_bpv_j's "tick") / (print:_bpv_j's "ticks"). ]tips (currency:_bpv_j's "tips") &nbsp;·&nbsp; served (print:_bpv_j's "served")(if:_bpv_j's "walkouts" > 0)[ &nbsp;·&nbsp; (print:_bpv_j's "walkouts") walked]</small>
+        (nl:1)
+        (print:"<div style='background:#2a2a2a;border-radius:4px;height:10px;margin:0.3em 0;overflow:hidden'><div style='background:linear-gradient(90deg,#f0a020,#e04040);height:100%;width:" + (text:(min:100,_bpv_rw)) + "%'></div></div>")
+        <small>(print:_bpv_qlen) waiting. 🟥 are about to walk. Slow drinks pay more but tie you up a beat longer.</small>
+      ]<text|
+      [
+        (print:_bpv_html)
+        <div class='options'>
+          (link:"Catch your breath ⏸️")[(display:"backpage barmaid clock")(cs:"backpage barmaid tick")]
+          (link:"Call it a night")[(cs:"backpage job end")]
+        </div>
+      ]<options|
+    }])
+  ]
+}
+
+<!-- Serve the picked patron: bank the tip (rowdiness fattens it), then run the clock for the drink's
+     prep time (that's where the queue shifts and slow patrons walk). A handsy patron triggers the
+     dignity beat after. -->
+:: backpage barmaid serve
+{
+  (set:_bpv_pid to $bp_barmaid_pick)
+  (set:_bpv_hit to "none")
+  (set:_bpv_kept to (a:))
+  (for: each _p, ...$bp_job's "queue")[
+    (if:_bpv_hit is "none" and _p's "id" is _bpv_pid)[(set:_bpv_hit to _p)](else:)[(set:_bpv_kept to it + (a:_p))]
+  ]
+  (if:_bpv_hit is "none")[(cs:"backpage barmaid tick")]
+  (if:_bpv_hit is not "none")[
+    (set:$bp_job's "queue" to _bpv_kept)
+    (set:$bp_job's "tips" to it + (_bpv_hit's "tip") + (round: $bp_job's "rowdy" / 15))
+    (set:$bp_job's "served" to it + 1)
+    (for: each _t, ...(range:1, _bpv_hit's "prep"))[(display:"backpage barmaid clock")]
+    (if:_bpv_hit's "handsy" is true)[(set:$bp_job's "pending" to "grope")]
+    (cs:"backpage barmaid tick")
+  ]
+}
+
+
+<!-- ═══════════════════════════════════ MAID ═══════════════════════════════════
+     Room-by-room turnaround at The Monarch / Starlite Motel, day or night. Each door is a reveal:
+     an ordinary mess, a tip left for housekeeping, a grim "surprise" the guests left behind, or a
+     guest who's still in and handsy. Every room is the same quiet trade the whole job track is about,
+     dignity vs money: do it right (self-respect) or cut a corner / cash in (corruption). No dedicated
+     maid art yet, so the room stands in with the venue's own suite/room photo.
+     Choice-link handlers touch only story vars + constants (never the loop/temp vars), so inline
+     (set:)+(cs:) is safe here. -->
+
+:: backpage maid round
+{
+  (set:_bpv_j to $bp_job)
+  (set:_bpv_venuename to (cond: _bpv_j's "venue" is "hotel", "The Monarch", "Starlite Motel"))
+  (set:_bpv_roomimg to (cond: _bpv_j's "venue" is "hotel", "places/downtown/hotel_suite.jpg", "places/downtown/motel_room.jpg"))
+  (set:$current_location to _bpv_venuename)
+
+  (if:_bpv_j's "done" >= _bpv_j's "rooms")[(cs:"backpage job end")]
+
+  (if:_bpv_j's "done" < _bpv_j's "rooms")[
+    <!-- Draw a fresh room event only once the previous one is resolved. -->
+    (if:_bpv_j's "pending" is "none")[
+      (set:_bpv_roll to (twist:1,100))
+      (set:$bp_job's "pending" to (cond: _bpv_roll <= 40, "mess", _bpv_roll <= 60, "tip", _bpv_roll <= 80, "surprise", "guest"))
+      (set:_bpv_j to $bp_job)
+    ]
+    (set:_bpv_ev to _bpv_j's "pending")
+    (screen:"location and time", [{
+      [(pic:_bpv_roomimg)]<image|
+      [
+        <h3>🧹 Housekeeping · (print:_bpv_venuename)</h3>
+        <small>Room (print:_bpv_j's "done" + 1) of (print:_bpv_j's "rooms") &nbsp;·&nbsp; earned (currency:_bpv_j's "tips" + _bpv_j's "found")</small>
+        (nl:2)
+        (if:_bpv_ev is "mess")[(print:(either:
+          "Standard turnaround. Stripped bed, towels flung everywhere, a minibar that's taken a beating.",
+          "Not too grim. Rumpled sheets, an overflowing bin, a ring of empties orbiting the nightstand."
+        ))]
+        (if:_bpv_ev is "tip")[(print:(either:
+          "A few folded bills sit under the lamp with a scrawled note: <i>for housekeeping</i>.",
+          "There's cash tucked beside the kettle, left out plain as day. Yours, if you want it."
+        ))]
+        (if:_bpv_ev is "surprise")[(print:(either:
+          "You peel back the duvet and immediately regret it. Someone had a very good night in here.",
+          "There's a toy left out on the pillow, and a smell you are not going to be able to unsmell.",
+          "The bathroom is a crime scene. Whatever happened, they did not tidy up after themselves."
+        ))]
+        (if:_bpv_ev is "guest")[(print:(either:
+          "The guest is still in, robe hanging open, and he brightens the second you knock. \"Perfect timing, sweetheart. Come in, I don't bite.\"",
+          "He's meant to have checked out. Instead he's sprawled on the bed and pats the spot beside him. \"Housekeeping? I've got a mess for you right here.\""
+        ))]
+      ]<text|
+      [<div class='options'>
+        (if:_bpv_ev is "mess")[
+          (link:"Do it right 🧼")[(set:$bp_job's "clean_streak" to it + 1)(cs:"backpage maid resolve")]
+          (link:"Half-ass it, raid the minibar 💰")[(set:$bp_job's "tips" to it + 6)(set:$bp_rep_axis to "corruption")(set:$bp_rep_amount to 1)(display:"backpage rep change")(cs:"backpage maid resolve")]
+        ]
+        (if:_bpv_ev is "tip")[
+          (link:"Pocket it 💰")[(set:$bp_job's "found" to it + (twist:8,20))(cs:"backpage maid resolve")]
+          (link:"Turn it in at the desk")[(set:$bp_job's "clean_streak" to it + 1)(cs:"backpage maid resolve")]
+        ]
+        (if:_bpv_ev is "surprise")[
+          (link:"Gloves on, handle it 🧤")[(set:$bp_job's "clean_streak" to it + 1)(cs:"backpage maid resolve")]
+          (link:"Gag and cut the corner")[(set:$bp_rep_axis to "corruption")(set:$bp_rep_amount to 1)(display:"backpage rep change")(cs:"backpage maid resolve")]
+        ]
+        (if:_bpv_ev is "guest")[
+          (link:"Take care of him quick 💋")[(set:$bp_maid_act to "bj")(cs:"backpage maid guest start")]
+          (link:"Let him have it all 🌙")[(set:$bp_maid_act to "sex")(cs:"backpage maid guest start")]
+          (link:"Not your job. Out. ✋")[(set:$bp_rep_axis to "corruption")(set:$bp_rep_amount to -1)(display:"backpage rep change")(cs:"backpage maid resolve")]
+        ]
+        <div class='options'>(link:"Clock out early")[(cs:"backpage job end")]</div>
+      </div>]<options|
+    }])
+  ]
+}
+
+<!-- The guest wants more than a made bed. Spin up the NPC + a synthetic booking, flag it a maid gig so
+     the shared bj/sex payout drops you back on the floor, and run the REAL act. Working it dirty is its
+     own corruption hit; the payout adds a satisfaction-scaled tip on top of the wage. -->
+:: backpage maid guest start
+{
+  (set:$npc_type to "single")
+  (display:"generate random guy")
+  (set:$npc's "tags" to it + (a:(either:"gentleman","chad","sugar_daddy")))
+  (set:_bpv_act to $bp_maid_act)
+  (set:_bpv_fee to (cond: _bpv_act is "sex", (twist:90,150), (twist:45,75)))
+  (set:$backpage_active to (dm:
+    "id","maid",
+    "archetype","gentleman",
+    "act",_bpv_act,
+    "fee",_bpv_fee,
+    "generosity",(backpage_arch_generosity: "gentleman")
+  ))
+  (set:$bp_client to (dm:
+    "arch","gentleman","cop",false,"bad",false,"price",_bpv_fee,
+    "condom",true,"haggled",true,"walked",false,"dest","room","act",_bpv_act,"tells",""
+  ))
+  (set:$scene_events_bp to (a:))
+  (set:$bp_maid_gig to true)
+  (set:$bp_street_gig to false)
+  (set:$backpage_gfe_bonus to 0)
+  (set:$backpage_gfe_regular_won to false)
+  (set:$bp_job's "gropes_slid" to it + 1)
+  (set:$bp_rep_axis to "corruption")(set:$bp_rep_amount to 3)(display:"backpage rep change")
+  (cs:(cond: _bpv_act is "bj", "backpage bj start", "backpage sex start"))
+}
+
+<!-- Mark the room done and clear the draw so the next entry rolls a fresh door. Also the return point
+     for a guest gig, so the encounter counts as that room and the shift rolls on. -->
+:: backpage maid resolve
+{
+  (set:$bp_job's "done" to it + 1)
+  (set:$bp_job's "pending" to "none")
+  (cs:"backpage maid round")
+}

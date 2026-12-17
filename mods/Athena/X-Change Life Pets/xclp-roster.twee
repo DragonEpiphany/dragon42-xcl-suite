@@ -1,0 +1,145 @@
+<!--
+  X-Change Life Pets - the week's roster.
+
+  The shelter shows the same animals all week and rebuilds on a Monday, so that
+  the animal you liked and did not take is still there on Thursday and gone the
+  following week. Two of each adoptable species, drawn from the breed table.
+
+  Fish are not here. A tank is bought rather than adopted, and its stock comes
+  off the aquarium rack, so there is nothing for a roster to rotate.
+-->
+
+:: xclp roster ensure
+{
+  <!-- Idempotent, and cheap once a roster exists for the current week. Called from
+       every shelter entry point rather than relying on a tag, because [daily] only
+       fires from the morning planner and a player can reach the mall without one. -->
+  (display:"xclp ensure")
+  (display:"xclp data ensure")
+  (display:"xclp week key")
+  (if:$xclp_state's "roster"'s length is 0)[
+    (display:"xclp roster build")
+  ](else-if:$xclp_state's "roster day" is not _xclp_week)[
+    (display:"xclp roster build")
+  ](else-if:$xclp_state's "roster stamp" is not $xclp_data_stamp)[
+    <!-- A roster row is a SNAPSHOT of its breed: label, art, fee, blurb, care and sex are
+         copied in at build time. So bumping the data version fixes $xclp_breeds and does
+         nothing at all for the animals currently standing in the kennel, which keep the
+         old shape until the week happens to roll over.
+
+         Measured 2026-08-21: the "sex" field reached the breed table and the roster still
+         showed a female golden retriever as male, because that roster had been built a
+         session earlier. Rebuilding the week's roster when the data stamp moves is the
+         only thing that closes it. -->
+    (display:"xclp roster build")
+  ]
+}
+
+
+:: xclp roster daily [daily]
+{
+  <!-- The morning nudge. "xclp roster ensure" would rebuild on the next shelter
+       visit anyway; this only makes the changeover happen at the start of the week
+       rather than whenever the player next walks past. -->
+  (display:"xclp roster ensure")
+}
+
+
+:: xclp week key
+{
+  <!-- Sets _xclp_week, an integer that changes on a Monday.
+
+       Measured in the running game, not read off the source: $day starts at 1 and
+       GameCalendar.weekday(1) is "Monday", so the weeks run 1-7, 8-14, 15-21.
+       `initialize.twee` seeds $day_of_week to "Saturday" and world.js overwrites it
+       immediately, so the initialiser is dead and reading it was how this got written
+       wrong the first time (as a +4 offset, which rolled the roster over on a
+       Wednesday). Probe the calendar, do not infer it. -->
+  (set:_xclp_week to (floor:($day - 1) / 7))
+}
+
+
+:: xclp roster build
+{
+  (display:"xclp data ensure")
+  (display:"xclp week key")
+  (set:$xclp_state's "roster day" to _xclp_week)
+  (set:$xclp_state's "roster stamp" to $xclp_data_stamp)
+  (set:$xclp_state's "roster" to (a:))
+  (set:_xclp_rid to 0)
+  (for: each _xclp_sp, ...(a:"dog","cat","snake","lizard"))[
+    (set:_xclp_pool to (find:_xclp_b where ($xclp_breeds's (_xclp_b))'s "species" is _xclp_sp, ...(datanames:$xclp_breeds)))
+    (if:_xclp_pool's length > 0)[
+      (set:_xclp_pick to (subarray:(twisted:..._xclp_pool),1,(min:2,_xclp_pool's length)))
+      (for: each _xclp_bid, ..._xclp_pick)[
+        (set:_xclp_rid to it + 1)
+        (set:_xclp_breed to $xclp_breeds's (_xclp_bid))
+        (set:_xclp_temps to _xclp_breed's "temperaments")
+        (set:_xclp_names to $xclp_names's (_xclp_sp))
+        (set:$xclp_state's "roster" to it + (a:(dm:
+          "rid","r" + (text:_xclp_rid),
+          "breed",_xclp_bid,
+          "species",_xclp_sp,
+          "label",_xclp_breed's "label",
+          "art",_xclp_breed's "art",
+          "fee",_xclp_breed's "fee",
+          "blurb",_xclp_breed's "blurb",
+          "care",_xclp_breed's "care",
+          "name",(either:..._xclp_names),
+          "sex",(safeget:_xclp_breed,"sex","string","female"),
+          "age",(either:"a few months old","not quite a year old","two years old","three years old","four years old","five years old","seven years old","older than the card admits"),
+          "temperament",(either:..._xclp_temps)
+        )))
+      ]
+    ]
+  ]
+}
+
+
+:: xclp roster for species
+{
+  <!-- Caller sets _xclp_want_species. Returns _xclp_shown, and drops anything the
+       player has already taken home this week. -->
+  (display:"xclp roster ensure")
+  (set:_xclp_shown to (a:))
+  (if:$xclp_state's "roster"'s length > 0)[
+    (for: each _xclp_r, ...$xclp_state's "roster")[
+      (if:_xclp_r's "species" is _xclp_want_species)[
+        (set:_xclp_shown to it + (a:_xclp_r))
+      ]
+    ]
+  ]
+}
+
+
+:: xclp roster record
+{
+  <!-- Caller sets _xclp_want_rid. Returns _xclp_card, or an empty datamap.
+       Looked up by id rather than carried through a link, because a temp set in a
+       (for:) loop reads its LAST value by the time a click hook fires. -->
+  (display:"xclp roster ensure")
+  (set:_xclp_card to (dm:))
+  (if:$xclp_state's "roster"'s length > 0)[
+    (for: each _xclp_r, ...$xclp_state's "roster")[
+      (if:_xclp_r's "rid" is _xclp_want_rid)[
+        (set:_xclp_card to _xclp_r)
+      ]
+    ]
+  ]
+}
+
+
+:: xclp roster remove
+{
+  <!-- Caller sets _xclp_want_rid. Rebuilds the array without that entry, because
+       an adopted animal must not still be standing in the kennel afterwards. -->
+  (set:_xclp_kept to (a:))
+  (if:$xclp_state's "roster"'s length > 0)[
+    (for: each _xclp_r, ...$xclp_state's "roster")[
+      (unless:_xclp_r's "rid" is _xclp_want_rid)[
+        (set:_xclp_kept to it + (a:_xclp_r))
+      ]
+    ]
+  ]
+  (set:$xclp_state's "roster" to _xclp_kept)
+}

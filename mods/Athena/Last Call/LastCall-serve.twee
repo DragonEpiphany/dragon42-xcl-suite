@@ -1,0 +1,243 @@
+:: xclo serve resolve
+{
+    (display:"xclo mix normalize")
+    (if:$xclo_mix_context is "audition")[
+        <!-- An audition hands the outcome to whichever passage asked for it.
+             $xclo_mix_state holds perfect, sloppy or failed for it to read. -->
+        (set:_xclo_back to (cond:$xclo_audition_result is a string and $xclo_audition_result is not "", $xclo_audition_result, "xclo sal hire"))
+        (set:$xclo_audition_result to "")
+        (cs:_xclo_back)
+    ](else:)[
+        (display:"xclo serve record")
+        (cs:"xclo serve reaction")
+    ]
+}
+
+
+:: xclo serve record
+{
+    (set:_xclo_drink to (safeget:$xclo_shift,"drink","string",""))
+    (set:$xclo_shift's "served" to (safeget:$xclo_shift,"served","number",0) + 1)
+
+    (if:$xclo_mix_state is "perfect")[
+        (set:$xclo_shift's "perfect" to (safeget:$xclo_shift,"perfect","number",0) + 1)
+        (set:$xclo's "perfect" to (safeget:$xclo,"perfect","number",0) + 1)
+        (unless:(safeget:$xclo,"recipes perfected","array",(a:)) contains _xclo_drink)[
+            (set:$xclo's "recipes perfected" to it + (a:_xclo_drink))
+        ]
+    ](else-if:$xclo_mix_state is "sloppy")[
+        (set:$xclo_shift's "sloppy" to (safeget:$xclo_shift,"sloppy","number",0) + 1)
+        (set:$xclo's "sloppy" to (safeget:$xclo,"sloppy","number",0) + 1)
+    ](else:)[
+        (set:$xclo_shift's "failed" to (safeget:$xclo_shift,"failed","number",0) + 1)
+        (set:$xclo's "failed" to (safeget:$xclo,"failed","number",0) + 1)
+    ]
+}
+
+
+:: xclo tip
+{
+    <!-- Every dollar that goes in the jar comes through here, so a venue's
+         "tip multiplier" applies to all of it: the drink, a flirt that landed,
+         talking somebody round. Reads $xclo_tip_add, writes $xclo_tip with the
+         amount actually added. -->
+    (set:_xclo_mult to (safeget:$xclo_venue,"tip multiplier","number",1))
+    (if:_xclo_mult <= 0)[(set:_xclo_mult to 1)]
+    (set:$xclo_tip to (round:$xclo_tip_add * _xclo_mult))
+    (if:$xclo_tip > 0)[
+        (set:$xclo_shift's "tips" to (safeget:$xclo_shift,"tips","number",0) + $xclo_tip)
+    ]
+}
+
+
+:: xclo serve tip
+{
+    <!-- A tip is the drink's own price when it is right, a third of it when it
+         is drinkable, and nothing at all when it is not. What you are wearing
+         moves the good end of that and never the bad end. -->
+    (set:_xclo_price to (xclo_drink_price:(safeget:$xclo_shift,"drink","string","")))
+    (set:_xclo_slut to (safeget:$outfit,"sluttiness","number",0))
+    (set:$xclo_tip_add to 0)
+    (if:$xclo_mix_state is "perfect")[
+        (set:$xclo_tip_add to _xclo_price + (round:_xclo_slut / 3))
+    ](else-if:$xclo_mix_state is "sloppy")[
+        (set:$xclo_tip_add to (round:_xclo_price / 3))
+    ]
+    (display:"xclo tip")
+}
+
+
+:: xclo serve reaction
+{
+    (display:"xclo screen npc")
+    {
+            (display:"xclo serve tip")
+            <!-- Fired from inside the text hook rather than from the navigation
+                 passage, because an achievement unlock prints, and anything
+                 that prints outside a hook lands after the floats and freezes
+                 the screen. -->
+            ($passage_tags:"xclo_drink_served")
+            (display:"xclo serve reaction text")
+            (if:$xclo_mix_state is "failed")[
+                (display:"xclo serve failure branch")
+            ](else:)[
+                (display:"xclo serve good branch")
+            ]
+    }
+}
+
+
+:: xclo serve reaction text
+{
+    (set:$her_name to (npc:"name"))
+    (set:$his_name to (npc:"name"))
+    (set:_xclo_female_customer to (npc:"gender") is "female")
+    (if:$xclo_mix_state is "perfect")[
+        (if:_xclo_female_customer)[
+            (twirl:
+                "$her_name takes the first mouthful with the straw still in her hand and then looks at the glass instead of at you, which is the compliment.",
+                "$her_name drinks, stops, and says something to her friend that you do not catch but can read off the friend's face.",
+                "$her_name puts it down after one sip and says that is exactly it, in the tone of somebody who did not expect it to be."
+            )
+        ](else:)[
+            (twirl:
+                "$his_name drinks about a third of it standing up and does not say anything, which from a man at a bar is applause.",
+                "$his_name looks at the glass, then at the shelf behind you, working out how you did it.",
+                "$his_name raises it an inch off the counter toward you before he drinks."
+            )
+        ]
+    ](else-if:$xclo_mix_state is "sloppy")[
+        (if:_xclo_female_customer)[
+            (twirl:
+                "$her_name drinks it. She does not send it back and she does not say anything about it either.",
+                "$her_name gets halfway down it before she puts it aside and goes back to her phone."
+            )
+        ](else:)[
+            (twirl:
+                "$his_name drinks it without comment, which is not the same as liking it.",
+                "$his_name gets through it, but he keeps looking at the glass like it owes him something."
+            )
+        ]
+    ](else:)[
+        (if:_xclo_female_customer)[
+            (twirl:
+                "You put it down in front of $her_name and she looks at it for a second too long before she looks at you.",
+                "$her_name lifts the glass, tilts it, and puts it back down without drinking any."
+            )
+        ](else:)[
+            (twirl:
+                "$his_name looks at what you have handed him and then at you.",
+                "$his_name puts the glass back on the counter and pushes it an inch toward you."
+            )
+        ]
+    ](nl:2)
+}
+
+
+:: xclo serve good branch
+{
+    (set:$npc_select to (npc:"id"))
+    (if:$xclo_mix_state is "perfect")[
+        (set:$gain_friendship to 2)
+        (set:$gain_respect to 2)
+        (set:$gain_attraction to 1)
+    ](else:)[
+        (set:$gain_friendship to 1)
+        (set:$gain_respect to 0)
+        (set:$gain_attraction to 0)
+    ]
+    (display:"change relationship")
+    (if:$xclo_tip > 0)[
+        ($notification_still:"Tip: " + (currency:$xclo_tip) + ".")
+    ]
+    (if:$xclo_mix_state is "perfect")[
+        (display:"xclo impression")
+    ]
+    (if:(is_male:))[
+        (display:"xclo male good beat")
+    ](else:)[
+        (display:"xclo female good beat")
+    ]
+    <div class='options'>
+        (if:(is_male:))[
+            (display:"xclo male good options")
+        ](else:)[
+            (display:"xclo female good options")
+        ]
+        (link:"Back to the bar")[(cs:"xclo shift hub")]
+    </div>
+}
+
+
+:: xclo impression
+{
+    <!-- Two drinks put across the bar exactly right for the same person is what
+         it takes to be somebody they remember rather than staff. -->
+    (set:_xclo_id to (npc:"id"))
+    (set:_xclo_seen to (safeget:$xclo_shift,"impressed","datamap",(dm:)))
+    (if:(datatype:_xclo_seen) is not datamap)[(set:_xclo_seen to (dm:))]
+    (set:_xclo_count to (cond:_xclo_seen contains _xclo_id, _xclo_seen's _xclo_id, 0) + 1)
+    (set:$xclo_shift's "impressed" to it + (dm:_xclo_id, _xclo_count))
+    (set:$xclo_impressions to _xclo_count)
+}
+
+
+:: xclo serve failure branch
+{
+    (set:$npc_select to (npc:"id"))
+    (set:$gain_respect to -2)
+    (set:$gain_friendship to -1)
+    (display:"change relationship")
+
+    (set:_xclo_escalate to $xclo_escalation is "Bartending Escalations: Enabled")
+    (set:_xclo_female_customer to (npc:"gender") is "female")
+    <!-- A stranger is only a route onward while LESBIANED is loaded, because
+         the women and the scenes they lead to are its content, not this mod's.
+         A named regular is never one: her own thread lives in the base bar. -->
+    (set:_xclo_stranger to (safeget:$xclo_shift,"kind","string","") is "generated girl" and (exists:"generate random girl"))
+
+    (if:_xclo_escalate and not (knows_preg:))[
+        (if:(is_fem:))[
+            <!-- Behind the bar as a woman: the men, and the women LESBIANED
+                 brought in, both go the same way. -->
+            (if:_xclo_female_customer)[
+                (if:_xclo_stranger)[
+                    (display:"xclo female failure")
+                ](else:)[
+                    (display:"xclo serve failure plain")
+                ]
+            ](else:)[
+                (display:"xclo female failure")
+            ]
+        ](else:)[
+            <!-- Behind the bar as a man: only the men make anything of it. -->
+            (if:_xclo_female_customer)[
+                (display:"xclo serve failure plain")
+            ](else:)[
+                (display:"xclo male failure")
+            ]
+        ]
+    ](else:)[
+        (display:"xclo serve failure plain")
+    ]
+}
+
+
+:: xclo serve failure plain
+{
+    (if:(npc:"gender") is "female")[
+        (twirl:
+            "She asks for a beer instead, and pays for the beer, and that is the end of it.",
+            "She waves the glass away and orders something out of a bottle, which is the polite version of never coming back to this end of the bar."
+        )
+    ](else:)[
+        (twirl:
+            "He asks for a beer instead, and does not offer to pay for the one you have poured away.",
+            "He tells you not to worry about it in the voice men use when they are going to mention it to somebody later."
+        )
+    ](nl:2)
+    You pour it into the sink and start again on somebody else's order.
+    <div class='options'>
+        (link:"Back to the bar")[(cs:"xclo shift hub")]
+    </div>
+}

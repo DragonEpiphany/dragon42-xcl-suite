@@ -1,0 +1,416 @@
+<!--
+  X-Change Life Pets - the day settle, the rent auto-feed, and neglect.
+
+  The bond moves in exactly one place, "xclp settle", so there is one thing to read
+  and one thing to tune. Every number in here is provisional. #balance
+
+  Ordering, which is the part that matters:
+
+    [advance_day_pre]   fires from "advance day" BEFORE "next day" increments $day,
+                        so the counters still hold what happened yesterday. The settle
+                        reads them, moves the bond, decides on any seizure, writes its
+                        report into $xclp_state's "notice", and zeroes the counters.
+
+    [daily]             fires from "activities" on the new day, into the visible
+                        morning planner. It does the rent auto-feed and prints the
+                        notice.
+
+  The notice is NOT printed from the day tick on purpose. "advance day" fires
+  [advance_day_post] mid-render and then ends in (gt:"day"), tearing the render down,
+  so a notification printed from there has never reached a player's eyes. Summer City
+  Farms shipped three invisible wear-off notes that way.
+-->
+
+:: xclp settle [advance_day_pre]
+{
+  (display:"xclp active")
+  (if:_xclp_on)[
+    (if:$xclp_state's "pets"'s length > 0)[
+      (display:"xclp settle run")
+    ]
+  ]
+}
+
+
+:: xclp settle run
+{
+  (set:_xclp_lines to (a:))
+  (set:_xclp_taken to (a:))
+  (set:_xclp_kept to (a:))
+  (set:_xclp_fine to 0)
+  (set:_xclp_punish to $xclp_neglect is "Pet Neglect Consequences: On")
+  (set:_xclp_perfect to true)
+
+  (for: each _xclp_i, ...(range:1,$xclp_state's "pets"'s length))[
+    (set:_xclp_p3 to $xclp_state's "pets"'s (_xclp_i))
+    (set:_xclp_fed to _xclp_p3's "fed today")
+    (set:_xclp_pet to _xclp_p3's "petted today")
+    (set:_xclp_raw to _xclp_p3's "name")
+    (display:"xclp safe name")
+
+    <!-- Do not judge an animal on the day it came home. Adoption happens in the daytime
+         slot, so the only care window left is that night: exactly one feed, which would
+         otherwise book a penalty against a player who did everything available to them. -->
+    (if:_xclp_p3's "adopted day" is $day)[
+      (set:_xclp_p3's "fed today" to 0)
+      (set:_xclp_p3's "petted today" to 0)
+      (set:_xclp_p3's "fed slot" to "")
+      (set:_xclp_kept to it + (a:_xclp_p3))
+      (continue:)
+    ]
+
+    <!-- Judged against what the ANIMAL needs, not a flat two. A lizard eats once a day
+         and a snake once a week, and marking either of them down for a bowl it never
+         wanted is the same bug as never feeding a dog.
+
+         Meeting the requirement with some attention is the good day. Meeting it alone
+         keeps them fed and builds nothing. Falling one short slips. Nothing at all on a
+         day it needed feeding is the real punishment, and starts the clock that ends
+         with somebody knocking. #balance -->
+    (set:_xclp_plan_rec to _xclp_p3)
+    (display:"xclp feed plan")
+    (set:_xclp_delta to (cond:
+      _xclp_req is 0 and _xclp_pet >= 1,1,
+      _xclp_req is 0,0,
+      _xclp_fed >= _xclp_req and _xclp_pet >= 1,3,
+      _xclp_fed >= _xclp_req,1,
+      _xclp_fed >= 1,-2,
+      -12
+    ))
+    <!-- A walk is worth extra on top, and it is worth more for a cat, because getting a
+         cat into a harness at all is an event rather than a routine. The walk itself also
+         counts as the day's attention, so a walked animal reaches the good tier without
+         needing to be played with again at home. #balance -->
+    (if:_xclp_p3's "walked" is $day)[
+      (set:_xclp_delta to it + (cond:_xclp_p3's "species" is "cat",3,2))
+    ]
+
+    (unless:_xclp_punish)[
+      (set:_xclp_delta to (max:0,_xclp_delta))
+    ]
+
+    <!-- A snake that was not due today has not missed anything. -->
+    (if:_xclp_req is 0)[
+      (set:_xclp_p3's "missed days" to 0)
+    ](else-if:_xclp_fed is 0 and _xclp_punish)[
+      (set:_xclp_p3's "missed days" to it + 1)
+    ](else-if:_xclp_fed >= 1)[
+      (set:_xclp_p3's "missed days" to 0)
+    ]
+
+    (if:_xclp_fed < _xclp_req)[(set:_xclp_perfect to false)]
+    (set:_xclp_p3's "bond" to (clamp:_xclp_p3's "bond" + _xclp_delta,0,100))
+    (set:_xclp_p3's "fed today" to 0)
+    (set:_xclp_p3's "petted today" to 0)
+    (set:_xclp_p3's "fed slot" to "")
+
+    <!-- Three days with nothing in the bowl, or a bond that has bottomed out, and
+         Summer City Animal Control take them. Gated wholesale on the setting. -->
+    (set:_xclp_seize to false)
+    (if:_xclp_punish)[
+      (if:_xclp_p3's "missed days" >= 3)[(set:_xclp_seize to true)]
+      (if:_xclp_p3's "bond" <= 5)[(set:_xclp_seize to true)]
+    ]
+
+    (if:_xclp_seize)[
+      (set:_xclp_taken to it + (a:_xclp_safe))
+      (set:_xclp_fine to it + 150)
+      (set:$xclp_state's "seized" to it + (a:_xclp_p3's "name"))
+    ](else:)[
+      (set:_xclp_kept to it + (a:_xclp_p3))
+      (if:_xclp_delta <= -12)[
+        (set:_xclp_lines to it + (a:_xclp_safe + " went the whole day with an empty bowl."))
+      ](else-if:_xclp_delta is -2)[
+        (set:_xclp_lines to it + (a:_xclp_safe + " only got fed once yesterday."))
+      ](else-if:_xclp_delta >= 3)[
+        (set:_xclp_lines to it + (a:_xclp_safe + " had a good day of it."))
+      ]
+      <!-- One warning before the knock, and only one, so it reads as a warning rather
+           than as nagging.
+
+           "missed days >= 2" is the part that matters and it was missing. Seizure comes
+           at three empty bowls, which costs 36 bond, so a starving animal blew straight
+           past a bond-only test and was taken with no warning whatsoever. Measured: bond
+           went 40, 28, gone, and "warned" was still 0. The bond test stays for the slow
+           case, where an animal is fed but never looked after. -->
+      (if:_xclp_punish and (_xclp_p3's "missed days" >= 2 or _xclp_p3's "bond" < 25) and _xclp_p3's "warned" is 0)[
+        (set:_xclp_p3's "warned" to 1)
+        (set:_xclp_lines to it + (a:"There is a card through the door from Summer City Animal Control, asking you to call them about " + _xclp_safe + "."))
+      ]
+      (if:_xclp_p3's "bond" >= 40)[
+        (set:_xclp_p3's "warned" to 0)
+      ]
+    ]
+  ]
+
+  (set:$xclp_state's "pets" to _xclp_kept)
+
+  <!-- Clear FIRST, then write. This was the other way round and the seizure text was
+       composed and then immediately wiped, so the van took the animal in total silence:
+       the fine went out, the freeze was set, and the player was told nothing. -->
+  (set:$xclp_state's "notice" to "")
+  (if:_xclp_lines's length > 0)[
+    (for: each _xclp_l, ..._xclp_lines)[
+      (set:$xclp_state's "notice" to it + _xclp_l + " ")
+    ]
+  ]
+
+  <!-- The streak is every animal fed twice, on the same day, with none missed. One
+       slip anywhere resets it, which is the point of a streak. -->
+  (if:_xclp_perfect and $xclp_state's "pets"'s length > 0)[
+    (set:$xclp_state's "streak" to it + 1)
+  ](else:)[
+    (set:$xclp_state's "streak" to 0)
+  ]
+
+  (if:_xclp_taken's length > 0)[
+    (display:"xclp seizure")
+  ]
+}
+
+
+:: xclp seizure
+{
+  <!-- Caller has _xclp_taken (escaped names) and _xclp_fine.
+
+       The fine is taken from whatever is actually in the wallet and the rest is
+       forgiven. There is no debt system in base outside Dredd's, and inventing one for
+       this would be out of proportion to a mod about feeding a dog. -->
+  (set:_xclp_pay to (min:_xclp_fine,(money:)))
+  (if:_xclp_pay > 0)[
+    (pay_money:_xclp_pay)
+    (set:$xclp_state's "fines paid" to it + _xclp_pay)
+  ]
+  (set:$xclp_state's "freeze until" to $day + 14)
+  (display:"xclp achievement seized")
+  (set:_xclp_seize_line to "")
+  (for: each _xclp_t, ..._xclp_taken)[
+    (set:_xclp_seize_line to it + _xclp_t + " ")
+  ]
+  (set:$xclp_state's "notice" to it + "A van came while you were out. They took " + _xclp_seize_line + "and left a notice on the table. " + (cond:
+    _xclp_pay >= _xclp_fine,"The fine was " + (text:_xclp_fine) + " dollars and it has already gone out of your account. ",
+    _xclp_pay > 0,"They took what you had toward the fine and wrote the rest off, which was somehow worse. ",
+    "You did not have the fine, and the way it was written off was somehow worse than paying it. "
+  ) + "The shelter will not let you adopt again for a fortnight. ")
+}
+
+
+:: xclp daily [daily]
+{
+  <!-- Runs from "activities", which renders into the visible morning planner. This is
+       the only seam in the day where a line of text is guaranteed to reach the player. -->
+  (display:"xclp active")
+  (if:_xclp_on)[
+    (display:"xclp auto feed")
+    (display:"xclp morning notice")
+    (display:"xclp achievements tick")
+  ]
+}
+
+
+:: xclp auto feed
+{
+  <!-- Contribute enough toward the house and Alexia and your stepdad fill the bowls
+       before you are up. It counts as ONE feed: the MORNING feed, which is what the
+       design asks for. The night feed is still yours.
+
+       So rent buys you out of the huge empty-bowl penalty, and NOT out of the decline.
+       A player who pays and then never touches the animal is on one feed a day, which
+       is the minor-loss tier, and the simulation in tests/check-balance.py has them
+       losing it around day 22. That is deliberate and it follows the brief; it is worth
+       knowing, because "I paid the rent" is a reasonable thing for a player to think
+       covers it. Add a nightly feed on top and the bond climbs instead. #balance
+
+       The threshold is in the base game's own vocabulary: "invite guy sex room caught
+       chance" uses (rent:) > 149 to switch off getting caught, so 200 reads as the next
+       rung of the same ladder rather than an invented number. #balance -->
+  (set:$xclp_state's "auto fed" to false)
+  <!-- Both of these run through "xclp feed all due", so they honour the species schedule
+       and the one-per-slot rule rather than each having their own idea of a feed. They
+       count as the MORNING slot: the evening bowl is still the player's.
+
+       The autofeeders go first and cost nothing but food, because they are a machine the
+       player paid two and a half thousand for. The rent contribution then covers whatever
+       is left, which is how a household that is pulling its weight looks. -->
+  (set:$xclp_care_when to "morning")
+
+  (set:_xclp_auto_only to true)
+  (display:"xclp feed all due")
+  (set:_xclp_machine_fed to _xclp_auto_fed)
+  (set:_xclp_machine_short to _xclp_auto_short)
+
+  (set:_xclp_rent_fed to 0)
+  (if:(rent:) >= 200)[
+    (set:_xclp_auto_only to false)
+    (display:"xclp feed all due")
+    (set:_xclp_rent_fed to _xclp_auto_fed)
+  ]
+  (if:_xclp_machine_fed + _xclp_rent_fed > 0)[
+    (set:$xclp_state's "auto fed" to true)
+  ]
+  (set:$xclp_state's "machine short" to _xclp_machine_short)
+}
+
+
+:: xclp morning notice
+{
+  (if:$xclp_morning_notice is "Morning Pet Notice: On")[
+    (set:_xclp_note to $xclp_state's "notice")
+    (if:_xclp_note is not "")[
+      (print:_xclp_note)
+      (nl:2)
+    ]
+    (if:$xclp_state's "auto fed" is true)[
+      (twirl:
+        "Somebody has already filled the bowls. There is a note on the counter in Alexia's handwriting that says YOU OWE ME.",
+        "The bowls are full and the bag has been folded over properly, which is not how you leave it, so that was your stepdad.",
+        "Alexia got there first. She wants you to know she got there first."
+      )
+      (nl:2)
+    ]
+
+    <!-- The day's feeding, up front, so it is not something the player has to work out by
+         walking round the house opening the care screen on each animal in turn. One line
+         per animal that still wants something, with the number of feeds left in it. -->
+    (display:"xclp feed board")
+
+    <!-- A machine that has stopped because the cupboard is empty looks exactly like an
+         animal being neglected, so it says so before it becomes a fine. -->
+    (if:$xclp_state's "machine short" > 0)[
+      (color:"#c98a8a")[(print:(cond:
+        $xclp_state's "machine short" is 1,"An autofeeder is empty and did not run this morning.",
+        "The autofeeders are empty and did not run this morning."
+      ))](nl:2)
+    ]
+    (display:"xclp food days left")
+    (if:_xclp_food_low's length > 0)[
+      (for: each _xclp_fl, ..._xclp_food_low)[
+        (color:"#c9a88a")[(print:_xclp_fl)](nl:1)
+      ]
+      (nl:1)
+    ]
+  ]
+  <!-- Cleared whether or not it was shown, so a player with the notice off does not
+       accumulate a week of stale lines and then see them all at once if they turn it
+       back on. -->
+  (set:$xclp_state's "notice" to "")
+}
+
+
+:: xclp feed all due
+{
+  <!-- The one place anything other than the player fills a bowl. Caller sets:
+         $xclp_care_when   the slot this counts as ("morning" or "night")
+         _xclp_auto_only   true to feed only animals that have an autofeeder fitted
+       Returns _xclp_auto_fed, the number of animals fed, and _xclp_auto_short, the
+       number that were due but had nothing in the cupboard.
+
+       Used by the rent contribution, the gym, and the autofeeders, so the three of them
+       cannot drift apart on what "due" means or forget to charge for the food. -->
+  (set:_xclp_auto_fed to 0)
+  (set:_xclp_auto_short to 0)
+  (if:$xclp_state's "pets"'s length > 0)[
+    (for: each _xclp_ai, ...(range:1,$xclp_state's "pets"'s length))[
+      (set:_xclp_ar to $xclp_state's "pets"'s (_xclp_ai))
+      (set:_xclp_skip to _xclp_auto_only is true and _xclp_ar's "autofeeder" is not true)
+      (unless:_xclp_skip)[
+        (set:_xclp_plan_rec to _xclp_ar)
+        (display:"xclp feed plan")
+        (if:_xclp_due)[
+          (set:_xclp_q_food to _xclp_ar's "species")
+          (display:"xclp food key")
+          (set:_xclp_auto_have to (safeget:$xclp_kit,_xclp_food_key,"num",0))
+          (if:_xclp_auto_have >= 1)[
+            (set:$xclp_kit's (_xclp_food_key) to _xclp_auto_have - 1)
+            (set:_xclp_ar's "fed today" to it + 1)
+            (set:_xclp_ar's "last fed" to $day)
+            (set:_xclp_ar's "fed slot" to $xclp_care_when)
+            (set:$xclp_state's "pets"'s (_xclp_ai) to _xclp_ar)
+            (set:_xclp_auto_fed to it + 1)
+          ](else:)[
+            (set:_xclp_auto_short to it + 1)
+          ]
+        ]
+      ]
+    ]
+  ]
+}
+
+
+:: xclp food days left
+{
+  <!-- Returns _xclp_food_low, a list of "24 portions of dog food" style warnings for any
+       food the household is within two days of running out of, measured against what the
+       animals that eat it actually get through in a day. An autofeeder that stops because
+       the cupboard is empty is indistinguishable from neglect, so it says so first. -->
+  (set:_xclp_food_low to (a:))
+  (set:_xclp_food_rate to (dm:))
+  (if:$xclp_state's "pets"'s length > 0)[
+    (for: each _xclp_fr, ...$xclp_state's "pets")[
+      (set:_xclp_plan_rec to _xclp_fr)
+      (display:"xclp feed plan")
+      (set:_xclp_q_food to _xclp_fr's "species")
+      (display:"xclp food key")
+      <!-- A snake eats once a week, so its daily rate is a seventh of a portion. Rounding
+           that up to 1 would warn about a tub with two months in it. -->
+      (set:_xclp_sched2 to (cond:
+        (datanames:$xclp_feeding) contains _xclp_fr's "species", $xclp_feeding's (_xclp_fr's "species"),
+        (dm:"per day",2,"interval",0)
+      ))
+      (set:_xclp_rate to (cond:
+        _xclp_sched2's "interval" > 0, 1 / _xclp_sched2's "interval",
+        _xclp_sched2's "per day"
+      ))
+      (set:_xclp_food_rate to it + (dm:_xclp_food_key,
+        (safeget:_xclp_food_rate,_xclp_food_key,"num",0) + _xclp_rate))
+    ]
+    (for: each _xclp_fk, ...(datanames:_xclp_food_rate))[
+      (set:_xclp_have2 to (safeget:$xclp_kit,_xclp_fk,"num",0))
+      (set:_xclp_per to _xclp_food_rate's (_xclp_fk))
+      (if:_xclp_per > 0)[
+        (set:_xclp_days to (floor:_xclp_have2 / _xclp_per))
+        (if:_xclp_days <= 2)[
+          (set:_xclp_food_low to it + (a:
+            (cond:
+              _xclp_have2 is 0,"You are out of " + _xclp_fk + ".",
+              "About " + (text:_xclp_days) + (cond:_xclp_days is 1," day"," days") + " of " + _xclp_fk + " left."
+            )
+          ))
+        ]
+      ]
+    ]
+  ]
+}
+
+
+:: xclp feed board
+{
+  <!-- One line per animal that still needs something today, in the morning, before the
+       player has walked anywhere. Silent when the whole household is sorted, because a
+       notice that appears every single morning stops being read. -->
+  (display:"xclp has pets")
+  (if:_xclp_any)[
+    (set:$xclp_care_when to "morning")
+    (set:_xclp_board to (a:))
+    (for: each _xclp_bp, ...$xclp_state's "pets")[
+      (set:_xclp_plan_rec to _xclp_bp)
+      (display:"xclp feed plan")
+      (set:_xclp_left to _xclp_req - _xclp_fed_now)
+      (if:_xclp_left > 0)[
+        (set:_xclp_raw to _xclp_bp's "name")
+        (display:"xclp safe name")
+        (set:_xclp_board to it + (a:_xclp_safe + (cond:
+          _xclp_left >= 2," needs feeding twice today.",
+          _xclp_fed_now >= 1," needs feeding once more today.",
+          " needs feeding once today."
+        )))
+      ]
+    ]
+    (if:_xclp_board's length > 0)[
+      (for: each _xclp_bl, ..._xclp_board)[
+        (print:_xclp_bl)(nl:1)
+      ]
+      (nl:1)
+    ]
+  ]
+}

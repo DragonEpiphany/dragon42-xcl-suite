@@ -1,0 +1,502 @@
+:: bae pong result
+{
+    (if:$bae_pong_cups_lost is a number and $bae_pong_cups_lost > 0)[
+        (set:$purchase to "beer")
+        <!-- A beer is 1.4 units, so the tab is 1.4 per cup swallowed. Counted in
+             tenths and divided at the end: 1.4 * 3 in floating point is
+             4.199999999999999, which the base notification would print raw. -->
+        (set:$gain to ($bae_pong_cups_lost * 14) / 10)
+        (display:"drink alcohol")
+        <div class='options'><mark>You drank (print:$bae_pong_cups_lost) (if:$bae_pong_cups_lost is 1)[cup](else:)[cups] over the game.</mark></div>
+    ]
+
+    (if:(win:))[(achievement:"bae_pong_first_win")]
+    (if:(win:) and $bae_pong_redeemed is true)[(achievement:"bae_pong_redemption")]
+    (set:$bae_pong_redeemed to false)
+    (if:(win:) and (safeget:$character,"alcohol status","number",0) >= 2)[(achievement:"bae_dutch_courage")]
+
+    (if:(safeget:$character,"alcohol status","number",0) >= 2)[
+        (if:(win:))[
+            (twirl:
+                "You are swaying gently and victorious, which is the best kind of swaying.",
+                "Somewhere under all that beer, your aim never blinked. Respect to the arm.",
+                "The floor is doing a slow waltz and you still own this table."
+            )
+        ](else:)[
+            (twirl:
+                "The cups won. The cups usually win. That is the whole business model of the cups.",
+                "By the end you were throwing at the middle one of the three tables you could see.",
+                "You lost the game and found a truly impressive amount of beer. Every cloud."
+            )
+        ]
+        (nl:2)
+    ]
+
+    (display:"bae pong clean vars")
+
+    (if:(npc:"gender") is "female")[
+        (display:"bae pong girl result")
+    ](else:)[
+        (display:"bae pong guy result")
+    ]
+
+    (display:"refresh stats")
+}
+
+
+:: bae pong guy result
+{
+    (if:(win:))[
+        (if:$xchange_bet is "match")[
+            (remember:"bet masculinity",4,"bruce","none","make him take")
+            <!-- Put the pill name back where base expects to find it. (cs:) is
+                 (replace:?screen)[(display:...)], which shares THIS passage's
+                 temps, so setting it here is what base reads. -->
+            (if:$bae_bruce_pill is a string and $bae_bruce_pill is not "")[
+                (set:_bruce_pill_select to $bae_bruce_pill)
+            ]
+            (achievement:"bae_bruce_pill_won")
+            (cs:"bar bruce xchange bet he takes")
+            (set:$xchange_bet to "false")
+        ](else:)[
+            (if:$bet > 0)[
+                Your last throw drops dead center and that settles it. (npc:"name") drains the final cup, grimaces, and counts out (currency:$bet).
+            ](else:)[
+                Your last throw drops dead center and that settles it. You take the game!
+            ]
+
+            (if:(npc:"id") is "dredd" and ($bet > 199) and ($bet > (money:)))[
+                (display:"Risky Business trigger")
+            ]
+
+            (if:$bet > 0)[
+                (gain_money:$bet)
+            ]
+
+            (unless:$xchange_bet is "false" or $xchange_bet is false or $xchange_bet is 0)[
+                (remember:"bet masculinity",1,"bruce","none","risky win")
+            ]
+
+            (display:"bar chat guy options")
+            (set:$xchange_bet to "false")
+        ]
+    ](else:)[
+        His throw drops into your last cup with a little splash of finality. You lose!
+
+        (if:($bet > (money:)) and (npc:"id") is "dredd")[
+            (set:$bar_dance's "debt" to $bet - (money:))
+            (pay_money:(money:))
+            <br /><br />"What, you can't pay up??"
+            <div class='options'>
+                (link:"Err...")[(cs:"bar dance debt intro")]
+            </div>
+        ](else-if:$xchange_bet is in (a:"match","true") and (npc:"id") is "bruce")[
+            (set:$xchange_bet to "false")
+            (cs:"bar bruce xchange bet take offer resistance")
+        ](else:)[
+            (set:$xchange_bet to "false")
+
+            (if:$bet > 0)[
+                You pay (npc:"name") (currency:$bet).
+                (pay_money:$bet)
+            ]
+
+            (display:"bar chat guy options")
+        ]
+    ]
+}
+
+
+:: bae pong girl result
+{
+    (display:"bar blackjack girl ensure relationship loaded")
+    (set:_her_name to (npc:"name"))
+    (set:$bar_blackjack_money_delta to 0)
+
+    (set:_traits to (npc:"traits"))
+    (set:_trait to (cond:
+        _traits contains "bimbo", "bimbo",
+        _traits contains "bitch", "bitch",
+        _traits contains "slut", "slut",
+        _traits contains "nerdy", "nerdy",
+        _traits contains "feminist", "feminist",
+        _traits contains "religious", "religious",
+        _traits contains "rich", "rich",
+        _traits contains "sporty", "sporty",
+        _traits contains "kind", "kind",
+        "default"
+    ))
+
+    (if:(win:))[
+        (if:$bet > 0)[
+            Your last throw drops and that is the game. _her_name tips the final cup back, sets it down upside down, and slides the bills across the wet table.
+
+            (if:_trait is "bimbo")[
+                (twirl:
+                    "\"Okay in my defense, the cups kept MOVING.\" She hands over the money with great dignity and a hiccup.",
+                    "\"I lost the throwing part but I definitely won the drinking part.\" Hard to argue. She pays up.",
+                    "\"You're like, a beer wizard. A wizard of beer.\" She counts the money wrong twice, in your favor once.",
+                    "\"Rematch when the room stops doing the thing. The spinny thing.\"",
+                    "\"Take your money. I'm keeping the little ball. We bonded.\""
+                )
+            ](else-if:_trait is "bitch")[
+                (twirl:
+                    "\"Enjoy it. You played a drinking game against someone with taste. Of course I lost.\" She pays without wobbling. Much.",
+                    "\"That last throw was luck and the six before it were also luck.\" The money lands on the table anyway.",
+                    "\"I want it noted the beer here is terrible and I drank six of them anyway. For sport.\"",
+                    "\"Here. Buy a mop for this table, it's disgusting. That's not why I lost. Shut up.\"",
+                    "She slides the bills through a beer puddle, deliberately. \"Oops.\""
+                )
+            ](else-if:_trait is "slut")[
+                (twirl:
+                    "\"Mm, you have very reliable hands.\" She pays up slow. \"I'm going to remember that.\"",
+                    "\"You got me drunk AND took my money. You're supposed to buy dinner first.\"",
+                    "\"Every time you leaned over the table I missed my throw. Worth it.\" She settles up.",
+                    "\"Take the money. The beer buzz I'm keeping. Come stand closer, you've earned proximity.\"",
+                    "\"Winner walks me home. That's the real prize and you know it.\""
+                )
+            ](else-if:_trait is "nerdy")[
+                (twirl:
+                    "\"Alcohol impairs my throwing arm at a measurably steeper rate than yours. I have the data now.\" She pays precisely, with one careful recount.",
+                    "\"The optimal strategy was sinking your cups BEFORE getting drunk. I inverted it. Noted for next time.\"",
+                    "\"I calculated the arc perfectly every time. My arm just declined to execute.\"",
+                    "\"Take the money. I'll be at home rehydrating and updating my priors.\"",
+                    "\"Six data points of failure is statistically a pattern. I hate patterns now.\""
+                )
+            ](else-if:_trait is "feminist")[
+                (twirl:
+                    "\"Clean game. You outthrew me and I drank like a champion, so we both left with something.\" She pays square.",
+                    "\"Take it. And I'd respect you more if you didn't do the arm-flex thing. The money is enough.\"",
+                    "\"You won the cups. I won the moral victory of not falling over. Different scoreboards.\"",
+                    "\"Good arm. I'll be back sober, and that version of me is a different conversation.\"",
+                    "\"Here's your winnings. The hangover I'm keeping as a matter of principle.\""
+                )
+            ](else-if:_trait is "religious")[
+                (twirl:
+                    "\"I drank six beers playing a throwing game. Sunday's confession just wrote itself.\" She pays up, swaying gently.",
+                    "\"The Lord tests us with wine. Nobody said anything about warm beer in plastic cups.\"",
+                    "\"Take it with my blessing, which is slightly slurred at the moment.\"",
+                    "\"I aimed with faith. You aimed with your eyes. Apparently that's the better system.\"",
+                    "\"Gambling AND drinking in one game. You're a bad influence and I had a lovely time.\""
+                )
+            ](else-if:_trait is "rich")[
+                (twirl:
+                    "\"I have had wines older than you and I still lost to a ping pong ball.\" She pays, unbothered and unsteady.",
+                    "\"This is the most I've ever paid for domestic beer, and I once bought a brewery.\"",
+                    "\"Take it. I'd have paid double to not drink whatever that was.\"",
+                    "\"We play this at the club with champagne. I lose there too, but elegantly.\"",
+                    "\"The money's yours. The table manners I lost are gone forever.\""
+                )
+            ](else-if:_trait is "sporty")[
+                (twirl:
+                    "\"Okay. OKAY. Your arc is flatter and it's better and I'm STEALING it.\" She slaps the money down like a gauntlet.",
+                    "\"I train throws. I do not train drinking WHILE throwing. That's a specialist discipline apparently.\"",
+                    "\"GG. That redemption format is brutal and I love it and I hate you.\"",
+                    "\"Take the money. Tomorrow I'm running five miles to sweat this game out of my memory.\"",
+                    "\"Rematch sober. I'm undefeated sober. Mostly. Sixty percent.\""
+                )
+            ](else-if:_trait is "kind")[
+                (twirl:
+                    "\"That was so much fun! Expensive and dizzy, but fun!\" She hands the money over with both hands and a small burp. \"Excuse me.\"",
+                    "\"You earned it. I drank most of my entry fee anyway, so really we both invested.\"",
+                    "\"Take it! And water. Take water too. I'm getting us both water.\"",
+                    "\"I'm proud of you AND I'm never doing this again. Both things are true.\"",
+                    "She pats the money like a farewell. \"Go safely, little bills. He won you fair.\""
+                )
+            ](else:)[
+                (if:(is_fem:))[
+                    (twirl:
+                        "\"We are never telling anyone the score. The score stays at this table.\" She pays up giggling.",
+                        "\"You beat me at drinking-adjacent sports. The friendship survives, barely.\"",
+                        "\"Take the money before I drink the rest of my dignity too.\"",
+                        "\"Next time we play something where losing doesn't get me drunk. Actually no, keep the drinking.\""
+                    )
+                ](else:)[
+                    (twirl:
+                        "She counts the bills out, one eye closed for accuracy. \"Steady hands. Unfair, but steady.\"",
+                        "\"You could have missed once, just to be a gentleman about my liver.\"",
+                        "\"Take it, hotshot. And the next round's on you, that's the rule after this game.\"",
+                        "\"I'd demand a rematch but the room's still rotating from this one.\""
+                    )
+                ]
+            ]
+
+            (gain_money:$bet)
+            (set:$bar_blackjack_money_delta to $bet)
+        ](else:)[
+            Your last throw drops and that is the game. _her_name finishes the final cup and sets it on her head like a tiny trophy for you.
+
+            (if:_trait is "bimbo")[
+                (twirl:
+                    "\"Bragging rights? I drank like six beers, I have BLURRING rights.\"",
+                    "\"You win! I also win, because beer. Everyone wins! I need to sit down.\"",
+                    "\"The little ball LIKES you. That's the only explanation I accept.\"",
+                    "\"Okay but my last throw was gorgeous. It missed gorgeously.\""
+                )
+            ](else-if:_trait is "bitch")[
+                (twirl:
+                    "\"Congratulations, you won a game where my prize for losing was free beer. Devastating.\"",
+                    "\"Bragging rights. At beer pong. In this bar. Aim higher.\"",
+                    "\"I let you win so you'd stop doing the concentration face. It wasn't working for you.\"",
+                    "\"Tell anyone about the redemption throw and I will deny this entire evening.\""
+                )
+            ](else-if:_trait is "slut")[
+                (twirl:
+                    "\"Winner gets a prize. I'm drunk enough that the prize negotiations just got interesting.\"",
+                    "\"You watched me drink six beers and never missed. Focus like that belongs elsewhere.\"",
+                    "\"Bragging rights and a tipsy me. You're having an excellent night, statistically.\"",
+                    "\"Rematch at my place. I have cups. I have a table. I have ulterior motives.\""
+                )
+            ](else-if:_trait is "nerdy")[
+                (twirl:
+                    "\"You won the game. I won six free beers and a fascinating dataset on my own decline. Push.\"",
+                    "\"My accuracy fell off a cliff at cup three. The cliff was made of beer. I'm publishing this.\"",
+                    "\"A fair result under increasingly unfair blood-alcohol conditions.\"",
+                    "\"Rematch with water in the cups and I promise you a very different outcome. A more boring one, but different.\""
+                )
+            ](else-if:_trait is "feminist")[
+                (twirl:
+                    "\"Bragging rights: yours. Drinks: mine. History will judge who negotiated better.\"",
+                    "\"Good arm. Don't do a victory lap, this table's seen enough tonight.\"",
+                    "\"You outthrew me fair and square, and I outdrank you by necessity. Balanced, as things should be.\"",
+                    "\"Next time the loser buys water. We're calling it progressive rules.\""
+                )
+            ](else-if:_trait is "religious")[
+                (twirl:
+                    "\"You won and I'm tipsy and the sermon on moderation is writing itself as we speak.\"",
+                    "\"Blessed are the accurate, for they stay sober. It's in there somewhere. Probably the back.\"",
+                    "\"I regret the fourth cup. And the fifth. The sixth and I have made peace.\"",
+                    "\"Go on, gloat. I'll forgive you as soon as the room settles down.\""
+                )
+            ](else-if:_trait is "rich")[
+                (twirl:
+                    "\"Bragging rights at a beer game. I'll have the memory professionally suppressed.\"",
+                    "\"You beat me at the poor man's biathlon. Enjoy it, it's genuinely all yours.\"",
+                    "\"I've been drunk in seven countries and never this cheaply. An experience, I'll grant it.\"",
+                    "\"Frame the moment, darling. I'll be over here rediscovering hydration.\""
+                )
+            ](else-if:_trait is "sporty")[
+                (twirl:
+                    "\"CLEAN sweep. Ugh. Fine. You're on the wall of people I owe a beating.\"",
+                    "\"GG! My arm's good, my liver's an amateur. Training plan incoming.\"",
+                    "\"That last cup was pure touch. I'm annoyed at how nice it was.\"",
+                    "\"Run it back next week. I'm bringing electrolytes and a grudge.\""
+                )
+            ](else-if:_trait is "kind")[
+                (twirl:
+                    "\"Yay, you won! And I'm... whatever this is! We both got something!\"",
+                    "\"That was so fun. I'm going to feel terrible tomorrow and I regret nothing.\"",
+                    "\"Gentle bragging rights only, okay? My head already hurts in advance.\"",
+                    "She toasts you with an empty cup. \"To the winner. And to water. Water next.\""
+                )
+            ](else:)[
+                (if:(is_fem:))[
+                    (twirl:
+                        "\"You won the cups, I won the buzz. Girls' night math checks out.\"",
+                        "\"Bragging rights expire when I sober up and deny everything.\"",
+                        "\"That was disgusting and delightful. Same time next week.\"",
+                        "\"I'm adding beer pong to my résumé under 'learning experiences.'\""
+                    )
+                ](else:)[
+                    (twirl:
+                        "\"Bragging rights, all yours. The hiccups, all mine.\" She salutes with the empty cup.",
+                        "\"Aw, you never missed.\" She's swaying and smiling and possibly seeing two of you.",
+                        "\"Rematch? Or are you scared of a girl who's had six beers? Because honestly, fair.\"",
+                        "\"Good arm. Walk me to the bar, the floor's gone interesting.\""
+                    )
+                ]
+            ]
+        ]
+
+        (display:"bar blackjack girl relationship win")
+    ](else:)[
+        (if:$bet > 0)[
+            (set:_paid to (min:$bet,(money:)))
+
+            _her_name's throw drops into your last cup and that is the game. She rakes the wager toward her while you deal with the cup.
+
+            (if:_trait is "bimbo")[
+                (twirl:
+                    "\"I WON? At the BALL game? While DRUNK?\" She sweeps the money up, radiant. \"I'm a natural athlete, this confirms it.\"",
+                    "\"The trick is you stop aiming and just believe.\" She pockets your cash on the second attempt.",
+                    "\"Drink up, loser! Sorry, that was mean. Drink up, HANDSOME loser!\"",
+                    "\"Shoes! No wait, shots! No wait, shoes.\" Your money has plans.",
+                    "\"Aww, you drank SO many. I'm honestly a little impressed you're vertical.\""
+                )
+            ](else-if:_trait is "bitch")[
+                (twirl:
+                    "\"Bottoms up.\" She folds the bills away while you drink. \"Both meanings.\"",
+                    "\"You throw like someone who peaked at office parties.\" The money disappears into her bag.",
+                    "\"I'd say drink to forget, but you've clearly been doing that all game.\"",
+                    "\"Aw. Did the little cups move on you? They do that to amateurs.\"",
+                    "\"Buy yourself water with what's left. You're going to want it.\""
+                )
+            ](else-if:_trait is "slut")[
+                (twirl:
+                    "She tucks the winnings away and steadies you with one hand. \"Careful, baby. You're my favorite kind of wobbly.\"",
+                    "\"I like you like this. Loose, poor, and looking at me.\"",
+                    "\"You can win it back at my place. Different game. Similar cups situation.\"",
+                    "\"Six cups down and you're still cute. That's the real talent.\"",
+                    "\"Losers get walked home. That's not charity, that's me calling dibs.\""
+                )
+            ](else-if:_trait is "nerdy")[
+                (twirl:
+                    "\"Hypothesis confirmed: your throwing degrades faster per drink than mine. Thank you for funding the study.\"",
+                    "\"I paced my drinking against your accuracy curve. This is just what winning the math looks like.\"",
+                    "\"The redemption throw had an eleven percent chance. You should feel statistically normal about missing it.\"",
+                    "\"I'm spending your money on a textbook. Somehow that makes this worse for you, I know.\"",
+                    "\"Your arc flattened forty percent after cup four. Fascinating. Profitable, too.\""
+                )
+            ](else-if:_trait is "feminist")[
+                (twirl:
+                    "She fans the cash. \"Drinking games are the one arena where the pay gap works in my favor.\"",
+                    "\"You drank with commitment and lost with grace. I'll say that at the eulogy for your evening.\"",
+                    "\"Clean win. Hydrate, and we'll call the whole thing character building.\"",
+                    "\"The cups don't care how hard you throw. There's a lesson in there somewhere.\"",
+                    "\"I'll buy the water round. With your money, but the thought's mine.\""
+                )
+            ](else-if:_trait is "religious")[
+                (twirl:
+                    "\"I prayed for steady hands and only asked for one set. Sorry about yours.\" She gathers the money.",
+                    "\"The Lord protects fools and drunks, but apparently not at beer pong.\"",
+                    "\"Ten percent of this goes in the plate. Your sacrifice is technically holy.\"",
+                    "\"Go with grace. Well. Go with a lean, but go carefully.\"",
+                    "\"I'd feel guilty, but you drank most of your losses. Efficient, really.\""
+                )
+            ](else-if:_trait is "rich")[
+                (twirl:
+                    "\"I've won regattas with less satisfaction.\" She drops your money into her clutch without counting.",
+                    "\"We play this with Veuve at the lake house. You'd lose there too, but the losing tastes better.\"",
+                    "\"Adorable. You wobbled like the help at a garden party.\"",
+                    "\"This buys one appetizer, in your honor. You can watch me eat it someday.\"",
+                    "\"The money's nothing. The little splash your last hope made? Priceless.\""
+                )
+            ](else-if:_trait is "sporty")[
+                (twirl:
+                    "Arms up. \"UNDEFEATED. Cardio, hydration, and cup discipline. That's the whole program.\"",
+                    "\"GG! Don't feel bad, I play league volleyball. My arm doesn't get drunk, it gets warm.\"",
+                    "\"That's a W and your beer money. Great session, honestly.\"",
+                    "\"You went cup for cup with an athlete. Brave. Expensive, but brave.\"",
+                    "\"Rematch when you can feel your fingertips again. I'll wait. I'll win, but I'll wait.\""
+                )
+            ](else-if:_trait is "kind")[
+                (twirl:
+                    "\"Oh no, I won again. And you drank so many. Okay, water first, money later. Well. Money now, actually, but water RIGHT after.\"",
+                    "\"I'll spend it on fries for us. You need the grease, trust me on this.\"",
+                    "She takes the money apologetically. \"You threw really well for the first three cups!\"",
+                    "\"Don't be sad! You made the redemption interesting. Terrifying, even.\"",
+                    "\"We're calling it a lesson about hydration. An expensive, wobbly lesson.\""
+                )
+            ](else:)[
+                (if:(is_fem:))[
+                    (twirl:
+                        "\"Mine! All mine!\" She does a small victory sway. \"The money AND the dignity. You can keep the hiccups.\"",
+                        "\"Drinks are on you, and mostly IN you. Big night for you all around.\"",
+                        "\"I'd feel worse if you didn't look so happy about losing. Are you okay? Blink twice.\"",
+                        "\"Aw, you threw so brave near the end. At the wall, mostly, but brave.\""
+                    )
+                ](else:)[
+                    (twirl:
+                        "\"And that's the game.\" She stacks the bills while you finish your penalty cup.",
+                        "\"Tell me you let me win and I'll pretend the last four throws didn't happen.\"",
+                        "\"The wobble on that last one? I felt it from here. Anyway, pay up and drink up.\"",
+                        "\"Buy me something with what's left and I'll pour you into a cab after.\""
+                    )
+                ]
+            ]
+
+            (pay_money:_paid)
+            (set:$bar_blackjack_money_delta to (_paid * -1))
+        ](else:)[
+            _her_name's throw drops into your last cup and that is the game. She is already celebrating while you drink it.
+
+            (if:_trait is "bimbo")[
+                (twirl:
+                    "\"I'm the pong queen! Somebody make me a crown out of cups!\"",
+                    "\"Bragging rights are like, my THING now. Beer sports! Who knew!\"",
+                    "\"You drank SO much. I'm like, genuinely proud and a little scared.\"",
+                    "\"Best game ever. You lost adorably.\""
+                )
+            ](else-if:_trait is "bitch")[
+                (twirl:
+                    "\"Obviously.\" She stacks her remaining cups into a neat little tower of superiority.",
+                    "\"Bragging rights, mine. The hangover, all yours. Everyone got what they came for.\"",
+                    "\"That was almost a comeback. Almost is my favorite thing you do.\"",
+                    "\"Better luck never. Drink your consolation prize.\""
+                )
+            ](else-if:_trait is "slut")[
+                (twirl:
+                    "\"Winner picks what we do next.\" She looks at you, drunk and defeated. \"Oh, the OPTIONS.\"",
+                    "\"You can lose to me anytime. You basically just promised to, with that form.\"",
+                    "\"All that beer and you're still standing. I like a man with foundations.\"",
+                    "\"Bragging rights AND a tipsy audience. Somebody's buying me a drink about this.\""
+                )
+            ](else-if:_trait is "nerdy")[
+                (twirl:
+                    "\"The data was clear from cup two. I just enjoyed watching the trend line confirm.\"",
+                    "\"Statistical justice, with a blood-alcohol confound. I'll note it in the margins.\"",
+                    "\"You got outplayed and outpaced. The ratio is roughly thirty seventy.\"",
+                    "\"I will gloat about this with footnotes. Consider yourself cited.\""
+                )
+            ](else-if:_trait is "feminist")[
+                (twirl:
+                    "\"Bragging rights: earned, notarized, and hydrated.\"",
+                    "\"Good game. Lose gracefully and drink some water, in that order.\"",
+                    "\"The cups respected the work tonight. Yours mostly respected gravity.\"",
+                    "\"You threw well early. I threw well throughout. That's the whole story.\""
+                )
+            ](else-if:_trait is "religious")[
+                (twirl:
+                    "\"Blessed are the sober-ish, for they shall inherit the table.\"",
+                    "\"I will not gloat over a drunk man. Out loud. Give me a moment with my thoughts though.\"",
+                    "\"Sometimes grace is a ping pong ball dropping true. Tonight it dropped for me.\"",
+                    "\"Go carefully, and sin no more. At least not at this table.\""
+                )
+            ](else-if:_trait is "rich")[
+                (twirl:
+                    "\"Bragging rights at beer pong. My ancestors are so confused and I am so pleased.\"",
+                    "\"Beaten at a bar game by a woman who's never drunk domestic before tonight. Sit with that.\"",
+                    "\"I'd have this engraved but the trophy would smell of cheap lager forever.\"",
+                    "\"Adorable effort. The stagger at the end really completed the piece.\""
+                )
+            ](else-if:_trait is "sporty")[
+                (twirl:
+                    "She spikes an empty cup like a touchdown. \"AND THE CROWD GOES WILD.\"",
+                    "\"GG! GOOD GAME! Now drink your water, athlete's orders.\"",
+                    "\"That's a W, witnessed by six empty cups and the jukebox.\"",
+                    "\"Run it back whenever. My liver trains harder than your arm.\""
+                )
+            ](else-if:_trait is "kind")[
+                (twirl:
+                    "She softens immediately. \"Hey, that was so close! The redemption throw almost broke my heart.\"",
+                    "\"You played really well. The beer played better. It usually does.\"",
+                    "\"Gentle bragging rights only. Now sit, I'm getting you water and something fried.\"",
+                    "She steadies your shoulder. \"Good game, partner. The floor's this way.\""
+                )
+            ](else:)[
+                (if:(is_fem:))[
+                    (twirl:
+                        "\"Queen of the cups! It's tarot but drunker!\" She takes a small bow.",
+                        "\"Nobody has to know. Except the bartender, who watched everything, and judges us.\"",
+                        "\"That was disgusting and I loved it. You owe me a rematch and a coronation.\"",
+                        "\"I'm adding this to my résumé right under pool.\""
+                    )
+                ](else:)[
+                    (twirl:
+                        "\"Bragging rights. Mine. Forever.\" She spins the ball on the table like a tiny trophy.",
+                        "\"Aw, you threw so well before the beer got a vote.\"",
+                        "\"Rematch? Or are you scared of a girl who can hold her lager?\" She is absolutely goading you.",
+                        "\"Good game. Next time eat something first, rookie move.\""
+                    )
+                ]
+            ]
+        ]
+
+        (display:"bar blackjack girl relationship lose")
+    ]
+
+    (display:"bar blackjack girl rollup")
+    (display:"display relationship status")
+    (display:"bar reset relationship gains")
+    (display:"bar chat girl options")
+}

@@ -1,0 +1,223 @@
+:: hce blockbuster notes
+<!--
+Blockbuster Direct (blockbuster.sc), always on: the mall's video rental, by post.
+
+The catalogue is base's own `GE.movie_database` (165 tapes with genres, taglines and the stat
+sheet), read through `(hce_movies:)` in hce-shops.js: id, title, year, tagline, genres, popularity,
+rating, the counter's price (popularity > 8: $15, > 6: $12, > 3: $8, else $5), known (stats
+revealed, $movies_known), seen ($movies_seen), rented ($movies_rented), and the cover paths
+(img/ui/items/vhs/<id>_a.jpg / _b.jpg). Renting is the framework basket; delivery kind "rental"
+appends the id to $movies_rented, which is exactly what the counter does, so the living room's
+"Watch a movie" evening finds the tape on the shelf next morning. Stats show only for tapes you
+know, like the shop. Angie's recommendation engine (movie preferences) stays in the shop; the
+site's "Staff picks" are the highest-rated tapes you have not seen.
+
+State: $hce_bb_tab (a genre or "all" / "picks" / "shelf"), $hce_bb_pick (a movie id).
+Shop key "Blockbuster Direct".
+-->
+
+:: hce blockbuster app [hce_apps]
+{
+  <span class="hce-app" data-id="blockbuster" data-kind="site" data-label="Blockbuster Direct" data-icon="📼"
+        data-url="blockbuster.sc" data-open="hce blockbuster" data-minutes="4" data-desktop="1"
+        data-tooltip="The video store by post: every tape on the wall, delivered by X-Press, watched in the living room"></span>
+}
+
+:: hce blockbuster ensure
+{
+  (display:"hce shop ensure")
+  (if:$hce_bb_tab is 0)[(set:$hce_bb_tab to "picks")]
+  (if:$hce_bb_pick is 0)[(set:$hce_bb_pick to "")]
+  (if:(datatype:$movies_rented) is not array)[(set:$movies_rented to (a:))]
+  (if:(datatype:$movies_known) is not array)[(set:$movies_known to (a:))]
+  (if:(datatype:$movies_seen) is not array)[(set:$movies_seen to (a:))]
+}
+
+:: hce blockbuster
+{
+  (display:"hce blockbuster ensure")
+  <div class="hce-rx hce-bb">
+    <div class="hce-rx-appbar">
+      <span class="hce-rx-logo"><i>B</i>Blockbuster Direct<small>make it a Blockbuster night, without the drive</small></span>
+      <span class="hce-rx-nav">|hcebbnav>[(display:"hce blockbuster nav")]</span>
+    </div>
+    <div class="hce-rx-main">|hcebb>[(display:"hce blockbuster shop")]</div>
+    <div class="hce-rx-foot">Tapes arrive next morning by <b>X-Press</b>, $15 per order, free over $300. Watch them in the living room in the evening. Please be kind, rewind.</div>
+  </div>
+}
+
+:: hce blockbuster nav
+{
+  (set:_hce_shop to "Blockbuster Direct")(display:"hce basket total")
+  (link-repeat:"Shop")[(replace:?hcebb)[(display:"hce blockbuster shop")]]
+  (link-repeat:"Basket (" + (text:_hce_count) + ")")[(replace:?hcebb)[(display:"hce blockbuster basket")]]
+  (link-repeat:"Orders")[(replace:?hcebb)[(display:"hce blockbuster orders")]]
+}
+
+:: hce blockbuster refresh nav
+{(replace:?hcebbnav)[(display:"hce blockbuster nav")]}
+
+:: hce blockbuster genres
+{
+  <!-- _hce_bb_genres out: every genre in the catalogue, alphabetical -->
+  (set:_hce_bb_genres to (a:))
+  (for: each _hce_bb_m, ...(hce_movies:))[
+    (for: each _hce_bb_g, ...(_hce_bb_m's "genre"))[(unless:_hce_bb_genres contains _hce_bb_g)[(set:_hce_bb_genres to it + (a:_hce_bb_g))]]
+  ]
+  (set:_hce_bb_genres to (sorted:..._hce_bb_genres))
+}
+
+:: hce blockbuster genre icon
+{
+  <!-- _hce_bb_g in; _hce_bb_gi out: the shop's own genre icons -->
+  (set:_hce_bb_gi to (cond:
+    _hce_bb_g is "romance", "💘", _hce_bb_g is "comedy", "😂", _hce_bb_g is "teen", "🎒", _hce_bb_g is "drama", "🎭", _hce_bb_g is "sports", "🏆",
+    _hce_bb_g is "family", "👨‍👩‍👧", _hce_bb_g is "absurd", "🤪", _hce_bb_g is "sci-fi", "🚀", _hce_bb_g is "action", "💥", _hce_bb_g is "space", "🌌",
+    _hce_bb_g is "survival", "🏝️", _hce_bb_g is "horror", "😱", _hce_bb_g is "spy", "🕵️", _hce_bb_g is "adventure", "🗺️", _hce_bb_g is "thriller", "🗡️",
+    _hce_bb_g is "mystery", "🔍", _hce_bb_g is "fantasy", "🏰", _hce_bb_g is "supernatural", "👻", _hce_bb_g is "neo-noir", "🌃", _hce_bb_g is "dance", "💃",
+    _hce_bb_g is "crime", "🚔", _hce_bb_g is "erotic", "🍑", _hce_bb_g is "beach", "🏖️", _hce_bb_g is "animation", "🎨", _hce_bb_g is "western", "🤠",
+    _hce_bb_g is "war", "⚔️", "📼"))
+}
+
+:: hce blockbuster shop
+{
+  (display:"hce blockbuster ensure")
+  (display:"hce blockbuster genres")
+  <div class="hce-bb-hero"><div><span class="hce-rx-eyebrow">Paradise Mall · the wall of tapes</span><h2>Make it a Blockbuster night.</h2><p>Every tape on the wall, rented by post and on the mat next morning. New releases, the family shelf, the back row, and the ones Angie keeps behind the counter with a look.</p></div></div>
+  <div class="hce-rx-tabs hce-bb-tabs">
+    (if:$hce_bb_tab is "picks")[<span class="hce-rx-tab-on">Staff picks</span>](else:)[(link-repeat:"Staff picks")[(set:$hce_bb_tab to "picks")(replace:?hcebb)[(display:"hce blockbuster shop")]]]
+    (if:$hce_bb_tab is "all")[<span class="hce-rx-tab-on">All tapes</span>](else:)[(link-repeat:"All tapes")[(set:$hce_bb_tab to "all")(replace:?hcebb)[(display:"hce blockbuster shop")]]]
+    (if:$hce_bb_tab is "shelf")[<span class="hce-rx-tab-on">Your shelf</span>](else:)[(link-repeat:"Your shelf")[(set:$hce_bb_tab to "shelf")(replace:?hcebb)[(display:"hce blockbuster shop")]]]
+    (for: each _hce_bb_g, ..._hce_bb_genres)[
+      (display:"hce blockbuster genre icon")
+      (if:$hce_bb_tab is _hce_bb_g)[<span class="hce-rx-tab-on">(print:_hce_bb_gi) (print:(upperfirst:_hce_bb_g))</span>]
+      (else:)[(print:'(link-repeat:"' + _hce_bb_gi + ' ' + (upperfirst:_hce_bb_g) + '")[(set:$hce_bb_tab to "' + _hce_bb_g + '")(replace:?hcebb)[(display:"hce blockbuster shop")]]')]
+    ]
+  </div>
+  (set:_hce_bb_list to (a:))
+  (for: each _hce_bb_m, ...(hce_movies:))[
+    (if:$hce_bb_tab is "all")[(set:_hce_bb_list to it + (a:_hce_bb_m))]
+    (else-if:$hce_bb_tab is "shelf")[(if:_hce_bb_m's "rented")[(set:_hce_bb_list to it + (a:_hce_bb_m))]]
+    (else-if:$hce_bb_tab is "picks")[(if:_hce_bb_m's "rating" >= 8 and not _hce_bb_m's "seen")[(set:_hce_bb_list to it + (a:_hce_bb_m))]]
+    (else:)[(if:_hce_bb_m's "genre" contains $hce_bb_tab)[(set:_hce_bb_list to it + (a:_hce_bb_m))]]
+  ]
+  <h3 class="hce-rx-h">(print:(cond:$hce_bb_tab is "picks", "Staff picks", $hce_bb_tab is "all", "All tapes", $hce_bb_tab is "shelf", "Your shelf", (upperfirst:$hce_bb_tab)))<small>(print:(cond:$hce_bb_tab is "picks", "the highest rated tapes you have not seen, in Angie's handwriting", $hce_bb_tab is "shelf", "rented and waiting in the living room", (text:(length of _hce_bb_list)) + " tapes"))</small></h3>
+  (if:(length of _hce_bb_list) is 0)[<p class="hce-rx-muted">(if:$hce_bb_tab is "shelf")[Nothing rented. The living room is very quiet.](else:)[Nothing on this shelf.]</p>]
+  <div class="hce-rx-grid hce-bb-grid">
+  (for: each _hce_bb_m, ..._hce_bb_list)[
+    <div class="hce-rx-card">
+      (print:'<span class="hce-bb-cover"><img src="' + _hce_bb_m's "cover" + '" alt=""></span>')
+      <span class="hce-rx-meta">
+        <b>(print:_hce_bb_m's "title")</b>
+        <em>(if:_hce_bb_m's "rented")[On your shelf](else:)[(currency:_hce_bb_m's "price")] · (print:_hce_bb_m's "year")(if:_hce_bb_m's "seen")[ · seen]</em>
+        (link-repeat:"View")[(set:$hce_bb_pick to _hce_bb_m's "id")(replace:?hcebb)[(display:"hce blockbuster product")]]
+      </span>
+    </div>
+  ]
+  </div>
+}
+
+:: hce blockbuster product
+{
+  (display:"hce blockbuster ensure")
+  (set:_hce_bb_hit to (find: _m where _m's "id" is $hce_bb_pick, ...(hce_movies:)))
+  (if:(length of _hce_bb_hit) is 0)[(replace:?hcebb)[(display:"hce blockbuster shop")]]
+  (else:)[
+    (set:_hce_bb_m to 1st of _hce_bb_hit)
+    <div class="hce-rx-product">
+      (print:'<div class="hce-bb-stage" data-front="' + _hce_bb_m's "cover" + '" data-back="' + _hce_bb_m's "back" + '" data-title="' + (str-replaced:'"', "”", _hce_bb_m's "title") + '" data-price="' + (currency:_hce_bb_m's "price") + '"></div>')
+      <div class="hce-rx-leaflet">
+        <span class="hce-rx-eyebrow">Blockbuster · (print:_hce_bb_m's "year") · (for: each _hce_bb_g, ...(_hce_bb_m's "genre"))[(display:"hce blockbuster genre icon")(print:_hce_bb_gi) ]</span>
+        <h1>(print:_hce_bb_m's "title")</h1>
+        <div class="hce-rx-price">(if:_hce_bb_m's "rented")[<b>On your shelf</b><span>rented, waiting in the living room</span>](else:)[<b>(currency:_hce_bb_m's "price")</b><span>the counter price, (print:(cond:_hce_bb_m's "popularity" > 8, "new release", _hce_bb_m's "popularity" > 6, "popular", _hce_bb_m's "popularity" > 3, "catalogue", "back row"))</span>]</div>
+        <p class="hce-rx-desc"><i>(print:_hce_bb_m's "tagline")</i></p>
+        (if:_hce_bb_m's "known")[
+          <div class="hce-rx-facts">
+            <div class="hce-rx-fact"><span>Rating</span><b>(print:_hce_bb_m's "rating") of 10</b></div>
+            <div class="hce-rx-fact"><span>Hotness 🥵</span><b>(print:_hce_bb_m's "hotness") of 5</b></div>
+            <div class="hce-rx-fact"><span>Laughs 😂</span><b>(print:_hce_bb_m's "laughs") of 5</b></div>
+            <div class="hce-rx-fact"><span>Chills 😱</span><b>(print:_hce_bb_m's "chills") of 5</b></div>
+            <div class="hce-rx-fact"><span>Romance 💕</span><b>(print:_hce_bb_m's "romance") of 5</b></div>
+            <div class="hce-rx-fact"><span>Cheese 🧀</span><b>(print:_hce_bb_m's "cheese") of 5</b></div>
+          </div>
+        ](else:)[<p class="hce-rx-desc hce-rx-muted">You do not know this tape's numbers yet. Watch it, or ask Angie at the counter, and the sheet fills in.</p>]
+        <div class="hce-rx-facts">
+          <div class="hce-rx-fact"><span>Plays well with</span><b>(if:_hce_bb_m's "girly" >= 7 and _hce_bb_m's "manly" >= 7)[Everyone](else-if:_hce_bb_m's "girly" >= 7)[The girls](else-if:_hce_bb_m's "manly" >= 7)[The guys](else:)[Nobody in particular]</b></div>
+          <div class="hce-rx-fact"><span>Delivery</span><b>Tomorrow morning</b></div>
+        </div>
+        <div class="hce-rx-buy">|hcebbbuy>[(display:"hce blockbuster buy")]</div>
+        <div class="hce-rx-actions">(link-repeat:"◀ Back to the wall")[(replace:?hcebb)[(display:"hce blockbuster shop")]]</div>
+      </div>
+    </div>
+  ]
+}
+
+:: hce blockbuster buy
+{
+  (set:_hce_shop to "Blockbuster Direct")(display:"hce basket total")
+  (set:_hce_bb_hit to (find: _m where _m's "id" is $hce_bb_pick, ...(hce_movies:)))
+  (if:(length of _hce_bb_hit) > 0)[
+    (set:_hce_bb_m to 1st of _hce_bb_hit)
+    (set:_hce_bb_lines to (a:))(if:$hce_basket contains _hce_shop)[(set:_hce_bb_lines to $hce_basket's (_hce_shop))]
+    (set:_hce_bb_have to (length of (find: _l where _l's "id" is $hce_bb_pick, ..._hce_bb_lines)))
+    (if:_hce_bb_m's "rented")[<span class="hce-rx-muted">Already on your shelf. Watch it before you rent another copy.</span>]
+    (else-if:_hce_bb_have > 0)[<span class="hce-rx-added">In your basket.</span> (link-repeat:"View basket")[(replace:?hcebb)[(display:"hce blockbuster basket")]]]
+    (else:)[
+      (link-repeat:"Rent it")[
+        (set:_hce_kind to "rental")(set:_hce_id to _hce_bb_m's "id")(set:_hce_label to _hce_bb_m's "title" + " (VHS)")(set:_hce_qty to 1)(set:_hce_price to _hce_bb_m's "price")
+        (display:"hce basket add")(display:"hce blockbuster refresh nav")
+        (replace:?hcebbbuy)[<span class="hce-rx-added">Added to basket.</span> (link-repeat:"View basket")[(replace:?hcebb)[(display:"hce blockbuster basket")]]]
+      ]
+    ]
+  ]
+}
+
+:: hce blockbuster basket
+{
+  (set:_hce_shop to "Blockbuster Direct")(display:"hce basket total")
+  <h3 class="hce-rx-h">Your basket</h3>
+  (if:_hce_count is 0)[
+    <p class="hce-rx-muted">Nothing in it yet.</p>
+    <div class="hce-rx-actions">(link-repeat:"Back to the wall")[(replace:?hcebb)[(display:"hce blockbuster shop")]]</div>
+  ](else:)[
+    <table class="hce-rx-table">
+    (for: each _hce_line, ...($hce_basket's (_hce_shop)))[
+      <tr><td>(print:_hce_line's "qty") x (print:_hce_line's "label")</td><td class="num">(currency:_hce_line's "price" * _hce_line's "qty")</td><td>(link-repeat:"Remove")[(set:_hce_kind to _hce_line's "kind")(set:_hce_id to _hce_line's "id")(display:"hce basket remove")(display:"hce blockbuster refresh nav")(replace:?hcebb)[(display:"hce blockbuster basket")]]</td></tr>
+    ]
+    <tr class="sum"><td>Subtotal</td><td class="num">(currency:_hce_sub)</td><td></td></tr>
+    <tr class="sum"><td>X-Press delivery, tomorrow morning</td><td class="num">(if:_hce_fee is 0)[Free](else:)[(currency:_hce_fee)]</td><td></td></tr>
+    <tr class="total"><td>Total</td><td class="num">(currency:_hce_total)</td><td></td></tr>
+    </table>
+    <div class="hce-rx-actions">
+      (link-repeat:"Place order")[
+        (display:"hce checkout")
+        (set:_hce_paid to _hce_total)
+        (display:"hce blockbuster refresh nav")
+        (replace:?hcebb)[
+          (if:_hce_result is "ok")[<h3 class="hce-rx-h">Order placed</h3><p>Paid (currency:_hce_paid). Angie is pulling the tapes now and rewinding the ones people did not. On the mat tomorrow morning; the living room has the rest of the evening free.</p><div class="hce-rx-actions">(link-repeat:"Orders")[(replace:?hcebb)[(display:"hce blockbuster orders")]] (link-repeat:"Back to the wall")[(replace:?hcebb)[(display:"hce blockbuster shop")]]</div>]
+          (else-if:_hce_result is "poor")[<h3 class="hce-rx-h">Card declined</h3><p>You have (currency:(money:)) and the order is (currency:_hce_paid).</p><div class="hce-rx-actions">(link-repeat:"Back to basket")[(replace:?hcebb)[(display:"hce blockbuster basket")]]</div>]
+          (else:)[(display:"hce blockbuster basket")]
+        ]
+      ]
+      (link-repeat:"Keep browsing")[(replace:?hcebb)[(display:"hce blockbuster shop")]]
+    </div>
+  ]
+}
+
+:: hce blockbuster orders
+{
+  (display:"hce shop ensure")
+  <h3 class="hce-rx-h">Your orders</h3>
+  (set:_hce_mine to (find: _o where _o's "shop" is "Blockbuster Direct", ...$hce_orders))
+  (if:(length of _hce_mine) is 0)[<p class="hce-rx-muted">No orders yet.</p>]
+  (for: each _hce_o, ...(reversed:..._hce_mine))[
+    <div class="hce-rx-order">
+      <span class="id">(print:_hce_o's "id")</span>
+      <span class="when">Ordered day (print:_hce_o's "day")</span>
+      (print:'<span class="status ' + _hce_o's "status" + '">' + (cond:_hce_o's "status" is "delivered", "Delivered day " + (text:_hce_o's "due"), "Arrives tomorrow morning") + '</span>')
+      <span class="lines">(for: each _hce_line, ...(_hce_o's "items"))[(print:_hce_line's "qty") x (print:_hce_line's "label")(nl:1)]</span>
+      <span class="total">(currency:_hce_o's "total")</span>
+    </div>
+  ]
+  <div class="hce-rx-actions">(link-repeat:"Back to the wall")[(replace:?hcebb)[(display:"hce blockbuster shop")]]</div>
+}

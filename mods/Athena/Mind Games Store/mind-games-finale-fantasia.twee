@@ -1,0 +1,131 @@
+<!-- Finale Fantasia: the second bespoke Mind Games minigame.
+
+     Since 1.4.0 this file contains only what is specific to Finale Fantasia. The screen frame, the
+     skip links, base's skill check, the (live:) bridge, the win / lose hand-back and the win-only
+     achievement hook all live in "mind games arcade frame" and its siblings. See
+     mind-games-arcade.twee.
+
+     Turn-based, like Numberwang, and for the same reason: no animation loop means no rAF lifecycle
+     to leak and no separate path for "Real Time Minigames: Disabled". The pacing between turns is
+     setTimeout, and every deferred callback re-checks state first, so teardown is safe.
+
+     The battle reads "player" and "enemy" off the game record rather than hardcoding Fog and
+     Soapiroth. Both keys have existed in the catalogue since 1.31 and nothing has ever read them. -->
+:: play videogames finale fantasia
+{
+  (set:$blackjack_params to (dm:
+    "challenge","Soapiroth is waiting.",
+    "skill check","intellect",
+    "skill check difficulty",(cond:$game's "difficulty" is "easy",30,$game's "difficulty" is "medium",50,$game's "difficulty" is "hard",80,50),
+    "bad icon","☠️",
+    "good icon","⚔️",
+    "good action","defeat " + (safeget:$game,"enemy","string","the boss"),
+    "bad action","get a game over",
+    "difficulty factor","your intellect, and how well you read the boss",
+    "result passage","play videogames result"
+  ))
+  <!-- Intellect names the barrier element for you instead of leaving you to learn the colours, so
+       the stat the skill check advertises is the stat that helps you play. Same contract as
+       Numberwang's hints.
+
+       Boss HP is set from a simulation of the shipped combat code rather than by feel (400 battles
+       per figure). At these values, ignoring the barrier and only pressing Attack wins 48% / 3% / 0%
+       by difficulty, while reading the aura and swinging into the opening wins 100% without ever
+       touching an item. That gap IS the game: the first pass shipped 1100 HP, where mashing Attack
+       won 81% and the whole elemental system was decoration. -->
+  (set:$mg_ff_config to (dm:
+    "hero",(safeget:$game,"player","string","Fog"),
+    "boss",(safeget:$game,"enemy","string","Soapiroth"),
+    "boss hp",(cond:$game's "difficulty" is "easy",1550,$game's "difficulty" is "hard",2500,2000),
+    "intellect",(safeget:$character,"effective intellect","number",(safeget:$character,"intellect","number",4))
+  ))
+  (cs:"mind games finale fantasia initialize")
+}
+
+
+:: mind games finale fantasia initialize
+{
+<style id="mgff-style">
+  .mg-arcade-finale-fantasia {
+    background: radial-gradient(ellipse at 50% 0%, #10214a 0%, #0a1430 55%, #05091a 100%);
+  }
+  .mg-arcade-finale-fantasia #mg-arcade-title {
+    letter-spacing:0.16em;
+    background:linear-gradient(180deg,#eaf3ff 0%,#9fc4f5 55%,#5b8fd6 100%);
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+  }
+
+  /* The recognisable thing about this genre is the menu box, not the sprites: translucent navy,
+     a thin bright border, generous padding. It is the whole art budget. */
+  .mgff-box {
+    background:linear-gradient(180deg, rgba(22,44,96,0.92) 0%, rgba(10,22,58,0.92) 100%);
+    border:2px solid rgba(190,215,255,0.55);
+    border-radius:var(--border-radius-xcl-sm);
+    padding:0.55em 0.7em;
+    box-shadow:0 3px 10px rgba(0,0,0,0.45), inset 0 0 14px rgba(60,110,200,0.18);
+  }
+
+  .mgff-enemy { text-align:center; margin-bottom:0.55em; }
+  .mgff-bossname { font-weight:800; letter-spacing:0.1em; font-size:clamp(1rem,3vmin,1.4rem); }
+  .mgff-aura {
+    display:inline-block; margin-left:0.5em; padding:0.06em 0.6em;
+    border-radius:999px; font-size:0.74rem; font-weight:700; letter-spacing:0.08em;
+    border:1px solid rgba(255,255,255,0.35);
+  }
+  .mgff-aura-fire { background:rgba(224,80,30,0.32);  color:#ffb695; box-shadow:0 0 12px rgba(255,90,30,0.45); }
+  .mgff-aura-ice  { background:rgba(60,150,220,0.32); color:#b9e6ff; box-shadow:0 0 12px rgba(80,180,255,0.45); }
+  .mgff-aura-bolt { background:rgba(220,190,50,0.30); color:#ffeda1; box-shadow:0 0 12px rgba(255,220,60,0.45); }
+  .mgff-aura-open { background:rgba(255,255,255,0.22); color:#ffffff; box-shadow:0 0 16px rgba(255,255,255,0.6); }
+
+  .mgff-bar { height:0.62em; border-radius:999px; background:rgba(0,0,0,0.45); overflow:hidden; margin-top:0.3em; }
+  .mgff-bar > i { display:block; height:100%; border-radius:999px; transition:width 0.35s ease; }
+  .mgff-hp   > i { background:linear-gradient(90deg,#3ddc84,#7cf7b0); }
+  .mgff-hurt > i { background:linear-gradient(90deg,#e2b23c,#f7dd7c); }
+  .mgff-crit > i { background:linear-gradient(90deg,#e04747,#ff8a8a); }
+  .mgff-boss > i { background:linear-gradient(90deg,#8f3ad6,#d07cf7); }
+  .mgff-limit> i { background:linear-gradient(90deg,#f0a63c,#ffe08a); }
+
+  /* Sized to the turn, not to the layout: a turn produces four lines, and a window that cannot hold
+     them evicts the player's own action before they can read it. */
+  .mgff-log {
+    min-height:6.6em; margin:0.55em 0; font-size:0.92rem; line-height:1.35;
+    display:flex; flex-direction:column; justify-content:center; gap:0.15em;
+  }
+  .mgff-log .mgff-tell { color:#ffd166; font-weight:700; }
+  .mgff-log .mgff-good { color:#8ef58e; }
+  .mgff-log .mgff-bad  { color:#ff9a9a; }
+  .mgff-log .mgff-big  { color:#ffb0f0; font-weight:800; letter-spacing:0.05em; }
+
+  .mgff-party { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:0.5em; }
+  @media (max-width: 520px) { .mgff-party { grid-template-columns:1fr; } }
+  .mgff-member { font-size:0.86rem; }
+  .mgff-member.mgff-down { opacity:0.45; }
+  .mgff-member.mgff-gone { opacity:0.3; text-decoration:line-through; }
+  .mgff-mname { font-weight:700; display:flex; justify-content:space-between; gap:0.4em; }
+
+  .mgff-menu { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:0.45em; margin-top:0.7em; }
+  @media (max-width: 520px) { .mgff-menu { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+  .mgff-cmd {
+    font-size:clamp(0.85rem,2.3vmin,1rem); font-weight:700; padding:0.5em 0.3em; cursor:pointer;
+    border-radius:var(--border-radius-xcl-sm); color:#fff;
+    border:2px solid rgba(190,215,255,0.5);
+    background:linear-gradient(180deg,#26468f 0%,#16295c 100%);
+    transition:transform 0.08s ease, filter 0.12s ease;
+  }
+  .mgff-cmd:hover:not(:disabled) { transform:translateY(-2px); filter:brightness(1.3); }
+  .mgff-cmd:disabled { cursor:default; opacity:0.4; }
+  .mgff-cmd.mgff-ready { border-color:#ffe08a; box-shadow:0 0 14px rgba(255,210,120,0.5); }
+  .mgff-cmd small { display:block; font-weight:500; opacity:0.7; font-size:0.72em; }
+  .mgff-back { margin-top:0.45em; text-align:center; font-size:0.8rem; opacity:0.7; }
+</style>
+
+  (set:$mg_arcade to (dm:
+    "id","finale-fantasia",
+    "title","FINALE FANTASIA",
+    "subtitle","THE FINAL BATTLE",
+    "hint","His barrier soaks steel. Read the aura, break it with the right element, then swing while he is open. When he winds up, brace.",
+    "enter","Begin the battle",
+    "win achievement","Mind Games Soapiroth Trigger"
+  ))
+  (display:"mind games arcade frame")
+}

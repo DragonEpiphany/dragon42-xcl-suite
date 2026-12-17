@@ -1,0 +1,316 @@
+<!-- Paradise Mall Expanded - crime layer, phase 2 (depth).
+
+     Phase 1 built the loop; this gives it a memory and a cost that outlives the scene.
+
+     - The guard REMEMBERS. His intake speech tiers by your record, he references how you
+       settled last time, and once he knows your face you start every trip already warm.
+     - The BAN has teeth without ever soft-locking the mall. Refusing him, or settling badly,
+       keeps you out for a few days. But the mall holds the pill supply, Summer City Farms'
+       shuttle and X-Press's flyer, so being locked out outright would strand other mods'
+       content. Instead he stops you at the doors and you choose: pay what you owe, or sneak
+       past him and carry that risk all trip.
+     - The office is now a PLACE you can walk into, not just somewhere you get dragged.
+     - Two more stores can be robbed. Nano Nano deliberately cannot: every item in its
+       catalogue is applied to your body on purchase (XP, birth control, steroids), so there
+       is nothing for security to confiscate, and confiscation is what the whole caught
+       branch is built on.
+-->
+
+<!-- ===== Repeat-offender memory ===== -->
+
+:: pmx guard tier
+{
+  (set:_pmx_caught to (safeget:$pmx_crime,"caught","num",0))
+  (set:$pmx_tier to (cond:
+    _pmx_caught <= 1,"first",
+    _pmx_caught < 4,"known",
+    "regular"
+  ))
+}
+
+<!-- How warm you start a trip. He does not forget a face, so a record follows you through
+     the doors. Capped well below the exit-search clamp so it is pressure, not a sentence. -->
+:: pmx baseline heat
+{
+  (set:_pmx_base to (safeget:$pmx_crime,"caught","num",0) * 4)
+  (if:_pmx_base > 20)[(set:_pmx_base to 20)]
+  (set:$pmx_crime's "heat" to _pmx_base)
+}
+
+:: pmx guard recall
+{
+  (display:"pmx guard tier")
+  (set:_pmx_settled to (safeget:$pmx_crime,"settled","num",0))
+  (set:_pmx_doses to (safeget:$pmx_crime,"doses","num",0))
+  (if:$pmx_tier is "regular")[
+    (nl:2)
+    (if:_pmx_settled > 0)[
+      "You and me have an understanding by now," he says, and the worst part is that he is right.
+    ](else-if:_pmx_doses > 0)[
+      "Let me guess," he says, opening the drawer before you have said a word. "You can't pay again."
+    ](else:)[
+      "I could set my watch by you," he says.
+    ]
+  ](else-if:$pmx_tier is "known")[
+    (if:_pmx_settled > 0)[
+      (nl:2)
+      He is already looking at you differently than he looks at the merchandise, and you both know why.
+    ](else-if:_pmx_doses > 0)[
+      (nl:2)
+      His eyes go to the desk drawer, then back to you, and he does not need to say anything at all.
+    ]
+  ]
+}
+
+
+<!-- ===== The ban ===== -->
+
+:: pmx ban apply
+{
+  (set:$pmx_crime's "banned until" to $day + $pmx_ban_days)
+  (if:$pmx_ban_debt > 0)[
+    (set:$pmx_crime's "debt" to (safeget:$pmx_crime,"debt","num",0) + $pmx_ban_debt)
+  ]
+  (achievement:"pmx_banned")
+  <div class='options'><mark>🚷 Barred from Paradise Mall for (print:$pmx_ban_days) (cond:$pmx_ban_days is 1,"day","days").(if:$pmx_ban_debt > 0)[ Outstanding: (print:(currency:$pmx_ban_debt)).]</mark></div>
+}
+
+:: pmx ban active
+{
+  (set:$pmx_banned to false)
+  (if:$pmx_crime is a datamap)[
+    (if:(safeget:$pmx_crime,"banned until","num",0) > $day)[
+      (set:$pmx_banned to true)
+    ]
+  ]
+}
+
+<!-- Reached from the "Go to the mall" advice in pmx.twee. Never blocks outright: the mall
+     holds the pharmacy plus other mods' entry points, so there is always a way through. -->
+:: pmx ban door [fullscreen]
+{
+  (display:"pmx guard tier")
+  (set:$current_location to "Paradise Mall")
+  (display:"pmx security guard")
+  (set:$pmx_debt to (safeget:$pmx_crime,"debt","num",0))
+  (set:$pmx_ban_left to (safeget:$pmx_crime,"banned until","num",0) - $day)
+  (screen:"location and time",[{
+    (pic:"places/mall/" + (cond:($is_raining),"entrance rain","entrance normal") + ".jpg")
+    (display:"npc screen update")
+    He is standing just inside the doors with his arms folded, and he sees you coming from a long way off.
+    (nl:2)
+    "Nope," he says, before you are close enough to pretend you did not see him. "You're not welcome in here for another (print:$pmx_ban_left) (cond:$pmx_ban_left is 1,"day","days")."
+    (nl:2)
+    (if:$pmx_debt > 0)[
+      "Unless," he adds, and lets that sit a moment, "you've come to settle up. (print:(currency:$pmx_debt)) and I forget the whole thing."
+    ](else:)[
+      He tips his head toward the car park, and waits for you to use it.
+    ]
+    <div class='options'>
+      (if:$pmx_debt > 0)[
+        (if:(money:) >= $pmx_debt)[
+          (link:"Settle up 💵")[(cs:"pmx ban pay")]
+        ](else:)[
+          (color:"LightGray")[(print:"Settle up (" + (currency:$pmx_debt) + ")")]
+        ]
+      ]
+      (link:"Go in anyway")[(cs:"pmx ban sneak")]
+      (link:"Leave it for today")[(display:"advance time")]
+    </div>
+  }])
+}
+
+:: pmx ban pay
+{
+  (pay_money:$pmx_debt)
+  (set:$pmx_crime's "fines" to (safeget:$pmx_crime,"fines","num",0) + $pmx_debt)
+  (set:$pmx_crime's "debt" to 0)
+  (set:$pmx_crime's "banned until" to 0)
+  (set:$se to "kaching")
+  (display:"play sound")
+  (display:"refresh stats")
+  (screen:"location and time",[{
+    (pic:"places/mall/" + (cond:($is_raining),"entrance rain","entrance normal") + ".jpg")
+    (display:"npc screen update")
+    You count it into his hand. He folds the notes away somewhere that is not a till, and steps aside like a man opening a door for a lady.
+    (nl:2)
+    "Pleasure," he says. "Spend it somewhere nice."
+    (achievement:"pmx_paid_up")
+    <div class='options'>
+      (link:"Go in")[(set:$npc to 0)(cs:"Go shopping")]
+    </div>
+  }])
+}
+
+:: pmx ban sneak
+{
+  (set:$pmx_crime's "sneaked" to (safeget:$pmx_crime,"sneaked","num",0) + 1)
+  (screen:"location and time",[{
+    (pic:"places/mall/" + (text:(twist:1,31)) + ".jpg")
+    (display:"npc screen update")
+    You wait for a family with a pushchair and walk in behind them, close enough to be part of the group and looking at absolutely nothing.
+    (nl:2)
+    It works. It also means he is going to spend the next hour looking for you, and you both know it.
+    <div class='options'><mark>👁 You are inside, and you are already being hunted.</mark></div>
+    (achievement:"pmx_sneaked_in")
+    <div class='options'>
+      (link:"Keep your head down")[
+        (set:$npc to 0)
+        (set:$pmx_crime's "heat" to 35)
+        (cs:"Go shopping")
+      ]
+    </div>
+  }])
+}
+
+
+<!-- ===== The office as a place you can visit ===== -->
+
+:: pmx security place [register_places]
+{
+  (set:$registered_places to it + (a:(dm:
+    "id","pmx:security_office",
+    "parent","mall",
+    "label","Security Office",
+    "tooltip","A frosted glass door beside the toilets. Lost property, and the man who runs it.",
+    "kind","passage",
+    "passage","pmx security desk",
+    "visible passage","pmx security place visible",
+    "sort",80
+  )))
+}
+
+<!-- Hidden until the layer is on. No point advertising a room whose only content is the
+     consequence of a mechanic the player has switched off. -->
+:: pmx security place visible
+{
+  (display:"pmx crime active")
+  (unless:$pmx_crime_on)[
+    (set:$registry_visible to false)
+  ]
+}
+
+:: pmx security desk
+{
+  (display:"pmx guard tier")
+  (display:"pmx security guard")
+  (set:$pmx_debt to (safeget:$pmx_crime,"debt","num",0))
+  (set:$current_location to "Security Office")
+  (screen:"location and time",[{
+    (pic:"places/mall/security.jpg")
+    (display:"npc screen update")
+    (display:"pmx security desk text")
+    <div class='options'>
+      (if:$pmx_debt > 0)[
+        (if:(money:) >= $pmx_debt)[
+          (link:"Settle what you owe 💵")[(cs:"pmx desk pay")]
+        ](else:)[
+          (color:"LightGray")[(print:"Settle what you owe (" + (currency:$pmx_debt) + ")")]
+        ]
+      ]
+      (link:"Ask about lost property")[(cs:"pmx desk lost property")]
+      (display:"pmx deal offer")
+      (link:"Leave")[(set:$npc to 0)(cs:"Go shopping")]
+    </div>
+  }])
+}
+
+:: pmx security desk text
+{
+  (if:$pmx_tier is "first")[
+    The office is smaller than it looks from outside, and most of it is filing. A man in a uniform that does not quite fit looks up from a portable television with the sound off.
+    (nl:2)
+    "Help you?"
+  ](else-if:$pmx_tier is "known")[
+    He looks up, recognises you, and puts down his sandwich with the air of a man whose afternoon has just become interesting.
+    (nl:2)
+    "Well," he says. "You walked in on your own this time."
+  ](else:)[
+    He does not even look up.
+    (nl:2)
+    "Chair's there," he says, turning a page. "You know where everything is by now."
+  ]
+  (if:$pmx_debt > 0)[
+    (nl:2)
+    A slip of paper with your description on it is taped to the side of his monitor, and the number written on it is (print:(currency:$pmx_debt)).
+  ]
+}
+
+:: pmx desk pay
+{
+  (pay_money:$pmx_debt)
+  (set:$pmx_crime's "fines" to (safeget:$pmx_crime,"fines","num",0) + $pmx_debt)
+  (set:$pmx_crime's "debt" to 0)
+  (set:$pmx_crime's "banned until" to 0)
+  (set:$se to "kaching")
+  (display:"play sound")
+  (display:"refresh stats")
+  (screen:"location and time",[{
+    (pic:"places/mall/security.jpg")
+    (display:"npc screen update")
+    (achievement:"pmx_paid_up")
+    He counts it twice, peels the slip off his monitor, and drops it in the bin without any ceremony at all.
+    (nl:2)
+    "Clean slate," he says. "Try to keep it that way. I like you better when you're shopping."
+    <div class='options'><mark>💸 Settled. You are welcome in the mall again.</mark></div>
+    <div class='options'>
+      (link:"Leave")[(set:$npc to 0)(cs:"Go shopping")]
+    </div>
+  }])
+}
+
+:: pmx desk lost property
+{
+  (screen:"location and time",[{
+    (pic:"places/mall/security.jpg")
+    (display:"npc screen update")
+    (if:(safeget:$pmx_crime,"caught","num",0) > 0)[
+      He pulls out a plastic crate and makes a show of going through it, holding up a single earring, a paperback, a child's shoe.
+      (nl:2)
+      "Funny thing," he says, not looking at you. "Nothing in here ever belongs to the people who come asking. It's all stuff that got left behind by folks in a hurry."
+      (nl:2)
+      He drops the lid back on. You do not ask where your things went.
+    ](else:)[
+      He nods at a plastic crate under the desk and lets you look through it yourself. It is umbrellas, mostly, and one very good scarf that is not yours.
+      (nl:2)
+      "People lose everything in here," he says. "You'd be amazed."
+    ]
+    <div class='options'>
+      (link:"Back")[(cs:"pmx security desk")]
+    </div>
+  }])
+}
+
+
+<!-- ===== Two more stores ===== -->
+
+<!-- These two have no options tag of their own, so they are advised instead. Both call
+     (screen:), which creates a |screen> hook, so the link is appended INSIDE that hook
+     rather than printed loose into the passage body, which would clear the floats and
+     freeze the pane. -->
+
+:: thrift shop [around]
+{
+  (display:_around)
+  (display:"pmx crime active")
+  (if:$pmx_crime_on)[
+    (set:$pmx_steal_kind to "thrift")
+    (set:$pmx_steal_back to "thrift shop")
+    (set:$pmx_steal_label to "Pocket a donation")
+    (set:$pmx_steal_hint to "Nobody counts what comes through the door of a charity shop. That is rather the point of one.")
+    (append:?screen)[<div class='options'>(display:"pmx steal link")</div>]
+  ]
+}
+
+:: laundromat [around]
+{
+  (display:_around)
+  (display:"pmx crime active")
+  (if:$pmx_crime_on)[
+    (set:$pmx_steal_kind to "laundry")
+    (set:$pmx_steal_back to "laundromat")
+    (set:$pmx_steal_label to "Empty someone else's machine")
+    (set:$pmx_steal_hint to "Somebody put a wash on and went for coffee. Their clothes are warm, folded and entirely unattended.")
+    (append:?screen)[<div class='options'>(display:"pmx steal link")</div>]
+  ]
+}

@@ -1,0 +1,1679 @@
+:: initialize customePill [initialize]
+{
+  (set:$customPillBase to "N/A")
+  (set:$customePillSideEffects to (a:))
+  (set:$customPillDuration to 0)
+  (set:$customPillTaken to 0)
+  (set:$customPillPrice to 0)
+  (set:$customURollCount to 0)
+
+  <!-- random-pill helpers -->
+  (set:$randomTier to 0)
+  (set:$randomSETarget to 0)
+  (set:$randomSECurrent to "N/A")
+  (set:$randomSETempW to 1)
+  (set:$randomSEPermW to 1)
+  (set:$randomSERiskW to 1)
+  (set:$randomSEOtherW to 1)
+
+  <!-- =====================================================
+       DNA / CHARACTER SELECTION (Custom-U enhancement)
+       ===================================================== -->
+  (set:$cuM_active_code to "")          <!-- build code of the pill currently in effect (X-Fans requests) -->
+  (set:$cuM_dna_target to "self")      <!-- "self" | "random" | DNA id -->
+  (set:$cuM_randomDNA to false)        <!-- random pill variant toggle -->
+  (set:$cuM_take_mode to "")           <!-- "custom" | "random" while a Custom-U take is in flight -->
+
+  <!-- Ensure base-game maps exist -->
+  (if:(datatype:$side_effect_names) is not datamap)[(set:$side_effect_names to (dm:))]
+  (if:(datatype:$side_effect_descriptions) is not datamap)[(set:$side_effect_descriptions to (dm:))]
+  (if:(datatype:$pill_shop_inventory) is not datamap)[(set:$pill_shop_inventory to (dm:))]
+  (if:(datatype:$pill_descriptions) is not datamap)[(set:$pill_descriptions to (dm:))]
+
+    <!-- =====================================================
+       Custom-U v4 Feature Pillars
+       (Build Codes / Backup / Receipts)
+       ===================================================== -->
+
+  <!-- Receipt printer -->
+  (set:$cuM_receipt_next to "N/A")
+  (set:$cuM_receipt_mode to "custom") <!-- custom | random | signature -->
+  (set:$cuM_receipt_base to "N/A")
+  (set:$cuM_receipt_duration to "N/A")
+  (set:$cuM_receipt_dna to "No change")
+  (set:$cuM_receipt_price to 0)
+  (set:$cuM_receipt_side_effects to (a:))
+  (set:$cuM_receipt_code to "")
+
+  <!-- Build codes -->
+  (set:$cuM_build_code to "")
+  (set:$cuM_import_code to "")
+  (set:$cuM_import_segments to "")
+
+  <!-- Restore base fee -->
+  (set:$cuM_restore_fee_base to 500)
+
+
+  <!-- =====================================================
+       CUSTOM-U MACHINE INTERNAL DATA (UNIQUE PREFIX: $cuM_)
+       ===================================================== -->
+
+  <!-- Derived base list -->
+  (set:$cuM_base_list to (a:))
+
+  <!-- Duration options (data-driven) -->
+  (set:$cuM_duration_options to (a:
+    (dm:"ticks",4,      "label","24 hours",  "price",200),
+    (dm:"ticks",12,     "label","3 days",    "price",500),
+    (dm:"ticks",28,     "label","1 week",    "price",1000),
+    (dm:"ticks",56,     "label","2 weeks",   "price",1500),
+    (dm:"ticks",84,     "label","3 weeks",   "price",2000),
+    (dm:"ticks",112,    "label","1 month",   "price",2500),
+    (dm:"ticks",224,    "label","2 months",  "price",4500),
+    (dm:"ticks",999999, "label","Permanent", "price",10000)
+  ))
+
+  <!-- Random tiers (data-driven) -->
+  (set:$cuM_random_tier_list to (a:100,500,1000))
+
+  <!-- Random tier config (datamap keys as STRINGS) -->
+  (set:$cuM_random_tier_config to (dm:
+    "100",  (dm:"target",12,"tempW",1,"permW",3,"riskW",3,"otherW",1),
+    "500",  (dm:"target",8, "tempW",2,"permW",3,"riskW",3,"otherW",2),
+    "1000", (dm:"target",4, "tempW",1,"permW",1,"riskW",1,"otherW",1)
+  ))
+
+  <!-- Side effect CATEGORY SEEDS (your curated ordering)
+       Refresh will intersect these with real $side_effect_names keys.
+       Everything not matched goes to OTHER. -->
+  (set:$cuM_se_seed to (dm:
+    "temp", (a:
+      "bimbo temp","breeder temp","Exhibitionist temp",
+      "Get creampied to continue","Orgasm to continue","Swallow to continue",
+      "people pleaser temp","resistance temp","xtend temp"
+    ),
+
+    "perm", (a:
+      "Arousal is bad","bimbo","breeder","Exhibitionist",
+      "Libido overdrive","maid","milky","people pleaser","resistance",
+      "secretary orgasm","Submissive pleasure","xtend"
+    ),
+
+    "risk", (a:
+      "Creampies decrease fitness","Orgasms decrease fitness","Swallow decreases fitness",
+      "Creampies decrease intellect","Orgasms decrease intellect","Swallow decreases intellect",
+      "Creampies decrease dick","Orgasms decrease dick","Swallow decreases dick",
+      "Get creampied or permanent ID","Orgasm or permanent ID","Swallow or permanent ID"
+    )
+  ))
+
+  <!-- Final derived lists -->
+  (set:$cuM_se_temp to (a:))
+  (set:$cuM_se_perm to (a:))
+  (set:$cuM_se_risk to (a:))
+  (set:$cuM_se_other to (a:))
+}
+
+
+:: cuM refresh lists
+{
+  <!-- Always ensure base-game maps exist -->
+  (if:(datatype:$side_effect_names) is not datamap)[(set:$side_effect_names to (dm:))]
+  (if:(datatype:$pill_shop_inventory) is not datamap)[(set:$pill_shop_inventory to (dm:))]
+
+  <!-- =========================================================
+       HARD SAFETY: ensure Custom-U config exists (no init needed)
+       ========================================================= -->
+
+  <!-- Also ensure DNA selection vars exist -->
+  (if:(datatype:$cuM_dna_target) is not string)[(set:$cuM_dna_target to "self")]
+  (if:(datatype:$cuM_randomDNA) is not boolean)[(set:$cuM_randomDNA to false)]
+  (if:(datatype:$cuM_take_mode) is not string)[(set:$cuM_take_mode to "")]
+
+  <!-- Pretty side-effect label helper. Returns the display name, tagging temps.
+       The leading-space pad catches BOTH naming shapes: suffix ids ("bimbo temp") and the
+       0.25.3-style prefix ids ("temp impulsive flirtation"), which "contains ' temp'" alone
+       misses, leaving two identical-looking rows. -->
+  (set:$cuM_se_label to (macro: str-type _se, [
+    (set:_l to _se)
+    (if:(datatype:$side_effect_names) is datamap)[
+      (if:(dm-names:$side_effect_names) contains _se)[(set:_l to $side_effect_names's _se)]
+    ]
+    (if:(" " + _se) contains " temp")[(set:_l to _l + " (Temp)")]
+    (out-data:_l)
+  ]))
+
+  <!-- Seed lists (your category ordering) -->
+  (if:(datatype:$cuM_se_seed) is not datamap)[
+    (set:$cuM_se_seed to (dm:
+      "temp", (a:
+        "bimbo temp","breeder temp","Exhibitionist temp",
+        "Get creampied to continue","Orgasm to continue","Swallow to continue",
+        "people pleaser temp","resistance temp","xtend temp"
+      ),
+
+      "perm", (a:
+        "Arousal is bad","bimbo","breeder","Exhibitionist",
+        "Libido overdrive","maid","milky","people pleaser","resistance",
+        "secretary orgasm","Submissive pleasure","xtend"
+      ),
+
+      "risk", (a:
+        "Creampies decrease fitness","Orgasms decrease fitness","Swallow decreases fitness",
+        "Creampies decrease intellect","Orgasms decrease intellect","Swallow decreases intellect",
+        "Creampies decrease dick","Orgasms decrease dick","Swallow decreases dick",
+        "Get creampied or permanent ID","Orgasm or permanent ID","Swallow or permanent ID"
+      )
+    ))
+  ]
+
+  <!-- Ensure result arrays exist -->
+  (if:(datatype:$cuM_base_list) is not array)[(set:$cuM_base_list to (a:))]
+  (if:(datatype:$cuM_se_temp) is not array)[(set:$cuM_se_temp to (a:))]
+  (if:(datatype:$cuM_se_perm) is not array)[(set:$cuM_se_perm to (a:))]
+  (if:(datatype:$cuM_se_risk) is not array)[(set:$cuM_se_risk to (a:))]
+  (if:(datatype:$cuM_se_other) is not array)[(set:$cuM_se_other to (a:))]
+
+  <!-- ===== Build base list from shop inventory ===== -->
+  (set:_baseKeys to (a: ...(dm-names:$pill_shop_inventory)))
+  (if:_baseKeys's length > 1)[(set:_baseKeys to (sorted: ..._baseKeys))]
+
+  <!-- "Mystery" (Mystery Pill mod) is a roll-on-take grab bag. Via Custom-U its reroll never
+       fires ($select is "Custom-U-Pill", not "Mystery"), so it would dispense a placeholder-stats
+       dud sold at full price. Excluded like the permanent bases; "generate random pill code" and
+       the random tiers inherit this automatically because they draw from $cuM_base_list. -->
+  (set:$cuM_base_list to (a:))
+  (for: each _b, ..._baseKeys)[
+    (if:_b is not "Plus" and _b is not "X-Tra Strength" and _b is not "Mystery")[
+      (set:$cuM_base_list to $cuM_base_list + (a:_b))
+    ]
+  ]
+
+  <!-- ===== Build side effect category lists ===== -->
+  (set:_seKeys to (a: ...(dm-names:$side_effect_names)))
+  (if:_seKeys's length > 1)[(set:_seKeys to (sorted: ..._seKeys))]
+
+  (set:$cuM_se_temp to (a:))
+  (set:$cuM_se_perm to (a:))
+  (set:$cuM_se_risk to (a:))
+  (set:$cuM_se_other to (a:))
+  (set:_used to (a:))
+
+  (set:_seedTemp to $cuM_se_seed's "temp")
+  (set:_seedPerm to $cuM_se_seed's "perm")
+  (set:_seedRisk to $cuM_se_seed's "risk")
+
+  <!-- Bucket by what the BASE will actually do at expiry, not by a hand-written list.
+       $temp_side_effects is the base game's own pill-bound list (removed by its "remove temporary
+       side effects" pass), and "remove current pill" additionally strips breeder and resistance
+       with an explicit line. Everything not pill-bound genuinely persists, so Temporary and
+       Permanent stay truthful even when a base update adds new effects. Risky keeps its curated
+       list: those are pill-bound too, but the category is about what they cost while active.
+       If $temp_side_effects is ever missing, this degrades to the old seed-list behaviour. -->
+  (set:_truthTemp to (a:))
+  (if:(datatype:$temp_side_effects) is array)[(set:_truthTemp to $temp_side_effects)]
+  (set:_truthTemp to _truthTemp + (a:"breeder","resistance"))
+
+  <!-- RISK (curated order) -->
+  (for: each _se, ..._seedRisk)[
+    (if:_seKeys contains _se)[
+      (if:(_used contains _se) is false)[
+        (set:$cuM_se_risk to $cuM_se_risk + (a:_se))
+        (set:_used to _used + (a:_se))
+      ]
+    ]
+  ]
+
+  <!-- TEMP: curated order first, then every other live pill-bound effect -->
+  (for: each _se, ..._seedTemp)[
+    (if:_seKeys contains _se)[
+      (if:(_used contains _se) is false)[
+        (set:$cuM_se_temp to $cuM_se_temp + (a:_se))
+        (set:_used to _used + (a:_se))
+      ]
+    ]
+  ]
+  (for: each _se, ..._seKeys)[
+    (if:(_used contains _se) is false)[
+      (if:_truthTemp contains _se or (" " + _se) contains " temp")[
+        (set:$cuM_se_temp to $cuM_se_temp + (a:_se))
+        (set:_used to _used + (a:_se))
+      ]
+    ]
+  ]
+
+  <!-- PERM: curated order first (pill-bound seeds were already claimed by TEMP above), then
+       every remaining live effect. Nothing is left over, so Other stays empty. -->
+  (for: each _se, ..._seedPerm)[
+    (if:_seKeys contains _se)[
+      (if:(_used contains _se) is false)[
+        (set:$cuM_se_perm to $cuM_se_perm + (a:_se))
+        (set:_used to _used + (a:_se))
+      ]
+    ]
+  ]
+  (for: each _se, ..._seKeys)[
+    (if:(_used contains _se) is false)[
+      (set:$cuM_se_perm to $cuM_se_perm + (a:_se))
+    ]
+  ]
+
+   <!-- ===== Ensure Custom-U config exists (so init isn't required) ===== -->
+
+  (if:(datatype:$cuM_duration_options) is not array)[
+    (set:$cuM_duration_options to (a:
+      (dm:"ticks",4,      "label","24 hours",  "price",200),
+      (dm:"ticks",12,     "label","3 days",    "price",500),
+      (dm:"ticks",28,     "label","1 week",    "price",1000),
+      (dm:"ticks",56,     "label","2 weeks",   "price",1500),
+      (dm:"ticks",84,     "label","3 weeks",   "price",2000),
+      (dm:"ticks",112,    "label","1 month",   "price",2500),
+      (dm:"ticks",224,    "label","2 months",  "price",4500),
+      (dm:"ticks",999999, "label","Permanent", "price",10000)
+    ))
+  ]
+
+  (if:(datatype:$cuM_random_tier_list) is not array)[
+    (set:$cuM_random_tier_list to (a:100,500,1000))
+  ]
+
+  (if:(datatype:$cuM_random_tier_config) is not datamap)[
+    (set:$cuM_random_tier_config to (dm:
+      "100",  (dm:"target",12,"tempW",1,"permW",3,"riskW",3,"otherW",1),
+      "500",  (dm:"target",8, "tempW",2,"permW",3,"riskW",3,"otherW",2),
+      "1000", (dm:"target",4, "tempW",1,"permW",1,"riskW",1,"otherW",1)
+    ))
+  ]
+}
+
+
+<!-- Live "cart": always-current summary of the pill being built.
+     Rendered inside a |cuMcart> hook so toggles can refresh it in place. -->
+:: cuM cart summary
+{
+  (set:_durLabel to "")
+  (for: each _opt, ...$cuM_duration_options)[
+    (if:_opt's "ticks" is $customPillDuration)[(set:_durLabel to _opt's "label")]
+  ]
+
+  {
+  <span class='shadow'>— Your Custom Pill —</span>(nl:1)
+  ''Base:'' (if:$customPillBase is "N/A" or $customPillBase is "")[<i>—</i>](else:)[(print:$customPillBase)] • ''DNA:'' (if:$cuM_dna_target is "random")[Random](else-if:$cuM_dna_target is not "self")[(print:$cuM_dna_target)](else:)[No change](nl:1)
+  ''Duration:'' (if:_durLabel is "")[<i>—</i>](else:)[(print:_durLabel) — $(print:$customPillPrice)](nl:1)
+  ''Side effects ((print:$customePillSideEffects's length)):'' (if:$customePillSideEffects's length is 0)[<i>none yet</i>](else:)[(set:_i to 0)(for: each _se, ...$customePillSideEffects)[(set:_i to it + 1)(if:_i > 1)[, ](print:($cuM_se_label:_se))]]
+  }
+  <hr>
+}
+
+
+<!-- Re-renderable categorized side-effect picker. Each entry is a toggle:
+     click to add, click again to remove. Selected entries show a ✓.
+     Refreshes the list + cart in place via (replace:). -->
+:: cuM se list render
+{
+  (set:_seDescKeys to (dm-names:$side_effect_descriptions))
+
+  (set:_cats to (a:
+    (dm:"title","Temporary","list",$cuM_se_temp),
+    (dm:"title","Permanent","list",$cuM_se_perm),
+    (dm:"title","Risky","list",$cuM_se_risk)
+  ))
+  (if:$cuM_se_other's length > 0)[
+    (set:_cats to it + (a:(dm:"title","Other","list",$cuM_se_other)))
+  ]
+
+  (for: each _cat, ..._cats)[
+    <span class='shadow'>(print:_cat's "title") Side Effects</span>(nl:1)
+    (if:(_cat's "list")'s length is 0)[<i>(none found)</i>(nl:1)](else:)[
+      <div class='options'>{(for: each _se, ...(_cat's "list"))[
+        (set:_desc to "")
+        (if:_seDescKeys contains _se)[(set:_desc to $side_effect_descriptions's _se)]
+        (set:_lbl to ($cuM_se_label:_se))
+        (if:$customePillSideEffects contains _se)[(set:_lbl to "✓ " + _lbl)]
+        ($show_tooltip:[(link:_lbl)[
+          (if:$customePillSideEffects contains _se)[
+            (set:$customePillSideEffects to it - (a:_se))
+          ](else:)[
+            (set:$customePillSideEffects to it + (a:_se))
+          ]
+          (replace:?cuMselist)[(display:"cuM se list render")]
+          (replace:?cuMcart)[(display:"cuM cart summary")]
+        ]],[(print:_desc)])
+      ]}</div>(nl:1)
+    ]
+  ]
+}
+
+
+:: custom pill machine option [pharmacy_options]
+{
+  (link:"'Custom U' Machine")[
+    ($cs:"custom pill machine info")
+  ]
+}
+
+
+:: custom pill machine info
+(display:"newu tracks")(display:"generate character list")(set:$available_dna to $character_list - (a:$character's "id"))(set:$available_dna to (unique:...$available_dna))
+<div class='top_left_half'>($pic:"places/shop/custom_u_machine.jpg")</div>
+You step up to the Custom-U and the dormant screen snaps awake.
+Lights ripple down the machine like it’s sizing you up.
+
+A smooth robotic voice chimes in, bright and practiced:
+“Welcome to Custom-U. Become who you want to be, or let me choose for you”
+
+(if:(is_male:))[
+  <div class='options'>{
+    ($show_tooltip:[(link:"🧪 Custom Pill")[($cs:"custom pill machine pill base")]],[Build a pill from scratch: base, side effects, DNA and duration.])
+    ($show_tooltip:[(link:"✨ Signature Mixes")[($cs:"custom pill machine signature mixes")]],[Curated, one-click personality pills.])
+    ($show_tooltip:[(link:"🎲 Random Pill")[($cs:"custom pill machine random pill")]],[Pick a budget tier and let the machine roll you a surprise.])
+    ($show_tooltip:[(link:"🧾 Build Codes")[($cs:"custom pill machine build tools")]],[Import or export a pill as a shareable code.])
+    (link:"↩ Return")[($cs:"X-Change Pharmacy")]
+  }</div>
+](else:)[
+  The robotic voice continues: "Please come back in your male form."
+  <div class='options'>{
+    ($show_tooltip:[(link:"🧾 Build Codes")[($cs:"custom pill machine build tools")]],[Import or export a pill as a shareable code.])
+    (link:"↩ Return")[($cs:"X-Change Pharmacy")]
+  }</div>
+]
+
+
+:: custom pill machine pill base
+(display:"newu tracks")(display:"cuM refresh lists")(set:$customPillBase to "N/A")(set:$cuM_dna_target to "self")(set:$cuM_randomDNA to false)(set:$customePillSideEffects to (a:))The screen flickers and changes.
+The robotic voice speaks again:
+“Please select a custom pill base from the options on screen.
+All bases provide the same effect as their standard store-bought equivalents.”
+
+(set:_descKeys to (dm-names:$pill_descriptions))
+(if:$cuM_base_list's length is 0)[
+  <i>No base pills available.</i>
+  <div class='options'>(link:"↩ Return")[($cs:"custom pill machine info")]</div>
+](else:)[
+  <span class='shadow'>Choose a Base</span>
+  <div class='options'>{(for: each _base, ...$cuM_base_list)[
+    (set:_desc to "No description found.")
+    (if:_descKeys contains _base)[(set:_desc to $pill_descriptions's _base)]
+    ($show_tooltip:[(link:"X-Change " + _base + "™")[
+      (set:$customPillBase to _base)
+      ($cs:"custom pill machine pill side effects")
+    ]],[(print:_desc)])
+  ]}</div>
+  <div class='options'>(link:"↩ Back")[($cs:"custom pill machine info")]</div>
+]
+
+
+:: custom pill machine pill side effects
+(display:"newu tracks")(display:"cuM refresh lists")The screen flickers, the UI rearranging itself.
+A warning flashes: 'Once a side effect is baked into a pill and taken, it can't be removed.'
+
+The robotic voice hums:
+“Now for the fun part: side effects. Temporary effects end when the pill does. Permanent effects persist after it expires. And lastly… the risky ones.”
+
+<i>Tap an effect to add it; tap again to remove it. Hover for details.</i>
+
+|cuMcart>[(display:"cuM cart summary")]
+
+|cuMselist>[(display:"cuM se list render")]
+
+<!-- Continue now goes to DNA selection -->
+<div class='options'>(link:"Continue ➜ DNA")[($cs:"custom pill machine pill DNA")](link:"↩ Back")[($cs:"custom pill machine pill base")]</div>
+
+
+:: custom pill machine pill DNA
+(display:"newu tracks")(display:"cuM refresh lists")
+The screen shifts into a new menu:
+“Optional identity selection detected. Choose a DNA profile, or skip to keep your current self.”
+
+|cuMcart>[(display:"cuM cart summary")]
+
+(collapse:)[
+  (if:(datatype:$available_dna) is not array)[
+    <i>No DNA list found (missing $available_dna). Keeping current DNA.</i><br><br>
+    (link:"Continue")[($cs:"custom pill machine pill duration")]
+  ](else:)[
+    (set:_cloneOptions to $available_dna - (a:$character's "id"))
+
+    (if:_cloneOptions's length is 0)[
+      <i>No valid targets available.</i><br><br>
+      (link:"Continue")[($cs:"custom pill machine pill duration")]
+    ](else:)[
+      <span class='shadow'>Pick a specific DNA:</span><br><br>
+
+      (for: each _id, ..._cloneOptions)[
+        (set:_label to (str:_id))
+
+        <!-- Image path (if broken, remove the leading "img/" part) -->
+        (set:_imgPath to "img/scenes/characters/" + (text:_id) + "/tg/5.png")
+
+        ($show_tooltip:[
+          <!-- Picture shown next to the DNA link (NOT in tooltip) -->
+        (print:"<img class='greyborder' src='" + _imgPath + "' width='25%' height=auto style='vertical-align:middle;margin-right:8px;'>")
+          (link:_label)[(set:$cuM_dna_target to _label)($cs:"custom pill machine pill duration")]],[(collapse:)[
+            <!-- Build tooltip content safely -->
+            (set:_oldNewStats to $new_stats)
+
+            <!-- Pull stats for this DNA -->
+            (display:"New-U select body " + _label)
+            (set:_s to $new_stats)
+
+            <!-- Restore original $new_stats so we don't break anything -->
+            (set:$new_stats to _oldNewStats)
+
+            <span class='shadow'>Description</span><br>
+            (display:"New-U bodies update " + _label)
+
+            <br><br><span class='shadow'>Stats</span><br>
+            ID: (print:_s's "id")<br>
+            Race: (print:_s's "race")<br>
+            Breasts: (print:_s's "breasts") (print:" / ") (print:_s's "bra")<br>
+            Butt: (print:_s's "butt")<br>
+            Hair: (print:_s's "hair")<br>
+            Body Type: (print:_s's "body type")<br>
+            Eyes: (print:_s's "eyes")<br>
+            Height: (print:_s's "height text")<br>
+            Weight: (print:_s's "weight lb") lb (print:" / ") (print:_s's "weight kg") kg<br>
+          ]
+        ])
+      ]
+
+      <div class='options'>(link:"🎲 Random DNA")[(set:$cuM_dna_target to "random")($cs:"custom pill machine pill duration")](link:"✅ Keep current DNA")[(set:$cuM_dna_target to "self")($cs:"custom pill machine pill duration")]</div>
+    ]
+  ]
+]
+
+
+
+:: cuM apply DNA swap
+{==(css:"display:none")[
+  <!-- HARD SAFETY: the New-U pipeline below runs "New-U duration", which does
+       (set:$pill_timer_orig to $pill_timer), and then "calculate pregnancy chance", which divides
+       $pill_timer / $pill_timer_orig. With no pill active both are 0, so a DNA-swap build throws a
+       hidden 0/0 error inside this display:none hook. Seeding ONLY $pill_timer_orig is not enough:
+       New-U duration overwrites it from $pill_timer (an earlier build tried that; caught in-engine).
+       Seed BOTH with the chosen duration. "take pill register core" re-sets them properly right
+       after the [take_pill] hooks run, so these values never outlive the take. -->
+  (if:(datatype:$pill_timer) is not number)[(set:$pill_timer to 0)]
+  (if:(datatype:$pill_timer_orig) is not number)[(set:$pill_timer_orig to 0)]
+  (set:_cuM_timer_seed to (cond:$customPillDuration > 0, $customPillDuration, 4))
+  (if:$pill_timer <= 0)[(set:$pill_timer to _cuM_timer_seed)]
+  (if:$pill_timer_orig <= 0)[(set:$pill_timer_orig to _cuM_timer_seed)]
+
+  <!-- Only swap if a target is selected -->
+  (if:$cuM_dna_target is not "self")[
+    (if:(datatype:$available_dna) is array)[
+      (set:_cloneOptions to $available_dna - (a:$character's "id"))
+
+      (if:_cloneOptions's length > 0)[
+        (set:_target to "")
+
+        (if:$cuM_dna_target is "random")[
+          (set:_target to 1st of (shuffled:..._cloneOptions))
+        ](else:)[
+          (if:_cloneOptions contains $cuM_dna_target)[
+            (set:_target to $cuM_dna_target)
+          ](else:)[
+            (set:_target to 1st of (shuffled:..._cloneOptions))
+          ]
+        ]
+
+        <!-- Use base-game New-U swap pipeline -->
+        (set:_oldSelect to $select)
+        (set:$select to _target)
+
+        (display:"New-U select body " + _target)
+        (display:"New-U new ID")
+
+        (set:$select to _oldSelect)
+      ]
+    ]
+  ]
+]
+
+
+:: custom pill machine pill duration
+(display:"newu tracks")(display:"cuM refresh lists")(set:$customPillDuration to 0)(set:$customPillPrice to 0)
+The screen flickers and shifts.
+“Please choose a duration for the pill. The longer it lasts, the more it costs.”
+
+|cuMcart>[(display:"cuM cart summary")]
+
+<span class='shadow'>Duration</span>
+(if:(datatype:$cuM_duration_options) is not array)[
+  <i>No duration options available.</i>
+](else:)[
+  <div class='options'>{(for: each _opt, ...$cuM_duration_options)[
+    (link:(_opt's "label") + " — $" + (text:_opt's "price"))[
+      (set:$customPillDuration to _opt's "ticks")
+      (set:$customPillPrice to _opt's "price")
+      ($cs:"custom pill machine pill confirm")
+    ]
+  ]}</div>
+]
+<div class='options'>(link:"↩ Back")[($cs:"custom pill machine pill DNA")]</div>
+
+
+:: custom pill machine pill confirm
+(display:"newu tracks")(display:"cuM refresh lists")
+(set:$customPillTaken to 0)
+(set:_durationText to "Unknown")
+(for: each _opt, ...$cuM_duration_options)[(if:_opt's "ticks" is $customPillDuration)[(set:_durationText to _opt's "label")]]
+
+The screen flashes one last time, then locks into a clean, clinical summary.
+A robotic voice purrs: “Custom pill configuration complete. Please review and confirm.”
+
+(display:"cuM cart summary")
+
+<div class='options'>(link:"✅ Confirm and pay")[
+  (set:$se to "key press " + (text:(twist:1,5)))
+  (display:"play sound")
+
+  (if:(money:) < $customPillPrice)[
+    ($play:"sound","quicktime incorrect")
+    *I don't have that much money.*
+  ](else:)[
+    
+    <!-- Build code -->
+    (display:"cuM make build code")
+
+    <!-- Receipt payload -->
+    (set:$cuM_receipt_mode to "custom")
+    (set:$cuM_receipt_base to $customPillBase)
+
+    (set:_durationText to "Unknown")
+    (for: each _opt, ...$cuM_duration_options)[
+      (if:_opt's "ticks" is $customPillDuration)[(set:_durationText to _opt's "label")]
+    ]
+    (set:$cuM_receipt_duration to _durationText)
+
+    (set:_dnaText to "No change")
+    (if:$cuM_dna_target is "random")[(set:_dnaText to "Random")]
+    (else-if:$cuM_dna_target is not "self")[(set:_dnaText to $cuM_dna_target)]
+    (set:$cuM_receipt_dna to _dnaText)
+
+    (set:$cuM_receipt_price to $customPillPrice)
+    (set:$cuM_receipt_side_effects to $customePillSideEffects)
+    (set:$cuM_receipt_code to $cuM_build_code)
+
+    <!-- Pay now, then receipt + dispense -->
+    ($pay_money:$customPillPrice)
+
+    (set:$cuM_receipt_next to "custom pill machine pill applied")
+
+    
+    ($cs:"custom pill machine pill receipt")
+    
+  ]
+]</div>
+
+<div class='options'>{
+  (link:"↩ Change base")[($cs:"custom pill machine pill base")]
+  (link:"↩ Change side effects")[($cs:"custom pill machine pill side effects")]
+  (link:"↩ Change DNA")[($cs:"custom pill machine pill DNA")]
+  (link:"↩ Change duration")[($cs:"custom pill machine pill duration")]
+  (link:"🚪 Step away")[($cs:"X-Change Pharmacy")]
+}</div>
+
+
+:: custom pill machine pill applied
+(display:"newu tracks")
+(if:(is_male:))[
+
+  <!-- APPLY DNA SWAP HERE (before pill transform happens) -->
+  (display:"cuM apply DNA swap")
+
+  The machine clicks and whirs, something dispensing inside with a soft plastic rattle.
+  A tray slides open containing a small capsule with a single pill inside.
+
+  <!-- $select must be the REAL base, not a "Custom-U-Pill" sentinel: "take pill register core"
+       keys everything per-pill on $select - the $pills_db block (intrinsic side-effect rolls like
+       Bimbo's guaranteed "bimbo temp", which is what (is_bim:) and all the pink content read),
+       the (if:$select is "Bimbo")[register temp bimbo] intellect cap, the Breeder/X-Tend/
+       Resistance branches, and "record pill taken by type". With the sentinel none of that ran,
+       so a Custom-U Bimbo never registered as a bimbo. The spike-fun bridge already dispatches
+       with $select set to the base; this matches it. Our [take_pill] hook now triggers on
+       $cuM_take_mode instead of $select. Nothing decrements pill inventory in the take chain. -->
+  (if:(datatype:$customPillBase) is not string or $customPillBase is "N/A" or $customPillBase is "")[
+    (set:$customPillBase to "Basic")
+  ]
+  (set:$cuM_take_mode to "custom")
+  (set:$select to $customPillBase)
+  (replace:?screen)[{(display:"take pill")}]
+](else:)[
+  The robotic voice smiles through its tone:
+  “Pill applied. Enjoy becoming who you want to be.”
+  (link:"Step away from the machine")[($cs:"X-Change Pharmacy")]
+]
+
+
+:: Custom-U-Pill selected [take_pill]
+{=
+  <!-- Triggered by $cuM_take_mode (set in "custom pill machine pill applied"), NOT by $select:
+       since 1.6.3 $select carries the real base so the base per-pill registration runs. This tag
+       fires for every pill take in the game, so the mode flag is consumed at the end. -->
+  (if:$cuM_take_mode is "custom")[
+    (set:$cuM_take_mode to "")
+    (set:$customPillTaken to 1)
+    <!-- X-FANS REQUESTS: record WHICH build the player is actually on, so a fan asking for a specific
+         Custom-U code can be verified rather than assumed. $pill_taken is set to the BASE below, so it
+         cannot tell a Custom-U Basic from a shop-bought one - this is the only trace the build leaves.
+         Rebuilt from the live selections rather than trusting $cuM_build_code, which may be stale from a
+         browse the player abandoned. Cleared by "cuM clear active code" when the pill ends. -->
+    (display:"cuM make build code")
+    (set:$cuM_active_code to $cuM_build_code)
+    (set:$pill_timer to $customPillDuration)
+    (set:$pill_taken to $customPillBase)
+
+    (for: each _se, ...$customePillSideEffects)[
+      (unless: $character's "side effects" contains _se)[
+        (set:$character's "side effects" to it + (a:_se))
+      ]
+    ]
+  ]
+
+
+
+:: custom pill machine random pill
+(display:"newu tracks")(display:"cuM refresh lists")
+(set:$cuM_randomDNA to false)
+(set:$cuM_dna_target to "self")
+
+The screen brightens.
+
+A smooth robotic voice chirps:
+“Random pill mode selected. Please choose a budget tier.”
+
+(set:_commonNote to
+  "<br><br><i>Note:</i> Base + duration stay hidden until the end. Side effects roll one-by-one. You can reject a roll, but doing so adds <b>+1</b> to the total number of side effects you must accept."
+)
+
+(collapse:)[
+  ($show_tooltip:[
+    (link:"$100")[
+      (set:$se to "key press " + (text:(twist:1,5)))(display:"play sound")
+      (if:(money:) < 100)[
+        ($play:"sound","quicktime incorrect")*I don't have that much money.*
+      ](else:)[
+        ($pay_money:100)
+        (set:$customPillPrice to 100)
+        (set:$randomTier to 100)
+        (set:$cuM_randomDNA to false)
+        (set:$cuM_dna_target to "self")
+        ($cs:"custom pill machine generate random pill")
+      ]
+    ]
+  ],[
+    <b>$100 — “Chaos Mode”</b><br>
+    Cheap, unstable, and <i>spicy</i>.<br><br>
+
+    • <b>Base pill:</b> Any base can happen, but it leans heavily toward “extreme” bases like <b>Breeder</b>, <b>X-Tend</b>, and <b>Resistance</b>.<br>
+    • <b>Side effects:</b> <b>12</b> total, weighted strongly toward <b>Permanent</b> and <b>Risky</b> categories.<br>
+    • <b>Duration:</b> Weighted toward <b>short</b> durations, maximum of <b>2 weeks</b>.<br>
+    (print:_commonNote)
+  ])
+
+  (print:" ")
+
+  <!-- NEW: $100 + Random DNA -->
+  ($show_tooltip:[
+    (link:"$100 + Random DNA")[
+      (set:$se to "key press " + (text:(twist:1,5)))(display:"play sound")
+      (if:(money:) < 100)[
+        ($play:"sound","quicktime incorrect")*I don't have that much money.*
+      ](else:)[
+        ($pay_money:100)
+        (set:$customPillPrice to 100)
+        (set:$randomTier to 100)
+        (set:$cuM_randomDNA to true)
+        (set:$cuM_dna_target to "random")
+        ($cs:"custom pill machine generate random pill")
+      ]
+    ]
+  ],[
+    <b>$100 + Random DNA</b><br>
+    Chaos Mode, plus the machine also swaps you into a random DNA/character.
+    (print:_commonNote)
+  ])
+
+  <br><br>
+
+  ($show_tooltip:[
+    (link:"$500")[
+      (set:$se to "key press " + (text:(twist:1,5)))(display:"play sound")
+      (if:(money:) < 500)[
+        ($play:"sound","quicktime incorrect")*I don't have that much money.*
+      ](else:)[
+        ($pay_money:500)
+        (set:$customPillPrice to 500)
+        (set:$randomTier to 500)
+        (set:$cuM_randomDNA to false)
+        (set:$cuM_dna_target to "self")
+        ($cs:"custom pill machine generate random pill")
+      ]
+    ]
+  ],[
+    <b>$500 — “Balanced Gamble”</b><br>
+    Still unpredictable, but less “knife-edge”.<br><br>
+
+    • <b>Base pill:</b> Any base can happen. Slightly favors “extreme” bases (<b>Breeder</b>, <b>X-Tend</b>, <b>Resistance</b>) but not as aggressively as $100.<br>
+    • <b>Side effects:</b> <b>8</b> total. More evenly spread, but still nudged toward <b>Permanent</b> and <b>Risky</b>.<br>
+    • <b>Duration:</b> Weighted toward <b>mid-range</b>, maximum of <b>1 month</b>.<br>
+    (print:_commonNote)
+  ])
+
+  (print:" ")
+
+  <!-- NEW: $500 + Random DNA -->
+  ($show_tooltip:[
+    (link:"$500 + Random DNA")[
+      (set:$se to "key press " + (text:(twist:1,5)))(display:"play sound")
+      (if:(money:) < 500)[
+        ($play:"sound","quicktime incorrect")*I don't have that much money.*
+      ](else:)[
+        ($pay_money:500)
+        (set:$customPillPrice to 500)
+        (set:$randomTier to 500)
+        (set:$cuM_randomDNA to true)
+        (set:$cuM_dna_target to "random")
+        ($cs:"custom pill machine generate random pill")
+      ]
+    ]
+  ],[
+    <b>$500 + Random DNA</b><br>
+    Balanced Gamble, plus the machine also swaps you into a random DNA/character.
+    (print:_commonNote)
+  ])
+
+  <br><br>
+
+  ($show_tooltip:[
+    (link:"$1,000")[
+      (set:$se to "key press " + (text:(twist:1,5)))(display:"play sound")
+      (if:(money:) < 1000)[
+        ($play:"sound","quicktime incorrect")*I don't have that much money.*
+      ](else:)[
+        ($pay_money:1000)
+        (set:$customPillPrice to 1000)
+        (set:$randomTier to 1000)
+        (set:$cuM_randomDNA to false)
+        (set:$cuM_dna_target to "self")
+        ($cs:"custom pill machine generate random pill")
+      ]
+    ]
+  ],[
+    <b>$1,000 — “Premium Surprise”</b><br>
+    Cleaner randomness, fewer complications… usually.<br><br>
+
+    • <b>Base pill:</b> <b>Equal</b> weighting across all bases.<br>
+    • <b>Side effects:</b> <b>4</b> total, weighted <b>equally</b> across <b>Temporary</b>, <b>Permanent</b>, and <b>Risky</b>.<br>
+    • <b>Duration:</b> Equal roll from <b>2 weeks → 2 months</b>. <b>No permanent duration</b> possible.<br>
+    (print:_commonNote)
+  ])
+
+  (print:" ")
+
+  <!-- NEW: $1,000 + Random DNA -->
+  ($show_tooltip:[
+    (link:"$1,000 + Random DNA")[
+      (set:$se to "key press " + (text:(twist:1,5)))(display:"play sound")
+      (if:(money:) < 1000)[
+        ($play:"sound","quicktime incorrect")*I don't have that much money.*
+      ](else:)[
+        ($pay_money:1000)
+        (set:$customPillPrice to 1000)
+        (set:$randomTier to 1000)
+        (set:$cuM_randomDNA to true)
+        (set:$cuM_dna_target to "random")
+        ($cs:"custom pill machine generate random pill")
+      ]
+    ]
+  ],[
+    <b>$1,000 + Random DNA</b><br>
+    Premium Surprise, plus the machine also swaps you into a random DNA/character.
+    (print:_commonNote)
+  ])
+]
+
+<div class='options'>(link:"↩ Back")[($cs:"custom pill machine info")]</div>
+
+
+
+:: custom pill machine generate random pill
+(collapse:)[(display:"newu tracks")(display:"cuM refresh lists")(set:$customPillBase to "N/A")(set:$customePillSideEffects to (a:))(set:$customPillDuration to 0)(set:$randomSECurrent to "N/A")
+
+The machine hums, lights dancing across the screen.
+
+<!-- Apply random-tier config -->
+(set:_cfg to (dm:"target",4,"tempW",1,"permW",1,"riskW",1,"otherW",1))
+(set:_tierKey to (str:$randomTier))
+(if:(dm-names:$cuM_random_tier_config) contains _tierKey)[
+  (set:_cfg to $cuM_random_tier_config's _tierKey)
+]
+
+(set:$randomSETarget to _cfg's "target")
+(set:$randomSETempW to _cfg's "tempW")
+(set:$randomSEPermW to _cfg's "permW")
+(set:$randomSERiskW to _cfg's "riskW")
+(set:$randomSEOtherW to _cfg's "otherW")
+
+<!-- Random base -->
+(if:$cuM_base_list's length > 0)[
+  (set:$customPillBase to (either: ...$cuM_base_list))
+](else:)[
+  (set:$customPillBase to "Basic")
+]
+
+<!-- Random duration: build pool from duration options -->
+(set:_durPool to (a:))
+(for: each _opt, ...$cuM_duration_options)[
+  (set:_ticks to _opt's "ticks")
+
+  <!-- never roll Permanent -->
+  (if:_ticks is not 999999)[
+    <!-- allow rules by tier -->
+    (set:_allow to false)
+    (if:$randomTier is 100)[(if:_ticks <= 56)[(set:_allow to true)]]
+    (else-if:$randomTier is 500)[(if:_ticks <= 112)[(set:_allow to true)]]
+    (else:)[(if:_ticks >= 56)[(set:_allow to true)]]
+
+    (if:_allow)[
+      <!-- weights: shorter durations more likely -->
+      (set:_w to 1)
+      (if:_ticks <= 12)[(set:_w to 4)]
+      (else-if:_ticks <= 28)[(set:_w to 3)]
+      (else-if:_ticks <= 56)[(set:_w to 2)]
+
+      (for: each _n, ...(range:1,_w))[
+        (set:_durPool to it + (a:_ticks))
+      ]
+    ]
+  ]
+]
+
+(if:_durPool's length > 0)[
+  (set:$customPillDuration to (either: ..._durPool))
+](else:)[
+  (set:$customPillDuration to 56)
+]
+
+The robotic voice purrs:
+“Random configuration in progress… Now rolling side effects.”]
+
+(link:"Continue")[($cs:"custom pill machine random side effect roller")]
+
+
+:: custom pill machine random side effect roller
+(display:"newu tracks")
+(display:"cuM refresh lists")
+
+(collapse:)[
+  (set:_tempList to $cuM_se_temp)
+  (set:_permList to $cuM_se_perm)
+  (set:_riskList to $cuM_se_risk)
+  (set:_otherList to $cuM_se_other)
+
+  (set:_seNameKeys to (dm-names:$side_effect_names))
+
+  (set:_maxUnique to _tempList's length + _permList's length + _riskList's length + _otherList's length)
+  (if:$randomSETarget > _maxUnique)[(set:$randomSETarget to _maxUnique)]
+
+  The screen pulses softly.<br><br>
+  ''Side effects accepted:'' (print:$customePillSideEffects's length) / (print:$randomSETarget)<br><br>
+
+  (if:$customePillSideEffects's length > 0)[
+    (for: each _se, ...$customePillSideEffects)[
+      (set:_p to _se)
+      (if:_seNameKeys contains _se)[(set:_p to $side_effect_names's _se)]
+      (if:(" " + _se) contains " temp")[(set:_p to it + " (Temp)")]
+      • (print:_p)<br>
+    ]
+  ](else:)[
+    None yet.<br>
+  ]
+
+  <hr>
+
+  (if:$randomSECurrent is "N/A")[
+    (set:_weightedSEPool to (a:))
+
+    (for: each _se, ..._tempList)[
+      (if:(not: $customePillSideEffects contains _se))[
+        (for: each _n, ...(range:1,$randomSETempW))[(set:_weightedSEPool to it + (a:_se))]
+      ]
+    ]
+
+    (for: each _se, ..._permList)[
+      (if:(not: $customePillSideEffects contains _se))[
+        (for: each _n, ...(range:1,$randomSEPermW))[(set:_weightedSEPool to it + (a:_se))]
+      ]
+    ]
+
+    (for: each _se, ..._riskList)[
+      (if:(not: $customePillSideEffects contains _se))[
+        (for: each _n, ...(range:1,$randomSERiskW))[(set:_weightedSEPool to it + (a:_se))]
+      ]
+    ]
+
+    (for: each _se, ..._otherList)[
+      (if:(not: $customePillSideEffects contains _se))[
+        (for: each _n, ...(range:1,$randomSEOtherW))[(set:_weightedSEPool to it + (a:_se))]
+      ]
+    ]
+
+    (if:_weightedSEPool's length is 0)[
+      (set:$randomSETarget to $customePillSideEffects's length)
+    ](else:)[
+      (set:$randomSECurrent to (either: ..._weightedSEPool))
+    ]
+  ]
+
+  (if:$customePillSideEffects's length >= $randomSETarget)[
+    The robotic voice chimes: “Side-effect quota reached.”<br><br>
+    <div class='options'>(link:"Continue to Summary ➜")[($cs:"custom pill machine pill random confirm")]</div>
+  ](else:)[
+    (if:$randomSECurrent is "N/A")[
+      The machine clicks uncertainly: “No additional unique effects available.”<br><br>
+      <div class='options'>(link:"Continue to Summary ➜")[($cs:"custom pill machine pill random confirm")]</div>
+    ](else:)[
+      (set:_prettyRolled to $randomSECurrent)
+      (if:_seNameKeys contains $randomSECurrent)[(set:_prettyRolled to $side_effect_names's $randomSECurrent)]
+      (if:(" " + $randomSECurrent) contains " temp")[(set:_prettyRolled to it + " (Temp)")]
+
+      <span class='shadow'>Rolled Side Effect</span><br>
+      ''(print:_prettyRolled)''<br><br>
+
+      <div class='options'>{
+      (link:"✅ Accept")[
+        (unless:$customePillSideEffects contains $randomSECurrent)[
+          (set:$customePillSideEffects to it + (a:$randomSECurrent))
+        ]
+        (set:$randomSECurrent to "N/A")
+
+        (if:$customePillSideEffects's length >= $randomSETarget)[
+          ($cs:"custom pill machine pill random confirm")
+        ](else:)[
+          ($cs:"custom pill machine random side effect roller")
+        ]
+      ]
+      (link:"🎲 Re-roll (adds +1 side-effect)")[
+        (set:$randomSETarget to it + 1)
+        (if:$randomSETarget > _maxUnique)[(set:$randomSETarget to _maxUnique)]
+        (set:$randomSECurrent to "N/A")
+        ($cs:"custom pill machine random side effect roller")
+      ]
+      }</div>
+    ]
+  ]
+]
+
+
+:: custom pill machine pill random confirm
+(display:"newu tracks")(display:"cuM refresh lists")(set:$customPillTaken to 0)
+The screen flashes one last time, then locks into a clean, clinical summary.
+A robotic voice purrs: “Configuration complete. The base and duration stay sealed until you take it. Please confirm.”
+
+{
+<span class='shadow'>— Surprise Pill —</span>(nl:1)
+''Base:'' Random • ''Duration:'' Random(nl:1)
+''DNA / Character:'' (if:$cuM_randomDNA is true)[Random](else:)[No change](nl:1)
+''Side effects ((print:$customePillSideEffects's length)):'' (if:$customePillSideEffects's length is 0)[<i>none</i>](else:)[(set:_i to 0)(for: each _se, ...$customePillSideEffects)[(set:_i to it + 1)(if:_i > 1)[, ](print:($cuM_se_label:_se))]]
+}
+<hr>
+
+<div class='options'>(link:"💊 Take pill")[($cs:"custom pill machine pill random applied")]</div>
+
+
+:: custom pill machine pill random applied
+(display:"newu tracks")
+(if:(is_male:))[
+
+  <!-- APPLY RANDOM DNA SWAP HERE (only for +Random DNA tiers) -->
+  (if:$cuM_randomDNA is true)[
+    (set:$cuM_dna_target to "random")
+    (display:"cuM apply DNA swap")
+  ]
+
+  The machine clicks and whirs, something dispensing inside with a soft plastic rattle.
+  A tray slides open containing a small capsule with a single pill inside.
+
+  <!-- Real base in $select for the same reason as the custom flow (see "custom pill machine pill
+       applied"). The NAME stays hidden regardless: nothing in the take render prints $select, the
+       sidebar reads $pill_taken behind (is_pill_known:), and the hook below sets $pill_known to
+       "false". Intrinsic side effects appearing early matches the base game's own spiked-pill
+       behaviour for an unknown pill. -->
+  (if:(datatype:$customPillBase) is not string or $customPillBase is "N/A" or $customPillBase is "")[
+    (set:$customPillBase to "Basic")
+  ]
+  (set:$cuM_take_mode to "random")
+  (set:$select to $customPillBase)
+  (replace:?screen)[{(display:"take pill")}]
+](else:)[
+  The robotic voice smiles through its tone:
+  “Pill applied. Enjoy becoming who I chose for you to be.”
+  (link:"Step away from the machine")[($cs:"X-Change Pharmacy")]
+]
+
+
+:: Custom-U-Pill-Random selected [take_pill]
+{=
+  (if:$cuM_take_mode is "random")[
+    (set:$cuM_take_mode to "")
+    (set:$customPillTaken to 1)
+    <!-- X-FANS REQUESTS: record WHICH build the player is actually on, so a fan asking for a specific
+         Custom-U code can be verified rather than assumed. $pill_taken is set to the BASE below, so it
+         cannot tell a Custom-U Basic from a shop-bought one - this is the only trace the build leaves.
+         Rebuilt from the live selections rather than trusting $cuM_build_code, which may be stale from a
+         browse the player abandoned. Cleared by "cuM clear active code" when the pill ends. -->
+    (display:"cuM make build code")
+    (set:$cuM_active_code to $cuM_build_code)
+    (set:$pill_timer to $customPillDuration)
+    (set:$pill_taken to $customPillBase)
+    (set:$pill_known to "false")
+
+    (for: each _se, ...$customePillSideEffects)[
+      (unless: $character's "side effects" contains _se)[
+        (set:$character's "side effects" to it + (a:_se))
+      ]
+    ]
+  ]
+
+:: custom pill machine signature mixes
+(display:"newu tracks")(display:"cuM refresh lists")
+
+The screen flickers into a glossy “featured” menu.
+
+A robotic voice chirps:
+“Custom-U Signature Mixes. Curated personalities at a single touch.”
+
+<i>These are one-click pills: you pay, the machine configures everything, and it dispenses immediately.</i><br><br>
+
+(collapse:)[
+
+  <!-- ---------------------------------------------------
+       SOCIAL BUTTERFLY
+       --------------------------------------------------- -->
+  ($show_tooltip:[
+    (link:"🦋 Social Butterfly — $1800")[
+      (set:$se to "key press " + (text:(twist:1,5)))(display:"play sound")
+      (if:(money:) < 1800)[
+        ($play:"sound","quicktime incorrect")*I don't have that much money.*
+      ](else:)[
+        ($pay_money:1800)
+
+        (set:$customPillBase to "Compliant")
+        (set:$customPillDuration to 56)
+        (set:$customPillPrice to 1800)
+        (set:$cuM_dna_target to "self")
+        (set:$cuM_randomDNA to false)
+
+        (set:$customePillSideEffects to (a:))
+        (set:_effects to (a:"people pleaser","Libido overdrive"))
+        (set:_seKeys to (dm-names:$side_effect_names))
+        (for: each _e, ..._effects)[
+          (if:_seKeys contains _e)[(set:$customePillSideEffects to it + (a:_e))]
+        ]
+
+        ($cs:"custom pill machine pill applied")
+      ]
+    ]
+    (print:" ")
+    (link:"🧬 + Random DNA")[
+      (set:$se to "key press " + (text:(twist:1,5)))(display:"play sound")
+      (if:(money:) < 1800)[
+        ($play:"sound","quicktime incorrect")*I don't have that much money.*
+      ](else:)[
+        ($pay_money:1800)
+
+        (set:$customPillBase to "Compliant")
+        (set:$customPillDuration to 56)
+        (set:$customPillPrice to 1800)
+        (set:$cuM_dna_target to "random")
+        (set:$cuM_randomDNA to true)
+
+        (set:$customePillSideEffects to (a:))
+        (set:_effects to (a:"people pleaser","Libido overdrive"))
+        (set:_seKeys to (dm-names:$side_effect_names))
+        (for: each _e, ..._effects)[
+          (if:_seKeys contains _e)[(set:$customePillSideEffects to it + (a:_e))]
+        ]
+
+        ($cs:"custom pill machine pill applied")
+      ]
+    ]
+  ],[
+    <span class='shadow'>Social Butterfly</span><br>
+    <b>Base:</b> Compliant<br>
+    <b>Duration:</b> 2 weeks<br>
+    <b>Side effects:</b><br>
+    • People Pleaser<br>
+    • Libido Overdrive<br><br>
+    <i>High social momentum. Lots of messages, lots of invitations, lots of “yes”.</i>
+  ])<br><br>
+
+
+  <!-- ---------------------------------------------------
+       SHOW-OFF STAR
+       --------------------------------------------------- -->
+  (if:$cuM_base_list contains "Show-Off")[
+    ($show_tooltip:[
+      (link:"⭐ Show-Off Star — $2000")[
+        (set:$se to "key press " + (text:(twist:1,5)))(display:"play sound")
+        (if:(money:) < 2000)[
+          ($play:"sound","quicktime incorrect")*I don't have that much money.*
+        ](else:)[
+          ($pay_money:2000)
+
+          (set:$customPillBase to "Show-Off")
+          (set:$customPillDuration to 56)
+          (set:$customPillPrice to 2000)
+          (set:$cuM_dna_target to "self")
+          (set:$cuM_randomDNA to false)
+
+          (set:$customePillSideEffects to (a:))
+          (set:_effects to (a:"Exhibitionist","Libido overdrive"))
+          (set:_seKeys to (dm-names:$side_effect_names))
+          (for: each _e, ..._effects)[
+            (if:_seKeys contains _e)[(set:$customePillSideEffects to it + (a:_e))]
+          ]
+
+          ($cs:"custom pill machine pill applied")
+        ]
+      ]
+      (print:" ")
+      (link:"🧬 + Random DNA")[
+        (set:$se to "key press " + (text:(twist:1,5)))(display:"play sound")
+        (if:(money:) < 2000)[
+          ($play:"sound","quicktime incorrect")*I don't have that much money.*
+        ](else:)[
+          ($pay_money:2000)
+
+          (set:$customPillBase to "Show-Off")
+          (set:$customPillDuration to 56)
+          (set:$customPillPrice to 2000)
+          (set:$cuM_dna_target to "random")
+          (set:$cuM_randomDNA to true)
+
+          (set:$customePillSideEffects to (a:))
+          (set:_effects to (a:"Exhibitionist","Libido overdrive"))
+          (set:_seKeys to (dm-names:$side_effect_names))
+          (for: each _e, ..._effects)[
+            (if:_seKeys contains _e)[(set:$customePillSideEffects to it + (a:_e))]
+          ]
+
+          ($cs:"custom pill machine pill applied")
+        ]
+      ]
+    ],[
+      <span class='shadow'>Show-Off Star</span><br>
+      <b>Base:</b> Show-Off<br>
+      <b>Duration:</b> 2 weeks<br>
+      <b>Side effects:</b><br>
+      • Exhibitionist<br>
+      • Libido Overdrive<br><br>
+      <i>Confidence up. Inhibitions down. Your wardrobe gets… daring.</i>
+    ])
+  ](else:)[
+    <span class='shadow'>⭐ Show-Off Star — Unavailable</span><br>
+    <i>(Requires the “Show-Off” base pill to exist in your game/mod list.)</i>
+  ]<br><br>
+
+
+  <!-- ---------------------------------------------------
+       BIMBO SNOWBALL (continuous spiral)
+       --------------------------------------------------- -->
+  ($show_tooltip:[
+    (link:"🍬 Bimbo Snowball — $2500")[
+      (set:$se to "key press " + (text:(twist:1,5)))(display:"play sound")
+      (if:(money:) < 2500)[
+        ($play:"sound","quicktime incorrect")*I don't have that much money.*
+      ](else:)[
+        ($pay_money:2500)
+
+        (set:$customPillBase to "Bimbo")
+        (set:$customPillDuration to 56)
+        (set:$customPillPrice to 2500)
+        (set:$cuM_dna_target to "self")
+        (set:$cuM_randomDNA to false)
+
+        (set:$customePillSideEffects to (a:))
+        (set:_effects to (a:"bimbo","Exhibitionist","Libido overdrive","Orgasms decrease intellect"))
+        (set:_seKeys to (dm-names:$side_effect_names))
+        (for: each _e, ..._effects)[
+          (if:_seKeys contains _e)[(set:$customePillSideEffects to it + (a:_e))]
+        ]
+
+        ($cs:"custom pill machine pill applied")
+      ]
+    ]
+    (print:" ")
+    (link:"🧬 + Random DNA")[
+      (set:$se to "key press " + (text:(twist:1,5)))(display:"play sound")
+      (if:(money:) < 2500)[
+        ($play:"sound","quicktime incorrect")*I don't have that much money.*
+      ](else:)[
+        ($pay_money:2500)
+
+        (set:$customPillBase to "Bimbo")
+        (set:$customPillDuration to 56)
+        (set:$customPillPrice to 2500)
+        (set:$cuM_dna_target to "random")
+        (set:$cuM_randomDNA to true)
+
+        (set:$customePillSideEffects to (a:))
+        (set:_effects to (a:"bimbo","Exhibitionist","Libido overdrive","Orgasms decrease intellect"))
+        (set:_seKeys to (dm-names:$side_effect_names))
+        (for: each _e, ..._effects)[
+          (if:_seKeys contains _e)[(set:$customePillSideEffects to it + (a:_e))]
+        ]
+
+        ($cs:"custom pill machine pill applied")
+      ]
+    ]
+  ],[
+    <span class='shadow'>Bimbo Snowball</span><br>
+    <b>Base:</b> Bimbo<br>
+    <b>Duration:</b> 2 weeks<br>
+    <b>Side effects:</b><br>
+    • Bimbo<br>
+    • Exhibitionist<br>
+    • Libido Overdrive<br>
+    • Orgasms decrease Intellect<br><br>
+    <i>The more you give in, the faster it rolls downhill. A self-feeding spiral.</i>
+  ])<br><br>
+
+
+  <!-- ---------------------------------------------------
+       MILK MAID
+       --------------------------------------------------- -->
+  ($show_tooltip:[
+    (link:"🥛 Milk Maid — $2200")[
+      (set:$se to "key press " + (text:(twist:1,5)))(display:"play sound")
+      (if:(money:) < 2200)[
+        ($play:"sound","quicktime incorrect")*I don't have that much money.*
+      ](else:)[
+        ($pay_money:2200)
+
+        (set:$customPillBase to "Compliant")
+        (set:$customPillDuration to 56)
+        (set:$customPillPrice to 2200)
+        (set:$cuM_dna_target to "self")
+        (set:$cuM_randomDNA to false)
+
+        (set:$customePillSideEffects to (a:))
+        (set:_effects to (a:"milky","maid","people pleaser"))
+        (set:_seKeys to (dm-names:$side_effect_names))
+        (for: each _e, ..._effects)[
+          (if:_seKeys contains _e)[(set:$customePillSideEffects to it + (a:_e))]
+        ]
+
+        ($cs:"custom pill machine pill applied")
+      ]
+    ]
+    (print:" ")
+    (link:"🧬 + Random DNA")[
+      (set:$se to "key press " + (text:(twist:1,5)))(display:"play sound")
+      (if:(money:) < 2200)[
+        ($play:"sound","quicktime incorrect")*I don't have that much money.*
+      ](else:)[
+        ($pay_money:2200)
+
+        (set:$customPillBase to "Compliant")
+        (set:$customPillDuration to 56)
+        (set:$customPillPrice to 2200)
+        (set:$cuM_dna_target to "random")
+        (set:$cuM_randomDNA to true)
+
+        (set:$customePillSideEffects to (a:))
+        (set:_effects to (a:"milky","maid","people pleaser"))
+        (set:_seKeys to (dm-names:$side_effect_names))
+        (for: each _e, ..._effects)[
+          (if:_seKeys contains _e)[(set:$customePillSideEffects to it + (a:_e))]
+        ]
+
+        ($cs:"custom pill machine pill applied")
+      ]
+    ]
+  ],[
+    <span class='shadow'>Milk Maid</span><br>
+    <b>Base:</b> Compliant<br>
+    <b>Duration:</b> 2 weeks<br>
+    <b>Side effects:</b><br>
+    • Milky<br>
+    • Maid<br>
+    • People Pleaser<br><br>
+    <i>Domestic service energy + body changes + obedience drift. Cozy… until it isn’t.</i>
+  ])<br><br>
+
+
+  <!-- ---------------------------------------------------
+       BREEDER (continuous nature)
+       --------------------------------------------------- -->
+  (if:$cuM_base_list contains "Breeder")[
+    ($show_tooltip:[
+      (link:"🍼 Breeder Feedback Loop — $2600")[
+        (set:$se to "key press " + (text:(twist:1,5)))(display:"play sound")
+        (if:(money:) < 2600)[
+          ($play:"sound","quicktime incorrect")*I don't have that much money.*
+        ](else:)[
+          ($pay_money:2600)
+
+          (set:$customPillBase to "Breeder")
+          (set:$customPillDuration to 28)
+          (set:$customPillPrice to 2600)
+          (set:$cuM_dna_target to "self")
+          (set:$cuM_randomDNA to false)
+
+          (set:$customePillSideEffects to (a:))
+          (set:_effects to (a:"breeder","Get creampied to continue"))
+          (set:_seKeys to (dm-names:$side_effect_names))
+          (for: each _e, ..._effects)[
+            (if:_seKeys contains _e)[(set:$customePillSideEffects to it + (a:_e))]
+          ]
+
+          ($cs:"custom pill machine pill applied")
+        ]
+      ]
+      (print:" ")
+      (link:"🧬 + Random DNA")[
+        (set:$se to "key press " + (text:(twist:1,5)))(display:"play sound")
+        (if:(money:) < 2600)[
+          ($play:"sound","quicktime incorrect")*I don't have that much money.*
+        ](else:)[
+          ($pay_money:2600)
+
+          (set:$customPillBase to "Breeder")
+          (set:$customPillDuration to 28)
+          (set:$customPillPrice to 2600)
+          (set:$cuM_dna_target to "random")
+          (set:$cuM_randomDNA to true)
+
+          (set:$customePillSideEffects to (a:))
+          (set:_effects to (a:"breeder","Get creampied to continue"))
+          (set:_seKeys to (dm-names:$side_effect_names))
+          (for: each _e, ..._effects)[
+            (if:_seKeys contains _e)[(set:$customePillSideEffects to it + (a:_e))]
+          ]
+
+          ($cs:"custom pill machine pill applied")
+        ]
+      ]
+    ],[
+      <span class='shadow'>Breeder Feedback Loop</span><br>
+      <b>Base:</b> Breeder<br>
+      <b>Duration:</b> 1 week<br>
+      <b>Side effects:</b><br>
+      • Breeder<br>
+      • Get creampied to continue<br><br>
+      <i>It doesn’t just push you forward — it rewards the behavior that keeps it going.</i>
+    ])
+  ](else:)[
+    <span class='shadow'>🍼 Breeder Feedback Loop — Unavailable</span><br>
+    <i>(Requires the “Breeder” base pill to exist in your game/mod list.)</i>
+  ]<br><br>
+
+  <div class='options'>(link:"↩ Back")[($cs:"custom pill machine info")]</div>
+]
+
+:: cuM get day index
+{
+  (set:$cuM_day_index to 0)
+
+  (if:(datatype:$day) is number)[
+    (set:$cuM_day_index to $day)
+  ]
+  (else-if:(datatype:$days) is number)[
+    (set:$cuM_day_index to $days)
+  ]
+  (else-if:(datatype:$ticks) is number)[
+    <!-- XCL commonly treats 4 ticks as ~1 day -->
+    (set:$cuM_day_index to (floor:($ticks / 4)))
+  ]
+  (else-if:(datatype:$total_ticks) is number)[
+    (set:$cuM_day_index to (floor:($total_ticks / 4)))
+  ]
+}
+
+
+:: cuM make build code
+{
+  <!-- Format:
+       CUM1|BASE|DURTICKS|DNA|se1,se2,se3
+  -->
+  (set:_dna to $cuM_dna_target)
+  (if:(datatype:_dna) is not string)[(set:_dna to "self")]
+
+  (set:_seStr to "")
+  (for: each _se, ...$customePillSideEffects)[
+    (if:_seStr is "")[
+      (set:_seStr to _se)
+    ](else:)[
+      (set:_seStr to _seStr + "," + _se)
+    ]
+  ]
+
+  (set:$cuM_build_code to
+    "CUM1|" +
+    (text:$customPillBase) + "|" +
+    (text:$customPillDuration) + "|" +
+    (text:_dna) + "|" +
+    _seStr
+  )
+}
+
+:: cuM import build code
+{
+  (display:"cuM refresh lists")
+
+  (set:_raw to (trimmed:$cuM_import_code))
+  (if:_raw is "")[
+    ($cs:"custom pill machine build tools")
+  ](else:)[
+    (set:_parts to (split:"|", _raw))
+    (set:$cuM_import_segments to (split:"|", _raw))
+
+    (if:_parts's length < 5)[
+      <i>Invalid build code (too short).</i><br>
+      (link:"Back")[($cs:"custom pill machine build tools")]
+    ](else:)[
+      (if:_parts's 1st is not "CUM1")[
+        <i>Invalid build code (missing CUM1 header).</i><br>
+        (link:"Back")[($cs:"custom pill machine build tools")]
+      ](else:)[
+        (set:_base to _parts's 2nd)
+        (set:_durTicks to (num:_parts's 3rd))
+        (set:_dna to _parts's 4th)
+        (set:_seRaw to _parts's 5th)
+
+        <!-- Validate base -->
+        (if:$cuM_base_list contains _base)[
+          (set:$customPillBase to _base)
+        ](else:)[
+          (set:$customPillBase to "Basic")
+        ]
+
+        <!-- Duration -->
+        (set:$customPillDuration to _durTicks)
+
+        <!-- DNA target -->
+        (set:$cuM_dna_target to _dna)
+        (if:(datatype:$cuM_dna_target) is not string)[(set:$cuM_dna_target to "self")]
+
+        <!-- Side effects -->
+        (set:$customePillSideEffects to (a:))
+        (set:_seList to (a:))
+        (if:_seRaw is not "")[
+          (set:_seList to (split:",", _seRaw))
+        ]
+
+        (set:_validSEKeys to (dm-names:$side_effect_names))
+
+        (for: each _se, ..._seList)[
+          (if:_validSEKeys contains _se)[
+            (unless:$customePillSideEffects contains _se)[
+              (set:$customePillSideEffects to it + (a:_se))
+            ]
+          ]
+        ]
+
+        <!-- Go to duration step to compute price properly -->
+        ($cs:"custom pill machine pill duration")
+      ]
+    ]
+  ]
+}
+
+:: custom pill machine pill receipt
+(display:"newu tracks")
+(collapse:)[
+  <span class='shadow'>The Custom-U clicks… and prints a warm receipt.</span><br><br>
+
+  <b>Custom-U Receipt</b><br>
+  Mode: (print:$cuM_receipt_mode)<br>
+  Base: (print:$cuM_receipt_base)<br>
+  Duration: (print:$cuM_receipt_duration)<br>
+  DNA: (print:$cuM_receipt_dna)<br>
+  Price: $(print:$cuM_receipt_price)<br><br>
+
+  <b>Side Effects:</b><br>
+  (set:_seNameKeys to (dm-names:$side_effect_names))
+  (if:$cuM_receipt_side_effects's length is 0)[
+    None<br>
+  ](else:)[
+    (for: each _se, ...$cuM_receipt_side_effects)[
+      (set:_pretty to _se)
+      (if:_seNameKeys contains _se)[(set:_pretty to $side_effect_names's _se)]
+      (if:(" " + _se) contains " temp")[(set:_pretty to it + " (Temp)")]
+      • (print:_pretty)<br>
+    ]
+  ]
+
+  <br><b>Build Code:</b><br>
+  <code style='user-select:all'>(print:$cuM_receipt_code)</code><br><br>
+
+  <div class='options'>(link:"✅ Dispense pill")[($cs:"custom pill machine pill applied")]</div>
+]
+
+
+
+:: custom pill machine build tools
+(display:"newu tracks")(display:"cuM refresh lists")
+(collapse:)[
+  <span class='shadow'>Build Tools</span><br><br>
+
+  (if:(is_fem:))[
+    (link:"📤 Export Build Code")[
+      (display:"cuM make build code")
+      <br><b>Build Code:</b><br>
+      <code style='user-select:all'>(print:$cuM_build_code)</code><br><br>
+      (link:"Back")[($cs:"custom pill machine build tools")]
+    ]<br><br>
+  ](else:)[
+    Can only export Build Code when female<br><br>
+  ]
+  (if:(is_male:))[
+  (link:"📥 Import build code")[
+    (set:_in to (prompt:"Paste Custom-U build code:","CUM1|..."))
+    (if:_in is not "")[
+      (set:$cuM_import_code to _in)
+      ($cs:"cuM import build code")
+    ](else:)[
+      ($cs:"custom pill machine build tools")
+    ]
+  ]<br><br>
+
+  <i>Tip:</i> Importing loads the base, DNA and side effects; you still choose the duration.<br><br>]
+
+  <div class='options'>(link:"↩ Return")[($cs:"custom pill machine info")]</div>
+]
+
+:: generate random pill code
+(display:"cuM refresh lists")
+
+<!-- Random Base -->
+(if:$cuM_base_list's length > 0)[
+  (set:$customPillBase to (either: ...$cuM_base_list))
+](else:)[
+  (set:$customPillBase to "Basic")
+]
+
+<!-- Random Duration -->
+(set:_durPool to (a:))
+(for: each _opt, ...$cuM_duration_options)[
+  (set:_durPool to it + (a:_opt's "ticks"))
+]
+(if:_durPool's length > 0)[
+  (set:$customPillDuration to (either: ..._durPool))
+](else:)[
+  (set:$customPillDuration to 56)
+]
+
+<!-- Random DNA -->
+(set:$cuM_dna_target to (either:"self", "random"))
+(if:$cuM_dna_target is "random")[(set:$cuM_randomDNA to true)](else:)[(set:$cuM_randomDNA to false)]
+
+<!-- Random Side Effects (Chaos Mode Style) -->
+(set:$customePillSideEffects to (a:))
+(set:_targetSECount to (random:1, 12)) 
+
+(set:_allSE to (a:))
+(set:_allSE to _allSE + $cuM_se_temp + $cuM_se_perm + $cuM_se_risk + $cuM_se_other)
+(set:_allSE to (unique: ..._allSE))
+
+<!-- Remove effects that should never be randomly rolled -->
+(set:_allSE to _allSE - (a:"frozen pill","3wishes"))
+
+(if:_allSE's length > 0)[
+  (set:_shuffledSE to (shuffled: ..._allSE))
+  (set:$customePillSideEffects to _shuffledSE's (range:1, (min:_targetSECount, _shuffledSE's length)))
+]
+
+<!-- Generate Code -->
+(display:"cuM make build code")
+
+:: cuM clear active code [advance_time_pre]
+{
+  <!-- The active build code must not outlive the pill, or a later video would still claim to have been
+       filmed on it. Deliberately hook-free: rather than wrapping every passage that can end a pill (the
+       base expiry, the overnight expiry, a Neon Desires choker revert, Bruce's emitter), it just watches
+       for the pill being gone. Follows the same "no init needed" philosophy as "cuM refresh lists":
+       re-assert the truth at a point that always runs, instead of trusting every path to report in. -->
+  (if:(datatype:$cuM_active_code) is not string)[(set:$cuM_active_code to "")]
+  (if:$cuM_active_code is not "")[
+    (if:$pill_taken is "none" or $pill_taken is "None")[
+      (set:$cuM_active_code to "")
+      (set:$customPillTaken to 0)
+    ]
+  ]
+}
+
+
+:: cuM code normalise
+{
+  <!-- Canonical form of a build code, so two equivalent builds compare equal.
+       CUM1|BASE|DURTICKS|DNA|se1,se2,... -> "BASE|DUR|DNA|<side effects, sorted>"
+       Sorting matters: importing a code preserves its order, but a player who rebuilds the same pill by
+       hand picks the effects in whatever order they click, and rejecting that would be indistinguishable
+       from the feature being broken. The DNA segment is compared as written ("self"/"random"/an id),
+       since "random" is a genuinely different order from naming a body.
+       Reads $cuM_code_in, writes $cuM_code_out. A plain passage rather than a macro so a caller that
+       cannot see custom macros (another mod, mid-render) can still use it. -->
+  (set:$cuM_code_out to "")
+  (if:(datatype:$cuM_code_in) is string and $cuM_code_in is not "")[
+    (set:_parts to (split: "|", $cuM_code_in))
+    (if:_parts's length >= 4)[
+      (set:_ses to "")
+      (if:_parts's length >= 5)[
+        (set:_selist to (split: ",", _parts's 5th))
+        (set:_clean to (a:))
+        (for: each _s, ..._selist)[(if:_s is not "")[(set:_clean to it + (a:_s))]]
+        (if:_clean's length > 0)[
+          (set:_sorted to (sorted: ..._clean))
+          (for: each _s, ..._sorted)[
+            (if:_ses is "")[(set:_ses to _s)](else:)[(set:_ses to _ses + "," + _s)]
+          ]
+        ]
+      ]
+      (set:$cuM_code_out to (_parts's 2nd) + "|" + (_parts's 3rd) + "|" + (_parts's 4th) + "|" + _ses)
+    ]
+  ]
+}

@@ -1,0 +1,58 @@
+:: neon xfans capture tags [xfans_capture]
+{
+    <!-- X-FANS 2.0 CONTRIBUTOR HOOK. X-Fans fires [xfans_capture] while it is building the tag list for a
+         video it has just recorded, and its own comment names this mod as the expected caller. Anything we
+         add via ($xfans_capture_add_tag:) feeds the real scoring path: pool weights, tag fatigue, §6.5d
+         signature combos, and the AI comment writer's context.
+
+         EVERY X-Fans call is guarded on the macro existing. X-Fans hard-depends on Neon Desires, but not
+         the other way round - this mod runs perfectly well with X-Fans absent, and must keep doing so.
+
+         Registration happens HERE rather than at init on purpose. A mod's [initialize]/[init_new] can run
+         before X-Fans has defined its macros, and load order between two mods is not something either can
+         rely on; this hook only ever fires mid-capture, by which point X-Fans is fully initialised. So
+         there is no ordering problem to get wrong. -->
+    (if:$xfans_capture_add_tag is a macro)[
+
+        <!-- One new tag, registered add-if-missing so a player's own retuning is never overwritten.
+             "petplay" is the only concept here that X-Fans' vocabulary does not already cover: a tail is
+             not just "a toy". Weights follow the shape of the fetish-leaning tags already in the registry
+             (nothing for the mass male audience, strong for gooners and fetishists). #balance -->
+        (if:$xfans_register_tag is a macro and $xfans_tag_registry is a datamap)[
+            (unless:(datanames:$xfans_tag_registry) contains "petplay")[
+                ($xfans_register_tag: "petplay", (dm:"male",1,"female",0,"gooners",2,"fetishists",3))
+            ]
+        ]
+
+        (if:$accessories is a datamap)[
+            <!-- What is actually ON the performer, by slot. -->
+            (set:_nworn to (a:))
+            (for: each _nslot, "pussy","asshole","cock")[
+                (if:(datanames:$accessories) contains _nslot)[
+                    (if:$accessories's _nslot is not "")[(set:_nworn to it + (a:$accessories's _nslot))]
+                ]
+            ]
+
+            <!-- "toy" is already in X-Fans' vocabulary, so a toy on camera scores through weights the
+                 comment writer and the pools already understand. -->
+            (if:_nworn's length > 0)[($xfans_capture_add_tag: "toy")]
+
+            <!-- The tail is the one that reads as something more specific than "a toy". -->
+            (if:_nworn contains "tail butt plug")[($xfans_capture_add_tag: "petplay")]
+
+            <!-- A CHOKER IS VISIBLE. The viewer can see the device doing this to you, which is a different
+                 video from one where they cannot - so it earns the existing "transformation" tag rather
+                 than a new one. Applies to any neck accessory carrying a pill, including the Shuffle
+                 choker, and to a third-party choker registered into $accessory_db by another mod. -->
+            (if:(datanames:$accessories) contains "neck")[
+                (if:$accessories's "neck" is not "")[
+                    (if:(datanames:$accessory_db) contains ($accessories's "neck"))[
+                        (if:(datanames:$accessory_db's ($accessories's "neck")) contains "pill")[
+                            ($xfans_capture_add_tag: "transformation")
+                        ]
+                    ]
+                ]
+            ]
+        ]
+    ]
+}

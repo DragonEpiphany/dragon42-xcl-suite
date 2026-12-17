@@ -1,0 +1,84 @@
+:: xgoth prefs info
+<!--
+X-Change Goth - the black preference package.
+
+- Bonwit storefront gets a native Black filter chip (registry tag).
+- The wardrobe gets a 🦇 chip beside bimbo's 🎀 (via the patcher).
+- Buying black or goth-tagged pieces while goth awards +1 action point and
+  drains the craving: the legacy twee shop through [around] on the bimbo
+  check, the live JS storefronts through xgoth-shop.js observing real
+  purchases and displaying the "xgoth shopping rush" bridge, exactly the
+  shape base uses for the bimbo award.
+- Pastel goth (goth AND bimbo at once): black or pink both qualify; the
+  refund below cancels bimbo's non-pink penalty when the piece is black.
+- The JS handbag store's prices are closure-internal, so there is NO goth
+  handbag discount (decision recorded in DESIGN.md section 8); black bags
+  earn the action point reward instead.
+-->
+
+:: xgoth bonwit filter [register_bonwit_filters]
+{
+  (set:$registered_bonwit_filters to it + (a:(dm:
+    "id","xgoth:black",
+    "label","Black",
+    "tooltip","Black. Obviously.",
+    "color","black",
+    "sort",40
+  )))
+}
+
+:: xgoth wardrobe filter black
+{
+(set:_temp_filtered to (a:))
+(for: each _outfit, ...$filtered_outfits)[
+	(set:$select to _outfit)(display:"get outfit")
+	(if:$select_outfit's colors contains "black")[
+		(set:_temp_filtered to _temp_filtered + (a:_outfit))
+	]
+]
+(set:$filtered_outfits to _temp_filtered)
+(display:"wardrobe reset pagination")(display:"populate outfit display")
+}
+
+:: outfit bimbo check [around]
+{
+  (display:_around)
+  (if:(is_goth:))[
+    (set:_xgoth_black_piece to false)
+    (if:$select_outfit's colors contains "black")[(set:_xgoth_black_piece to true)]
+    (if:(safeget:$select_outfit,"tags","array",(a:)) contains "goth")[(set:_xgoth_black_piece to true)]
+    (if:_xgoth_black_piece)[
+      (dec:"xgoth_timer",1,0)
+      (inc:'action_points')
+      (if:(is_bim:))[
+        (unless:$select_outfit's colors contains "pink")[
+          (unless:$select_outfit's sluttiness > 8)[
+            <!-- Pastel goth: black counts. Refund the penalty the bimbo
+                 arm in _around just charged for a non-pink piece. -->
+            (inc:'action_points')
+          ]
+        ]
+      ]
+      (display:"update action points")
+      (display:"xgoth count black purchase")
+    ]
+  ]
+}
+
+:: xgoth count black purchase
+{
+  (set:$xgoth_black_bought to it + 1)
+  (if:$xgoth_black_bought >= 10)[(achievement:"xgoth_ten_black")]
+}
+
+:: xgoth shopping rush
+{
+  (dec:"xgoth_timer",1,0)
+  (inc:'action_points')
+  (display:"update action points")
+  (display:"xgoth count black purchase")
+  ($notification_still:(twirl:
+    "The bag settles against your hip like a small nocturnal animal coming home. Goth shopping rush: +1 action point.",
+    "Something in you goes quiet and satisfied, the way a crypt goes quiet. Goth shopping rush: +1 action point.",
+    "Black calls to black. The purchase hums against your palm. Goth shopping rush: +1 action point."))
+}

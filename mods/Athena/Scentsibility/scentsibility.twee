@@ -1,0 +1,353 @@
+<!--
+  Scentsibility - core state, migration, settings and the sidebar badge.
+
+  Namespace: $scent_* variables, ":: scent *" passages, "scentsibility-*.twee" files,
+  and "_scent_*" for every temp. The temp prefix is not optional: (display:) shares the
+  caller's temp namespace, and every installed mod's [mod_status] passage runs on every
+  screen refresh into that same shared namespace.
+
+  Design and locked decisions live in the vault at
+  mods/obsidian/xcl/Scentsibility scope.md - read that before changing mechanics here.
+-->
+
+:: scent init [initialize init_new]
+{
+  <!-- The tagged entry point. It does nothing the idempotent "scent ensure" does not do,
+       except force the derived NPC table to rebuild even when one already exists, so a
+       version that adds a character reaches saves that predate them.
+
+       This tag is NOT a reliable migration point on its own. [init_new] is fired from
+       "initialize new variables saved games", which is displayed only from the save
+       screen, so a player who refreshes the page and auto-resumes never runs it. Every
+       entry point therefore calls "scent ensure" through "scent active" instead. -->
+  (set:$scent_npcs to 0)
+  (display:"scent ensure")
+}
+
+
+:: scent ensure
+{
+  <!-- Idempotent. Safe to call on every screen refresh, and cheap when there is nothing
+       to do: the guards are all "is not defined" tests and the expensive table build is
+       skipped once a table exists. -->
+
+  <!-- Whole-datamap guard. This only fires on saves that never had the datamap,
+       so every field added in a later version needs its own backfill below. -->
+  (if:$scent_state is not defined)[
+    (set:$scent_state to (dm:
+      "scent","none",
+      "label","",
+      "line","none",
+      "family","none",
+      "conc","none",
+      "sprays",0,
+      "intensity",0,
+      "step",0,
+      "slots",0,
+      "elapsed",0,
+      "overapplied",false,
+      "applied_as","none",
+      "faded_asleep",false,
+      "tick","",
+      <!-- Phase 2a. "exposure" is npc id -> (dm: scent id -> count) and drives
+           habituation; "signature" is the scent an NPC has come to expect on you,
+           stored per npc id so different people can know you for different things.
+           "known" is the families the player has learned to recognise on others,
+           unused until the NPC-worn pass but declared now so it needs no backfill. -->
+      "exposure",(dm:),
+      "signature",(dm:),
+      "known",(a:),
+      <!-- Phase 3. "normal" or "pheromone", copied off the product when it goes on, so
+           the worn state can be identified without a catalogue lookup on every hook. -->
+      "class","normal"
+    ))
+  ]
+
+  <!-- Field-level backfills, for saves that already have the datamap and would otherwise
+       skip the guard above entirely. Every key added in a version bump needs a line here.
+
+       Written with (datanames:) because that is how the whole base game spells a key
+       test, and it is version-proof. An earlier comment here claimed a bare
+       `$map contains "key"` tests VALUES rather than names; a live probe on X-Lowe 5.0
+       disproved that (the bare form matches key names, same as this one). Keep this style
+       for consistency, but do not diagnose a bug from the old claim. -->
+  (unless:(datanames:$scent_state) contains "scent")[(set:$scent_state's "scent" to "none")]
+  (unless:(datanames:$scent_state) contains "label")[(set:$scent_state's "label" to "")]
+  (unless:(datanames:$scent_state) contains "line")[(set:$scent_state's "line" to "none")]
+  (unless:(datanames:$scent_state) contains "family")[(set:$scent_state's "family" to "none")]
+  (unless:(datanames:$scent_state) contains "conc")[(set:$scent_state's "conc" to "none")]
+  (unless:(datanames:$scent_state) contains "sprays")[(set:$scent_state's "sprays" to 0)]
+  (unless:(datanames:$scent_state) contains "intensity")[(set:$scent_state's "intensity" to 0)]
+  (unless:(datanames:$scent_state) contains "step")[(set:$scent_state's "step" to 0)]
+  (unless:(datanames:$scent_state) contains "slots")[(set:$scent_state's "slots" to 0)]
+  (unless:(datanames:$scent_state) contains "elapsed")[(set:$scent_state's "elapsed" to 0)]
+  (unless:(datanames:$scent_state) contains "overapplied")[(set:$scent_state's "overapplied" to false)]
+  (unless:(datanames:$scent_state) contains "applied_as")[(set:$scent_state's "applied_as" to "none")]
+  (unless:(datanames:$scent_state) contains "faded_asleep")[(set:$scent_state's "faded_asleep" to false)]
+  (unless:(datanames:$scent_state) contains "tick")[(set:$scent_state's "tick" to "")]
+  (unless:(datanames:$scent_state) contains "exposure")[(set:$scent_state's "exposure" to (dm:))]
+  (unless:(datanames:$scent_state) contains "signature")[(set:$scent_state's "signature" to (dm:))]
+  (unless:(datanames:$scent_state) contains "known")[(set:$scent_state's "known" to (a:))]
+  (unless:(datanames:$scent_state) contains "class")[(set:$scent_state's "class" to "normal")]
+
+  (if:$scent_bottles is not defined)[(set:$scent_bottles to (dm:))]
+
+  <!-- Both derived tables below are rebuilt behind a VERSION STAMP, and the stamp is the
+       load bearing part. A plain "rebuild only when missing" guard makes a table STICKY: a
+       save written by an older version keeps its old contents forever, in the old row
+       SHAPE. That shipped as a real bug twice. Between 2a and 2b every authored row still
+       read "wears","none", so no named character ever wore anything; and the catalogue has
+       exactly the same exposure, because it is built from an [initialize init_new] passage
+       that a page-refresh auto-resume never runs, which would leave a pre-Phase-3 save
+       with a 24 product catalogue and no Mutatio bottle in it at all.
+
+       An unset global reads as the NUMBER 0, never as an empty datamap, so each guard has
+       to be a type test. `(datanames:)` on 0 would error and `contains` on it throws. -->
+
+  (display:"scent catalogue ensure")
+
+  <!-- Register the shop stock if nothing has yet. On a normal new game the base fires
+       [register_store_items] and "scent store items" sets the stamp itself, so this is a
+       no-op. It exists for a save that was created while the counters were empty: the
+       registry arrays live in the save and are only rebuilt on an init path, so without
+       this such a save would show "Nothing is for sale right now" forever. -->
+  (unless:$scent_items_stamp is "3")[
+    (display:"scent store items")
+  ]
+
+  <!-- Bump whenever the NPC table's contents or row shape change. The registry tag runs
+       after the authored table, so a mod can override a base taste. -->
+  (set:_scent_table_version to "2b")
+  (unless:$scent_npcs is a datamap and $scent_npcs_built is _scent_table_version)[
+    (set:$scent_npcs to (dm:))
+    (display:"scent npc table")
+    ($passage_tags:"register_scent_npcs")
+    (set:$scent_npcs_built to _scent_table_version)
+  ]
+
+  (display:"scent settings init")
+}
+
+
+:: scent settings init
+{
+  <!-- Restore each toggle from its own storage key rather than hard-setting a default.
+       (_setting_button:) persists the choice under the variable name, but its restore
+       only fires while the variable is 0, so an init that hard-sets a default string
+       silently defeats it and every setting reverts on load. -->
+  (unless:$scent_enabled is a string)[
+    (set:$scent_enabled to (get_storage:"local","scent_enabled","Scentsibility: Enabled"))
+  ]
+  (unless:$scent_morning_notice is a string)[
+    (set:$scent_morning_notice to (get_storage:"local","scent_morning_notice","Morning Scent Notice: On"))
+  ]
+}
+
+
+:: scent options [mod_options]
+{
+  <!-- The settings screen can be opened before any game has run its own initialize,
+       so restore here too rather than assuming. -->
+  (display:"scent settings init")
+
+  (css:"color: #c8a2c8; font-weight: bold; padding: 2px;")[SCENTSIBILITY] Settings:(nl:1)
+
+  (_setting_button:
+    "$scent_enabled",(a:
+      "Scentsibility: Enabled",
+      "Scentsibility: Disabled"
+    ), "Turns the whole mod off. Anything you are already wearing stops counting immediately, the counters stop appearing in the shops, and nothing you own is lost. Turn it back on and your bottles are still in your bag."
+  )
+  (nl:1)
+  (_setting_button:
+    "$scent_morning_notice",(a:
+      "Morning Scent Notice: On",
+      "Morning Scent Notice: Off"
+    ), "Whether you get a line in the morning telling you that whatever you put on yesterday has worn off overnight. Off if you would rather just check for yourself."
+  )
+}
+
+
+<!--
+  ===================================================================
+  Shared helpers. Every one of these is pure logic and prints nothing,
+  so they are safe to call from hooks that run with no current hook.
+  ===================================================================
+-->
+
+:: scent active
+{
+  <!-- Sets _scent_on to whether the mod should be doing anything at all.
+
+       This is the mod's single choke point: the sidebar badge, the Fragrances button,
+       all four shop counters and all three reaction hooks call it before doing anything.
+       That makes it the right place to guarantee state exists, because the [init_new]
+       tag does not fire on a page-refresh auto-resume and a resumed save would otherwise
+       have no NPC table and no Phase 2 keys at all. "scent ensure" is idempotent and
+       costs a handful of type tests once the state is there. -->
+  (display:"scent ensure")
+
+  (set:_scent_on to true)
+  (if:$scent_enabled is a string)[
+    (if:$scent_enabled is "Scentsibility: Disabled")[(set:_scent_on to false)]
+  ]
+  (if:$scent_state is not defined)[(set:_scent_on to false)]
+}
+
+
+:: scent worn
+{
+  <!-- Loads the currently worn scent into namespaced temps. Sets _scent_worn to
+       false when there is nothing on, in which case the other temps are defaults. -->
+  (display:"scent active")
+  (set:_scent_worn to false)
+  (set:_scent_id to "none")
+  (set:_scent_label to "")
+  (set:_scent_line to "none")
+  (set:_scent_family to "none")
+  (set:_scent_conc to "none")
+  (set:_scent_intensity to 0)
+  (set:_scent_slots to 0)
+  (set:_scent_elapsed to 0)
+  (set:_scent_over to false)
+  (set:_scent_applied_as to "none")
+
+  (if:_scent_on)[
+    (set:_scent_id to (safeget:$scent_state,"scent","string","none"))
+    (if:_scent_id is not "none")[
+      (set:_scent_intensity to (safeget:$scent_state,"intensity","num",0))
+      (if:_scent_intensity > 0)[
+        (set:_scent_worn to true)
+        (set:_scent_label to (safeget:$scent_state,"label","string",_scent_id))
+        (set:_scent_line to (safeget:$scent_state,"line","string","perfume"))
+        (set:_scent_family to (safeget:$scent_state,"family","string","floral"))
+        (set:_scent_conc to (safeget:$scent_state,"conc","string","edt"))
+        (set:_scent_slots to (safeget:$scent_state,"slots","num",1))
+        (set:_scent_elapsed to (safeget:$scent_state,"elapsed","num",0))
+        (set:_scent_over to (safeget:$scent_state,"overapplied","boolean",false))
+        (set:_scent_applied_as to (safeget:$scent_state,"applied_as","string","none"))
+      ]
+    ]
+  ]
+}
+
+
+:: scent stage
+{
+  <!-- Derives the pyramid stage from how many slots have passed. Expects the temps
+       from "scent worn" to already be loaded. Canon: top notes sparkle first, heart
+       notes bloom next, base notes linger. -->
+  (set:_scent_remaining to _scent_slots - _scent_elapsed)
+  (set:_scent_stage to (cond:
+    _scent_elapsed is 0,"top",
+    _scent_remaining <= 1,"base",
+    "heart"
+  ))
+}
+
+
+:: scent crossed
+{
+  <!-- Sets _scent_crossed when what you are wearing no longer matches what you are.
+       Applying is gender gated but wearing never is, so a scent survives a
+       transformation and can only be washed off. -->
+  (set:_scent_crossed to false)
+  (if:_scent_worn)[
+    (if:_scent_applied_as is "female" and (is_male:))[(set:_scent_crossed to true)]
+    (if:_scent_applied_as is "male" and (is_fem:))[(set:_scent_crossed to true)]
+  ]
+}
+
+
+:: scent clear
+{
+  <!-- Wipes the worn scent. Never touches $scent_bottles: washing removes what is on
+       your skin, not what is in your bag. -->
+  (set:$scent_state's "scent" to "none")
+  (set:$scent_state's "label" to "")
+  (set:$scent_state's "line" to "none")
+  (set:$scent_state's "family" to "none")
+  (set:$scent_state's "conc" to "none")
+  (set:$scent_state's "sprays" to 0)
+  (set:$scent_state's "intensity" to 0)
+  (set:$scent_state's "step" to 0)
+  (set:$scent_state's "slots" to 0)
+  (set:$scent_state's "elapsed" to 0)
+  (set:$scent_state's "overapplied" to false)
+  (set:$scent_state's "applied_as" to "none")
+}
+
+
+<!--
+  ===================================================================
+  The sidebar badge.
+  ===================================================================
+-->
+
+:: scent status [mod_status]
+{
+  (display:"scent worn")
+  (if:_scent_worn)[
+    (display:"scent stage")
+    (display:"scent crossed")
+    (set:_scent_icon to (cond:
+      _scent_over,"😷",
+      _scent_crossed,"💭",
+      _scent_line is "aftershave","🧴",
+      "🌸"
+    ))
+    (set:_scent_strength to (cond:
+      _scent_intensity >= 8,"strong",
+      _scent_intensity >= 5,"clear",
+      _scent_intensity >= 3,"soft",
+      "barely there"
+    ))
+    (set:_scent_tip to (cond:
+      _scent_over,"You have put on far too much of it. You stopped being able to smell it a while ago. Nobody else has.",
+      _scent_crossed,"You are still wearing this from before you changed. You cannot top it up like this, and it will not fade any faster for being awkward. A shower is the only way out of it.",
+      _scent_stage is "top","The opening. Bright and obvious, and the loudest it will ever be.",
+      _scent_stage is "heart","The heart of it. This is the part that was worth paying for.",
+      "Down to the base notes. Close to the skin now, and only really there for someone standing near you."
+    ))
+    <!-- Emoji only, with everything else in the tooltip. This matches the watch badge
+         two lines above the mod_status hook: the sidebar strip is narrow and shared
+         with every other installed mod's badge. -->
+    (print:" ")
+    (show_tooltip:[(print:_scent_icon)],[
+      (print:_scent_label)(nl:1)
+      (print:(upperfirst:_scent_family) + ", " + _scent_strength + ".")(nl:1)
+      (print:_scent_tip)
+    ])
+  ]
+}
+
+
+<!--
+  ===================================================================
+  Morning notice, for a scent that faded while you slept.
+  [daily] renders into the visible morning planner. This is deliberate:
+  [advance_day_post] output is torn down before the player ever sees it.
+  ===================================================================
+-->
+
+:: scent morning notice [daily]
+{
+  (display:"scent active")
+  (if:_scent_on)[
+    (display:"scent worn")
+    <!-- Only mention the fade if nothing has since been put on. A scent that ran out
+         yesterday afternoon and was replaced the same evening is not news. -->
+    (if:(safeget:$scent_state,"faded_asleep","boolean",false) and _scent_worn is false)[
+      (set:$scent_state's "faded_asleep" to false)
+      (if:$scent_morning_notice is a string)[
+        (if:$scent_morning_notice is "Morning Scent Notice: On")[
+          (twirl:
+            "Whatever you put on yesterday is long gone. Your skin just smells like your skin again.",
+            "You catch your own wrist out of habit. Nothing there now but you.",
+            "Yesterday's scent has worn off completely overnight."
+          )(nl:1)
+        ]
+      ]
+    ]
+  ]
+}

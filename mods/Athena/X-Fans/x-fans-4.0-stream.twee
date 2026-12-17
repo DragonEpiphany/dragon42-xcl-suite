@@ -1,0 +1,516 @@
+:: x-fans stream content
+{
+  <!-- §4a LIVE STREAMING - config, tiers and the on-screen feed.
+
+       Streaming is deliberately the opposite of posting. Posting is asynchronous and slow: a video
+       feeds rolling appeal and pays out over weeks. A stream is one evening, resolves immediately, pays
+       mostly CASH, and can go badly wrong. That is its job in the economy - posting is the career,
+       streaming is the rent.
+
+       The loop is push-your-luck. Chat asks for something; you accept for a tip and a hotter room, or
+       refuse and watch viewers leave. Accepting raises the ladder, and the ladder is where the money and
+       the danger both live. -->
+
+  <!-- THE LADDER. Five tiers. "heat" is the room's excitement 0-100; a tier only unlocks once the room is
+       hot enough to be asking for it, so the player cannot jump straight to the paydirt.
+
+       §4f A tier no longer names an invented escalation of solo acts. It caps ROUGHNESS, the base game's
+       own 0-10 rating on every position ("how rough a position is; partner must have a certain level of
+       dominance"). So the ladder is built out of what she can actually do rather than out of prose, and a
+       hot room is one that has worked its way up to the rough end of her repertoire.
+
+       tip_mult multiplies the per-viewer tip. risk_family / risk_strike are per-accept percentages before
+       skill and situation modify them. PROVISIONAL - all of it is for the balance pass. -->
+  (set:$xfans_stream_tiers to (a:
+    (dm:"tier",1,"name","Getting comfortable","heat_req",0,  "rough_cap",3,  "tip_mult",0.4, "heat_gain",14, "risk_family",0,  "risk_strike",0),
+    (dm:"tier",2,"name","Warmed up",          "heat_req",22, "rough_cap",5,  "tip_mult",0.8, "heat_gain",12, "risk_family",3,  "risk_strike",0),
+    (dm:"tier",3,"name","Going at it",        "heat_req",45, "rough_cap",7,  "tip_mult",1.5, "heat_gain",10, "risk_family",7,  "risk_strike",0),
+    (dm:"tier",4,"name","Rough",              "heat_req",68, "rough_cap",9,  "tip_mult",2.6, "heat_gain",8,  "risk_family",12, "risk_strike",6),
+    (dm:"tier",5,"name","No limits",          "heat_req",86, "rough_cap",10, "tip_mult",4.2, "heat_gain",6,  "risk_family",18, "risk_strike",14)
+  ))
+
+  <!-- Refusing cools the room and sheds viewers. Deliberately harsh enough that stonewalling the chat is
+       a real loss rather than a free "no", otherwise there is no push and no luck. -->
+  (set:$xfans_stream_cfg to (dm:
+    "refuse_heat",       -18,
+    "refuse_viewer_pct", 0.12,
+    "idle_heat",         -4,
+    <!-- §4.2 audit fix: WHO ACTUALLY TURNS UP. The room used to be base + fame + appeal only, so a
+         5,000-subscriber creator and a 50-subscriber one got identical rooms. Appeal is a RATE OF
+         ATTRACTION, not an audience - the people who show up to your stream are overwhelmingly your own
+         subscribers. sub_viewers is the fraction of them who catch you live; it is small on purpose,
+         because a real stream reaches a slice of a following, not all of it. -->
+    "base_viewers",      18,
+    "fame_viewers",      1.6,
+    "appeal_viewers",    26,
+    "sub_viewers",       0.06,
+    "heat_viewer_pct",   0.05,
+    "tip_per_viewer",    0.11,
+    "skill_tip_bonus",   0.5,
+    "skill_heat_bonus",  0.35,
+    "skill_risk_cut",    0.4,
+    "strike_limit",      3,
+    "ban_days",          5,
+    "fame_per_session",  0.5,
+    "subs_per_session",  0.04,
+    <!-- §4f2b PARTNER BALK - rebuilt, because the first version had it exactly backwards.
+
+         The base engine's rule (roughness within dominance +/- 2) answers "which positions SUIT this
+         man?" - a dominant man does rough things, a submissive one does gentle ones. I reused the top
+         edge of that band to answer a different question, "will he do what the audience tells him?", and
+         those are not the same axis at all.
+
+         Being directed by a chat room is about COMPLIANCE, and compliance runs the other way: a dominant
+         man resents taking orders from strangers, a submissive one goes along with it. So the balk scales
+         with dominance, and with NOTHING ELSE.
+
+         It briefly also carried a |roughness - dominance| mismatch term, on the reasoning that a position
+         far from who he is fits him badly. Playtest killed it: most positions sit well below roughness 10,
+         so a dominant man was picking up +10 to +18 on nearly every request and balked 12 times in 20
+         turns against a quoted 44%. Two things wrong with that. The session stalls - a balk pays nothing
+         and cools the room, so twenty turns produced ten dollars and no ending. And the quoted figure
+         LIED, which breaks the same rule the invite odds are built on: the number on the card has to be
+         the number the roll uses. A per-man row cannot honestly quote a term that changes with each
+         request, so the term had to go rather than the label.
+
+         It is also just truer to the idea. A dominant man is not refusing because the position is too
+         gentle for him. He is refusing because he is being told what to do.
+
+         Athena's addition: you can offer him a CUT of the night's takings, which buys compliance without
+         buying certainty. A dominant man stops being someone to avoid and becomes someone you can
+         afford. -->
+    "balk_per_dom",      4,
+    "balk_cut_relief",   0.75,
+    "balk_max",          80,
+    "balk_heat",         -9,
+    <!-- what she can offer him, and what it buys. paid out of the night's tips at settle-up. -->
+    "cut_options",       (a:0, 0.2, 0.34),
+    "cut_invite_bonus",  22,
+    <!-- §4f THE TWO BARS, filled by the position's own "your pleasure" / "his pleasure" values.
+         Hers pays out and resets, so a long scene can give her more than one. His ENDS the session, which
+         is what makes the whole thing a race: keep him going long enough to get the room hot, and get
+         yours on the way. -->
+    "her_threshold",     45,
+    "his_threshold",     60,
+    "orgasm_tip",        0.9,
+    "orgasm_heat",       12,
+    "fame_per_orgasm",   0.4,
+    <!-- §4f2 THE TWO GOALS, lifted from the base sex engine's own actions.
+
+         Playtest finding: with only "yes" and "no" the two bars filled in LOCKSTEP (86 vs 82 over twelve
+         turns), because chat picks the position and both bars advance together. The bars displayed a
+         number the player could not influence.
+
+         The base game already solved this. On a position it offers "try to cum" and "satisfy him", where
+         satisfying him explicitly means KEEPING HIM FROM CUMMING - the challenge text says so. Both are
+         skill checks against the position's own skill. X-Fans reuses the idea as a straight dice roll
+         rather than a minigame, because a blackjack hand in the middle of a livestream would be absurd.
+
+         So each turn is now: chase your own finish, hold him back, or just do it. That is the lever the
+         two bars needed, and it is the base game's own vocabulary rather than an invention. -->
+    <!-- THE ROLL LEANS ON LIVESTREAMING, not on the bedroom talents, and that is deliberate.
+
+         Measured on a fresh save: 36% median, 52% best, and a quarter of the pool pinned to the floor,
+         because the tier gates on ROUGHNESS while the roll gates on SKILL LEVEL and the two are
+         unrelated. A hot room asks a level-1 character for a rough-sex position needing level 8.
+
+         Livestreaming is the skill this mod owns - trainable in-app and earned from every session - and
+         composure on camera is exactly what chasing your own finish or edging him for an audience takes.
+         So it carries 35 of the points and the position's difficulty only 5 per level of gap. A player
+         who has invested in streaming alone can pull the lever reliably; sex talent still helps but no
+         longer walls a new creator out of half the mechanic.
+
+         NOTE ($xfans_skill_factor:) is (level - 1) / (max - 1), so it is exactly 0 at level 1. The bonus
+         is worth nothing on day one by design and everything by level 10. PROVISIONAL, balance pass. -->
+    "roll_base",         50,
+    "roll_per_level",    5,
+    "roll_skill_bonus",  35,
+    "roll_min",          20,
+    "roll_max",          92,
+    "xp_win",            6,
+    "xp_lose",           2,
+    "chase_win_her",     2,
+    "chase_win_him",     0.6,
+    "chase_lose_her",    0.5,
+    "chase_lose_him",    1,
+    "hold_win_him",      0.3,
+    "hold_win_her",      0.8,
+    "hold_lose_him",     1.6,
+    "hold_lose_her",     0.8,
+    "hold_tip_mult",     1.6,
+    "hold_heat",         4,
+    <!-- §4h PRIVATE SHOWS. A whale asks for a session nobody else sees (the "private_show" demand), and
+         accepting arms it. Same engine, different economics and different pressure:
+           - the room is ONE person, so there is no viewer count to grow or lose
+           - he pays per accept like a room of hundreds would, which is the whole appeal
+           - no moderation strike: nothing is being broadcast for anyone to report
+           - getting CAUGHT still applies. The camera does not care who is watching.
+           - refusing drains HIS OWN BAR, not viewers. Empty it and he leaves.
+           - NO VoD. He asked for something only he sees, and posting it would be a betrayal. That is a
+             real cost against a public stream, and it is the point of the trade. -->
+    "private_tip_mult",  46,
+    "private_jealousy",  18,
+    "private_expiry",    2,
+    "private_invite_bonus", 30,
+    <!-- §4h2 THE WHALE'S BAR. Athena's call, and it turns the private show from "the public loop with
+         bigger numbers" into its own thing.
+
+         He is not a room. A room wants a show; HE wants to be OBEYED. So he gets a third bar that fills
+         by doing as he asks and drains when he is told no - and unlike the partner's bar, his does not
+         end the night by filling. It ends it by hitting ZERO. The whole session is therefore a slow
+         drain you have to keep topping up, which is exactly what being on retainer to one man feels like.
+
+         A REFUSAL IS A REFUSAL, whoever made it. The partner balking costs you almost as much as saying
+         no yourself, because the man paying does not care whose limit it was - only slightly less,
+         because he can see it was not you. That makes inviting a submissive partner a real risk here in
+         a way it never is on a public stream. -->
+    "whale_start",       55,
+    "whale_max",         100,
+    "whale_gain",        9,
+    "whale_chase_bonus", 5,
+    "whale_refuse",      -24,
+    "whale_balk",        -16,
+    "whale_tip_floor",   0.45
+  ))
+
+  <!-- §4f THE FEED. There isn't a media system here any more, and that is the point.
+
+       The first build tried to source the stream's footage separately: tier-matched solo clips, four
+       races, five tiers, roughly ninety-six files to find. It also briefly used the player's outfit
+       stills, which was worse - those are wardrobe items the player buys, so the stream could show her
+       wearing clothes she does not own.
+
+       Partnered streaming removed the whole problem. The position IS the clip: every record in the base
+       position database already resolves to
+         scenes/characters/<preset>/sex/<type>/<subtype>/<name>.mp4
+       and it is the footage the player has been unlocking all game. Nothing to source, nothing to ship,
+       and what is on screen is always exactly what was just agreed to. -->
+}
+
+
+:: x-fans stream state
+{
+  <!-- §4a Persistent streaming state on $x_fans. Idempotent - safe to call on every init, and it must be,
+       because these keys arrive in a version bump and would otherwise never reach an existing save
+       (see the content-version stamp in "x-fans init"). -->
+  (if:$x_fans is a datamap)[
+    (unless:(datanames:$x_fans) contains "stream")[
+      (set:$x_fans's "stream" to (dm:
+        "sessions", 0,
+        "lifetime_tips", 0,
+        "best_session", 0,
+        "peak_viewers", 0,
+        "strikes", 0,
+        "banned_until", -1,
+        "last_day", -1,
+        "top_tier", 0
+      ))
+    ]
+    <!-- per-key guards so a save from an older 4.x build gains anything added later -->
+    (for: each _k, ...(a:"sessions","lifetime_tips","best_session","peak_viewers","strikes","top_tier"))[
+      (unless:(datanames:$x_fans's "stream") contains _k)[(set:$x_fans's "stream"'s _k to 0)]
+    ]
+    (for: each _k, ...(a:"banned_until","last_day"))[
+      (unless:(datanames:$x_fans's "stream") contains _k)[(set:$x_fans's "stream"'s _k to -1)]
+    ]
+  ]
+  <!-- live session scratch state; rebuilt every time a stream starts -->
+  (unless:$xfans_live is a datamap)[(set:$xfans_live to (dm:))]
+  (unless:$xfans_partners is an array)[(set:$xfans_partners to (a:))]
+  (unless:$xfans_pos_pool is an array)[(set:$xfans_pos_pool to (a:))]
+  (unless:$xfans_stream_partner is a datamap)[(set:$xfans_stream_partner to 0)]
+  (unless:$xfans_stream_private is a boolean)[(set:$xfans_stream_private to false)]
+  (unless:$xfans_stream_cut is a number)[(set:$xfans_stream_cut to 0)]
+  (unless:$xfans_invite_result is a string)[(set:$xfans_invite_result to "")]
+  (unless:$xfans_invite_line is a string)[(set:$xfans_invite_line to "")]
+}
+
+
+:: x-fans stream gate
+{
+  <!-- §4a Can the player go live right now?
+       OUT: $xfans_stream_ok (boolean), $xfans_stream_block (why not, player-facing).
+       Kept separate from the UI so the Stream tab, the day planner and any future entry point all agree
+       on one answer instead of each re-deriving it. -->
+  (set:$xfans_stream_ok to false)
+  (set:$xfans_stream_block to "")
+  (set:_gear to 0)
+  (if:$x_fans is a datamap)[(if:(datanames:$x_fans) contains "gear")[
+    (if:(datanames:$x_fans's "gear") contains "webcam")[(set:_gear to $x_fans's "gear"'s "webcam")]
+  ]]
+  (set:_st to $x_fans's "stream")
+
+  (if:_gear is 0)[
+    (set:$xfans_stream_block to "You need a webcam. Radio Shack sells them.")
+  ](else-if:(_st's "banned_until") >= $day)[
+    (set:$xfans_stream_block to "Streaming suspended until day " + (text:_st's "banned_until") + ". Three strikes.")
+  ](else-if:(_st's "last_day") is $day)[
+    (set:$xfans_stream_block to "You've already spent tonight. Whether they said yes or not, the evening's gone.")
+  ](else:)[
+    (set:$xfans_stream_ok to true)
+  ]
+}
+
+
+:: xf2 screen stream
+{
+  <!-- §4a The Stream tab. 4a ships the READINESS view: gear, skill, standing and the gate. The session
+       itself lands in 4c, so Go Live is deliberately inert here rather than half-wired. -->
+  (display:"x-fans stream state")
+  (display:"x-fans stream gate")
+  (set:_st to $x_fans's "stream")
+  (set:_gear to $x_fans's "gear"'s "webcam")
+  (set:_gearname to "None")
+  (if:_gear > 0)[(set:_gearname to ($xfans_gear_catalog's "webcam")'s (_gear)'s "name")]
+  (set:_lf to (round:($xfans_skill_factor:"livestream") * 100))
+  (set:_cap to (round: 60 + _gear * 220))
+}
+<p class="xf2-eyebrow">Live</p><div class="xf2-title">Stream</div>
+Invite someone over and go live together. Chat asks for what it wants; you decide, and so does he. Pays in tips, not subscribers.
+
+<div class="xf2-card">
+  <div class="xf2-kv"><span>📡 Webcam</span><span>(print:_gearname)</span></div>
+  <div class="xf2-kv"><span>Room capacity</span><span>(if:_gear is 0)[–](else:)[~(print:_cap) viewers]</span></div>
+  <div class="xf2-kv"><span>Livestreaming skill</span><span>lvl (print:(xfans_skill_level:"livestream"))/(print:(xfans_skill_max:"livestream"))</span></div>
+  (print:'<div class="xf2-bar" style="margin-top:6px"><div class="xf2-bar-fill" style="width:' + (text:_lf) + '%"></div></div>')
+  <div class="xf2-stat" style="margin-top:8px">Skill raises your tips and how fast the room heats up, and makes you harder to catch.</div>
+</div>
+
+(if:($x_fans's "stream"'s "sessions") > 0)[
+<p class="xf2-eyebrow" style="margin-top:14px">Your record</p>
+(print:'<div class="xf2-card"><div class="xf2-pools">'
+  + '<div class="xf2-card" style="margin:0"><div class="xf2-stat">Streams</div><div style="font-weight:800;font-size:18px">' + (text:$x_fans's "stream"'s "sessions") + '</div></div>'
+  + '<div class="xf2-card" style="margin:0"><div class="xf2-stat">Best night</div><div style="font-weight:800;font-size:18px">$' + (text:$x_fans's "stream"'s "best_session") + '</div></div>'
+  + '<div class="xf2-card" style="margin:0"><div class="xf2-stat">Peak room</div><div style="font-weight:800;font-size:18px">' + (text:$x_fans's "stream"'s "peak_viewers") + '</div></div>'
+  + '<div class="xf2-card" style="margin:0"><div class="xf2-stat">Lifetime tips</div><div style="font-weight:800;font-size:18px">$' + (text:$x_fans's "stream"'s "lifetime_tips") + '</div></div>'
+  + '</div></div>')
+]
+
+(if:(datanames:$x_fans's "stream") contains "last_result")[
+(set:_lr to $x_fans's "stream"'s "last_result")
+<!-- Pulled out rather than inlined into the (cond:)s below: (cond:) evaluates EVERY argument, so a
+     branch that reads _lr's "partner" would error on a last_result written by an older build that had
+     no such key. Read once, defensively, then format. -->
+(set:_lrp to "He")(set:_lro to 0)
+(if:(datanames:_lr) contains "partner")[(set:_lrp to _lr's "partner")]
+(if:(datanames:_lr) contains "orgasms")[(set:_lro to _lr's "orgasms")]
+<p class="xf2-eyebrow" style="margin-top:14px">Last night</p>
+(print:'<div class="xf2-card"><div class="xf2-feedtitle">'
+  + (cond:_lr's "ending" is "caught", "Someone walked in.",
+          _lr's "ending" is "strike", "X-Fans cut you off.",
+          _lr's "ending" is "collapse", "The room emptied out.",
+          _lr's "ending" is "finished", _lrp + " finished.",
+          "You ended it on a high.")
+  + '</div><div class="xf2-stat" style="margin-top:6px">$' + (text:_lr's "tips")
+  + ' in tips, peaked at ' + (text:_lr's "peak") + ' watching, got to tier ' + (text:_lr's "tier")
+  + (cond:_lro is 0, '', _lro is 1, ', you came once', ', you came ' + (text:_lro) + ' times')
+  + (cond:(_lr's "subs") > 0, ', picked up ' + (text:_lr's "subs") + ' subscribers', '') + '.</div></div>')
+]
+
+(if:($x_fans's "stream"'s "strikes") > 0)[
+<div class="xf2-card" style="margin-top:8px;border-color:#e8836b"><div class="xf2-row"><span style="font-size:18px">⚠️</span><div><b>(print:$x_fans's "stream"'s "strikes") of (print:$xfans_stream_cfg's "strike_limit") strikes.</b> Another and you're off the air for a while.</div></div></div>
+]
+
+<!-- §4h A whale is owed a private show. Shown before the normal invite, because it is the better offer
+     and the player should not have to hunt for it, and it expires so an accepted demand cannot sit
+     unpaid forever. He is still watching you and a partner - the positions are partnered either way. -->
+(set:_po to 0)
+(if:(datanames:$x_fans's "stream") contains "private_offer")[(if:($x_fans's "stream"'s "private_offer") is a datamap)[(set:_po to $x_fans's "stream"'s "private_offer")]]
+(if:_po is not 0)[
+  (if:$day - (_po's "day") > ($xfans_stream_cfg's "private_expiry"))[
+    (set:$x_fans's "stream"'s "private_offer" to 0)(set:_po to 0)
+  ]
+]
+(if:_po is not 0)[
+(print:'<div class="xf2-card" style="border-color:var(--xf-acc);margin-top:12px"><div class="xf2-row"><span style="font-size:18px">🔒</span><div style="flex:1"><div style="font-weight:700;font-size:14px">'
+  + ($xfans_safe_text: _po's "handle") + ' is waiting</div><div class="xf2-stat">You told him tonight, and nobody else watching. He pays like a full room and he will not share it. No new subscribers, and no recording afterwards.</div></div></div></div>')
+]
+
+(if:$xfans_stream_ok is true)[
+(display:"x-fans stream partners")
+(if:$xfans_partners's length is 0)[
+<div class="xf2-card" style="margin-top:10px"><div class="xf2-stat">Streaming is something you do with someone. You'll need a fuckbuddy first, and to be female to invite a guy over.</div></div>
+](else:)[
+<div class="xf2-row" style="margin-top:14px">(if:_po is not 0)[<span class="xf2-btn">(link:"Go private with " + (_po's "handle") + " →")[(set:$xfans_stream_private to true)(set:$xf2_tab to "invite")(display:"xf2 tabswitch")]</span>]<div class="xf2-spacer"></div><span class="xf2-btn">(link:"Invite someone over →")[(set:$xfans_stream_private to false)(set:$xf2_tab to "invite")(display:"xf2 tabswitch")]</span></div>
+]
+](else:)[
+<div class="xf2-card" style="margin-top:10px"><div class="xf2-stat">(print:$xfans_stream_block)</div></div>
+]
+
+
+:: xf2 screen live
+{
+  <!-- §4c THE SESSION. Not a tab (it is not in $xf2_tabs) - it takes over the app view while you are on
+       air, because a stream is a thing you are inside rather than a page you browse. -->
+  (set:_L to $xfans_live)
+  (set:_t to _L's "tier_dm")
+  (set:_heat to (round:_L's "heat"))
+  (set:_cfgL to $xfans_stream_cfg)
+  <!-- §4f the two bars, as percentages of their thresholds -->
+  (set:_herpc to (min:100, (round: (_L's "her") / (_cfgL's "her_threshold") * 100)))
+  (set:_himpc to (min:100, (round: (_L's "him") / (_cfgL's "his_threshold") * 100)))
+  (set:_posname to "")
+  (if:(_L's "pos") is a datamap)[(set:_posname to _L's "pos"'s "name")]
+  <!-- §4f2 The odds on the two goal actions, computed from the SAME numbers "x-fans stream roll" uses so
+       the button can never promise something the roll won't honour. "Chase it" is only offered when the
+       position gives her something to chase, which is the base game's own rule for the action. -->
+  (set:_canchase to false)(set:_rollpc to 0)
+  (if:(_L's "req_pos") is a datamap)[
+    (set:_rq to _L's "req_pos")
+    (set:_canchase to (_rq's "your pleasure") > 0)
+    (set:_rlvl to (xfans_skill_level: (cond:(datanames:_rq) contains "skill", _rq's "skill", "active sex")))
+    (set:_rreq to (cond:(datanames:_rq) contains "skill level", _rq's "skill level", 3))
+    (set:_rollpc to (_cfgL's "roll_base") + (_rlvl - _rreq) * (_cfgL's "roll_per_level") + ($xfans_skill_factor:"livestream") * (_cfgL's "roll_skill_bonus"))
+    (set:_rollpc to (max:(_cfgL's "roll_min"), (min:(_cfgL's "roll_max"), (round:_rollpc))))
+  ]
+  <!-- §4f3 THE RISK PILL, from the SAME numbers "x-fans stream risk" rolls after every accept - the
+       roll-odds rule again: the pill can never say Low while the roll plays High. Qualitative on
+       purpose: a probability the player can weigh at a glance, not a decimal to audit. Hidden while
+       the risk is under one percent, so tier 1 keeps its safe-warmup feel. -->
+  (display:"x-fans stream risk calc")
+  (set:_rtot to _riskfam + _riskstr)
+  (set:_riskword to "")
+  (if:_rtot >= 16)[(set:_riskword to "Extreme")]
+  (else-if:_rtot >= 10)[(set:_riskword to "High")]
+  (else-if:_rtot >= 5)[(set:_riskword to "Moderate")]
+  (else-if:_rtot >= 1)[(set:_riskword to "Low")]
+  <!-- chat: ambient noise, then the ask. Older beats from this turn's accept/refuse sit above. -->
+  (set:_chat to "")
+  (set:_log to _L's "log")
+  (if:_log's length > 0)[
+    (for: each _i, ...(range:(max:1, _log's length - 5), _log's length))[
+      (set:_e to _log's (_i))
+      (set:_cls to (cond:_e's "kind" is "tip", "xf2-cl xf2-cl-tip", _e's "kind" is "you", "xf2-cl xf2-cl-you", "xf2-cl xf2-cl-room"))
+      (set:_chat to _chat + '<div class="' + _cls + '">' + ($xfans_safe_text: _e's "txt") + '</div>')
+    ]
+  ]
+  (for: each _a, ..._L's "ambient")[
+    (set:_chat to _chat + '<div class="xf2-cl"><b>' + ($xfans_safe_text: _a's "who") + '</b> ' + ($xfans_safe_text: _a's "txt") + '</div>')
+  ]
+}
+(if:_L's "ended" is true)[
+  <p class="xf2-eyebrow">Off air</p><div class="xf2-title">Stream over</div>
+  (print:'<div class="xf2-card"><div class="xf2-feedtitle">' + (either: ...($xfans_stream_endings's (_L's "ending"))) + '</div></div>')
+  <!-- §4f3 WHAT ENDED IT, IN MECHANICS. The flavour line above sets the scene; this says which system
+       fired and what would change the odds, because "the stream keeps getting cut off and I have no
+       idea why" was exactly the player experience without it. The two good endings need no autopsy. -->
+  {(set:_why to (cond:
+    (_L's "ending") is "caught", "Someone came home mid-stream. That was a walk-in roll, not anything your partner or the room did: the rougher the tier, the likelier it gets, streaming at night is safest, and your livestreaming skill shaves the odds.",
+    (_L's "ending") is "strike", "The platform cut the feed over what tier " + (text:_L's "top_tier") + " was showing. Strikes only roll at Rough and No limits; livestreaming skill lowers the odds, and three of them means a ban.",
+    (_L's "ending") is "collapse", "Refusals emptied the room. Every no cools the chat and sheds viewers; when only a few are left, the stream is done.",
+    (_L's "ending") is "walked", "His patience hit zero. Every refusal drains it, whether you said the no or your partner balked, and it only refills by giving him what he asks for.",
+    ""))}
+  (if:_why is not "")[(print:'<div class="xf2-card"><div class="xf2-row"><span style="font-size:16px">ℹ️</span><div class="xf2-stat">' + _why + '</div></div></div>')]
+  (print:'<div class="xf2-card"><div class="xf2-pools">'
+    + '<div class="xf2-card" style="margin:0"><div class="xf2-stat">Tips</div><div style="font-weight:800;font-size:18px">$' + (text:_L's "tips") + '</div></div>'
+    + (cond:(_L's "private") is true,
+        '<div class="xf2-card" style="margin:0"><div class="xf2-stat">Watched by</div><div style="font-weight:800;font-size:13px;padding-top:4px">' + ($xfans_safe_text: _L's "whale") + '</div></div>',
+        '<div class="xf2-card" style="margin:0"><div class="xf2-stat">Peak room</div><div style="font-weight:800;font-size:18px">' + (text:_L's "peak") + '</div></div>')
+    + '<div class="xf2-card" style="margin:0"><div class="xf2-stat">Got to</div><div style="font-weight:800;font-size:18px">T' + (text:_L's "top_tier") + '</div></div>'
+    + '<div class="xf2-card" style="margin:0"><div class="xf2-stat">You finished</div><div style="font-weight:800;font-size:18px">' + (text:(cond:(datanames:_L) contains "orgasms", _L's "orgasms", 0)) + 'x</div></div>'
+    + '<div class="xf2-card" style="margin:0"><div class="xf2-stat">New subs</div><div style="font-weight:800;font-size:18px">+' + (text:(cond:(datanames:_L) contains "gained_subs", _L's "gained_subs", 0)) + '</div></div>'
+    + '</div></div>')
+  <!-- §4g the recording, if the stream left one. Endings that cut the feed (caught, strike) leave none,
+       and saying so is part of what makes those endings sting. -->
+  (if:(datanames:_L) contains "partner_paid")[(if:(_L's "partner_paid") > 0)[
+    (print:'<div class="xf2-card"><div class="xf2-stat">' + ($xfans_safe_text: _L's "partner") + ' took $' + (text:_L's "partner_paid") + ' of that. Agreed before he came over.</div></div>')
+  ]]
+  (if:(datanames:_L) contains "vod_title")[
+    (print:'<div class="xf2-card" style="border-color:var(--xf-acc)"><div class="xf2-row"><span style="font-size:18px">📼</span><div><div style="font-weight:700;font-size:14px">Posted to your feed</div><div class="xf2-stat">'
+      + ($xfans_safe_text: _L's "vod_title") + ' &middot; ' + (text:_L's "vod_quality") + '&#9733; performance</div></div></div></div>')
+  ](else-if:(_L's "private") is true)[
+    <div class="xf2-card"><div class="xf2-stat">Nothing was recorded. That was the deal, and it's why he paid what he paid.</div></div>
+  ](else-if:(a:"caught","strike") contains (_L's "ending"))[
+    <div class="xf2-card"><div class="xf2-stat">No recording. The feed cut before there was anything worth keeping.</div></div>
+  ]
+  (if:(datanames:_L) contains "banned")[(if:_L's "banned" is true)[
+    <div class="xf2-card" style="border-color:#e8836b"><div class="xf2-row"><span style="font-size:18px">🚫</span><div><b>Third strike.</b> You're off the air for (print:$xfans_stream_cfg's "ban_days") days.</div></div></div>
+  ]]
+  <div class="xf2-row" style="margin-top:14px"><div class="xf2-spacer"></div><span class="xf2-btn">(link:"Back to X-Fans")[(set:$xf2_tab to "stream")(display:"xf2 tabswitch")]</span></div>
+](else:)[
+  <!-- §4c ON AIR. Built as printed strings: children written across source newlines get <br> injected
+       between them, which lands them in the wrong grid/flex cells. Same rule as the tab row - and the
+       set-up clusters below live inside collapse braces for the same reason: every source line between
+       two prints otherwise renders as a blank line of dead space on the live screen. -->
+  {<!-- before the first accept there is nothing to show yet. An empty src renders a broken element rather
+       than nothing, so the opening frame gets its own placeholder. -->
+  (set:_feedtag to (cond:
+    (_L's "feed") is "", '<div class="xf2-stage-idle">You are live. Nothing has happened yet.</div>',
+    (_L's "feed_kind") is "vid", '<video src="' + (_L's "feed") + '" autoplay loop muted playsinline class="xf2-preview"></video>',
+    '<img src="' + (_L's "feed") + '">'))
+  <!-- heat runs cool accent -> red as the room climbs, so the gauge reads as temperature not progress -->
+  (set:_hcol to (cond:_heat < 25, "var(--xf-acc)", _heat < 50, "#e0a955", _heat < 75, "#e8834d", "#e35454"))
+  }(print:'<div class="xf2-stage xf2-livestage">' + _feedtag
+    + '<div class="xf2-onair"><span class="xf2-pill-dark"><span class="xf2-dot"></span>LIVE</span>'
+    + '<span class="xf2-pill-dark">' + (cond:(_L's "private") is true, '🔒 ' + ($xfans_safe_text: _L's "whale"), '👁 ' + (text:_L's "viewers")) + '</span>'
+    + '<span class="xf2-pill-dark">$' + (text:_L's "tips") + '</span>'
+    + (cond:_riskword is "", '', '<span class="xf2-pill-dark">⚠️ ' + _riskword + ' risk</span>') + '</div>'
+    + '<div class="xf2-tierbadge">T' + (text:_L's "tier") + ' ' + (_t's "name")
+    + (cond:_posname is not "", ' &middot; ' + _posname, '') + '</div>'
+    + '</div>')
+  {<!-- §4f3b LABELLED, AND IT WARNS. The gauge was an anonymous strip, and a tier crossing - the moment
+       the room's asks get rougher AND the hidden risk band steps up - was invisible until it had
+       already happened. Predict the next accept's heat gain with the SAME formula "x-fans stream
+       accept" applies (base "do" gain; hold-win bonuses and her orgasm can add more, so the pulse errs
+       toward warning early), and when that gain would cross the next tier's threshold, pulse the bar
+       and say so.
+       ONLY WHEN THE NEXT TIER IS ACTUALLY DANGEROUS (combined caught+strike risk of 5%+): the very
+       first accept of a stream legitimately tips T1 into T2, and pulsing seconds after going live
+       taught the player the pulse means nothing. T1->T2 is a harmless crossing; the first pulse now
+       lands on the T3 edge, where the gamble starts being real. Data-driven, so a mod that reshapes
+       the tier table moves the warning with it. -->
+  (set:_nextrow to 0)
+  (for: each _row, ...$xfans_stream_tiers)[
+    (if:(_row's "heat_req") > _heat)[
+      (if:_nextrow is 0)[(set:_nextrow to _row)]
+      (else-if:(_row's "heat_req") < (_nextrow's "heat_req"))[(set:_nextrow to _row)]
+    ]
+  ]
+  (set:_predgain to (_t's "heat_gain") * (1 + ($xfans_skill_factor:"livestream") * (_cfgL's "skill_heat_bonus")) / (1 + (_L's "tier_accepts") * 0.55))
+  (set:_edge to false)
+  (if:_nextrow is a datamap)[
+    (if:_heat + _predgain >= (_nextrow's "heat_req") and ((_nextrow's "risk_family") + (_nextrow's "risk_strike")) >= 5)[(set:_edge to true)]
+  ]
+  }(print:'<div class="xf2-heatrow"><span class="xf2-heatlbl">Heat</span>'
+    + '<div class="xf2-heat' + (cond:_edge, ' xf2-edge', '') + '"><div class="xf2-heat-fill" style="width:' + (text:_heat) + '%;background:' + _hcol + '"></div></div>'
+    + (cond:_edge, '<span class="xf2-heatlbl xf2-edgelbl">one more yes tips the room</span>', '')
+    + '</div>')
+  {<!-- §4f THE TWO BARS. Hers pays and resets; HIS is the clock on the whole session, so it is labelled
+       with his name rather than a generic "him" and sits second, where the eye lands last. -->
+  <!-- §4h2 the whale's bar sits FIRST on a private show: it is the one that can end the night at any
+       moment, and it is the one the player is being paid to watch. -->
+  (set:_wpc to 0)
+  (if:(_L's "private") is true)[(set:_wpc to (max:0, (min:100, (round: (_L's "whale_bar") / (_cfgL's "whale_max") * 100))))]
+  (set:_wcol to (cond:_wpc < 25, "#e35454", _wpc < 50, "#e8834d", "var(--xf-good)"))
+  }(print:'<div class="xf2-bars">'
+    + (cond:(_L's "private") is true,
+        '<div class="xf2-barrow"><span class="xf2-barlbl handle">' + ($xfans_safe_text: _L's "whale") + '</span>'
+        + '<div class="xf2-bar"><div class="xf2-bar-fill" style="width:' + (text:_wpc) + '%;background:' + _wcol + '"></div></div></div>', '')
+    + '<div class="xf2-barrow"><span class="xf2-barlbl">You</span>'
+    + '<div class="xf2-bar"><div class="xf2-bar-fill" style="width:' + (text:_herpc) + '%"></div></div></div>'
+    + '<div class="xf2-barrow"><span class="xf2-barlbl">' + ($xfans_safe_text: _L's "partner") + '</span>'
+    + '<div class="xf2-bar"><div class="xf2-bar-fill xf2-bar-him" style="width:' + (text:_himpc) + '%"></div></div></div>'
+    + '<div class="xf2-stat">'
+    + (cond:(_L's "private") is true,
+        'He is paying to be obeyed. Every no drains him, whoever says it, and at nothing he logs off. ',
+        '')
+    + ($xfans_safe_text: _L's "partner") + ' finishing ends the night. Get yours before he does.'
+    + (cond:_riskword is "", '', ' The risk pill is the feed itself: someone can walk in on you' + (cond:_riskstr > 0, ', and the platform is watching what you show.', '.'))
+    + '</div>'
+    + '</div>')
+  (print:'<div class="xf2-chatbox">' + _chat + '</div>')
+  (print:'<div class="xf2-ask"><div class="xf2-ask-who">' + ($xfans_safe_text: _L's "req_who")
+    + '</div><div class="xf2-ask-txt">' + ($xfans_safe_text: _L's "req_line") + '</div></div>')
+  <!-- §4f2 SAY YES, BUT HOW. Three ways to take the request, two of them skill rolls. The odds are on the
+       buttons because the whole point is a decision the player can weigh: a long-shot chase for her own
+       finish, or the safer play of holding him back to keep the night going. -->
+  <div class="xf2-acts">
+    <span class="xf2-do">(link:"Do it")[(set:$xfans_live's "move" to "do")(display:"x-fans stream accept")(display:"xf2 tabswitch")]</span>
+    (if:_canchase)[<span class="xf2-go">(link:"Chase it (" + (text:_rollpc) + "%)")[(set:$xfans_live's "move" to "chase")(display:"x-fans stream accept")(display:"xf2 tabswitch")]</span>]
+    <span class="xf2-go">(link:"Hold him back (" + (text:_rollpc) + "%)")[(set:$xfans_live's "move" to "hold")(display:"x-fans stream accept")(display:"xf2 tabswitch")]</span>
+    <span class="xf2-no">(link:"Not that")[(display:"x-fans stream refuse")(display:"xf2 tabswitch")]</span>
+    <div class="xf2-spacer"></div>
+    <span class="xf2-quit">(link:"End stream")[(set:$xfans_live's "ending" to "clean")(display:"x-fans stream end")(display:"xf2 tabswitch")]</span>
+  </div>
+  <div class="xf2-stat xf2-actshint">Chasing it fills your bar and barely touches his. Holding him back stalls his and pays better, because the room can see you doing it.</div>
+]

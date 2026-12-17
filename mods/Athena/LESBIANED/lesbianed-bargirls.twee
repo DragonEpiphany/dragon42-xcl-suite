@@ -1,0 +1,765 @@
+:: lesbianed bargirls notes
+<!-- LESBIANED 0.4.0: bar girl support for the female player.
+     Design (Athena, 2026-08-08):
+     - New "lesbian" trait on girl records. A lesbian girl only sleeps with the
+       player while the player is female, and refuses the male player (number,
+       fuck, home invite, club invite). Leah ships with the trait.
+     - Non-trait girls are bi-curious: a female player can pursue them at a
+       stiffer attraction requirement (+3); lesbian girls are easier (-1).
+     - The SOCIAL flow copies the male bar flow (femaleized); the sex itself
+       routes into the existing lesbianed transactional/bedroom engine with a
+       lesbianize adapter. Her race picks the generic combo media, so bar girls
+       need NO new media.
+     - Male refusal uses the base's sanctioned override tags girl_ask_number /
+       girl_ask_fuck ($get_number may be overwritten there, per passage tags
+       docs); the phone flows have no tags and use [around] advice. -->
+
+
+
+:: lesbianed bargirl no men number [girl_ask_number]
+<!-- Her number only. Orientation does NOT change this check, deliberately: base prints the
+     attraction result to the screen via "check relationship" BEFORE this tag fires, so
+     flipping the outcome here would leave "Attraction check passed" sitting above a refusal.
+     A lesbian girl still will not hand a man her number, which is the long-standing behaviour
+     and is what keeps her absence from his phone list consistent. The seduction difficulty
+     lives on the "ask to fuck" check below, where base's comparison is silent. -->
+{
+  (unless:(is_fem:))[
+    (display:"lesbianed orientation value")
+    (if:$lesbianed_orientation is "lesbian")[
+      (set:$get_number to "false")
+    ]
+  ]
+}
+
+
+:: lesbianed bargirl no men fuck [girl_ask_fuck]
+<!-- The male seduction gate. Base computes $required, compares it SILENTLY, then fires this
+     tag before acting on the outcome, so this is the one place the difficulty can be applied
+     without contradicting anything already on screen. Do NOT call "check relationship" to
+     re-test: it renders its own result, and the player would see two verdicts.
+     Only the attraction verdict is ours to touch, so leave any other refusal alone. -->
+{
+  (unless:(is_fem:))[
+    (display:"lesbianed orientation value")
+    (if:$approachable is "true" and ($result is "pass" or $result is "fail attraction"))[
+      (if:$required is a datamap and (datanames:$required) contains "attraction")[
+        (display:"lesbianed bargirl attraction requirement")
+        (if:(safeget:$relationship,"attraction","num",0) >= $required's "attraction")[
+          (set:$result to "pass")(set:$get_number to "true")
+        ](else:)[
+          (set:$result to "fail attraction")(set:$get_number to "false")
+        ]
+      ]
+    ]
+  ]
+}
+
+
+:: lesbianed bargirl decline hint [girl_ask_fuck_decline]
+{
+  (unless:(is_fem:))[
+    (if:(npc:"traits") contains "lesbian")[
+      (nl:1)*(twirl:"Something in the way her eyes slide past you says you were never in the running.","She glances at a girl across the bar as she turns you down, and the penny drops.","There's no malice in it, but you get the distinct feeling no man ever hears a yes from her.")*
+    ]
+  ]
+}
+
+
+:: npc find girls home invite numbers [around]
+{
+  (display:_around)
+  <!-- Type-guard before reading "traits". A GENERATED lesbianed girl has no such key
+       (53 fields, none of them "traits" - only authored $npcs girls carry it), and an
+       unguarded read throws and ABORTS THIS WHOLE LOOP, so $home_invite_girls came back
+       EMPTY. A male player who had met any girl through this mod therefore lost his
+       invite/numbers list completely. -->
+  (unless:(is_fem:))[
+    (for: each _lz_id, ...$home_invite_girls)[
+      (if:$npcs is a datamap and (datanames:$npcs) contains (text:_lz_id))[
+        (set:_lz_rec to $npcs's (text:_lz_id))
+        <!-- Two independent removals, deliberately not one flag: a temp (set:) inside a
+             nested hook does not escape it, and removing an id twice is a harmless no-op.
+             $home_invite_girls is a global, so writing it from inside a hook is fine. -->
+        (if:_lz_rec is a datamap and (datanames:_lz_rec) contains "traits")[
+          (if:_lz_rec's "traits" contains "lesbian")[
+            (set:$home_invite_girls to it - (a:_lz_id))
+          ]
+        ]
+        <!-- A girl THIS MOD generated is off limits while male: she carries the permanent
+             "lesbianed" tag from "generate random girl", and (is_lesbianed:) tests only that
+             tag with no gender check, so 35 of the mod's 38 advices would hand a male player
+             a scene written for a female body (measured: 3 of his 4 offered positions were
+             lesbian ones, including "she scissors you"). Authored BAR girls are untouched
+             here and stay available to him. -->
+        (if:_lz_rec is a datamap and (datanames:_lz_rec) contains "tags")[
+          (if:_lz_rec's "tags" contains "lesbianed")[
+            (set:$home_invite_girls to it - (a:_lz_id))
+          ]
+        ]
+      ]
+    ]
+  ]
+}
+
+
+:: npc find girls numbers [around]
+{
+  (display:_around)
+  <!-- Type-guard before reading "traits". A GENERATED lesbianed girl has no such key
+       (53 fields, none of them "traits" - only authored $npcs girls carry it), and an
+       unguarded read throws and ABORTS THIS WHOLE LOOP, so $girls_numbers came back
+       EMPTY. A male player who had met any girl through this mod therefore lost his
+       invite/numbers list completely. -->
+  (unless:(is_fem:))[
+    (for: each _lz_id, ...$girls_numbers)[
+      (if:$npcs is a datamap and (datanames:$npcs) contains (text:_lz_id))[
+        (set:_lz_rec to $npcs's (text:_lz_id))
+        <!-- Two independent removals, deliberately not one flag: a temp (set:) inside a
+             nested hook does not escape it, and removing an id twice is a harmless no-op.
+             $girls_numbers is a global, so writing it from inside a hook is fine. -->
+        (if:_lz_rec is a datamap and (datanames:_lz_rec) contains "traits")[
+          (if:_lz_rec's "traits" contains "lesbian")[
+            (set:$girls_numbers to it - (a:_lz_id))
+          ]
+        ]
+        <!-- A girl THIS MOD generated is off limits while male: she carries the permanent
+             "lesbianed" tag from "generate random girl", and (is_lesbianed:) tests only that
+             tag with no gender check, so 35 of the mod's 38 advices would hand a male player
+             a scene written for a female body (measured: 3 of his 4 offered positions were
+             lesbian ones, including "she scissors you"). Authored BAR girls are untouched
+             here and stay available to him. -->
+        (if:_lz_rec is a datamap and (datanames:_lz_rec) contains "tags")[
+          (if:_lz_rec's "tags" contains "lesbianed")[
+            (set:$girls_numbers to it - (a:_lz_id))
+          ]
+        ]
+      ]
+    ]
+  ]
+}
+
+
+:: invite girl over check [around]
+{
+  (if:not (is_fem:) and (npc:"traits") contains "lesbian")[
+    <!-- Defensive second gate; the invite list already hides lesbian girls from a male
+         player. Do NOT delegate to base "invite girl over call fail" here: it reads
+         temps only the base check passage sets (_insert_failures, _has_successful_sex),
+         and several of its branches PERMANENTLY revoke her number. Refuse locally,
+         doing only the harmless bookkeeping from the top of the base fail passage. -->
+    (set:$result to "fail attraction")
+    (set:$today_events to it + (a:"called girl over " + (npc:"id")))
+    (set:$home_invite_girls to it - (a:(npc:"id")))
+    *(twirl:"She says she is busy tonight, in a tone that suggests she will always be busy.","She turns the invitation down without much explanation, and you get the feeling the answer is never going to change.","She tells you no, kindly enough, but with a finality you can hear down the line.")*
+    (nl:2)
+    (display:"invite girl over fail options")
+  ](else:)[
+    (display:_around)
+  ]
+}
+
+
+:: bar chat girl options female [around]
+{
+  (display:_around)
+  (if:$boredom <= ($initial_boredom + 5) and $uninterested is "false")[
+    <div class='options'>
+      (unless: $events's last is "buy girl drink" or $events's 2ndlast is "buy girl drink")[
+        (link:"Buy her a drink")[
+          (cs:"bar buy girl drink")
+        ]
+      ]
+      <!-- Flirting, mirroring the male menu's pickup lines. $type names the LINE BANK
+           passage the base machinery displays, so pointing it at ours needs no
+           overwrite; $lesbianed_flirt_kind tells our [girl_pickup_line_success]
+           handler that the success belongs to us. -->
+      (unless:$events contains "pickup")[
+        (link:"Pickup line (sweet)")[
+          (set:$lesbianed_flirt_kind to "sweet")
+          (set:$type to "lesbianed nice girl pickup lines")
+          (display:"bar girl pickup line")
+        ]
+        (link:"Pickup line (bold)")[
+          (set:$lesbianed_flirt_kind to "bold")
+          (set:$type to "lesbianed dirty girl pickup lines")
+          (display:"bar girl pickup line")
+        ]
+      ]
+      (unless:(npc:"events") contains "got number" or $events contains any of (a:"ask number","got number"))[
+        (link:"Ask for number")[
+          (cs:"lesbianed bar girl ask number")
+        ]
+      ]
+      (unless:$events contains "ask to fuck")[
+        (link:"Ask her back to her place")[
+          (if:(get_arousal:) < 3)[
+            *(twirl:"You're not really in the mood.","You're not feeling it right now.")*
+          ](else:)[
+            (cs:"lesbianed bar girl ask to fuck")
+          ]
+        ]
+      ]
+      (if:$events contains "agree to fuck")[
+        (color:"bisque")[(link:(twirl:
+          "Go home with her",
+          "Go back to her place",
+          "Head out together",
+          "Leave with her"
+        ))[
+          (cs:"lesbianed bar pre girl fuck")
+        ]]
+      ]
+    </div>
+  ]
+}
+
+
+:: lesbianed bargirl attraction requirement
+<!-- The shared orientation modifier, applied from BOTH the female ask passages and the male
+     [girl_ask_fuck] handler. Expects $required's "attraction" already set; adjusts it.
+
+     A girl she would want is one step easier; a girl she would not is three steps harder,
+     and that wall erodes by one per landed pickup line, so three good lines put anyone on a
+     level footing. Bi girls are neutral in both directions, which is the point of them.
+     #balance -->
+{
+  (display:"lesbianed orientation value")
+  (unless:$lesbianed_orientation_setting is "Orientation Matters: Off")[
+    (set:_lzo_flirts to (lesbianed_flirt_count:))
+    (if:(is_fem:))[
+      (if:$lesbianed_orientation is "lesbian")[
+        (set:$required's "attraction" to (max:1, it - 1))
+      ](else-if:$lesbianed_orientation is "straight")[
+        (set:$required's "attraction" to it + (max:0, 3 - _lzo_flirts))
+      ]
+    ](else:)[
+      (if:$lesbianed_orientation is "straight")[
+        (set:$required's "attraction" to (max:1, it - 1))
+      ](else-if:$lesbianed_orientation is "lesbian")[
+        (set:$required's "attraction" to it + (max:0, 3 - _lzo_flirts))
+      ]
+    ]
+  ]
+}
+
+
+:: lesbianed bar girl ask number
+{(display:"girl set name")
+  (set:_lz_varpath to (cond:$variant > 1, "/" + (text:$variant), ""))
+  (set:$events to $events + (a:"ask number"))
+  (set:$get_number to "false")
+  (if:(get_charm:) > 8)[
+    (if:(twist:1,2) is 1)[(set:$get_number to "true")]
+  ]
+  (if:$boredom < 1)[
+    (if:(get_charm:) > 2 or (twist:1,2) is 1)[(set:$get_number to "true")]
+  ]
+  (if:(npc:"traits") contains "sporty" and (get_fitness:) > 5)[
+    (if:(twist:1,2) is 1)[(set:$get_number to "true")]
+  ]
+  (if:(npc:"events") contains "no more sex")[(set:$get_number to "false")]
+  (if:$get_number is "true")[
+    (set:$required to (dm:"attraction",(cond:(npc:"traits") contains "bitch",4,3)))
+    (display:"lesbianed bargirl attraction requirement")
+    (display:"check relationship")
+    (unless:$result is "pass")[(set:$get_number to "false")]
+  ]
+  ($passage_tags:"girl_ask_number")
+  (if:$get_number is "true")[
+    (pic:"npc/girls/"+ (npc:"id") + _lz_varpath + "/bar_happy.jpg")
+    (set:$npc's "familiarity female" to (max:1, $npc's "familiarity female"))
+    (npc_add_unique:"events","got number")
+    (set:$events to $events + (a:"got number"))
+    (if:(npc:"traits") contains "lesbian")["(twirl:
+      "Mm, I was hoping you'd ask. Here, put your number in.",
+      "Took you long enough. Give me your phone.",
+      "For you? Absolutely. Text me whenever."
+    )"](else-if:(npc:"traits") contains "slut")["(twirl:
+      "Sure, why not! Girls know how to have fun too.",
+      "Haha, okay. You're trouble, I can tell.",
+      "Yeah, alright. I'm curious where this goes."
+    )"](else:)["(twirl:
+      "Oh! Um, sure. I don't usually give my number to girls, but you seem sweet.",
+      "Sure, we can hang out sometime.",
+      "Okay! It's nice making a new friend... I think?"
+    )"]
+    ($passage_tags:"girl_number")
+  ](else:)[
+    (pic:"npc/girls/"+ (npc:"id") + _lz_varpath + "/bar_unhappy.jpg")
+    (if:(npc:"traits") contains "bitch")["(twirl:
+      "Sweetie, no. I don't hand my number out to random girls.",
+      "That's cute. No.",
+      "I have enough friends, thanks."
+    )"](else-if:(npc:"traits") contains "kind")["(twirl:
+      "Aw, that's sweet of you, but I think I'll pass for now.",
+      "Maybe once we know each other a little better?",
+      "I'm flattered, really, but not tonight."
+    )"](else:)["(twirl:
+      "Um... I don't think so, sorry.",
+      "I'm good, thanks though.",
+      "Maybe another time."
+    )"]
+    (inc:'boredom',3)
+    (set:$gain_attraction to -1)(set:$min_attraction to 0)
+    (display:"change relationship")
+  ]
+  (display:"bar chat girl options")
+}
+
+
+:: lesbianed bar girl ask to fuck
+{(display:"girl set name")
+  (set:_lz_varpath to (cond:$variant > 1, "/" + (text:$variant), ""))
+  (set:$options to "true")
+  (set:$events to $events + (a:"ask to fuck"))
+  (set:$get_number to "false")
+  (if:(get_charm:) > 8)[
+    (if:(twist:1,3) is 1)[(set:$get_number to "true")]
+  ]
+  (if:$boredom < 1)[
+    (if:(get_charm:) > 3 or (twist:1,3) is 1)[(set:$get_number to "true")]
+  ]
+  (if:(npc:"traits") contains "sporty" and (get_fitness:) > 7)[
+    (if:(twist:1,2) is 1)[(set:$get_number to "true")]
+  ]
+  (if:(npc:"events") contains "no more sex")[(set:$get_number to "false")]
+  (display:"bruce get current target")
+  (set:$approachable to "true")
+  (if:$bruce's target is (npc:"id") and not ($bruce's "pill timer" > 0))[
+    (if:(a:"fucking","conquering") contains $stage)[
+      (set:$approachable to "false bruce")
+      (set:$get_number to "false")
+    ]
+  ]
+  (if:$get_number is "true")[
+    (set:$required to (dm:"attraction",(cond:(npc:"traits") contains "bitch",5,(npc:"traits") contains "slut",2,4)))
+    (display:"lesbianed bargirl attraction requirement")
+    (if:$relationship's "attraction" >= $required's "attraction")[(set:$result to "pass")](else:)[(set:$result to "fail attraction")]
+    (if:$result is "fail attraction")[(set:$get_number to "false")]
+  ]
+  ($passage_tags:"girl_ask_fuck")
+  (if:$get_number is "true")[
+    (pic:"npc/girls/"+ (npc:"id") + _lz_varpath + "/bar_happy.jpg")
+    (display:"check relationship")
+    (set:$npc's "familiarity female" to 2)
+    (set:$relationship's "events" to $relationship's "events" - (a:"got number","agree to fuck"))
+    (set:$relationship's "events" to $relationship's "events" + (a:"got number","agree to fuck"))
+    (npc_add_unique:"events","got number")
+    (set:$events to $events + (a:"got number","agree to fuck"))
+    (display:"lesbianed bar girl agrees to fuck")
+  ](else:)[(inc:'bar_spike_chance')
+    (pic:"npc/girls/"+ (npc:"id") + _lz_varpath + "/bar_unhappy.jpg")
+    (if:$approachable is "false bruce")[(display:"girl rejects you because of bruce")]
+    (else:)[
+      (if:(npc:"traits") contains "bitch")["(twirl:
+        "You're joking, right?",
+        "Wow. Bold. Still no.",
+        "Sorry hon, you're not that special.",
+        "I'd say let's stay friends, but we're not even that."
+      )"](else-if:(npc:"traits") contains "kind")["(twirl:
+        "Oh! Goodness. I'm... flattered, really, but no thank you.",
+        "That's very forward! I don't think I'm brave enough for that.",
+        "I'm sorry, I've never... I don't think it's for me."
+      )"](else-if:(npc:"traits") contains "lesbian")["(twirl:
+        "Not tonight, babe. You haven't earned it yet.",
+        "Ha! I like confidence, but no. Try charming me a little first.",
+        "Slow down, cutie. Buy a girl a drink first."
+      )"](else:)["(twirl:
+        "Umm... I'm not really into girls. I think. Sorry.",
+        "Oh wow. Um. No? I mean, no thank you.",
+        "That's... new. I'm going to say no.",
+        "I don't think so, but points for bravery."
+      )"]
+      (inc:'boredom',4)
+      (set:$gain_attraction to -1)(set:$min_attraction to 0)(set:$gain_friendship to -1)(set:$min_friendship to 0)(display:"change relationship")
+    ]
+    ($passage_tags:"girl_ask_fuck_decline")
+  ]
+  (display:"bar chat girl options")
+}
+
+
+:: lesbianed bar girl agrees to fuck
+{
+  (if:(npc:"traits") contains "lesbian")[
+    "(twirl:
+      "Finally. I've been wondering if you'd work up the nerve all night. Let's go.",
+      "Mm, yes. My place. Now.",
+      "I was starting to think I'd have to ask you myself. Come on, gorgeous."
+    )"
+  ](else-if:(npc:"traits") contains "slut")[
+    "(twirl:
+      "You know what? Yeah. I've always wanted to try this. Let's go.",
+      "Fuck it, why not! Tonight's a night for new things.",
+      "Okay, okay, you've talked me into it. This stays between us girls."
+    )"
+  ](else-if:(npc:"traits") contains "bitch")[
+    "(twirl:
+      "Hmph. Fine. You're pretty enough, I suppose. Don't make me regret it.",
+      "Alright, you win. But I'm in charge, understood?"
+    )"
+  ](else-if:(npc:"traits") contains "kind")[
+    "(twirl:
+      "I... okay. Yes. Be gentle with me, alright? I've never done this before.",
+      "You make it sound so easy. Okay. Let's go before I lose my nerve."
+    )"
+  ](else:)[
+    "(twirl:
+      "This is so not like me... but okay. Let's go.",
+      "I can't believe I'm saying this, but yes. Come on.",
+      "One condition: you never tell anyone how easy that was."
+    )"
+  ]($passage_tags:"girl_agrees_fuck")
+}
+
+
+:: lesbianed bar pre girl fuck
+{
+  (masteraudio: 'stopall')
+  (set:$ambience to "car ambience")
+  (display:"play ambience")
+  (display:"play sex music")
+  You leave the bar together and head back to her place.
+  <div class='options'>
+    (link:"Next")[
+      (cs:"lesbianed bargirl sex begin")
+    ]
+  </div>
+}
+
+
+:: lesbianed lesbianize bargirl
+<!-- Adapter: make a $npcs bar girl safe for the lesbianed scene engines.
+     Rolls a breast + pussy record once and persists it on her registry record;
+     backfills the numeric fields the engines read; tags her "lesbianed" for
+     (is_lesbianed:) (the aftermath strips the tag again); zeroes the reward so
+     the transactional end skips its payment blocks. -->
+{
+  (set:$lesbianed_bargirl to (npc:"id"))
+  (unless:(datanames:$npc) contains "breastshape")[
+    <!-- Match her breast record to the size she is ALREADY described as having. Authored
+         girls carry that in "body tags" ("huge tits" / "big tits" / "juicy tits" /
+         "small tits"); a girl with no tit tag at all (Leah) falls in the middle band.
+         Without this the record was a blind roll, so a "huge tits" girl could end up
+         rendered as an A cup and described as pert. Race still picks the image folder,
+         so both together mean her art matches her own description. -->
+    (set:_lzb_tags to (a:))
+    (if:(datanames:$npc) contains "body tags")[(set:_lzb_tags to $npc's "body tags")]
+    (set:_lzb_lo to 4)(set:_lzb_hi to 7)
+    (if:_lzb_tags contains "huge tits")[(set:_lzb_lo to 9)(set:_lzb_hi to 10)]
+    (else-if:_lzb_tags contains "juicy tits" or _lzb_tags contains "big tits")[(set:_lzb_lo to 7)(set:_lzb_hi to 9)]
+    (else-if:_lzb_tags contains "small tits" or _lzb_tags contains "tiny tits" or _lzb_tags contains "flat")[(set:_lzb_lo to 1)(set:_lzb_hi to 3)]
+    (else-if:_lzb_tags contains "perky tits")[(set:_lzb_lo to 3)(set:_lzb_hi to 5)]
+    ($use_global: "$breast_database", "window.GE.breast_database", [{
+      (set:_lzb_pool to (find: _b where _b's "breastcup" >= _lzb_lo and _b's "breastcup" <= _lzb_hi, ...$breast_database))
+      (if:_lzb_pool's length > 0)[
+        (set:$npc to $npc + (twirl: ..._lzb_pool))
+      ](else:)[
+        (set:$npc to $npc + (twirl: ...$breast_database))
+      ]
+    }])
+    ($use_global: "$pussy_database", "window.GE.pussy_database", [{
+      (set:$npc to $npc + (twirl: ...$pussy_database))
+    }])
+    (set:$npc's "breastimg" to "img/npc/girls/generated/breasts/" + $npc's "race" + "/" + (text:$npc's "breast") + ".jpg")
+    (set:$npc's "pussyimg" to "img/npc/girls/generated/pussy/" + $npc's "race" + "/" + (text:$npc's "pussy") + ".jpg")
+  ]
+  <!-- Per-girl art override: a bar-girl mod that ships its own art can define
+       "lesbianed girl breasts <her id>" / "lesbianed girl pussy <her id>".
+       See lesbianed-bargirl-media.twee for the full slot list. -->
+  (set:$lesbianed_media_default to $npc's "breastimg")
+  (display:"lesbianed girl media breasts")(set:$npc's "breastimg" to $lesbianed_media_path)
+  (set:$lesbianed_media_default to $npc's "pussyimg")
+  (display:"lesbianed girl media pussy")(set:$npc's "pussyimg" to $lesbianed_media_path)
+  <!-- A pristine $npcs bar girl has only 21 fields; the lesbianed scene engines read
+       ~15 more. Do NOT use (npc_ensure_fields:) for these: it leaves "age" and "breath"
+       empty and invents a WRONG "sex name" (Gabbie came out as "Abigail"), which would
+       put a stranger's name in her dialogue. Fill them explicitly, once, and persist. -->
+  (unless:(datanames:$npc) contains "stamina")[(set:$npc's "stamina" to (twist:6,10))]
+  (unless:(datanames:$npc) contains "oral skill")[(set:$npc's "oral skill" to (twist:2,7))]
+  (unless:(datanames:$npc) contains "dominance")[(set:$npc's "dominance" to (twist:3,8))]
+  (unless:(datanames:$npc) contains "fitness")[(set:$npc's "fitness" to (twist:3,8))]
+  (unless:(datanames:$npc) contains "position limit")[(set:$npc's "position limit" to 3)]
+  (unless:(datanames:$npc) contains "wealth")[(set:$npc's "wealth" to (twist:3,7))]
+  (unless:(datanames:$npc) contains "personality")[(set:$npc's "personality" to (twist:4,9))]
+  (unless:(datanames:$npc) contains "looks")[(set:$npc's "looks" to (twist:5,9))]
+  (unless:(datanames:$npc) contains "appeal")[(set:$npc's "appeal" to $npc's "looks")]
+  (unless:(datanames:$npc) contains "kissing style")[(set:$npc's "kissing style" to (twirl:"normal","normal","passionate","dominant","weak"))]
+  (unless:(datanames:$npc) contains "hands")[(set:$npc's "hands" to (twirl:"soft","warm","gentle","smooth"))]
+  (unless:(datanames:$npc) contains "hygiene")[(set:$npc's "hygiene" to (twist:6,10))]
+  (unless:(datanames:$npc) contains "intellect")[(set:$npc's "intellect" to (twist:3,8))]
+  <!-- Reachable in the kiss action: "Her breath tastes like ..." -->
+  (unless:(datanames:$npc) contains "breath")[(set:$npc's "breath" to (twirl:"mint","cherry lipgloss","white wine","vodka and lime","spearmint gum","coffee","strawberry gloss"))]
+  <!-- Age, and the two labels derived from it, on the generator's own thresholds. -->
+  (unless:(datanames:$npc) contains "age")[(set:$npc's "age" to (twist:22,34))]
+  (unless:(datanames:$npc) contains "agecat")[(set:$npc's "agecat" to (cond:
+    $npc's "age" < 25, "early twenties",
+    $npc's "age" < 30, "twenties",
+    "thirties"
+  ))]
+  (unless:(datanames:$npc) contains "generation")[(set:$npc's "generation" to (cond:$npc's "age" < 24, "genz", "millenial"))]
+  <!-- Name fields: use HER name, never a rolled one. -->
+  (unless:(datanames:$npc) contains "first name")[(set:$npc's "first name" to $npc's "name")]
+  (unless:(datanames:$npc) contains "sex name")[(set:$npc's "sex name" to $npc's "name")]
+  (unless:(datanames:$npc) contains "last name")[(set:$npc's "last name" to (twirl:"Smith","Johnson","Brooks","Reyes","Nguyen","Carter","Hayes","Bennett","Foster","Ramirez"))]
+  (unless:(datanames:$npc) contains "description")[(set:$npc's "description" to (cond:
+    (datanames:$npc) contains "unfamiliar name", (lowercase:$npc's "unfamiliar name"),
+    "the girl from the bar"
+  ))]
+  (unless:(datanames:$npc) contains "alternate names")[(set:$npc's "alternate names" to (a:"she"))]
+  (unless:(datanames:$npc) contains "alternate possessive names")[(set:$npc's "alternate possessive names" to (a:"her"))]
+  (unless:(datanames:$npc) contains "seen outfits")[(set:$npc's "seen outfits" to (a:))]
+  <!-- $npcs bar girls carry "traits" and "body tags" but NO "tags" field (the generated
+       lesbianed girls do). An unguarded `$npc's "tags" contains ...` read on the missing
+       key fails SILENTLY - no error, and the (set:) never happens - so she would never be
+       tagged and (is_lesbianed:) would stay false, dropping every venue/bedroom [around]
+       back to the base MALE path. Create the key first. -->
+  (unless:(datanames:$npc) contains "tags")[(set:$npc's "tags" to (a:))]
+  (unless:$npc's "tags" contains "lesbianed")[
+    (set:$npc's "tags" to it + (a:"lesbianed"))
+  ]
+  (display:"save npc")
+  (set:$reward to "none")
+  (set:$reward_amount to 0)
+  <!-- $select is the engine's shared LOOKUP scratch variable (outfits, pills, cards), and the
+       bar-girl picker leaves the girl's id in it. Base "girl fuck" never relies on that: it
+       copies the id into $girl_select (sex.twee:24) and leaves $select alone. Mirror that here,
+       or the base strip path runs (getoutfit:$select) on a girl id, fails to find an outfit,
+       and assigns the failed result over $outfit - destroying the player's clothes datamap
+       mid-scene. Observed live before this line existed. -->
+  (set:$girl_select to (npc:"id"))
+  (if:$outfit is a datamap and (datanames:$outfit) contains "id")[
+    (set:$select to $outfit's "id")
+  ](else:)[
+    (set:$select to "none")
+  ]
+}
+
+
+:: lesbianed bargirl sex begin
+{
+  (display:"lesbianed lesbianize bargirl")
+  (set:$room to "bedroom")
+  (set:$couch to (twirl:"bed","neatly made bed"))
+  (set:$wall to "bedroom wall")
+  (set:$floor to (twirl:"bedroom floor","soft rug"))
+  (set:$desk to (twirl:"nightstand","dresser"))
+  (set:$scene to (dm:"events",(a:"begin"),"status","foreplay","interrupt chance",0))
+  (set:$ambience to "bedroom")
+  (display:"play ambience")
+  [(twirl:
+    "Her place is (twirl:'small but tidy','cozy, lived-in','nicer than you expected'). She kicks the door shut behind you and pulls you toward the bedroom by the hand.",
+    "She barely gets the front door locked before she's kissing you, walking you backwards toward her bedroom."
+  )]<text|
+  (display:"lesbianed sex transactional initialize")
+  (set:$interrupt_warn to "You hear a noise from somewhere in the apartment...")
+  (set:$interrupt to "It's nothing. You're alone here.")
+}
+
+
+:: lesbianed bargirl scene aftermath
+<!-- Runs from the transactional end for $npcs bar girls, instead of the
+     generated-girl fuck-buddy offer. Applies satisfaction-based relationship
+     gains through the base pipeline, records the encounter on her registry
+     record, strips the transient lesbianed tag, and closes the scene the same
+     way "sex transactional end final" does for lesbianed girls. -->
+{
+  <!-- Do NOT append "sex" here: both scene engines already register it once at insert
+       (lesbianed npc register sex, from the venue insert-success chain and the bedroom
+       insert check). Appending again gave bar girls TWO "sex" events per encounter, and
+       base counts them - (count:(npc:"events"),"sex") drives the encounter history and
+       the insert-failure tolerance in "invite girl over check". -->
+  (set:_lz_sat to (get_npc_satisfaction:))
+  (if:_lz_sat > 7)[
+    (set:$gain_attraction to (cond:(npc:"traits") contains "slut",6,4))
+    (set:$gain_friendship to 3)
+  ](else-if:_lz_sat > 4)[
+    (set:$gain_attraction to 2)
+    (set:$gain_friendship to 1)
+  ](else-if:_lz_sat > 2)[
+    (set:$gain_attraction to 0)
+    (set:$gain_friendship to 0)
+  ](else:)[
+    (set:$gain_attraction to -3)
+    (set:$gain_friendship to -1)
+  ]
+  (unless:$gain_attraction is 0 and $gain_friendship is 0)[
+    (display:"change relationship")
+  ]
+  (if:(datanames:$npc) contains "tags")[
+    (if:$npc's "tags" contains "lesbianed")[
+      (set:$npc's "tags" to it - (a:"lesbianed"))
+    ]
+  ]
+  (display:"save npc")
+  (set:$lesbianed_bargirl to 0)
+  (nl:1)
+  (set:$case to "upper")
+  (display:"female npc pronoun") (twirl:"stretches out on the bed, watching you get dressed.","pulls the sheets up and smiles at you.","walks you to the door, still undressed, and kisses you goodbye.")
+  (nl:2)
+  (display:"lesbianed proposition sex check shame")
+  (display:"sex transactional end links")
+}
+
+
+:: lesbianed save current girl
+<!-- Persist the active girl to the RIGHT store: bar girls live in $npcs,
+     generated lesbianed girls in $npcs_men (historical mod convention). -->
+{(if:(datanames:$npcs) contains (npc:"id"))[(display:"save npc")](else:)[(display:"save npc male")(display:"lesbianed mark our girl")]}
+
+
+:: lesbianed bargirl bedroom aftermath
+<!-- Bedroom-results counterpart of the venue aftermath: relationship gains and
+     record bookkeeping only (the bedroom results screen owns the closing UI). -->
+{
+  <!-- Do NOT append "sex" here: both scene engines already register it once at insert
+       (lesbianed npc register sex, from the venue insert-success chain and the bedroom
+       insert check). Appending again gave bar girls TWO "sex" events per encounter, and
+       base counts them - (count:(npc:"events"),"sex") drives the encounter history and
+       the insert-failure tolerance in "invite girl over check". -->
+  (set:_lz_sat to (get_npc_satisfaction:))
+  (if:_lz_sat > 7)[
+    (set:$gain_attraction to (cond:(npc:"traits") contains "slut",6,4))
+    (set:$gain_friendship to 3)
+  ](else-if:_lz_sat > 4)[
+    (set:$gain_attraction to 2)
+    (set:$gain_friendship to 1)
+  ](else-if:_lz_sat > 2)[
+    (set:$gain_attraction to 0)
+    (set:$gain_friendship to 0)
+  ](else:)[
+    (set:$gain_attraction to -3)
+    (set:$gain_friendship to -1)
+  ]
+  (unless:$gain_attraction is 0 and $gain_friendship is 0)[
+    <div class='options'>(display:"change relationship")</div>
+  ]
+  (if:(datanames:$npc) contains "tags")[
+    (if:$npc's "tags" contains "lesbianed")[
+      (set:$npc's "tags" to it - (a:"lesbianed"))
+    ]
+  ]
+  (display:"save npc")
+  (set:$lesbianed_bargirl to 0)
+}
+
+
+:: lesbianed invite bargirl load
+<!-- Female player phones a bar girl (from $npcs) to invite her over. Mirrors
+     "lesbianed invite girl load" but uses her bare registry id (plus the
+     " while female" relationship row unless she knows your X-Change identity),
+     the home-invite accept formula, and the lesbianize adapter before the
+     bedroom chain. -->
+{
+  (pic:"scenes/generic/pregnancy/phone.jpg")
+  (set:$se to "phone call")
+  (display:"play sound")
+  (set:$ambience to "bedroom")
+  (display:"play ambience")
+  (set:$npc_select to (npc:"id"))
+  (if:(is_fem:) and not ((npc:"events") contains "knows xchange"))[(set:$npc_select to it + " while female")]
+  (display:"load relationship")
+
+  You call up (print:$npc's name) and invite her over.
+
+  (set:$required to (dm:"attraction",(twist:7,11),"friendship",(twist:0,4)))
+  (if:(npc:"traits") contains "slut")[
+    (set:$required's "attraction" to (max:6,$required's "attraction" - 2))
+  ]
+  (if:(npc:"traits") contains "kind")[
+    (set:$required's "friendship" to it + 2)
+  ]
+  (if:(npc:"traits") contains "religious")[
+    (set:$required's "attraction" to it + 2)
+    (set:$required's "friendship" to it + 2)
+  ]
+  (if:(npc:"traits") contains "bitch")[
+    (set:$required's "attraction" to it + 2)
+  ]
+  (display:"lesbianed bargirl attraction requirement")
+  (display:"check relationship")
+
+  (if:$result is "pass")[
+    (set:$today_events to it + (a:"girl invited over","called girl over " + (npc:"id")))
+    (display:"lesbianed lesbianize bargirl")
+    (set:$case to "upper")(display:"female npc pronoun") (twirl:"agrees to come over.","says she'll be there soon.","sounds pleased, and says she's on her way.")
+    <div class='options'>
+      (if:$outfit_inventory's length > 0)[
+        (display:"apply mens clothes")
+        (set:$wardrobe_button_text to "Pick an outfit")
+        (display:"wardrobe buttons")
+        (set:$next to "lesbianed invite girl over post change")
+      ](else:)[
+        (display:"apply mens clothes")
+        (link:"Greet " + $npc's name)[{
+          (cs:"lesbianed invite girl over greet")
+        }]
+      ]
+    </div>
+  ](else:)[
+    (set:$case to "upper")(display:"female npc pronoun") (twirl:"doesn't feel like coming over tonight.","says she's busy tonight.","says maybe another time.")
+    <div class='options'>
+      (link:"Next")[{
+        (display:"advance time")
+      }]
+    </div>
+  ]
+}
+
+
+:: lesbianed ensure orientation
+<!-- Give this bar girl one of the three orientations, once, and persist it on her registry
+     record so she is the same woman next time. Assigned lazily at the moment orientation
+     first matters (a seduction check, a hint, the adapter) rather than swept over $npcs at
+     init, so a girl added later by another bar-girl mod is covered on her first encounter
+     and story NPCs who never go through a bar-girl path are never touched.
+
+     Authored intent always wins: a bar-girl mod that ships its girl as "lesbian", "bi" or
+     "straight" keeps that, and so does Lily, whom this mod marks at init.
+
+     Skipped for girls THIS MOD generated. They exist only inside lesbian scenes, so an
+     orientation on them would be meaningless, and a "straight" roll would have the engine
+     quietly making its own girls harder to seduce. -->
+{
+  (if:$npc is a datamap and (datanames:$npc) contains "traits" and (datanames:$npc) contains "id")[
+    (set:_lzo_ours to false)
+    (if:(datanames:$npc) contains "tags")[
+      (if:$npc's "tags" contains "lesbianed")[(set:_lzo_ours to true)]
+    ]
+    (unless:_lzo_ours)[
+      (unless:$npc's "traits" contains "lesbian" or $npc's "traits" contains "bi" or $npc's "traits" contains "straight")[
+        <!-- lesbian 25 / bi 40 / straight 35. (twist:1,100) is uniform over 1..100,
+             measured. #balance -->
+        (set:_lzo_roll to (twist:1,100))
+        (set:_lzo_trait to (cond:
+          _lzo_roll <= 25, "lesbian",
+          _lzo_roll <= 65, "bi",
+          "straight"
+        ))
+        (set:$npc's "traits" to it + (a:_lzo_trait))
+        (set:_lzo_id to (text:$npc's "id"))
+        (if:$npcs is a datamap and (datanames:$npcs) contains _lzo_id)[
+          (set:$npcs's _lzo_id's "traits" to $npc's "traits")
+        ]
+      ]
+    ]
+  ]
+}
+
+
+:: lesbianed orientation value
+<!-- Sets $lesbianed_orientation to "lesbian", "bi" or "straight" for the current girl,
+     assigning one first if she has none. Defaults to "bi" (the neutral case) for anyone
+     this system does not cover, so a caller can read the variable unconditionally. -->
+{
+  (display:"lesbianed ensure orientation")
+  (set:$lesbianed_orientation to "bi")
+  (if:$npc is a datamap and (datanames:$npc) contains "traits")[
+    (if:$npc's "traits" contains "lesbian")[
+      (set:$lesbianed_orientation to "lesbian")
+    ](else-if:$npc's "traits" contains "straight")[
+      (set:$lesbianed_orientation to "straight")
+    ]
+  ]
+}

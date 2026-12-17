@@ -1,0 +1,65 @@
+:: backpage reputation notes
+{
+<!-- PHASE 1 FOUNDATION — the two-axis reputation system (+ the corruption track).
+     All three live in $backpage, 0–100, always defined (backpage init): "street_cred" (want high),
+     "exposure" (want low), "corruption". Writes go through Twee ONLY — never dual-write $backpage
+     from JS (avoids the datamap-corruption trap X-Fans hit).
+
+     PUBLIC helper — adjust any axis, clamped 0–100:
+       (set:$bp_rep_axis to "exposure")(set:$bp_rep_amount to 8)(display:"backpage rep change")
+     Read directly: $backpage's "street_cred". -->
+}
+
+<!-- Public: adjust one axis by an amount, clamped 0–100. -->
+:: backpage rep change
+{
+  (if:$backpage is a datamap)[
+    (if:(a:"street_cred","exposure","corruption") contains $bp_rep_axis)[
+      (if:$bp_rep_amount is a number)[
+        <!-- Corruption crossing a tier boundary upward fires a one-off "you're changing" toast. -->
+        (set:_bpv_corr_was to (backpage_corr_tier: $backpage's "corruption"))
+        (set:$backpage's ($bp_rep_axis) to (max:0, (min:100, $backpage's ($bp_rep_axis) + $bp_rep_amount)))
+        (if:$bp_rep_axis is "corruption" and $bp_rep_amount > 0)[
+          (if:(backpage_corr_tier: $backpage's "corruption") > _bpv_corr_was)[
+            ($notification: "You feel something in you give a little. " + (backpage_corr_label: $backpage's "corruption") + ".")
+          ]
+        ]
+      ]
+    ]
+  ]
+}
+
+<!-- Exposure cools slowly when you lie low — a little every day before the day advances. -->
+:: backpage reputation daily [advance_day_pre]
+{
+  (if:$backpage is a datamap and (datanames:$backpage) contains "exposure")[
+    (set:$backpage's "exposure" to (max:0, $backpage's "exposure" - 4))
+  ]
+}
+
+<!-- Recognition roll — sets $bp_recognised, chance scaling with exposure (0 → ~0%, 100 → ~50%).
+     Encounters call this to decide if an NPC clocks you. Scripted close-to-home hits use the
+     [backpage_recognition] passage tag (content adds those in later phases). -->
+:: backpage recognition roll
+{
+  (set:$bp_recognised to false)
+  (if:$backpage is a datamap and (datanames:$backpage) contains "exposure")[
+    (if:(twist:1,200) <= $backpage's "exposure")[(set:$bp_recognised to true)]
+  ]
+}
+
+<!-- Reputation readout — shown once you're in the life (met_raven). Street Cred (want high) and
+     Exposure (want low) render as two cells INSIDE the base stat grid, just above money, via the
+     backpage_inject_rep macro (the base "stats table view" has no mod hook, so JS inserts them).
+     We stash the 0–10 display values in plain story vars and hand them to the macro. -->
+:: backpage reputation meters [mod_status]
+{
+  (set:$bp_show_rep to false)(set:$bp_cred_10 to 0)(set:$bp_exp_10 to 0)(set:$bp_corr_10 to 0)
+  (if:$backpage is a datamap)[(if:$backpage's "met_raven" is true)[
+    (set:$bp_show_rep to true)
+    (set:$bp_cred_10 to (round:(cond:$backpage's "street_cred" is a number, (max:0, (min:100, $backpage's "street_cred")), 0) / 10))
+    (set:$bp_exp_10 to (round:(cond:$backpage's "exposure" is a number, (max:0, (min:100, $backpage's "exposure")), 0) / 10))
+    (set:$bp_corr_10 to (round:(cond:$backpage's "corruption" is a number, (max:0, (min:100, $backpage's "corruption")), 0) / 10))
+  ]]
+  (backpage_inject_rep: $bp_show_rep, $bp_cred_10, $bp_exp_10, $bp_corr_10)
+}

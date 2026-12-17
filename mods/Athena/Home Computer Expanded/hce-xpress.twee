@@ -1,0 +1,131 @@
+:: hce xpress notes
+<!--
+X-Press Delivery (xpress.sc): the courier's site. Two jobs:
+
+  Track     every order placed through a Summer City shop site ($hce_orders, all shops), newest
+            first, as a three-step timeline: ordered, out for delivery, delivered. The order ids
+            are the ones the shops and Eudora receipts quote (XP-1001...).
+  Careers   the courier job. When the X-Press job is present ($x_press_job, base 0.26 or the mod)
+            and the player is hired, their record: rank, base pay, days worked, satisfied
+            customers, packages delivered, earnings, and what the next rank takes. Otherwise the
+            hiring pitch and where the depot is.
+
+Always registered: X-Press is the courier every shop site uses, so the tracking page is real even
+with no other mod installed. Nothing here writes state.
+-->
+
+:: hce xpress app [hce_apps]
+{
+  <span class="hce-app" data-id="xpress" data-kind="site" data-label="X-Press Delivery" data-icon="🚚"
+        data-url="xpress.sc" data-open="hce xpress" data-minutes="3" data-desktop="1"
+        data-tooltip="Track your parcels, and the courier job if you have one"></span>
+}
+
+:: hce xpress
+{
+  (display:"hce shop ensure")
+  (if:$hce_xp_tab is 0)[(set:$hce_xp_tab to "track")]
+  <div class="hce-rx hce-xp">
+    <div class="hce-rx-appbar">
+      <span class="hce-rx-logo"><i>X</i>X-Press<small>same city, next morning</small></span>
+      <span class="hce-rx-nav">|hcexpnav>[(display:"hce xpress nav")]</span>
+    </div>
+    <div class="hce-rx-main">|hcexp>[(display:"hce xpress page")]</div>
+    <div class="hce-rx-foot">X-Press Delivery, Summer City. Depot on the industrial estate, open six till late. We deliver to the door, we sign for nothing, and we do not look in the box.</div>
+  </div>
+}
+
+:: hce xpress nav
+{
+  (for: each _hce_xp_t, "track", "careers", "about")[
+    (set:_hce_xp_l to (cond:_hce_xp_t is "track", "Track", _hce_xp_t is "careers", "Careers", "About"))
+    (if:_hce_xp_t is $hce_xp_tab)[<span class="hce-rx-tab-on">(print:_hce_xp_l)</span>]
+    (else:)[(link-repeat:_hce_xp_l)[(set:$hce_xp_tab to _hce_xp_t)(replace:?hcexpnav)[(display:"hce xpress nav")](replace:?hcexp)[(display:"hce xpress page")]]]
+  ]
+}
+
+:: hce xpress page
+{
+  (if:$hce_xp_tab is "careers")[(display:"hce xpress careers")]
+  (else-if:$hce_xp_tab is "about")[(display:"hce xpress about")]
+  (else:)[(display:"hce xpress track")]
+}
+
+:: hce xpress track
+{
+  <div class="hce-xp-hero"><div><span class="hce-rx-eyebrow">Parcel tracking</span><h2>Where is it?</h2><p>Every order you have placed with a Summer City shop, and where the van is with it. Orders go out on the morning run after they are placed.</p></div></div>
+  (set:_hce_xp_all to (reversed:...$hce_orders))
+  (if:(length of _hce_xp_all) is 0)[
+    <p class="hce-rx-muted">Nothing on the system under your address. Order something from a Summer City shop and it will show up here.</p>
+  ](else:)[
+    (set:_hce_xp_due to (find: _o where _o's "status" is "ordered", ..._hce_xp_all))
+    (if:(length of _hce_xp_due) > 0)[<p class="hce-rx-banner">(print:(length of _hce_xp_due)) (cond:(length of _hce_xp_due) is 1, "parcel is", "parcels are") on tomorrow morning's run. Be in, or don't; the courier leaves it at the door.</p>]
+    (for: each _hce_o, ..._hce_xp_all)[
+      (set:_hce_xp_done to _hce_o's "status" is "delivered")
+      <div class="hce-xp-parcel">
+        <div class="hce-xp-head"><span class="id">(print:_hce_o's "id")</span><span class="from">from (print:_hce_o's "shop")</span><span class="lines">(for: each _hce_line, ...(_hce_o's "items"))[(print:_hce_line's "qty") x (print:_hce_line's "label")(nl:1)]</span><span class="paid">(currency:_hce_o's "total")</span></div>
+        <ol class="hce-xp-steps">
+          <!-- whole elements in one (print:), since an opening tag printed on its own is closed for you -->
+          (print:'<li class="done"><b>Ordered</b><span>Day ' + (text:_hce_o's "day") + ', paid in full</span></li>')
+          (print:'<li class="' + (cond:_hce_xp_done, "done", $day >= _hce_o's "due", "now", "") + '"><b>Out for delivery</b><span>' + (cond:_hce_xp_done, "Loaded on the morning run, day " + (text:_hce_o's "due"), "Tomorrow morning's run, day " + (text:_hce_o's "due")) + '</span></li>')
+          (print:'<li class="' + (cond:_hce_xp_done, "done now", "") + '"><b>Delivered</b><span>' + (cond:_hce_xp_done, "Left at your door, day " + (text:_hce_o's "due") + ". Signed for by X-Press.", "Not yet") + '</span></li>')
+        </ol>
+      </div>
+    ]
+  ]
+}
+
+:: hce xpress careers
+{
+  <div class="hce-xp-hero"><div><span class="hce-rx-eyebrow">Careers</span><h2>Drive for X-Press.</h2><p>Five days a week, a van, a route, and doorsteps all over Summer City. Paid daily, tips on top, and the good routes go to the drivers who earn them.</p></div></div>
+  (set:_hce_xp_job to false)(set:_hce_xp_hired to false)
+  (if:(datatype:$x_press_job) is datamap)[(if:$x_press_job contains "status")[(set:_hce_xp_job to true)(if:$x_press_job's "status" is "hired")[(set:_hce_xp_hired to true)]]]
+  (if:_hce_xp_hired)[
+    <h3 class="hce-rx-h">Your driver record<small>as the depot has it</small></h3>
+    <div class="hce-rx-facts hce-xp-facts">
+      <div class="hce-rx-fact"><span>Rank</span><b>(print:$x_press_job's "rank")</b></div>
+      <div class="hce-rx-fact"><span>Base pay</span><b>(currency:$x_press_job's "base") a day</b></div>
+      <div class="hce-rx-fact"><span>Days worked</span><b>(print:(safeget:$x_press_job,"days worked","num",0))</b></div>
+      <div class="hce-rx-fact"><span>Satisfied customers</span><b>(print:(safeget:$x_press_job,"satisfied_count","num",0))</b></div>
+      <div class="hce-rx-fact"><span>Packages delivered</span><b>(print:(safeget:$x_press_job,"packages delivered","num",0))</b></div>
+      <div class="hce-rx-fact"><span>Earned to date</span><b>(currency:(safeget:$x_press_job,"earnings","num",0))</b></div>
+      (if:(safeget:$x_press_job,"strikes","num",0) > 0)[<div class="hce-rx-fact"><span>Strikes</span><b>(print:$x_press_job's "strikes")</b></div>]
+    </div>
+    (if:(datatype:$xpress_ranks) is array)[
+      (set:_hce_xp_next to (find: _r where _r's "req" > (safeget:$x_press_job,"satisfied_count","num",0), ...$xpress_ranks))
+      (if:(length of _hce_xp_next) > 0)[
+        (set:_hce_xp_n to 1st of _hce_xp_next)
+        <p class="hce-rx-desc">Next rank: <b>(print:_hce_xp_n's "rank")</b> at (print:_hce_xp_n's "req") satisfied customers, (currency:_hce_xp_n's "base") a day. (print:_hce_xp_n's "perk")</p>
+      ](else:)[<p class="hce-rx-desc">There is no rank above yours. The new hires have heard of you.</p>]
+    ]
+    <p class="hce-rx-desc hce-rx-muted">Shifts run Monday to Friday from the depot. Come in the morning and take the van.</p>
+  ](else-if:_hce_xp_job)[
+    <h3 class="hce-rx-h">We are hiring<small>drivers, no experience needed</small></h3>
+    <p class="hce-rx-desc">Trainees start on (currency:250) a day plus tips. Rank up on satisfied customers: Courier, Senior Courier, Route Captain, Lead Driver, X-Press Elite. Each rank pays more, carries more, and tips better.</p>
+    <p class="hce-rx-desc">Apply in person at the depot on the industrial estate. Bring ID. Wear something you can get out of a van in.</p>
+  ](else:)[
+    <h3 class="hce-rx-h">We are hiring<small>drivers, no experience needed</small></h3>
+    <p class="hce-rx-desc">Trainees start on (currency:250) a day plus tips. Apply in person at the depot on the industrial estate. Bring ID.</p>
+  ]
+  (if:(datatype:$xpress_ranks) is array)[
+    <h3 class="hce-rx-h">The ranks<small>satisfied customers get you up the ladder</small></h3>
+    <div class="hce-xp-ranks">
+    (for: each _hce_xp_r, ...$xpress_ranks)[
+      <div class="hce-xp-rank"><b>(print:_hce_xp_r's "rank")</b><span class="perk">(print:_hce_xp_r's "perk")</span><span class="num">(currency:_hce_xp_r's "base") a day</span><span class="num">tips x(print:_hce_xp_r's "tipmult")</span><span class="num">(print:_hce_xp_r's "req") satisfied</span></div>
+    ]
+    </div>
+  ]
+}
+
+:: hce xpress about
+{
+  <div class="hce-xp-hero"><div><span class="hce-rx-eyebrow">About</span><h2>Same city. Next morning.</h2><p>X-Press runs one morning route across Summer City and every shop in town puts its boxes on it. Order by midnight, and it is at your door before you have finished breakfast.</p></div></div>
+  <div class="hce-rx-facts hce-xp-facts">
+    <div class="hce-rx-fact"><span>Delivery</span><b>Next morning, every day</b></div>
+    <div class="hce-rx-fact"><span>Charge</span><b>$15 an order, free over $300</b></div>
+    <div class="hce-rx-fact"><span>Packaging</span><b>Plain box, no branding</b></div>
+    <div class="hce-rx-fact"><span>Signature</span><b>Ours, not yours</b></div>
+  </div>
+  <p class="hce-rx-desc">We do not open the box, we do not read the label out loud, and we do not remember your face. Whatever you ordered, it is between you and the shop. The driver has forty more doors before ten.</p>
+  <p class="hce-rx-desc hce-rx-muted">Shops on the X-Press run: Summer City Pharmacy, Bonwit Teller, Serendipity Comics, and every other Summer City shop with a website. Ask your shop if it is not on the list.</p>
+}

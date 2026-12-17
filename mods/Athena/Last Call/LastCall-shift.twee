@@ -1,0 +1,421 @@
+:: Bartend at the Broken Drum
+{
+    <!-- The planner launches an activity by going to the passage of its name,
+         so this is the two-line passage any venue's mod writes: name the venue
+         and hand over. It is the same two lines the Modders Guide shows. -->
+    (set:$xclo_venue_id to "brokendrum")
+    (gt:"xclo start shift")
+}
+
+
+:: xclo start shift
+{
+    <!-- The one way into a shift, for this mod and for anyone else's venue.
+         Reached with (gt:) from a planner activity or from a link at the
+         location, never with (cs:) or (display:), because it builds the whole
+         screen. Reads $xclo_venue_id; anything unregistered falls back to the
+         Broken Drum rather than to an empty bar. -->
+    (display:"xclo ensure state")
+    (set:_xclo_vid to (cond:$xclo_venue_id is a string, $xclo_venue_id, "brokendrum"))
+    (unless:$xclo_venues contains _xclo_vid)[(set:_xclo_vid to "brokendrum")]
+    (set:$xclo_venue to $xclo_venues's _xclo_vid)
+    (set:$xclo_venue_id to _xclo_vid)
+    (display:"xclo venue names")
+
+    (set:$events to (a:))
+    (set:$current_location to (safeget:$xclo_venue,"name","string","The Broken Drum"))
+    <!-- 0 is base's "no icon, show the name": a venue without art of its own
+         should not wear the Broken Drum's sign. -->
+    (set:_xclo_icon to (safeget:$xclo_venue,"icon","string",""))
+    (set:$current_location_icon to (cond:_xclo_icon is "", 0, _xclo_icon))
+    <!-- Built from the venue record with the Broken Drum's values as defaults,
+         and this mod's own hub wired in as home, so a venue never has to know
+         how the shift screens are put together. The private rooms are whatever
+         the venue names, which is how a venue's own scenes get used. Spike
+         chance is zeroed because this mod decides when a drink gets spiked. -->
+    (set:$location_params to (dm:
+        "name", (safeget:$xclo_venue,"name","string","The Broken Drum"),
+        "crowded", "yes",
+        "sleaze", 2,
+        "spike chance", 0,
+        "spike passage", "bar spike",
+        "intro passage", "xclo shift hub",
+        "pause screen code", "bar pause screen",
+        "pause screen option", "Bathroom",
+        "options passage", "xclo shift options",
+        "ambience", "bar muffled ambience",
+        "change clothes", "false",
+        "changing location name", "the women's bathroom",
+        "changing location pic", (safeget:$xclo_venue,"changing location pic","string","places/mall/bathroom.jpg"),
+        "bj location passage", (safeget:$xclo_venue,"bj location passage","string","bar bj room"),
+        "sex location passage", (safeget:$xclo_venue,"sex location passage","string","bar sex room"),
+        "sex location name", (safeget:$xclo_venue,"sex location name","string","one of the back rooms"),
+        "sex location pic", (safeget:$xclo_venue,"sex location pic","string","places/bar/private room.jpg"),
+        "bj location name", (safeget:$xclo_venue,"bj location name","string","one of the private rooms"),
+        "bj location pic", (safeget:$xclo_venue,"bj location pic","string","places/bar/private room.jpg"),
+        "location refresh", "location and time and inventory",
+        "registry parent", (safeget:$xclo_venue,"registry parent","string","bar"),
+        "tags", (safeget:$xclo_venue,"tags","array",(a:"indoors","bar","nightlife")),
+        "home", "xclo shift hub",
+        "home option", "Back behind the bar"
+    ))
+    (set:$song to (safeget:$xclo_venue,"song","string","bar"))
+    (display:"play song")
+    (set:$ambience to (safeget:$xclo_venue,"ambience","string","bar ambience"))
+    (display:"play ambience")
+    (display:"xclo shift open")
+    (screen:"location and time and inventory", [{
+        |image>[(pic:$xclo_backdrop)]
+        |text>[(display:"xclo shift arrival")]
+    }])
+}
+
+
+:: xclo venue names
+{
+    <!-- The handful of globals the shift prose reads instead of naming Sal
+         and the Drum. Set once per shift from the venue record. -->
+    (set:$xclo_keep to (safeget:$xclo_venue,"barkeep","string","the barkeep"))
+    (set:_xclo_kg to (safeget:$xclo_venue,"barkeep gender","string","male"))
+    (set:$xclo_keep_he to (cond:_xclo_kg is "female", "she", "he"))
+    (set:$xclo_keep_his to (cond:_xclo_kg is "female", "her", "his"))
+    (set:$xclo_keep_him to (cond:_xclo_kg is "female", "her", "him"))
+    (set:$xclo_venue_name to (safeget:$xclo_venue,"name","string","The Broken Drum"))
+    (set:$xclo_venue_short to (safeget:$xclo_venue,"short name","string",$xclo_venue_name))
+    (set:$xclo_backdrop to (safeget:$xclo_venue,"backdrop","string","places/bar/wide.jpg"))
+}
+
+
+:: xclo shift open
+{
+    (display:"xclo ensure state")
+    (display:"xclo settings init")
+    <!-- Tonight's crowd is whoever the venue says is in. The Broken Drum names
+         the bar's own roster; a venue that names nothing gets strangers only,
+         because the Drum's regulars turning up at somebody else's bar would be
+         wrong. -->
+    (set:$npcs_present to (a:))
+    (set:_xclo_crowd to (safeget:$xclo_venue,"crowd passage","string",""))
+    (if:_xclo_crowd is not "" and (exists:_xclo_crowd))[
+        (display:_xclo_crowd)
+    ]
+
+    (set:_xclo_max to 10 + (get_fitness:"level"))
+    <!-- A day already spent on your feet costs you the back end of the night. -->
+    (if:(a:"Go to work","Workout","Give sales demo","Go to SWP HQ") contains $daytime_activity)[
+        (set:_xclo_max to it - 3)
+    ]
+    (set:_xclo_max to (clamp:_xclo_max, 6, 20))
+
+    (set:$xclo_shift to (dm:
+        "energy", _xclo_max,
+        "max energy", _xclo_max,
+        "tips", 0,
+        "served", 0,
+        "perfect", 0,
+        "sloppy", 0,
+        "failed", 0,
+        "escalations", 0,
+        "breathers", 2,
+        "spiked", false,
+        "started male", (is_male:),
+        "numbers", (a:),
+        "impressed", (dm:),
+        "leaving with", "none",
+        "customer", "none",
+        "kind", "none",
+        "drink", "none"
+    ))
+    (set:$xclo_mix_state to "none")
+    (set:$xclo_mix_context to "shift")
+}
+
+
+:: xclo shift arrival
+{
+    {
+        (set:_xclo_shifts to (safeget:$xclo,"shifts","number",0))
+        (if:_xclo_shifts is 0)[
+            $xclo_keep hands you an apron that has outlived at least two other people, points at the rail where the shaker lives, and tells you that the only rule $xclo_keep_he cares about is that nobody waits longer than a minute to be looked at. Then the door goes and $xclo_keep_he is gone.(nl:2)
+            The bar is not full. It is worse than full, it is uneven, in clusters, and every cluster is about to want something at the same moment.
+        ](else-if:(is_fem:))[
+            (twirl:
+                "You tie the apron on behind the bar and the room adjusts to you being on this side of it, which takes about four seconds and involves a lot of people looking up.",
+                "$xclo_keep nods at the rail on $xclo_keep_his way past with two pints in each hand, which is as much of a briefing as you are getting tonight.",
+                "The apron goes on, the bottles are where you left them, and somebody at the far end is already trying to catch your eye."
+            )
+        ](else:)[
+            (twirl:
+                "You get the apron on, check the rail, and find $xclo_keep has left the shaker out for you, which from $xclo_keep_him is practically a note.",
+                "The bar smells of cut lime and spilled beer, and the speed rail has been restocked by somebody who does not care what order things go in.",
+                "$xclo_keep is already three deep at the taps, and tips $xclo_keep_his head at the cocktail end of the bar, which is now your end of the bar."
+            )
+        ](nl:2)
+        ($passage_tags:"xclo_shift_start")
+        (display:"xclo shift hub body")
+    }
+}
+
+
+:: xclo screen bar
+{
+    <!-- Every screen below this one is reached with (cs:), which swaps the
+         centre pane and leaves the rest of the layout standing. Calling
+         (screen:) from such a passage replaces the very pane it is rendering
+         into and the result is a blank centre, so these two helpers refresh the
+         sidebar and paint the backdrop directly instead. Refreshing the sidebar
+         FIRST also matters: it is what recreates ?right_options, and the mixer
+         writes into that hook. -->
+    (display:"location and time and inventory")
+    (pic:$xclo_backdrop)
+}
+
+
+:: xclo screen npc
+{
+    (display:"npc screen update location")
+    (pic:$xclo_backdrop)
+}
+
+
+:: xclo shift energy line
+{
+    (set:_xclo_e to (safeget:$xclo_shift,"energy","number",0))
+    (set:_xclo_m to (safeget:$xclo_shift,"max energy","number",1))
+    (set:_xclo_t to (safeget:$xclo_shift,"tips","number",0))
+    <span class='shadow'>(print:(str-repeated:_xclo_e,"⚡"))(if:_xclo_m > _xclo_e)[(color:"#555555")[(print:(str-repeated:_xclo_m - _xclo_e,"⚡"))]](print:"&nbsp; ")(print:_xclo_e)(print:" of ")(print:_xclo_m)(print:" &nbsp; 💰 ")(print:(currency:_xclo_t))(print:" in the jar")</span>
+}
+
+
+:: xclo shift hub
+{
+    (display:"xclo screen bar")
+    (display:"xclo shift hub body")
+}
+
+
+:: xclo shift hub body
+{
+    (set:_xclo_e to (safeget:$xclo_shift,"energy","number",0))
+    (set:_xclo_served to (safeget:$xclo_shift,"served","number",0))
+    (if:_xclo_served > 0)[
+        (twirl:
+            "You wipe the counter down while the next one works out what they want.",
+            "There is a gap. There is never a long gap, but there is a gap.",
+            "Somebody two along raises a finger and then changes their mind.",
+            "You line up the empties and push them toward the end of the bar."
+        )(nl:2)
+    ]
+    (display:"xclo shift energy line")
+    <div class='options'>
+        (if:_xclo_e >= 2)[
+            (show_tooltip:[(link:"Serve the next order ⚡⚡")[
+                (set:$xclo_shift's "energy" to it - 2)
+                (cs:"xclo serve begin")
+            ]],[Take whoever is next at the bar and build what they ask for.])
+        ]
+        (if:_xclo_e >= 1)[
+            (show_tooltip:[(link:"Work the room ⚡")[
+                (set:$xclo_shift's "energy" to it - 1)
+                (cs:"xclo work the room")
+            ]],[Lean on the counter and talk to one of the regulars without a drink order in the way.])
+        ]
+        (if:(safeget:$xclo_shift,"breathers","number",0) > 0 and _xclo_e < (safeget:$xclo_shift,"max energy","number",1))[
+            (show_tooltip:[(link:"Take a breather")[
+                (set:$xclo_shift's "breathers" to it - 1)
+                (set:$xclo_shift's "energy" to (min:(safeget:$xclo_shift,"max energy","number",1), (safeget:$xclo_shift,"energy","number",0) + 3))
+                (cs:"xclo breather")
+            ]],[Two minutes out the back with a glass of tap water. You have (print:(safeget:$xclo_shift,"breathers","number",0)) of these left tonight.])
+        ]
+        (link:(cond:_xclo_e >= 2, "Call it a night", "Cash up"))[
+            (cs:"xclo shift end")
+        ]
+    </div>
+}
+
+
+:: xclo breather
+{
+    (display:"xclo screen bar")
+    (twirl:
+        "You go out the back, drink a pint glass of tap water standing up, and listen to the room through the wall.",
+        "Two minutes in the stockroom with your hands flat on a crate of tonic. The noise is better from in here.",
+        "You lean against the cold shelf where the beer lines run and let your shoulders come down."
+    )(nl:2)
+    ($passage_tags:"xclo_breather")
+    (display:"xclo shift hub body")
+}
+
+
+:: xclo shift end
+{
+    (set:_xclo_tips to (safeget:$xclo_shift,"tips","number",0))
+    (set:$xclo's "shifts" to (safeget:$xclo,"shifts","number",0) + 1)
+    (set:$xclo's "lifetime tips" to (safeget:$xclo,"lifetime tips","number",0) + _xclo_tips)
+    (if:_xclo_tips > (safeget:$xclo,"best night","number",0))[
+        (set:$xclo's "best night" to _xclo_tips)
+    ]
+
+    (cs:"xclo shift end screen")
+}
+
+
+:: xclo shift end screen
+{
+    (display:"xclo screen bar")
+    {
+            ($passage_tags:"xclo_clock_off")
+            (if:(safeget:$xclo_shift,"served","number",0) is 0)[
+                $xclo_keep looks at the untouched shaker, then at you, and decides not to say the thing $xclo_keep_he was going to say.(nl:2)
+                "Take something for turning up," $xclo_keep_he says, and does not make it much.
+            ](else-if:(safeget:$xclo_shift,"perfect","number",0) >= (safeget:$xclo_shift,"served","number",0))[
+                $xclo_keep cashes up next to you without saying anything, which you have learned is the good version.(nl:2)
+                "Not one of them came back," $xclo_keep_he says finally. "Not one. Do you know how rare that is?"
+            ](else-if:(safeget:$xclo_shift,"failed","number",0) > (safeget:$xclo_shift,"perfect","number",0))[
+                $xclo_keep counts the till twice, which $xclo_keep_he does not normally do.(nl:2)
+                "Rough one," $xclo_keep_he says. "They're all rough until they aren't. Get the order right and the rest of it stops mattering so much."
+            ](else:)[
+                $xclo_keep pulls the shutter halfway down and starts stacking stools.(nl:2)
+                "You're quicker than last time," $xclo_keep_he says. "You won't feel it. I can see it from here."
+            ](nl:2)
+            (print:"You served ")(print:(safeget:$xclo_shift,"served","number",0))(print:" ")(print:(cond:(safeget:$xclo_shift,"served","number",0) is 1, "drink", "drinks"))(print:" tonight.")
+            (if:(safeget:$xclo_shift,"perfect","number",0) > 0)[(print:" ")(print:(safeget:$xclo_shift,"perfect","number",0))(print:" went across the bar exactly right.")](nl:2)
+            (display:"xclo shift payout")
+            (display:"xclo shift leaving")
+            <div class='options'>
+                (link:"Head home")[
+                    ($passage_tags:"xclo_leaving")
+                    (display:"xclo shift teardown")
+                    <!-- A venue can route the walk home through its own door.
+                         When it names an "exit passage", that passage is
+                         displayed exactly where "advance time" would have been
+                         and is responsible for ending the time slot itself. -->
+                    (set:_xclo_exit to (safeget:$xclo_venue,"exit passage","string",""))
+                    (if:_xclo_exit is not "" and (exists:_xclo_exit))[
+                        (display:_xclo_exit)
+                    ](else:)[
+                        (display:"advance time")
+                    ]
+                ]
+            </div>
+    }
+}
+
+
+:: xclo shift payout
+{
+    (set:_xclo_tips to (safeget:$xclo_shift,"tips","number",0))
+    (set:_xclo_mod to 1 + (((get_charm:) + (get_intellect:) + ((get_mixology:) * 2)) / 100))
+    <!-- The venue's flat rate, scaled by the same skill modifier the stripper
+         job uses. The Drum pays 40; a venue names its own. -->
+    (set:_xclo_base to (safeget:$xclo_venue,"wage","number",40))
+    (if:_xclo_base < 0)[(set:_xclo_base to 0)]
+    (set:_xclo_wage to (round:_xclo_base * _xclo_mod))
+    (if:(safeget:$xclo_shift,"served","number",0) is 0)[
+        (set:_xclo_wage to (round:_xclo_wage / 4))
+    ](else-if:(safeget:$xclo_shift,"energy","number",0) >= 2)[
+        (set:_xclo_wage to (round:_xclo_wage * 0.7))
+    ]
+    (set:_xclo_total to _xclo_wage + _xclo_tips)
+    (gain_money:_xclo_total)
+    ($notification_still:"Shift pay " + (currency:_xclo_wage) + " and tips " + (currency:_xclo_tips) + ".")
+    (display:"refresh stats")
+    ($passage_tags:"xclo_shift_end")
+}
+
+
+:: xclo shift leaving
+{
+    (set:_xclo_leaving to (safeget:$xclo_shift,"leaving with","string","none"))
+    (if:_xclo_leaving is not "none" and (is_male:))[
+        (nl:2)She has her coat over her arm and she is not quite leaving.(nl:1)
+        <!-- Work out her variant the way base does, so a girl with alternate
+             art gets the right one. -->
+        (set:$variant to 1)
+        (set:_xclo_var to "")
+        (set:_xclo_var_passage to "bar girl variant " + _xclo_leaving)
+        (if:(exists:_xclo_var_passage))[
+            (display:_xclo_var_passage)
+            (if:$variant > 1)[
+                (set:_xclo_var to "/" + (text:$variant))
+            ]
+        ]
+        (set:_xclo_variant to $variant)
+        <!-- The link is baked with her id written into it as a literal rather
+             than closing over a temp.
+
+             "bar chat girl" draws its centre picture from the _npc temp while
+             taking its data from $select, and _npc is an unprefixed name in a
+             namespace the sidebar and every other mod writes to. Base gets away
+             with it because it builds this link inside a (for: each _npc, ...)
+             loop, so the temp is part of the link's own scope. Setting it once,
+             several renders earlier, is not the same thing: by the time the
+             player clicks, _npc can be holding whoever was last written there,
+             and you get her name and portrait beside another girl's photograph.
+
+             Everything the destination reads is therefore written here, at the
+             moment of the click, from literals. -->
+        (print:'(link-repeat:(pic:"npc/girls/' + _xclo_leaving + _xclo_var + '/bar_icon.jpg","portrait","wobbly"))[' +
+            '(set:_npc to "' + _xclo_leaving + '")' +
+            '(set:_bargirl_var_path to "' + _xclo_var + '")' +
+            '(set:$select to "' + _xclo_leaving + '")' +
+            '(set:$variant to ' + (text:_xclo_variant) + ')' +
+            '(set:$xclo_handoff to "' + _xclo_leaving + '")' +
+            '(cs:"bar chat girl")]')
+    ]
+}
+
+
+:: xclo shift teardown
+{
+    <!-- The per-shift map is rebuilt every night, but leaving stale values in
+         it means a mid-shift save that is reloaded after the shift reads a
+         crowd that is not there. -->
+    (set:$xclo_shift's "customer" to "none")
+    (set:$xclo_shift's "kind" to "none")
+    (set:$xclo_shift's "drink" to "none")
+    (set:$xclo_mix_state to "none")
+    (set:$xclo_mix_context to "shift")
+    (masteraudio:"stopall","ambience")
+}
+
+
+:: bar chat girl [around]
+{
+    <!-- "bar chat girl" takes its name, portrait and stats from $select but
+         draws its centre picture from the _npc temp. _npc is an unprefixed name
+         that the sidebar and any other mod's hooks are free to write to, and if
+         anything overwrites it before that picture is drawn you get one girl's
+         conversation illustrated with another girl's photograph. Reported on
+         1.0.0: Gabbie's dialogue over Hope Heaven, a girl from an earlier night.
+
+         This cannot be fixed by supplying a better _npc beforehand. A (set:)
+         inside a tagged or displayed passage creates the temp in that passage
+         and it dies there, so no hook can hand one back; and a clobber inside
+         "npc screen update" would land after any hook anyway.
+
+         So let the original render whatever it renders, and correct the picture
+         afterwards from the id this mod handed over. Running last is the whole
+         point: nothing can overwrite it again.
+
+         Scoped to this mod's own handoff by a flag that is cleared immediately,
+         so a bar conversation the player reached any other way is untouched. -->
+    (set:_xclo_fix to $xclo_handoff is a string and $xclo_handoff is not "")
+    (set:_xclo_fix_id to (cond:_xclo_fix, $xclo_handoff, ""))
+    (display:_around)
+    (if:_xclo_fix)[
+        (set:$xclo_handoff to "")
+        (set:$variant to 1)
+        (set:_xclo_fix_var to "")
+        (set:_xclo_fix_passage to "bar girl variant " + _xclo_fix_id)
+        (if:(exists:_xclo_fix_passage))[
+            (display:_xclo_fix_passage)
+            (if:$variant > 1)[
+                (set:_xclo_fix_var to "/" + (text:$variant))
+            ]
+        ]
+        (replace:?center_picture)[
+            (pic:"npc/girls/" + _xclo_fix_id + _xclo_fix_var + "/bar_normal.jpg")
+        ]
+    ]
+}

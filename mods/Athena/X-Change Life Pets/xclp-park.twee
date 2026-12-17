@@ -1,0 +1,564 @@
+<!--
+  X-Change Life Pets - Greenbank Park, and the walk that gets you there.
+
+  The park is a daytime activity rather than a mall place, because it is a destination
+  for the whole slot. It is built the way the beach and the gym are built: set
+  $location_params and call "location event", and the entire base encounter pipeline
+  comes with it. Catcalls, propositions, overheard comments, the soreness check, the
+  spike checks and the hot-jogger slot are all free.
+
+  $registry_parent is "xclp_park", so other mods can register places, activities and
+  encounters into the park exactly as they would into the mall or the beach.
+-->
+
+:: refresh possible activities [around]
+{
+  (display:_around)
+  <!-- Four other installed mods advise this same passage and the loader chains them, so
+       the constraint is one wrap per passage PER MOD, not one wrap per passage. -->
+  (display:"xclp walkable")
+  (activities:_xclp_walkable's length > 0,"Walk your pet","daytime",false,"none","🐾",false)
+  <!-- The same walk in the evening slot. Dogs need going out after dark whether or not
+       the player had a free afternoon, and an owner who spent the day at work otherwise
+       has no window at all. Separate label because the two are separate slots and base
+       keys an activity by its name. -->
+  (activities:_xclp_walkable's length > 0,"Evening walk","evening",false,"none","🌙",false)
+}
+
+
+:: Evening walk
+{
+  <!-- Same walk, evening slot. -->
+  (set:$xclp_park_night to true)
+  (display:"xclp walk begin")
+}
+
+
+:: Walk your pet
+{
+  <!-- Each entry point states the time of day itself rather than inferring it from
+       $current_activity, which base sets on its own schedule and is not reliable this
+       early. A player who walked last night and then walks this afternoon must not get
+       the night photographs. -->
+  (set:$xclp_park_night to false)
+  (display:"xclp walk begin")
+}
+
+
+:: xclp walk begin
+{
+  <!-- Reached by (gt:) from "events", which tears down the character sidebar and the day
+       panel, so this has to rebuild the layout itself before anything paints into it. A
+       plain (cs:) route would have inherited the previous screen; this one does not. -->
+  (set:$current_activity to "Walk your pet")
+  (display:"xclp walkable")
+  (if:_xclp_walkable's length is 0)[
+    <!-- Belt and braces: the activity is sticky, so a save that lost its last walkable
+         animal between the planner and the slot would otherwise arrive here with nobody. -->
+    (screen:"location and time",[{
+      (media:(cond:$xclp_park_night is true,"xclp/park/night/park.jpg","xclp/park/park.jpg"))
+      There is nobody to take, which you work out at the door with the lead in your hand.
+      <div class='options'>(link:"Go back in")[(display:"advance time")]</div>
+    }])
+  ](else-if:_xclp_walkable's length is 1)[
+    (set:$xclp_walking to _xclp_walkable's 1st's "id")
+    (display:"xclp park enter")
+  ](else:)[
+    (screen:"location and time",[{
+      (media:(cond:$xclp_park_night is true,"xclp/park/night/park.jpg","xclp/park/park.jpg"))
+      Two leads on the hook and only one afternoon.
+      <div class='options'>
+        (for: each _xclp_w, ..._xclp_walkable)[
+          (set:_xclp_raw to _xclp_w's "name")
+          (display:"xclp safe name")
+          (link:_xclp_safe)[
+            (set:$xclp_walking to _xclp_w's "id")
+            (display:"xclp park enter")
+          ]
+        ]
+      </div>
+    }])
+  ]
+}
+
+
+:: xclp park enter
+{
+  (set:_xclp_q_id to $xclp_walking)
+  (display:"xclp pet index")
+  (if:_xclp_pet_idx is 0)[
+    (display:"advance time")
+  ](else:)[
+    (set:$xclp_park_turns to 0)
+    (cs:"xclp park")
+  ]
+}
+
+
+:: xclp park
+{
+  (display:"xclp ensure")
+  (set:$current_location to "Greenbank Park")
+  (set:$current_location_icon to 0)
+  (display:"xclp park params")
+  <!-- The base sex engines never initialise $events themselves; every scene-entry
+       passage in the game opens with this line, and an engine entered without it throws
+       the moment something tests the log. This is a scene entry, so it takes the line. -->
+  (set:$events to (a:))
+  ($play:"ambience","beach ambience")
+  (screen:[],[{
+    |image>[(media:(cond:$xclp_park_night is true,"xclp/park/night/park.jpg","xclp/park/park.jpg"))]
+    (display:"location event")
+  }])
+}
+
+
+:: xclp park params
+{
+  <!-- Copied from the beach's shape, which is the closest base analogue: outdoors,
+       crowded, mildly sleazy, with somewhere out of sight for anything that starts. -->
+  (set:$location_name to "Greenbank Park")
+  <!-- After dark the park is the same place with the lights on the path and nobody much
+       about, so every picture takes its night variant and the jogger encounter is left
+       out entirely: the running club is not out at eleven, and a photograph of somebody
+       in bright sunshine in the middle of an evening walk is worse than no encounter. -->
+  (set:_xclp_pk to (cond:$xclp_park_night is true,"xclp/park/night/","xclp/park/"))
+  (set:$location_params to (dm:
+    "name","Greenbank Park",
+    "location pic",_xclp_pk + "park.jpg",
+    "crowded","yes",
+    "sleaze",1,
+    "change clothes","false",
+    "intro passage","xclp park intro",
+    "options passage","xclp park options",
+    "location refresh","location and time and inventory",
+    "registry parent","xclp_park",
+    "tags",(a:"clean","outdoors","park"),
+    "ambience","beach ambience",
+    "changing location name","the changing room by the tennis courts",
+    "changing location pic",_xclp_pk + "pavilion.jpg",
+    "bj location passage","xclp park bj spot",
+    "bj location name","the trees behind the bandstand",
+    "bj location pic",_xclp_pk + "trees.jpg",
+    "sex location passage","xclp park sex spot",
+    "sex location name","the trees behind the bandstand",
+    "sex location pic",_xclp_pk + "trees.jpg",
+    "pause screen option","The pavilion",
+    "home","xclp park",
+    "home option","Back to the path"
+  ))
+
+  <!-- The jogger is daylight only: the running club is not out at eleven, and a
+       photograph of somebody in bright sunshine mid evening-walk is worse than no
+       encounter at all. 1.1.0 suppressed her by setting these two keys to "", which
+       did nothing, because base gates on the KEY EXISTING:
+
+         $location_params contains "girl passage" ... (display:$location_params's "girl passage")
+
+       so the gate passed and base displayed the empty string. That crashed the night
+       park with 'I can't (display:) the passage ""' and left the screen with no
+       options on it. Reported from play on 1.1.1. The key has to be ABSENT, not empty,
+       and a datamap cannot be subtracted from, so it is added rather than removed. -->
+  (unless:$xclp_park_night is true)[
+    (set:$location_params to it + (dm:
+      "girl passage","xclp park generate girl",
+      "girl portrait passage","xclp park generate girl portrait"
+    ))
+  ]
+}
+
+
+<!--
+  The two private spots.
+
+  These were ONE passage that did nothing but show a photograph, on the belief that the
+  location name and picture were all a mod had to supply and the engine owned the rest.
+  That was wrong, and it softlocked anybody who took somebody into the trees: base's own
+  beach and gym equivalents set the furniture nouns the prose reads, build $scene, and
+  call the scene initialiser. Without those the engine is entered uninitialised and the
+  screen arrives with nothing on it.
+
+  Modelled on "beach visitor center" (blowjob) and "beach sex area" (sex), which are the
+  two shapes base uses, with park nouns in place of the visitor centre's.
+-->
+
+:: xclp park bj spot
+{
+  (set:$location_img to (cond:$xclp_park_night is true,"xclp/park/night/trees.jpg","xclp/park/trees.jpg"))
+  (pic:$location_img)
+}[(twirl:
+  "The two of you cut behind the bandstand, where the path bends away and the hedge is high enough that nobody on it can see in.",
+  "He leads you off the path into the trees behind the bandstand. It is not as private as it looks from out there, which is most of the appeal.",
+  "You slip through the gap in the hedge behind the bandstand. Somebody has been here before you: there is a bench with its slats gone soft."
+)(nl:2)(twirl:
+  "It smells of cut grass and warm brick. ","It is cooler in under the trees. ","The traffic noise drops away to almost nothing. "
+)and (npc:"name") glances back at the path once, then decides he does not care. (twirl:"Hopefully nobody walks the dog this way.","Hopefully nobody comes round the bend.","Hopefully nobody is watching from the bandstand.")(nl:2)(display:"proposition bj")]<text|
+{
+  (set:$kneel_desc to (twirl:
+    "The grass is dry and prickly under your knees and you can see a strip of the path through the hedge from down here.",
+    "Down on the grass you get a very good view of the underside of the bandstand and not much else.",
+    "You kneel on the flattened patch somebody else made, which is its own kind of information."
+  ))
+  <!-- Outdoors and near a public path, so higher than the visitor centre's 15. #balance -->
+  (set:$blowjob's "interrupt chance" to 18)
+  (set:$scene to (dm:"events",(a:"begin","begin")))
+  (set:$interrupt_warn to (twirl:
+    "A dog barks somewhere close and does not stop.",
+    "You hear footsteps on the gravel the other side of the hedge.",
+    "Somebody laughs, and it is not far enough away."
+  ))
+  (set:$interrupt to (twirl:
+    "Too late, you hear the gravel right behind you.",
+    "Too late, somebody comes round the end of the hedge.",
+    "Too late, a jogger takes the shortcut through the gap."
+  ) + " " + (twirl:
+    "You have been seen.",
+    "Somebody is standing there with a lead in one hand, frozen.",
+    "Somebody is standing there, taking in exactly what is happening in a public park."
+  ))
+}
+
+
+:: xclp park sex spot
+{
+  (masteraudio:"stopall")
+  <!-- The nouns the sex prose reads. Base sets these per location and the text uses them
+       verbatim: leaving them at their previous values narrates a beach visitor centre in
+       the middle of a park. -->
+  (set:$room to "clearing")
+  (set:$couch to "bench")
+  (set:$wall to "tree")
+  (set:$floor to "grass")
+  (set:$desk to "bandstand rail")
+  <!-- Outdoors, so the base 7 goes up. #balance -->
+  (set:$scene to (dm:"events",(a:"begin"),"status","foreplay","interrupt chance",10))
+  (set:$location_img to (cond:$xclp_park_night is true,"xclp/park/night/trees.jpg","xclp/park/trees.jpg"))
+  [(pic:$location_img)]<image|
+}[(twirl:
+  "You go through the gap in the hedge behind the bandstand, into the trees, where the path cannot see you and you cannot see the path.",
+  "He takes you off into the trees behind the bandstand. The grass back here has not been cut in a while and there is a bench nobody maintains.",
+  "The two of you get in among the trees behind the bandstand, far enough that the noise from the path arrives late."
+)(nl:2)(twirl:
+  "It is cooler under the branches, ","It smells of cut grass and warm brick back here, ","The light comes through in pieces, "
+)and (display:"npc pronoun") backs you towards the bench. (twirl:"Hopefully nobody walks a dog this way.","Hopefully nobody comes through the gap.","Hopefully the bandstand stays empty.")(nl:2)]<text|(display:"sex transactional initialize")
+{
+  (set:$interrupt_warn to (twirl:
+    "A dog barks somewhere close and does not stop.",
+    "You hear footsteps on the gravel the other side of the hedge.",
+    "Somebody laughs, and it is not far enough away."
+  ))
+  (set:$interrupt to (twirl:
+    "Too late, you hear the gravel right behind you.",
+    "Too late, somebody comes round the end of the hedge.",
+    "Too late, a jogger takes the shortcut through the gap."
+  ) + " " + (twirl:
+    "You have been seen.",
+    "Somebody is standing there with a lead in one hand, frozen.",
+    "Somebody is standing there, taking in exactly what is happening in a public park."
+  ))
+  ($play:"ambience","beach ambience")
+}
+
+
+:: xclp park intro
+{
+  (set:_xclp_q_id to $xclp_walking)
+  (display:"xclp pet index")
+  (if:_xclp_pet_idx > 0)[
+    (set:_xclp_wp to $xclp_state's "pets"'s (_xclp_pet_idx))
+    (set:_xclp_raw to _xclp_wp's "name")
+    (display:"xclp safe name")
+    (set:_xclp_pro_sex to _xclp_wp's "sex")
+    (display:"xclp pronouns")
+    (if:_xclp_wp's "species" is "dog")[
+      (twirl:
+        "(print:_xclp_safe) knows where you are going from the moment the lead comes off the hook, and spends the whole walk down pulling like a tugboat.",
+        "It is four streets to the gate and (print:_xclp_she) does not walk a single one of them at your pace.",
+        "The lead goes on, and the rest of the journey happens at whatever speed (print:_xclp_she) has decided on."
+      )
+    ](else:)[
+      (twirl:
+        "The harness took eleven minutes and a small amount of bargaining. (print:(upperfirst:_xclp_she)) walks like it is an insult, which it is.",
+        "(print:(upperfirst:_xclp_she)) rides most of the way in your arms and gets down at the gate, on (print:_xclp_hers) own terms, in (print:_xclp_hers) own time."
+      )
+    ]
+    (nl:2)
+  ]
+  (twirl:
+    "Greenbank is the long thin one along the river, with the tarmac path down the middle and everybody in Summer City on it at four in the afternoon.",
+    "There is a bandstand nobody has played in for years, a rose garden gone to seed, and a mile of path with joggers on it.",
+    "The gates are propped open and the path runs the length of the river, past the tennis courts and the bandstand and the bins that are always full."
+  )
+}
+
+
+:: xclp park options
+{
+  <div class='options'>
+    |choices>[
+      (set:_xclp_q_id to $xclp_walking)
+      (display:"xclp pet index")
+      (if:_xclp_pet_idx > 0)[
+        (set:_xclp_wp to $xclp_state's "pets"'s (_xclp_pet_idx))
+        (set:_xclp_raw to _xclp_wp's "name")
+        (display:"xclp safe name")
+        (show_tooltip:[(link:(twirl:"Walk on","Keep going","Follow the path","Carry on down the path"))[
+          (set:$xclp_park_turns to it + 1)
+          (display:"location event refresh")
+        ]],[Another stretch of the path. The longer you are out, the more it is worth.])
+        (if:_xclp_wp's "species" is "dog")[
+          (link:"Throw the ball for " + _xclp_safe)[
+            (set:$xclp_park_turns to it + 1)
+            (cs:"xclp park ball")
+          ]
+        ]
+      ]
+      <!-- No joggers after dark, so no manual look either. -->
+      (unless:$xclp_park_night is true or $time_events contains "seen girl")[
+        (link:"Look around")[(display:"xclp park generate girl")]
+      ]
+      ($passage_tags:"xclp_park_options")
+      (set:$registry_parent to "xclp_park")
+      (display:"registered location options")
+      (link:"Head home")[(cs:"xclp park leave")]
+    ]
+  </div>
+}
+
+
+:: xclp park ball
+{
+  (set:_xclp_q_id to $xclp_walking)
+  (display:"xclp pet index")
+  (if:_xclp_pet_idx is 0)[
+    (cs:"xclp park")
+  ](else:)[
+    (set:_xclp_wp to $xclp_state's "pets"'s (_xclp_pet_idx))
+    (set:_xclp_raw to _xclp_wp's "name")
+    (display:"xclp safe name")
+    (set:_xclp_pro_sex to _xclp_wp's "sex")
+    (display:"xclp pronouns")
+    (screen:"location and time",[{
+      (media:_xclp_wp's "art" + "/happy.jpg","left","border xclp-pic")
+      (twirl:
+        "The ball goes about forty yards and (print:_xclp_she) is under it before it lands. Bringing it back is a separate negotiation.",
+        "Three throws in, a spaniel joins in uninvited and the two of them work out a system that does not involve you at all.",
+        "(print:(upperfirst:_xclp_she)) drops it at your feet, backs up two steps, and stares at the ball with the intensity of somebody defusing it."
+      )
+      (nl:2)
+      <div class='options'>(link:"Back to the path")[(cs:"xclp park")]</div>
+    }])
+  ]
+}
+
+
+:: xclp park generate girl
+{
+  <!-- (random_girl:) throws on an unknown pool: "park" is not a template set and it does
+       NOT fall back. Measured in the running game before this shipped. "gym" is the right
+       pool anyway, because it dresses them for running. -->
+  (set:$girl to (random_girl:"gym"))
+  (display:"random girl generate traits")
+  (display:"xclp park jogger skin")
+  (replace:?image)[(media:$girl's "image")]
+  (set:$time_events to $time_events + (a:"seen girl"))
+  (replace:?text)[
+    (display:"xclp park girl description")
+    (display:$location_params's "options passage")
+    (display:$location_params's "location refresh")
+  ]
+}
+
+
+:: xclp park generate girl portrait
+{
+  (set:$girl to (random_girl:"gym","interactive:true"))
+  (display:"random girl generate traits")
+  (display:"npc screen update location")
+}
+
+
+:: xclp park girl description
+{
+  (display:"scene load girl details")
+  <!-- "the dog" was hardcoded here and the picker made it visible immediately: walking a
+       cat produced "makes a fuss of the dog". The animal on the end of the lead is whatever
+       you picked, so the noun comes from the record. -->
+  (display:"xclp park walker")
+  (set:_xclp_beast to (cond:
+    _xclp_walker_species is "cat","the cat",
+    _xclp_walker_species is "dog","the dog",
+    "the animal"
+  ))
+  (twirl:
+    "A jogger comes past on the other side of the path, and (print:_xclp_beast) watches her the whole way like a radar dish.",
+    "There is a girl doing something complicated with a resistance band against the bandstand rail.",
+    "Somebody runs past close enough that you both step sideways, and she raises a hand in apology without breaking stride."
+  )
+  (nl:2)
+  ($girl_title:"upper") (if:(is_fem:))[
+    (twirl:"slows to make a fuss of (print:_xclp_beast), and says something nice about you that she means about (print:_xclp_beast).","glances over, smiles, and keeps running.","stops dead to ask what breed, which is how half the conversations in this park start.")
+  ](else:)[
+    (if:(get_charm:) > 5)[
+      (twirl:"slows down to say hello to (print:_xclp_beast), and takes noticeably longer over it than (print:_xclp_beast) requires.","catches your eye on the way past and does not look away first.")
+    ](else:)[
+      (twirl:"makes a fuss of (print:_xclp_beast) and does not look at you once.","runs past without registering that you exist.")
+    ]
+  ]
+  (nl:2)
+  <!-- Arousal for the ogling, which the park was simply missing.
+
+       Base grants it only on the MALE path: "beach girl description male" ends in
+       ($gain_arousal:(cond:(masc:) > 70,4,(masc:) > 50,3,2)) and the female equivalent
+       grants none. The gym's girl passage grants none at all, which is a base gap rather
+       than a design decision. Matching the beach's formula keeps the park consistent with
+       the location that most resembles it, and a jogger gets one extra point over a girl
+       on a towel, because activewear is the entire point of the setting. #balance
+
+       The rest of the pipeline already pays arousal on its own: catcalls, propositions and
+       the overheard comments all run through base and are untouched by this. -->
+  (if:(is_male:))[
+    ($gain_arousal:(cond:(masc:) > 70,5,(masc:) > 50,4,3))
+  ]
+  (display:"remember girl")
+}
+
+
+:: xclp park leave
+{
+  <!-- Everything the walk is worth is applied here, once, where the number of turns is
+       known. The BOND itself is not touched: it moves only at the day settle, which reads
+       the "walked" stamp this sets. -->
+  (set:_xclp_q_id to $xclp_walking)
+  (display:"xclp pet index")
+  (if:_xclp_pet_idx > 0)[
+    (set:_xclp_wp to $xclp_state's "pets"'s (_xclp_pet_idx))
+    (set:_xclp_wp's "walked" to $day)
+    (if:_xclp_wp's "petted today" < 1)[
+      (set:_xclp_wp's "petted today" to 1)
+    ]
+    (set:$xclp_state's "pets"'s (_xclp_pet_idx) to _xclp_wp)
+    (set:$xclp_state's "walks" to it + 1)
+    (display:"xclp achievement walked")
+    (set:_xclp_raw to _xclp_wp's "name")
+    (display:"xclp safe name")
+  ]
+  (set:$current_location to "Greenbank Park")
+  (screen:"location and time",[{
+    (media:(cond:$xclp_park_night is true,"xclp/park/night/park.jpg","xclp/park/park.jpg"))
+    (display:"xclp park leave text")
+    (display:"xclp park fitness")
+    <div class='options'>(link:"Home")[(display:"advance time")]</div>
+  }])
+}
+
+
+:: xclp park leave text
+{
+  (if:$xclp_park_turns >= 4)[
+    (twirl:
+      "You do the whole length twice and come back along the river, and by the gate you are both walking at the same speed for the first time all afternoon.",
+      "It gets dark earlier than you expected. The walk home is slow and neither of you minds."
+    )
+  ](else-if:$xclp_park_turns >= 2)[
+    (twirl:
+      "A decent hour of it, and a decent tired at the end.",
+      "Twice down the path and back, which is enough to have been worth changing your shoes for."
+    )
+  ](else:)[
+    (twirl:
+      "Barely round the block, really, but it is more than yesterday.",
+      "A short one. You tell yourself it counts, and it does, a bit."
+    )
+  ]
+  (nl:2)
+}
+
+
+:: xclp park fitness
+{
+  <!-- Scaled by how long you stayed out. #balance -->
+  (set:$gain_base to (min:12,2 + ($xclp_park_turns * 2)))
+  (set:$stat_change_reasons to it + (dm:"fitness",(cond:
+    $xclp_park_turns >= 4,"That is further than you have walked in a while.",
+    "All those laps of the park add up."
+  )))
+  ($centered:[{(display:"fitness gain xp")}])
+}
+
+
+:: xclp park jogger skin
+{
+  <!-- The gym pool dresses a girl for running, which is why it is the pool this location
+       borrows, but its photographs are all taken INSIDE A GYM. A woman on a treadmill
+       under strip lighting, in a passage that has just described her going past you on a
+       river path, reads as a bug. This repaints the record base just handed us with one of
+       the mod's own park joggers.
+
+       Everything the template supplies that is not appearance (name, traits, personality,
+       outfit, interactivity, scene wiring) is left completely alone, so every base scene
+       this girl can walk into still works.
+
+       Run AFTER (random_girl:) and BEFORE anything displays "girl descriptions", because
+       that passage reads race and tags at description time and builds $hair and $breasts
+       from them. Both call sites do exactly that. -->
+
+  (if:(datatype:$girl) is datamap)[
+    <!-- Race first. The mod has art for four, and the gym pool also contains two indian
+         templates: rather than let those two fall through to a gym photograph, they get
+         repainted as well. Nothing downstream reads the template's original race, so this
+         is a safe field to take over. -->
+    (set:_xclp_jr to (cond:
+      (a:"white","black","asian","latin") contains $girl's "race", $girl's "race",
+      (twirl:"white","black","asian","latin")
+    ))
+    (set:_xclp_ji to (twist:1,4))
+    (set:$girl's "race" to _xclp_jr)
+
+    <!-- Hair and bust are the two things "girl descriptions" turns into prose, so the tags
+         have to agree with the photograph or the text contradicts the picture. Each look
+         index is a fixed styling in the generator, so the mapping is fixed too:
+           1 blonde ponytail   2 brown bun   3 long dark loose   4 tied back, darker
+         Look 4 is the one that varies by race, so it splits.
+         Every one of the sixteen is an athletic build, so bust is pinned rather than
+         mapped. Tags are EDITED, never replaced: the template's outfit and scene tags are
+         load bearing. -->
+    (set:_xclp_jt to $girl's "tags")
+    (if:(datatype:_xclp_jt) is not array)[(set:_xclp_jt to (a:))]
+    (set:_xclp_jstrip to (a:"blonde","brunette","brown hair","redhead","black hair",
+      "pink hair","purple hair","long hair","short hair","curly hair",
+      "huge tits","big tits","medium tits","small tits","widescreen"))
+    (set:_xclp_jkeep to (a:))
+    (if:_xclp_jt's length > 0)[
+      (for: each _xclp_jtag, ..._xclp_jt)[
+        (unless:_xclp_jstrip contains _xclp_jtag)[
+          (set:_xclp_jkeep to it + (a:_xclp_jtag))
+        ]
+      ]
+    ]
+    (set:_xclp_jhair to (cond:
+      _xclp_ji is 1, (a:"blonde"),
+      _xclp_ji is 2, (a:"brunette"),
+      _xclp_ji is 3, (a:"black hair","long hair"),
+      _xclp_jr is "white", (a:"brunette"),
+      (a:"black hair")
+    ))
+    (set:$girl's "tags" to _xclp_jkeep + _xclp_jhair + (a:"medium tits"))
+
+    <!-- The picture itself. "widescreen" was stripped above, so both the glance and the
+         gallery treat these as the tall portrait-orientation shots they are, which is the
+         same branch base takes for its own non-widescreen girls. -->
+    (set:_xclp_jstem to "xclp/park/joggers/" + _xclp_jr + " " + (text:_xclp_ji))
+    (set:$girl's "raw_image_path" to _xclp_jstem + ".jpg")
+    (set:$girl's "image" to (pic:_xclp_jstem + ".jpg","left"))
+
+    <!-- And the sidebar. "scene load girl details" copies this key onto $npc's "img", which
+         "npc screen pic" renders SQUARED, so a full body frame would crop to her midriff and
+         base's own gym portrait would put a different woman's face beside her photograph.
+         Each jogger has her own head and shoulders file, cut from her own picture and run
+         back through the same edit, so it is the same woman.
+         Base writes this one key with the "img/" prefix and raw_image_path without it. Not a
+         typo on its part, and not one here either. -->
+    (set:$girl's "portrait" to "img/" + _xclp_jstem + " portrait.jpg")
+  ]
+}

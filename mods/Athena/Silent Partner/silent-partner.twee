@@ -1,0 +1,696 @@
+:: svp refresh
+{
+  <!-- Silent Partner config + state guard. Displayed at the top of every entry point
+       (Custom-U "no init required" pattern): rebuilds config from the registry and
+       backfills state, so save migration is never an issue. MUST NEVER PRINT. -->
+
+  (unless:(datatype:$svp) is datamap)[
+    (set:$svp to (dm:"venues",(dm:),"met_sterling",false,"paid_day",0))
+  ]
+  (unless:$svp contains "venues")[(set:$svp's "venues" to (dm:))]
+  (unless:$svp contains "met_sterling")[(set:$svp's "met_sterling" to false)]
+  (unless:$svp contains "paid_day")[(set:$svp's "paid_day" to 0)]
+
+  <!-- Transient confirmation line: set by buy/divest click hooks, rendered once by
+       the next screen, then cleared. A notification macro fired before (cs:) is
+       wiped by the screen refresh before the player can see it (found in play). -->
+  (unless:(datatype:$svp_notice) is string)[(set:$svp_notice to "")]
+
+  <!-- Sleazy-lever visibility setting; restored from localStorage per the base
+       settings-button convention (hard-setting a default here would defeat it). -->
+  (unless:$svp_sleazy is a string)[
+    (set:$svp_sleazy to (get_storage:"local","svp_sleazy","Silent Partner: Sleazy Levers Shown"))
+  ]
+
+  <!-- Rebuild the venue registry from scratch each refresh: config, not save-state.
+       Other mods add venues with a passage tagged [svp_venues] that appends a row
+       to $svp_registered_venues. -->
+  (set:$svp_registered_venues to (a:))
+  ($passage_tags:"svp_venues")
+
+  (set:$svp_cfg to (dm:))
+  (set:$svp_cfg_order to (a:))
+  (for: each _row, ...$svp_registered_venues)[
+    <!-- Shape check per the design's risk log: skip malformed rows rather than
+         letting one bad registrant break the whole board. -->
+    (if:(datatype:_row) is datamap and _row contains "id" and _row contains "label" and _row contains "buyins" and _row contains "base profit")[
+      (set:_req to (safeget:_row,"requires mod","string",""))
+      (if:_req is "" or (mod:_req))[
+        (set:_rid to _row's "id")
+        (unless:$svp_cfg_order contains _rid)[
+          (set:$svp_cfg's _rid to _row)
+          (set:$svp_cfg_order to it + (a:_rid))
+        ]
+      ]
+    ]
+  ]
+
+  <!-- Per-venue state backfill. Venues from uninstalled mods keep their state row
+       (a stake survives a mod being removed and restored) but never appear on the
+       board and never pay while the mod is absent. -->
+  (for: each _id, ...$svp_cfg_order)[
+    (unless:$svp's "venues" contains _id)[
+      (set:$svp's "venues"'s _id to (dm:"stake",0,"health",50,"invested",0,"lifetime",0,"visited_day",0,"gossip",0,"event","","event_day",0,"events_done",0))
+    ]
+    <!-- Field-level backfills for rows created by older versions (deployed-mod trap:
+         the row exists on old saves, so the creation guard above never runs). -->
+    (unless:$svp's "venues"'s _id contains "visited_day")[(set:$svp's "venues"'s _id's "visited_day" to 0)]
+    (unless:$svp's "venues"'s _id contains "gossip")[(set:$svp's "venues"'s _id's "gossip" to 0)]
+    (unless:$svp's "venues"'s _id contains "event")[(set:$svp's "venues"'s _id's "event" to "")]
+    (unless:$svp's "venues"'s _id contains "event_day")[(set:$svp's "venues"'s _id's "event_day" to 0)]
+    (unless:$svp's "venues"'s _id contains "events_done")[(set:$svp's "venues"'s _id's "events_done" to 0)]
+    (unless:$svp's "venues"'s _id contains "perk_day")[(set:$svp's "venues"'s _id's "perk_day" to 0)]
+  ]
+
+  <!-- Meridian Capital arc state + the event bank (config, rebuilt every refresh). -->
+  (unless:$svp contains "meridian")[
+    (set:$svp's "meridian" to (dm:"stage","dormant","target","","beaten",(a:),"lost",(a:),"complete",false))
+  ]
+  (display:"svp events config")
+}
+
+
+:: svp pelican trust option [pelican_trust_options]
+{
+  (display:"svp refresh")
+  (if:$svp's "met_sterling" is true)[
+    (link:"📈 See Sterling Vance at the corner desk")[(cs:"svp broker")]
+  ](else:)[
+    (link:"📈 Approach the man at the corner desk")[(cs:"svp broker")]
+  ]
+}
+
+
+:: svp broker
+(screen:"location and time", [{
+  (display:"svp refresh")
+  (set:_tiernames to (a:"Silent Partner (12%)","Serious Money (28%)","Majority Holder (51%)"))
+
+  (unless:$svp's "met_sterling" is true)[
+    (set:$svp's "met_sterling" to true)
+    (pic:"npc/svp/sterling_normal.jpg","right")
+    The corner desk at Pelican Trust doesn't match the rest of the bank. Better lamp, heavier nameplate, a chair angled to catch you on your way past. The man behind it wears a suit the color of wet sand and a smile that arrives half a second before he does.
+    (nl:2)
+    "Sterling Vance. Private placements." He doesn't offer a hand, he offers the chair. "Here's the thing about Summer City. Everybody in this town is selling something. Coffee, haircuts, videotapes, beer. Cash businesses, every one of them, and every one of them allergic to paperwork. You know what none of them have? Capital. Except the capital I bring."
+    (nl:2)
+    He slides a single laminated page across the desk. It's a list of places you know. "I broker positions. Quiet ones. You buy a piece of the business, you collect a piece of the take, every Sunday, straight to your account. Look after the asset and the piece gets fatter. My commission is already priced in." The smile widens by exactly one tooth. "Don't worry about my commission."
+  ](else:)[
+    (pic:"npc/svp/sterling_grin.jpg","right")
+    (twirl:
+      "Sterling angles the good lamp toward you as you sit. \"The board's moving. The board is always moving.\"",
+      "\"There's my favorite kind of client,\" Sterling says, sliding the laminated page across the desk. \"The kind who comes back.\"",
+      "Sterling is mid phone call when you sit down. He hangs up on whoever it was without saying goodbye. \"Talk to me. Let's talk positions.\"")
+  ]
+  (nl:2)
+  (unless:$svp_notice is "")[
+    <mark>(print:$svp_notice)</mark>
+    (set:$svp_notice to "")
+    (nl:2)
+  ]
+  <span class='shadow'>(font-size:1.4)[The Board]</span>
+  (nl:1)
+  (set:_n to 0)(set:_weekly to 0)(set:_invested to 0)(set:_lifetime to 0)
+  (for: each _id, ...$svp_cfg_order)[
+    (set:_s to $svp's "venues"'s _id)
+    (if:_s's "stake" > 0)[
+      (set:_n to it + 1)
+      (set:_weekly to it + (svp_dividend:$svp_cfg's _id's "base profit",_s's "stake",_s's "health",(safeget:$svp_cfg's _id,"t1 cut","num",0)))
+      (set:_invested to it + _s's "invested")
+      (set:_lifetime to it + _s's "lifetime")
+    ]
+  ]
+  (if:_n > 0)[
+    <span class='shadow'>(font-size:0.9)[Your portfolio: (print:_n) (cond:_n is 1,"position","positions") held. Invested to date: (currency:_invested). Collected to date: (currency:_lifetime). Next Sunday pays about <mark>(currency:_weekly)</mark>.]</span>
+    (nl:1)
+  ](else:)[
+    <span class='shadow'>(font-size:0.9)[You hold no positions yet. Dividends pay every Sunday, scaled by each venue's condition.]</span>
+    (nl:1)
+  ]
+  <div class='options'>
+    (for: each _id, ...$svp_cfg_order)[
+      (set:_v to $svp_cfg's _id)
+      (set:_s to $svp's "venues"'s _id)
+      (set:_icon to (safeget:_v,"icon","string","🏪"))
+      (link:_icon + " " + _v's "label")[(set:$svp_view to _id)(cs:"svp venue")]
+      (nl:1)
+      (if:_s's "stake" is 0)[
+        <span class='shadow'>(font-size:0.85)[No position. Opening stake: (currency:_v's "buyins"'s 1)]</span>
+      ](else:)[
+        (set:_h to _s's "health")
+        <span class='shadow'>(font-size:0.85)[(print:_tiernames's (_s's "stake")). Condition: (cond:_h >= 80,"Thriving",_h >= 60,"Steady",_h >= 40,"Coasting",_h >= 20,"Slipping","Failing"). Sunday pays about (currency:(svp_dividend:_v's "base profit",_s's "stake",_h,(safeget:_v,"t1 cut","num",0))).]</span>
+        (if:_s's "event" is not "")[
+          (nl:1)
+          <mark>⚠ (print:(cond:_s's "event" is "meridian","Meridian Capital: the showdown",(safeget:(safeget:$svp_events,_s's "event","dm",(dm:)),"label","string","Trouble"))) at the venue.</mark>
+        ]
+      ]
+      (nl:1)
+    ]
+    (nl:1)
+    (link:"Back")[(cs:"Pelican Trust")]
+  </div>
+}])
+
+
+:: svp venue
+(screen:"location and time", [{
+  (display:"svp refresh")
+  (set:_id to $svp_view)
+  (set:_tiernames to (a:"Silent Partner (12%)","Serious Money (28%)","Majority Holder (51%)"))
+  (set:_v to $svp_cfg's _id)
+  (set:_s to $svp's "venues"'s _id)
+  (set:_h to _s's "health")
+  (set:_icon to (safeget:_v,"icon","string","🏪"))
+
+  <span class='shadow'>(font-size:1.4)[(print:_icon) (print:_v's "label")]</span>
+  (nl:1)
+  <span class='shadow'>(font-size:0.85)[(print:(safeget:_v,"hub label","string","Summer City"))]</span>
+  (nl:2)
+  (unless:$svp_notice is "")[
+    <mark>(print:$svp_notice)</mark>
+    (set:$svp_notice to "")
+    (nl:2)
+  ]
+  *"(print:(safeget:_v,"blurb","string","A solid asset."))"*
+  (nl:2)
+  (if:_s's "stake" is 0)[
+    You hold no position here.
+  ](else:)[
+    Your position: <mark>(print:_tiernames's (_s's "stake"))</mark>
+    (nl:1)
+    Condition: <mark>(cond:_h >= 80,"Thriving",_h >= 60,"Steady",_h >= 40,"Coasting",_h >= 20,"Slipping","Failing") ((print:_h)/100)</mark>
+    (nl:1)
+    Sunday dividend at this condition: <mark>(currency:(svp_dividend:_v's "base profit",_s's "stake",_h,(safeget:_v,"t1 cut","num",0)))</mark>
+    (nl:1)
+    Invested to date: (currency:_s's "invested"). Collected to date: (currency:_s's "lifetime").
+    (set:_perks to (safeget:_v,"perks","array",(a:)))
+    (if:_perks's length > 0)[
+      (nl:1)
+      (for: each _pi, ...(range:1,3))[
+        (if:_s's "stake" >= _pi and _perks's length >= _pi)[
+          <span class='shadow'>(font-size:0.85)[✓ (print:_perks's _pi)]</span>
+          (nl:1)
+        ]
+      ]
+    ]
+  ]
+  (nl:2)
+  <div class='options'>
+    (if:_s's "stake" < 3)[
+      (set:_price to _v's "buyins"'s (_s's "stake" + 1))
+      (set:_nextpay to (svp_dividend:_v's "base profit",_s's "stake" + 1,_h,(safeget:_v,"t1 cut","num",0)))
+      (if:_s's "stake" is 1 and _h < 40)[
+        <span class='shadow'>🔒 (print:_tiernames's 2) requires condition 40 or better. Sterling taps the file. "Show me you care about the asset first."</span>
+        (nl:1)
+      ](else-if:_s's "stake" is 2 and (_h < 60 or _s's "events_done" < 1))[
+        <span class='shadow'>🔒 (print:_tiernames's 3) requires condition 60 or better and at least one crisis weathered here. Sterling shrugs. "Majority means it's your problem when it rains. Show me you can hold an umbrella."</span>
+        (nl:1)
+      ](else-if:$character's "money" >= _price)[
+        (link:"Buy in: " + (_tiernames's (_s's "stake" + 1)) + " for " + (currency:_price))[
+          (set:_bid to $svp_view)
+          (set:_bs to $svp's "venues"'s _bid's "stake")
+          (set:_bprice to $svp_cfg's _bid's "buyins"'s (_bs + 1))
+          (pay_money:_bprice)
+          (set:$svp's "venues"'s _bid's "stake" to _bs + 1)
+          (set:$svp's "venues"'s _bid's "invested" to it + _bprice)
+          (achievement:"svp_first_position")
+          (if:_bs + 1 is 3)[
+            (achievement:"svp_majority_holder")
+            (if:_bid is "svp:laundromat" and (mod:"Backpage"))[(achievement:"svp_money_laundering")]
+          ]
+          (set:_bn to 0)
+          (for: each _bi, ...$svp_cfg_order)[
+            (if:($svp's "venues"'s _bi's "stake") > 0)[(set:_bn to it + 1)]
+          ]
+          (if:_bn >= 3)[(achievement:"svp_diversified")]
+          (set:$svp_notice to "📈 Position acquired. Sterling files the paperwork somewhere paperwork is never found again.")
+          (cs:"svp venue")
+        ]
+        (nl:1)
+        <span class='shadow'>(font-size:0.85)[That tier would pay about (currency:_nextpay) each Sunday at current condition.]</span>
+      ](else:)[
+        <span class='shadow'>🔒 Next tier: (print:_tiernames's (_s's "stake" + 1)) for (currency:_price). You don't have the cash. Sterling glances at the loan desk and says nothing.</span>
+      ]
+      (nl:1)
+    ](else:)[
+      <span class='shadow'>You hold the majority. Sterling calls this one "our asset" now.</span>
+      (nl:1)
+    ]
+    (if:_s's "event" is not "" and _s's "stake" > 0)[
+      (link:"⚠ Deal with the trouble")[(set:$svp_visit_return to "svp venue")(cs:"svp event")]
+      (nl:1)
+    ](else-if:(safeget:_v,"site visit","bool",false) is true and _s's "stake" > 0)[
+      (if:_s's "visited_day" is $day)[
+        <span class='shadow'>💼 You've looked in on the place today.</span>
+        (nl:1)
+      ](else:)[
+        (link:"🔑 Pay the place a visit")[(set:$svp_visit_return to "svp venue")(cs:"svp visit")]
+        (nl:1)
+      ]
+    ]
+    (if:_s's "stake" > 0)[
+      (link:"Divest: sell the whole position")[(cs:"svp divest")]
+      (nl:1)
+    ]
+    (link:"Back to the board")[(cs:"svp broker")]
+  </div>
+}])
+
+
+:: svp divest
+(screen:"location and time", [{
+  (display:"svp refresh")
+  (set:_id to $svp_view)
+  (set:_v to $svp_cfg's _id)
+  (set:_s to $svp's "venues"'s _id)
+  (set:_sale to (round:(_s's "invested") * (0.4 + ((_s's "health" / 100) * 0.8))))
+
+  <span class='shadow'>(font-size:1.4)[Divest: (print:_v's "label")]</span>
+  (nl:2)
+  Sterling buys positions back at a price scaled to the asset's condition. "Nothing personal," he says, uncapping a pen. "A healthy asset resells itself. A shabby one, I have to carry."
+  (nl:2)
+  You have (currency:_s's "invested") in this position. He is offering <mark>(currency:_sale)</mark> for all of it, today, in cash.
+  (nl:2)
+  <div class='options'>
+    (link:"Sell the whole position for " + (currency:_sale))[
+      (set:_did to $svp_view)
+      (set:_ds to $svp's "venues"'s _did)
+      (set:_dsale to (round:(_ds's "invested") * (0.4 + ((_ds's "health" / 100) * 0.8))))
+      (gain_money:_dsale)
+      (if:_dsale > (_ds's "invested"))[(achievement:"svp_liquidity_event")]
+      (set:$svp's "venues"'s _did's "stake" to 0)
+      (set:$svp's "venues"'s _did's "invested" to 0)
+      (set:$svp_notice to "💼 Position sold for " + (currency:_dsale) + ".")
+      (cs:"svp broker")
+    ]
+    (nl:1)
+    (link:"Keep the position")[(cs:"svp venue")]
+  </div>
+}])
+
+
+:: svp daily [daily]
+{
+  <!-- Pure logic: the daily tag fires inside the morning activities screen, so this
+       passage must never print. Dividends pay Sunday morning; the base game has no
+       weekly tag. Feedback is the money HUD animation plus the status tooltip. -->
+  (display:"svp refresh")
+  (if:$day_of_week is "Sunday" and $svp's "paid_day" is not $day)[
+    (set:$svp's "paid_day" to $day)
+      (set:_total to 0)
+    (for: each _id, ...$svp_cfg_order)[
+      (set:_s to $svp's "venues"'s _id)
+      (if:_s's "stake" > 0)[
+        (set:_amt to (svp_dividend:$svp_cfg's _id's "base profit",_s's "stake",_s's "health",(safeget:$svp_cfg's _id,"t1 cut","num",0)))
+        <!-- Laundromat majority perk: the lost and found turns up cash extras, and
+             sometimes clothes in whatever size the player currently is (the picker
+             scopes to the current body, same as the base NPC gift system). -->
+        (if:_s's "stake" is 3 and _id is "svp:laundromat")[
+          (set:_amt to it + (random:10,80))
+          (if:(random:1,3) is 1 and (datatype:$outfit_inventory) is array)[
+            (set:_lf to (svp_lost_and_found_outfit:))
+            (unless:_lf is "none")[
+              (unless:$outfit_inventory contains _lf)[(set:$outfit_inventory to it + (a:_lf))]
+              (display:"refresh purchasable outfits")
+              (set:$svp_notice to "🧺 The Laundromat lost and found turned up something in your size. It's hanging in your wardrobe.")
+            ]
+          ]
+        ]
+        (set:_total to it + _amt)
+        (set:$svp's "venues"'s _id's "lifetime" to it + _amt)
+      ]
+    ]
+    (if:_total > 0)[(gain_money:_total)]
+    <!-- The rest of the Sunday state pass (neglect, drift, Meridian, event rolls)
+         lives in sp-events.twee. Runs inside this once-per-Sunday guard. -->
+    (display:"svp sunday events")
+  ]
+}
+
+
+:: svp status icon [mod_status]
+{
+  (display:"svp refresh")
+  (set:_n to 0)(set:_weekly to 0)(set:_pending to 0)
+  (for: each _id, ...$svp_cfg_order)[
+    (set:_s to $svp's "venues"'s _id)
+    (if:_s's "stake" > 0)[
+      (set:_n to it + 1)
+      (set:_weekly to it + (svp_dividend:$svp_cfg's _id's "base profit",_s's "stake",_s's "health",(safeget:$svp_cfg's _id,"t1 cut","num",0)))
+      (if:_s's "event" is not "")[(set:_pending to it + 1)]
+    ]
+  ]
+  (if:_n > 0)[
+    (print:" ")
+    (show_tooltip:[(cond:_pending > 0,"⚠💼","💼")],[<b>Silent Partner</b>(nl:1)(print:_n) (cond:_n is 1,"position","positions") held(nl:1)Sunday dividend: about (currency:_weekly)(if:_pending > 0)[(nl:1)⚠ (print:_pending) (cond:_pending is 1,"venue needs","venues need") your attention]])
+  ]
+}
+
+
+:: svp visit link
+{
+  <!-- Shared entry link. Callers set _svp_vid (venue id) and _svp_ret (return
+       passage) before displaying this. Renders only when the venue is staked. -->
+  (display:"svp refresh")
+  (if:$svp_cfg_order contains _svp_vid)[
+    (set:_vs to $svp's "venues"'s _svp_vid)
+    (if:_vs's "stake" > 0)[
+      (if:_vs's "event" is not "")[
+        (link:"⚠ Trouble at the place")[(set:$svp_view to _svp_vid)(set:$svp_visit_return to _svp_ret)(cs:"svp event")]
+      ](else-if:_vs's "visited_day" is $day)[
+        <span class='shadow'>💼 You've already checked on the place today.</span>
+        (nl:1)
+      ](else:)[
+        (link:"💼 Check on the place")[(set:$svp_view to _svp_vid)(set:$svp_visit_return to _svp_ret)(cs:"svp visit")]
+      ]
+    ]
+  ]
+}
+
+
+:: svp visit option jitters [jitters_options]
+{(set:_svp_vid to "svp:jitters")(set:_svp_ret to "jitters")(display:"svp visit link")(display:"svp jitters perks")}
+
+
+:: svp jitters perks
+{
+  <!-- Tier perks at Jitters: owner's coffee (T1+) and the signature drink (T3).
+       The coffee link reuses the base cafe flow, skipping only the payment. -->
+  (if:$svp_cfg_order contains "svp:jitters")[
+    (set:_js to $svp's "venues"'s "svp:jitters")
+    (if:_js's "stake" >= 1)[
+      (nl:1)
+      (link:"☕ Coffee on the owner's tab")[(cs:"cafe buy coffee")]
+    ]
+    (if:_js's "stake" is 3)[
+      (nl:1)
+      (if:_js's "perk_day" is $day)[
+        <span class='shadow'>🍸 One Majority Shareholder a day is plenty.</span>
+      ](else:)[
+        (link:"🍸 Order The Majority Shareholder")[(cs:"svp signature drink")]
+      ]
+    ]
+  ]
+}
+
+
+:: svp signature drink
+(screen:"location and time", [{
+  (display:"svp refresh")
+  <span class='shadow'>(font-size:1.4)[🍸 The Majority Shareholder]</span>
+  (nl:2)
+  (if:($svp's "venues"'s "svp:jitters"'s "perk_day") is $day)[
+    The barista catches your eye and shakes their head, kindly. One of those a day is a signature. Two is a diagnosis.
+  ](else:)[
+    (set:$svp's "venues"'s "svp:jitters"'s "perk_day" to $day)
+    The barista doesn't ask. The glass arrives layered with three kinds of espresso, a pour of something Cuban, and total professional discretion. It tastes like owning the place.
+    (nl:1)
+    (set:$gain to 1)(display:"gain action points")
+  ]
+  (nl:2)
+  <div class='options'>
+    (link:"Back")[(cs:"jitters")]
+  </div>
+}])
+
+
+:: laundromat wash [around]
+{
+  <!-- Tier-1 Laundromat perk: the owner's washes are comped. The base passage charges
+       a flat 35 at the top; we hand it straight back so the net is zero. Watch this
+       against base version bumps: if the price ever changes, this refund desyncs. -->
+  (display:"svp refresh")
+  (if:($svp_cfg_order contains "svp:laundromat") and ($svp's "venues"'s "svp:laundromat"'s "stake") > 0)[
+    <span class='shadow'>🧺 The owner doesn't pay to wash here. The charge goes back on the books.</span>
+    (nl:1)
+    (gain_money:35)
+  ]
+  (display:_around)
+}
+
+
+:: svp visit option blockbuster [blockbuster_options]
+{(set:_svp_vid to "svp:blockbuster")(set:_svp_ret to "Blockbuster")(display:"svp visit link")(display:"svp blockbuster perks")}
+
+
+:: svp blockbuster perks
+{
+  <!-- Tier-3 Blockbuster signature: the Instructional Aisle, one training tape a week. -->
+  (if:$svp_cfg_order contains "svp:blockbuster")[
+    (set:_bbs to $svp's "venues"'s "svp:blockbuster")
+    (if:_bbs's "stake" is 3)[
+      (nl:1)
+      (if:($day - (_bbs's "perk_day")) < 7 and _bbs's "perk_day" > 0)[
+        <span class='shadow'>📼 The Instructional Aisle restocks weekly. Yours is already home.</span>
+      ](else:)[
+        (link:"📼 Browse the Instructional Aisle")[(cs:"svp instructional aisle")]
+      ]
+    ]
+  ]
+}
+
+
+:: svp instructional aisle
+(screen:"location and time", [{
+  (display:"svp refresh")
+  <span class='shadow'>(font-size:1.4)[📼 The Instructional Aisle]</span>
+  (nl:2)
+  (if:($day - ($svp's "venues"'s "svp:blockbuster"'s "perk_day")) < 7 and ($svp's "venues"'s "svp:blockbuster"'s "perk_day") > 0)[
+    The aisle restocks on a weekly cycle and you have already taken this week's tape home. The clerk shrugs with genuine sympathy.
+    (nl:2)
+    <div class='options'>
+      (link:"Back")[(cs:"Blockbuster")]
+    </div>
+  ](else:)[
+    |svp_tapes>[
+      A wire rack of instructional tapes stands behind the counter, majority holders only. Three cases have been set aside with your name on a sticky note.
+      (nl:2)
+      <div class='options'>
+        (link:"📼 BUNS OF STEEL IV: The Reckoning")[
+          (set:$svp's "venues"'s "svp:blockbuster"'s "perk_day" to $day)
+          (gain_fitness:"xp",25)
+          (replace:?svp_tapes)[
+            Forty minutes with an instructor who never stops smiling and never stops lunging. You keep up with most of it and feel it in places the gym forgot existed.
+            (nl:1)
+            <mark>Fitness experience gained.</mark>
+            (nl:2)
+            <div class='options'>
+              (link:"Back")[(cs:"Blockbuster")]
+            </div>
+          ]
+        ]
+        (nl:1)
+        (link:"📼 SPEAK EASY: Charm for the Working Professional")[
+          (set:$svp's "venues"'s "svp:blockbuster"'s "perk_day" to $day)
+          (gain_charm:"xp",25)
+          (replace:?svp_tapes)[
+            A man with a tremendous mustache teaches you to repeat people's names back to them and mean it. It should not work. It works.
+            (nl:1)
+            <mark>Charm experience gained.</mark>
+            (nl:2)
+            <div class='options'>
+              (link:"Back")[(cs:"Blockbuster")]
+            </div>
+          ]
+        ]
+        (nl:1)
+        (link:"📼 THINK FAST! The Kowalski Memory Method")[
+          (set:$svp's "venues"'s "svp:blockbuster"'s "perk_day" to $day)
+          (gain_intellect:"xp",25)
+          (replace:?svp_tapes)[
+            Doctor Kowalski associates everything with a duck for reasons the tape never justifies, and yet three days later you can still recite the list backwards.
+            (nl:1)
+            <mark>Intellect experience gained.</mark>
+            (nl:2)
+            <div class='options'>
+              (link:"Back")[(cs:"Blockbuster")]
+            </div>
+          ]
+        ]
+        (nl:1)
+        (link:"Leave the rack alone")[(cs:"Blockbuster")]
+      </div>
+    ]
+  ]
+}])
+
+
+:: svp visit option salon [salon_options]
+{(set:_svp_vid to "svp:headlines")(set:_svp_ret to "Hair Salon")(display:"svp visit link")}
+
+
+:: svp visit option bar [bar_options]
+{(set:_svp_vid to "svp:broken_drum")(set:_svp_ret to "Hit the bar")(display:"svp visit link")}
+
+
+:: svp visit
+(screen:"location and time", [{
+  (display:"svp refresh")
+  (set:_id to $svp_view)
+  (set:_v to $svp_cfg's _id)
+  (set:_s to $svp's "venues"'s _id)
+  (set:_icon to (safeget:_v,"icon","string","🏪"))
+  (set:_hidden to $svp_sleazy is "Silent Partner: Sleazy Levers Hidden")
+
+  <span class='shadow'>(font-size:1.4)[(print:_icon) (print:_v's "label")]</span>
+  (nl:1)
+  <span class='shadow'>(font-size:0.85)[Management visit]</span>
+  (nl:2)
+  (if:_s's "event" is not "")[
+    Something at the place needs your attention before ordinary business can resume.
+    (nl:2)
+    <div class='options'>
+      (link:"⚠ Deal with the trouble")[(cs:"svp event")]
+      (nl:1)
+      (link:"Back")[(cs:$svp_visit_return)]
+    </div>
+  ](else-if:_s's "visited_day" is $day)[
+    You have already looked in on the place today. Running a business is also knowing when to leave it alone.
+    (nl:2)
+    <div class='options'>
+      (link:"Back")[(cs:$svp_visit_return)]
+    </div>
+  ](else:)[
+    (print:(twirl: ...(safeget:_v,"visit intro","array",(a:
+      "The place hums along, but there is always something that could run better.",
+      "Nothing is on fire. Plenty could still be improved."))))
+    (nl:2)
+    <div class='options'>
+      (set:_ccost to (safeget:_v,"clean cost","num",0))
+      (if:_ccost > 0 and $character's "money" < _ccost)[
+        <span class='shadow'>🔒 (print:(safeget:_v,"clean label","string","See to the place")). Needs (currency:_ccost).</span>
+        (nl:1)
+      ](else:)[
+        (link:(safeget:_v,"clean label","string","See to the place") + (cond:_ccost > 0," (" + (currency:_ccost) + ")",""))[
+          (set:_hid to $svp_view)
+          (set:_hv to $svp_cfg's _hid)
+          (set:_hstat to (safeget:_hv,"clean stat","string",""))
+          (set:_hcost to (safeget:_hv,"clean cost","num",0))
+          (if:_hcost > 0)[(pay_money:_hcost)]
+          (set:_hlvl to (cond:_hstat is "intellect",(get_intellect:),_hstat is "fitness",(get_fitness:),_hstat is "charm",(get_charm:),10))
+          (set:_hwin to (cond:_hstat is "",true,(random:1,100) <= (min:95,40 + 5 * _hlvl)))
+          (set:_hgain to (cond:_hwin,8,2))
+          (set:$svp's "venues"'s _hid's "health" to (min:100,(max:0,($svp's "venues"'s _hid's "health") + _hgain)))
+          (set:$svp's "venues"'s _hid's "visited_day" to $day)
+          (set:$svp_last to (dm:"venue",_hid,"success",_hwin,"dhealth",_hgain,"cash",0 - _hcost,
+            "text",(cond:_hwin,(safeget:_hv,"clean success","string","It goes well."),(safeget:_hv,"clean fail","string","It could have gone better."))))
+          (cs:"svp visit result")
+        ]
+        (nl:1)
+      ]
+      (unless:_hidden)[
+        (set:_warm to (safeget:_v,"sleazy kind","string","scene") is "warm")
+        <!-- Undosed is "none" in current base and 0 in older code paths; the loans
+             file checks both, so we do too. Never gate on (is_fem:). -->
+        (set:_dosed to $pill_taken is not 0 and $pill_taken is not "none")
+        (if:_warm or _dosed)[
+          (link:(safeget:_v,"sleazy label","string","Lend a hand"))[
+            (set:_hid to $svp_view)
+            (set:_hv to $svp_cfg's _hid)
+            (set:_htip to (safeget:_hv,"sleazy tip","num",50))
+            (set:_hwin to (random:1,100) <= (min:95,40 + 6 * (get_charm:)))
+            (if:_hwin)[
+              (gain_money:_htip)
+              (set:_hgain to 12)
+            ](else:)[
+              (set:_hgain to -4)
+              (set:$svp's "venues"'s _hid's "gossip" to it + 1)
+            ]
+            (set:$svp's "venues"'s _hid's "health" to (min:100,(max:0,($svp's "venues"'s _hid's "health") + _hgain)))
+            (set:$svp's "venues"'s _hid's "visited_day" to $day)
+            (set:$svp_last to (dm:"venue",_hid,"success",_hwin,"dhealth",_hgain,"cash",(cond:_hwin,_htip,0),
+              "text",(cond:_hwin,(safeget:_hv,"sleazy success","string","It goes very well."),(safeget:_hv,"sleazy fail","string","That could have gone better."))))
+            (cs:"svp visit result")
+          ]
+          (nl:1)
+        ](else:)[
+          <span class='shadow'>🔒 (print:(safeget:_v,"sleazy label","string","Lend a hand")). You would need to be wearing a different body for that to work.</span>
+          (nl:1)
+        ]
+      ]
+      (link:"Leave it alone")[(cs:$svp_visit_return)]
+    </div>
+  ]
+}])
+
+
+:: svp visit result
+(screen:"location and time", [{
+  (display:"svp refresh")
+  (unless:(datatype:$svp_last) is datamap)[
+    Nothing to report.
+    (nl:2)
+    <div class='options'>
+      (link:"Back")[(cs:"svp broker")]
+    </div>
+  ]
+  (if:(datatype:$svp_last) is datamap)[
+    (set:_id to $svp_last's "venue")
+    (set:_v to $svp_cfg's _id)
+    (set:_s to $svp's "venues"'s _id)
+    (set:_h to _s's "health")
+    <span class='shadow'>(font-size:1.4)[(print:(safeget:_v,"icon","string","🏪")) (print:_v's "label")]</span>
+    (nl:2)
+    (print:$svp_last's "text")
+    (nl:2)
+    (if:$svp_last's "success" is true)[<mark>The place runs better for it.</mark>](else:)[<mark>Not your finest hour.</mark>]
+    (nl:1)
+    Condition (cond:$svp_last's "dhealth" >= 0,"rises","slips") to (print:_h)/100 ((cond:_h >= 80,"Thriving",_h >= 60,"Steady",_h >= 40,"Coasting",_h >= 20,"Slipping","Failing")).
+    (nl:1)
+    (if:$svp_last's "cash" > 0)[
+      Tips and goodwill: <mark>(currency:$svp_last's "cash")</mark>
+      (nl:1)
+    ]
+    (if:$svp_last's "cash" < 0)[
+      Spent: (currency:(0 - $svp_last's "cash"))
+      (nl:1)
+    ]
+    (nl:1)
+    <div class='options'>
+      (link:"Done")[(cs:$svp_visit_return)]
+    </div>
+  ]
+}])
+
+
+:: svp mod options [mod_options]
+{
+  (unless:$svp_sleazy is a string)[
+    (set:$svp_sleazy to (get_storage:"local","svp_sleazy","Silent Partner: Sleazy Levers Shown"))
+  ]
+  (css:"color: #3cb371; font-weight: bold; padding: 2px;")[SILENT PARTNER] Settings:(nl:1)
+  (_setting_button:"$svp_sleazy",(a:
+      "Silent Partner: Sleazy Levers Shown",
+      "Silent Partner: Sleazy Levers Hidden"
+    ), "Controls whether management visits offer the flirtier option alongside the businesslike one. Hidden keeps every visit strictly professional."
+  )
+}
+
+
+:: svp computer portfolio [computer_options]
+{
+  (display:"svp refresh")
+  (set:_n to 0)
+  (for: each _id, ...$svp_cfg_order)[
+    (if:($svp's "venues"'s _id's "stake") > 0)[(set:_n to it + 1)]
+  ]
+  (if:_n > 0)[
+    (link-repeat:"💼 Portfolio")[
+      (replace:?svp_pc)[
+        (nl:1)<span class='shadow'>(font-size:0.9)[<b>Silent Partner portfolio</b>]</span>(nl:1)
+        (set:_ptotal to 0)(set:_plife to 0)
+        (for: each _id, ...$svp_cfg_order)[
+          (set:_s to $svp's "venues"'s _id)
+          (if:_s's "stake" > 0)[
+            (set:_pv to $svp_cfg's _id)
+            (set:_pamt to (svp_dividend:_pv's "base profit",_s's "stake",_s's "health",(safeget:_pv,"t1 cut","num",0)))
+            (set:_ptotal to it + _pamt)
+            (set:_plife to it + _s's "lifetime")
+            <span class='shadow'>(font-size:0.85)[(print:(safeget:_pv,"icon","string","🏪")) (print:_pv's "label"): (currency:_pamt) on Sunday]</span>(nl:1)
+          ]
+        ]
+        <span class='shadow'>(font-size:0.85)[Total: (currency:_ptotal) weekly. Collected to date: (currency:_plife).]</span>(nl:1)
+      ]
+    ]
+    (nl:1)|svp_pc>[]
+  ]
+}

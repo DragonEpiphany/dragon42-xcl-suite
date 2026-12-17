@@ -1,0 +1,206 @@
+:: frontpage intimacy notes
+{
+<!-- ═══════════════════ FRONTPAGE — intimacy progression (Phase 6.3) ═══════════════════
+     At the end of a date that went well, the partner asks to take things further, GATED BY AFFECTION
+     and escalating ONE step per date: kiss (aff >= 20) → blowjob (>= 45) → sex (>= 65). Per-partner
+     "intimacy" (0 none / 1 kiss / 2 bj / 3 sex) tracks how far you've gone. The offer is computed in
+     `frontpage date finish` into $fp_intimacy_offer and the finish screen routes to `frontpage intimacy
+     ask`. Kiss is a bespoke beat; the blowjob + sex REUSE the base engine exactly as the escort work
+     does (clone of `backpage bj start` / `backpage sex start`, rerouted to `frontpage intimacy done`),
+     with a full $npc reconstructed from `generate random guy` wearing the partner's name + face. No pay:
+     $reward is "none"; it's romance. Sequencing: intimacy is offered before the move-in ask, so sex
+     (65) naturally comes before moving in (85). -->
+}
+
+<!-- Reconstruct a full $npc for the base sex/bj engine, wearing the partner's name + face. -->
+:: frontpage intimacy npc
+{
+  <!-- Resolve the partner in play (date or resident) via $fp_date_pid so we can keep his look consistent. -->
+  (set:_bpv_ipi to 0)
+  (if:$fp_date_pid is a string and $frontpage is a datamap)[
+    (for:each _i, ...(range:1,(length of $frontpage's "partners")))[(if:$frontpage's "partners"'s (_i)'s "id" is $fp_date_pid)[(set:_bpv_ipi to _i)]]
+  ]
+  (if:_bpv_ipi > 0 and (datanames:$frontpage's "partners"'s (_bpv_ipi)) contains "appearance" and $frontpage's "partners"'s (_bpv_ipi)'s "appearance" is a datamap)[
+    <!-- Restore his stored body so he's the same man every time, not a fresh random stranger. -->
+    (set:$npc to $frontpage's "partners"'s (_bpv_ipi)'s "appearance")
+  ](else:)[
+    <!-- First encounter: generate the body PINNED to the race his dating profile rolled (the partner
+         record carries "race" from the original swipe-deck generation). Without the pin this fresh
+         roll re-decides race on its own, so with BLACKED (or any race mod) loaded a black-profiled
+         partner could freeze a white body for every scene, or the reverse. `generate black guy` and
+         $force_white_guy are BLACKED's own hooks; both uses are guarded so a loadout without BLACKED
+         behaves exactly as before. -->
+    (set:_bpv_prace to (cond:_bpv_ipi > 0 and (datanames:$frontpage's "partners"'s (_bpv_ipi)) contains "race" and $frontpage's "partners"'s (_bpv_ipi)'s "race" is a string, $frontpage's "partners"'s (_bpv_ipi)'s "race", ""))
+    (if:_bpv_prace is "black" and (exists:"generate black guy"))[
+      (display:"generate black guy")
+    ](else:)[
+      (if:_bpv_prace is not "black" and _bpv_prace is not "")[(set:$force_white_guy to true)]
+      (display:"generate random guy")
+      (set:$force_white_guy to false)
+    ]
+    <!-- Freeze this generated look onto the partner for all future scenes. -->
+    (if:_bpv_ipi > 0)[
+      (set:_bpv_ap to $frontpage's "partners"'s (_bpv_ipi))
+      (set:_bpv_ap's "appearance" to $npc)
+      (set:$frontpage's "partners"'s (_bpv_ipi) to _bpv_ap)
+    ]
+  ]
+  (if:$fp_date_name is a string and $fp_date_name is not "")[(set:$npc's "name" to $fp_date_name)]
+  (if:$fp_date_img is a string and $fp_date_img is not "")[(set:$npc's "img" to $fp_date_img)]
+}
+
+<!-- The ask, flavoured by the level on offer ($fp_intimacy_offer). -->
+:: frontpage intimacy ask
+{
+  (display:"frontpage date find")
+  (set:_bpv_lvl to (cond:$fp_intimacy_offer is a number, $fp_intimacy_offer, 0))
+  (if:_dpi is 0 or _bpv_lvl is 0)[(cs:"advance time")]
+  (unless:_dpi is 0 or _bpv_lvl is 0)[
+    (set:_bpv_name to (cond:$frontpage's "partners"'s (_dpi)'s "name" is a string, $frontpage's "partners"'s (_dpi)'s "name", "him"))
+    (display:"frontpage enter app")
+    (screen:"location and time", [{
+      [(pic:(cond:$fp_date_venue_img is a string, $fp_date_venue_img, "scenes/backpage/dates/his_place.jpg"))]<image|
+      [
+        <h3>💋 The end of the night</h3>
+        (if:_bpv_lvl is 1)[The date winds down and (print:_bpv_name) walks you to your door, hovering, hopeful. "I had a really good time tonight," he says softly, his eyes dropping to your mouth. He wants to kiss you goodnight.]
+        (else-if:_bpv_lvl is 2)[(print:_bpv_name) draws you close in the dark, his mouth at your ear. "Come here," he murmurs, hands settling low on your hips. He wants more than a kiss tonight, and he isn't hiding it.]
+        (else:)[(print:_bpv_name) kisses you slow and deep against the door, and it's clear neither of you wants the night to end here. "Stay," he breathes against your lips. "Come inside."]
+      ]<text|
+      [<div class='options'>
+        (if:_bpv_lvl is 1)[(link:"Kiss him goodnight 💋")[(cs:"frontpage intimacy kiss")]]
+        (else-if:_bpv_lvl is 2)[(link:"Take him somewhere private 👄")[(display:"frontpage intimacy npc")(cs:"frontpage bj start")]]
+        (else:)[(link:"Go inside with him 🔥")[(display:"frontpage intimacy npc")(cs:"frontpage sex start")]]
+        (link:"Not tonight")[(cs:"frontpage intimacy decline")]
+      </div>]<options|
+    }])
+  ]
+}
+
+<!-- Level 1: a bespoke goodnight kiss. -->
+:: frontpage intimacy kiss
+{
+  (display:"frontpage date find")
+  (if:_dpi > 0)[
+    (set:_bpv_p to $frontpage's "partners"'s (_dpi))
+    (set:_bpv_p's "intimacy" to (max:(cond:(datanames:_bpv_p) contains "intimacy" and _bpv_p's "intimacy" is a number, _bpv_p's "intimacy", 0), 1))
+    (set:_bpv_p's "affection" to (min:100, (cond:_bpv_p's "affection" is a number, _bpv_p's "affection", 0) + 4))
+    (set:_bpv_p's "last_seen" to $day)
+    (set:$frontpage's "partners"'s (_dpi) to _bpv_p)
+    (set:_bpv_name to _bpv_p's "name")
+  ]
+  (unless:_dpi > 0)[(set:_bpv_name to (cond:$fp_date_name is a string, $fp_date_name, "him"))]
+  (set:$fp_intimacy_offer to 0)
+  (display:"refresh stats")
+  (display:"frontpage enter app")
+  (screen:"location and time", [{
+    [(pic:(cond:$fp_date_venue_img is a string, $fp_date_venue_img, "scenes/backpage/dates/his_place.jpg"))]<image|
+    [<h3>💋 Goodnight</h3>You kiss him. It's soft, then not so soft, his hand warm at the back of your neck, and when you finally break apart you're both a little breathless and grinning like idiots.(nl:2)<small>You and (print:_bpv_name) grew closer. 💞</small>]<text|
+    [<div class='options'>(link:"Continue your day ▶")[(cs:"advance time")]</div>]<options|
+  }])
+}
+
+:: frontpage intimacy decline
+{
+  (set:$fp_intimacy_offer to 0)
+  (display:"frontpage enter app")
+  (screen:"location and time", [{
+    [(pic:(cond:$fp_date_venue_img is a string, $fp_date_venue_img, "scenes/backpage/dates/his_place.jpg"))]<image|
+    [<h3>Goodnight</h3>You tell him not tonight, and he takes it gracefully, a rueful smile and a squeeze of your hand. "Can't blame a guy for hoping," he says. "Night, gorgeous."]<text|
+    [<div class='options'>(link:"Continue your day ▶")[(cs:"advance time")]</div>]<options|
+  }])
+}
+
+<!-- ═══ Level 2 (blowjob) — clone of `backpage bj start`, rerouted to our afterglow, no pay. ═══ -->
+:: frontpage bj start
+{
+  (set:$npc_select to 0)
+  (set:$load to "normal")
+  (set:$reward to "none")
+  (set:$blowjob to (dm:
+    "result passage", "frontpage intimacy done",
+    "interrupt chance", 0,
+    "interrupt roll", (twist:1,100),
+    "interrupt passage", "frontpage intimacy done"
+  ))
+  <!-- See `backpage bj start`: the base BJ engine branches on `$events contains "..."` but
+       never initialises $events itself, and an unset global reads as the number 0, which
+       throws on `contains`. Reset it the way base scene-entry passages do. -->
+  (set:$events to (a:))
+  (cs:"blowjob transactional initialize")
+}
+
+<!-- ═══ Level 3 (sex) — clone of `backpage sex start`, afterwards → our afterglow, no pay, no catch. ═══ -->
+:: frontpage sex start
+{
+  (set:$npc_select to 0)
+  (display:"location and time")
+  (display:"npc screen update")
+  [(vid:"places/home/bedroom/bedroom 1.mp4")]<image|
+  [{
+    <!-- See `backpage bj start`: the base sex scene reads `$events contains "..."` without ever
+         initialising it, and an unset global reads as the number 0, which throws on `contains`. -->
+    (set:$events to (a:))
+    (display:"sex bedroom location initialize")
+    (display:"sex bedroom initialize")
+    <!-- His place, not the family home: re-label so X-Fans' "Your Bedroom" scene-recording and the
+         Alexia/stepdad walk-in can never fire here. -->
+    (set:$current_location to "His Bedroom")(if:$location_params is a datamap)[(set:$location_params's "name" to "His Bedroom")]
+    (set:$minigame's "afterwards" to "frontpage intimacy done")
+    (set:$room to "bedroom")
+    <!-- A great date means he's already warmed up: seed his starting satisfaction from the chemistry. -->
+    (if:$backpage_gfe_chem is a number)[(set_npc_satisfaction: (max:0, (min:10, (round:$backpage_gfe_chem / 10))))]
+    (set:$reward to "none")
+    (if:$scene is a datamap)[(set:$scene's "interrupt chance" to 0)]
+    (set:$caught_chance to 0)
+    <!-- $caught_chance/$scene's "interrupt chance" get re-raised mid-scene by the sex engine, so a one-time
+         zero doesn't hold. The real lever is $disable_caught, which both `interrupt chance increase` and
+         `noise caught bump` honour. Park it on for this scene (his home, no family), restore in intimacy done. -->
+    (set:$fp_saved_disable_caught to (cond:$disable_caught is a string, $disable_caught, "Getting Caught Disabled: False"))
+    (set:$disable_caught to "Getting Caught Disabled: True")
+    (if:$scene is a datamap)[
+      (unless:(datanames:$scene) contains "events")[(set:$scene's "events" to (a:))]
+      (set:$scene's "events" to $scene's "events" + (a:"request quieter"))
+    ]
+    (display:"display outfit")
+  }]<text|
+  ($passage_tags:"interrupt_chance")
+  [<div class='options'>(display:"sex transactional option links")</div>]<options|
+}
+
+<!-- Afterglow: reached from the bj engine (result passage) or the sex engine ("afterwards"). Tear down
+     the sex meters if it was the sex path, bank the intimacy level + affection, then a warm beat. -->
+:: frontpage intimacy done
+{
+  <!-- Restore the caught setting we parked off for the sex scene (bj path never sets it; guard on string). -->
+  (if:$fp_saved_disable_caught is a string)[(set:$disable_caught to $fp_saved_disable_caught)(set:$fp_saved_disable_caught to false)]
+  (set:_bpv_lvl to (cond:$fp_intimacy_offer is a number and $fp_intimacy_offer > 0, $fp_intimacy_offer, 2))
+  (if:_bpv_lvl >= 3)[
+    (remove_meters:"your","pleasure","stamina","control","lubrication")
+    (remove_meters:"npc")
+    (set:$character's "status" to ($core_female_status:))(display:"refresh portrait")
+  ]
+  (display:"frontpage date find")
+  (if:_dpi > 0)[
+    (set:_bpv_p to $frontpage's "partners"'s (_dpi))
+    (set:_bpv_p's "intimacy" to (max:(cond:(datanames:_bpv_p) contains "intimacy" and _bpv_p's "intimacy" is a number, _bpv_p's "intimacy", 0), _bpv_lvl))
+    (set:_bpv_p's "affection" to (min:100, (cond:_bpv_p's "affection" is a number, _bpv_p's "affection", 0) + 5))
+    (set:_bpv_p's "last_seen" to $day)
+    (set:$frontpage's "partners"'s (_dpi) to _bpv_p)
+    (set:_bpv_name to _bpv_p's "name")
+  ]
+  (unless:_dpi > 0)[(set:_bpv_name to (cond:$fp_date_name is a string, $fp_date_name, "him"))]
+  (set:$fp_intimacy_offer to 0)
+  (display:"refresh stats")
+  (display:"frontpage enter app")
+  (screen:"location and time", [{
+    [(pic:(cond:$fp_date_venue_img is a string, $fp_date_venue_img, "scenes/backpage/dates/his_place.jpg"))]<image|
+    [
+      <h3>💞 Afterwards</h3>
+      (cond:
+        _bpv_lvl >= 3, "You lie tangled together afterwards, catching your breath, his heartbeat slowing under your cheek. Whatever this is between you, it's real now.",
+        "He's boneless and grinning and full of praise, one hand lazy in your hair. You wipe your mouth, sit back, and grin right back at him.")(nl:2)
+      <small>You and (print:_bpv_name) grew a lot closer. 💞</small>
+    ]<text|
+    [<div class='options'>(link:"Continue your day ▶")[(cs:"advance time")]</div>]<options|
+  }])
+}

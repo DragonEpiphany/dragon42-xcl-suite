@@ -1,0 +1,376 @@
+:: frontpage home notes
+{
+<!-- ═══════════════════ FRONTPAGE — MOVING IN (Phase 6.6, increment 1) ═══════════════════
+     The "settle down" milestone. At the end of a successful date, once a partner is committed and
+     affection is high, he asks you to move in (frontpage movein ask, triggered from frontpage date
+     finish). Accept and your residence relocates to his place: from then on your MORNING lands at his
+     home instead of the family home. Redirect seam (validated by the 6.0 POC): a [pre_slot_check]-tagged
+     passage sets $activity_selected during `events`, which copies to $next right before (gt:$next).
+     Breakup while moved in evicts you (handled in frontpage breakup: moved_in -> residence back to home).
+     Increment 1 = ask + relocation + a his-place morning (wake + a slow morning together). The full
+     parallel home (all rooms, cooking, chores) + upgrades/redesign + the thinner-cover suspicion risk
+     land in increment 2. Art: reuses scenes/backpage/dates/his_place.jpg for every archetype for now. -->
+}
+
+<!-- Redirect the MORNING slot to his place when moved in. Sits in `events` (activities.twee): it sets
+     $activity_selected, which the very next line copies to $next before (gt:$next). $time is 1 = morning.
+     Also parks the family "away" so no stale morning-location match can leak Stepdad/Alexia into his home. -->
+:: frontpage movein redirect [pre_slot_check]
+{
+  (if:$time is 1 and $frontpage is a datamap and $frontpage's "residence" is not "home")[
+    (if:not (bp_dosed:))[
+      <!-- Off your transformation pill (it lapsed): he doses you before anything else, whatever activity you
+           picked. `frontpage morning` runs the pill supply / the ask, so route there regardless of the chosen
+           morning. (bp_dosed reads $character's "gender" directly — NOT (is_fem:), which mis-reads a
+           low-masculinity reverted male as female and used to break this.) -->
+      (set:$activity_selected to "frontpage morning")
+    ](else:)[
+      <!-- On pills: map the chosen morning to its his-place equivalent. Shower/Make breakfast/Do chores jump
+           straight to the cloned passage; everything else opens the wake-with-him screen. -->
+      (set:$activity_selected to (cond:
+        $activity_selected is "Shower", "bfh morning shower",
+        $activity_selected is "Make breakfast", "bfh morning breakfast",
+        $activity_selected is "Do chores", "bfh morning chores",
+        $activity_selected is "Workout", "Workout",
+        "frontpage morning"))
+    ]
+    (display:"bfh suppress family")
+  ]
+}
+
+<!-- Pre-sleep: shut down the family night beats (`check stepdad mad`) once you've moved out. It fires
+     before sleep, and this [nightly] hook runs earlier (at night-options render), so clearing the triggers
+     here defeats them: $request (the chores nag), "days since thanks" (the rent thank-you knock), and the
+     X-Change discovery. You've moved out — the stepdad shouldn't be knocking at night. -->
+:: frontpage nightly suppress [nightly]
+{
+  (if:$frontpage is a datamap and $frontpage's "residence" is not "home")[
+    (if:$request is "chores" or $request is "breakfast")[(set:$request to "none")]
+    (if:$stepdad is a datamap)[
+      (set:$stepdad's "days since thanks" to 0)
+      (if:(datanames:$stepdad) contains "xchange seen" and $stepdad's "xchange seen" is 0)[(set:$stepdad's "xchange seen" to 1)]
+    ]
+  ]
+}
+
+<!-- Living at his place: the family's chores/breakfast demand + roaming never follow you home. Fires
+     after the day-advance roll, so clearing $request here defeats both the sleep "do the chores" beat
+     (check stepdad mad reads $request) and the next morning's request banner.
+     Also pre-marks "stepsis morning check" in $today_events: this hook runs AFTER $today_events is cleared
+     for the new day (time.twee) but BEFORE the morning's [pre_slot_check], and the base `stepsis morning
+     checks` bails when that flag is already present — so Alexia's allowance shakedown (and every other
+     stepsis morning beat) never ambushes you at his place while you've moved out. -->
+:: frontpage away suppress [advance_day_post]
+{
+  (if:$frontpage is a datamap and $frontpage's "residence" is not "home")[
+    (if:$request is "chores" or $request is "breakfast")[(set:$request to "none")]
+    (unless:$today_events contains "stepsis morning check")[(set:$today_events to it + (a:"stepsis morning check"))]
+    (display:"bfh suppress family")
+  ]
+}
+
+<!-- ═══════════════════ Family-event suppression while moved in ═══════════════════
+     Base has three location-independent stepsis event passages, all `[pre_slot_check]` in
+     scenes.twee, each bailing when its daily flag is already in $today_events:
+       • stepsis morning checks  -> "stepsis morning check"  (allowance shakedown, club-request ask, …)
+       • stepsis evening checks  -> "stepsis evening check"  (heels advice, the outfit gift, purple engine)
+       • stepsis night checks    -> "stepsis night check"    (the thunderstorm sleepover, Friday clubbing)
+     They fire on ANY slot advance regardless of location, so once you have moved in with a partner
+     they ambush you at HIS place: Alexia turning up in his bedroom is the giveaway. The
+     `advance_day_post` suppressor above sets the MORNING flag on the day rollover, but that has timing
+     gaps (a same-day nap; the slot the pill/clone advances through) and never touched evening/night at
+     all, which is how the thunderstorm and the morning club-request both slipped out.
+
+     THE FIX. `advance_time_pre` (advance time ~528) runs before the `(display:"events")` (~660) that
+     fires all three, and base hooks run before mod hooks in load order, so setting all three daily
+     flags here — on every slot advance while moved in — blocks every stepsis beat wholesale. The flags
+     live on $today_events, which the day rollover clears on its own, so nothing needs restoring.
+     (Stepdad has no [pre_slot_check]; his one night beat is handled by the [nightly] hook above.) -->
+:: frontpage away suppress night [advance_time_pre]
+{
+  (if:$frontpage is a datamap and $frontpage's "residence" is not "home")[
+    (unless:$today_events contains "stepsis morning check")[(set:$today_events to it + (a:"stepsis morning check"))]
+    (unless:$today_events contains "stepsis evening check")[(set:$today_events to it + (a:"stepsis evening check"))]
+    (unless:$today_events contains "stepsis night check")[(set:$today_events to it + (a:"stepsis night check"))]
+    <!-- Stepdad's "days since thanks" keeps climbing after you move out (base increments it on the day
+         rollover with no residence check), and `check stepdad mad` fires from `sleep begin` on EVERY sleep,
+         not just the base night-options screen the [nightly] reset rides on. So once it crosses 15 he knocks
+         at the partner's door to thank you for the rent. Zero it here, on every advance while moved in, so it
+         can never trip. Residence-gated; it re-increments naturally once you move back home. -->
+    (if:$stepdad is a datamap and (datanames:$stepdad) contains "days since thanks")[(set:$stepdad's "days since thanks" to 0)]
+  ]
+  <!-- Legacy cleanup: an earlier build blocked only the thunder event by injecting the persistent
+       "stepsis sleepover" flag onto $stepsis's "events". The daily night-check flag above supersedes
+       that, so undo any such injection once you are home again (only if WE set it). Harmless for saves
+       that never had it. -->
+  (if:(not ($frontpage is a datamap and $frontpage's "residence" is not "home")) and $fp_stepsis_thunder_blocked is true and $stepsis is a datamap)[
+    (set:$stepsis's "events" to it - (a:"stepsis sleepover"))
+    (set:$fp_stepsis_thunder_blocked to false)
+  ]
+}
+
+<!-- ═══════════════════ Secretary shift end while moved in ═══════════════════
+     WRAPS the base `secretary work finished` (a 3-line router). The base shift-end hard-navigates to
+     `secretary go home`, which sets $current_location to "Your Bedroom" and plays the family-home
+     stepdad/Alexia beats, dumping a moved-in player back at the family house. The morning/night relocation
+     hooks never fire here because the shift ends mid-day via a scripted (gt:), not a slot advance. So we
+     intercept at this single choke point: moved in -> a short his-place return; otherwise hand back.
+
+     [around], NEVER a plain overwrite. On the desktop launcher an untagged overwrite REPLACES any other
+     mod's advice on the same name (the Rust merge does `passages[i] = replacement`, and there is a golden
+     test asserting "final overwrite wins"); the displaced -aop- copy is orphaned with zero references.
+     As an overwrite this passage silently deleted BLACKED's wrapper, which is the only thing that clears
+     its $force_white_guy latch at shift end. The latch then stranded true forever and every random guy in
+     the game fell back to base generation: no BLACKED NPCs, no error, save-persistent. The old JS Mod
+     Loader redirects an overwrite onto the displaced original instead, so the bug was invisible in dev.
+     Reported by Chloe (BLACKED) via Athena; root-caused from a real compiled launcher build. -->
+:: secretary work finished [around]
+{
+  <!-- Two exclusive guards rather than (if:)/(else:): house style, and no doubt about what (else:) binds to. -->
+  (set:_bpv_moved to $frontpage is a datamap and $frontpage's "residence" is not "home")
+  (if:_bpv_moved)[
+    <!-- Duplicated into this branch on purpose: it never reaches the inner passage, which is what does
+         this in the other branch. Hoisting it above the guard would run it twice. -->
+    (set:$office_events to $office_events - (a:"secretary demo","secretary demo complete"))
+    <!-- Same reasoning for BLACKED's latch. Its own wrapper on this passage does exactly
+         `(set:$force_white_guy to false)` then delegates, and this branch never delegates, so we do it
+         here. That makes the fix work in EITHER load order and needs no ordering pin in the meta:
+         a `loadMyMod` entry against BLACKED was tried and produced "circular dependency and/or load
+         order specification" on a real loadout, because half a dozen mods already order themselves
+         against BLACKED. Guarded on BLACKED being installed, like the other use in
+         frontpage-intimacy.twee. -->
+    (if:(exists:"generate black guy"))[(set:$force_white_guy to false)]
+    (gt:"frontpage secretary go home")
+  ]
+  (unless:_bpv_moved)[(display:_around)]
+}
+
+<!-- The his-place version of `secretary go home`: keeps the two load-bearing base steps (wrap up a pending
+     demo so state doesn't dangle; expire the SECRET-ary temp pill; advance time) but lands at the partner's
+     place instead of the family bedroom. `temp pill expires` is guarded on actually being on a temp pill, so
+     a woman working the shift on her partner's long pill is not wrongly reverted. -->
+:: frontpage secretary go home [fullscreen]
+{
+  (set:$today_events to it + (a:"secretary work"))
+  (display:"frontpage residence partner")
+  (set:$fp_sec_name to (cond:_ridx > 0 and ($frontpage's "partners"'s (_ridx))'s "name" is a string, ($frontpage's "partners"'s (_ridx))'s "name", "your partner"))
+  (screen:"location and time", [{
+    (if:$office_events contains "secretary demo")[(set:$in_demo to false)(display:"sales failure")(set:$office_events to $office_events - (a:"secretary demo"))]
+    (if:$global_events contains "secretary powder")[(set:$temp_pill to (dm:"id","secretary wearing off","name",$your_name))]
+    [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+    [
+      <h3>🏠 Home to (print:$fp_sec_name)'s</h3>
+      You clock off and head back to (print:$fp_sec_name)'s place, the office look already fading on the way over.(nl:2)
+      <small>You let yourself in and change out of the day.</small>
+    ]<text|
+    [<div class='options'>(link:"Continue")[
+      (if:$character's "temp pill" is "true")[(display:"temp pill expires")]
+      (display:"advance time")
+    ]</div>]<options|
+  }])
+}
+
+<!-- ═══════════════════ Partner's tidy-up request (domestic flavour) ═══════════════════
+     Some mornings the resident partner asks you to tidy up before he heads out; the ask is flavoured by
+     his archetype. Doing chores that day fulfils it for a small affection bump. Rolled once a day on the
+     morning day-screen while you live with someone. -->
+:: frontpage chore request roll [daily]
+{
+  (if:$frontpage is a datamap and $frontpage's "residence" is not "home")[
+    (set:$fp_chore_request_done to false)
+    (if:(twist:1,100) <= 35)[(set:$fp_chore_request_day to $day)](else:)[(set:$fp_chore_request_day to -1)]
+  ]
+}
+
+<!-- Prints the archetype-flavoured ask for the partner you live with. Callers guard on the active check. -->
+:: frontpage chore request text
+{(display:"frontpage residence partner")(if:_ridx > 0)[
+  (set:_bpv_p to $frontpage's "partners"'s (_ridx))
+  (set:_bpv_name to (cond:_bpv_p's "name" is a string, _bpv_p's "name", "He"))
+  (set:_bpv_arch to (cond:_bpv_p's "archetype" is a string, _bpv_p's "archetype", ""))
+  (print:(cond:
+    _bpv_arch is "gentleman", _bpv_name + " catches you before he leaves: \"Would you mind straightening up while I'm out, love? I'd be terribly grateful.\"",
+    _bpv_arch is "sugar_daddy", _bpv_name + " straightens his cuffs at the door. \"Keep the place nice for me today, hm? You know how I like to come home to it.\"",
+    _bpv_arch is "nerd", _bpv_name + " hovers on his way out, sheepish. \"Um. I know it's a big ask, but could you maybe tidy up? The place is a state and I've got a deadline...\"",
+    _bpv_arch is "chad", _bpv_name + " grabs his gym bag on the way out. \"Yo, place is trashed. Sort it while I'm lifting, yeah? Legend.\"",
+    _bpv_arch is "dom", _bpv_name + " pauses at the door, unhurried. \"The apartment will be spotless when I get back. I don't think I need to make that a question.\"",
+    _bpv_arch is "fuckboy", _bpv_name + " smirks over his shoulder as he goes. \"Babe, do me a solid and tidy up? I'll make it worth your while tonight.\"",
+    _bpv_name + " shrugs on his jacket. \"Hey, could you give the place a once-over today if you get a sec? You're the best.\""
+  ))
+]}
+
+<!-- Fulfil today's request when chores are completed: once-only, small affection bump + a thank-you. -->
+:: frontpage chore request fulfil
+{(if:$frontpage is a datamap and $frontpage's "residence" is not "home" and $fp_chore_request_day is $day and $fp_chore_request_done is false)[
+  (display:"frontpage residence partner")
+  (if:_ridx > 0)[
+    (set:$fp_chore_request_done to true)
+    (set:_bpv_p to $frontpage's "partners"'s (_ridx))
+    (set:_bpv_p's "affection" to (min:100, (cond:_bpv_p's "affection" is a number, _bpv_p's "affection", 0) + 3))
+    (set:$frontpage's "partners"'s (_ridx) to _bpv_p)
+    (display:"refresh stats")
+    ($notification_still:"You tidied up like " + (cond:_bpv_p's "name" is a string, _bpv_p's "name", "he") + " asked. He'll be happy. 💞")
+  ]
+]}
+
+<!-- The base night bedroom + day planner render the stepdad rent tracker + Alexia allowance
+     (household contributions) — family-home mechanics that don't apply once you've moved out. It's hidden
+     when moved in by a small observer in backpage.js (pure JS, so the CSS's [ ] { } don't collide with
+     Harlowe markup, and it works on every screen, not just the once-a-day [nightly] one). -->
+
+<!-- Find the partner you live with (residence = their id) into _ridx; 0 if none/invalid. -->
+:: frontpage residence partner
+{
+  (set:_ridx to 0)
+  (if:$frontpage is a datamap and $frontpage's "residence" is not "home")[
+    (for:each _i, ...(range:1,(length of $frontpage's "partners")))[
+      (if:$frontpage's "partners"'s (_i)'s "id" is $frontpage's "residence")[(set:_ridx to _i)]
+    ]
+  ]
+}
+
+<!-- The morning at his place (replaces the family-home morning while moved in). -->
+:: frontpage morning
+{
+  (set:$fp_room to "bedroom")
+  <!-- Off pills at his place? He keeps you dosed. While you're off a pill there is NO carrying on with the
+       day: the supply is the only way forward (take his pill, or refuse and he ends it). So fire it every
+       time, not once per day, until you're back on a pill. Uses (bp_dosed:) = $character's "gender", NOT
+       (is_fem:) (which mis-reads a low-masculinity reverted male as female). -->
+  (if:not (bp_dosed:))[(gt:"frontpage partner pill supply")]
+  (display:"frontpage residence partner")
+  (if:_ridx is 0)[(gt:"Free morning")]
+  (unless:_ridx is 0)[
+    (set:_bpv_p to $frontpage's "partners"'s (_ridx))
+    (set:_bpv_name to (cond:_bpv_p's "name" is a string, _bpv_p's "name", "your partner"))
+    (set:_bpv_arch to (cond:_bpv_p's "archetype" is a string, _bpv_p's "archetype", ""))
+    (set:$current_location to _bpv_name + "'s place")
+    (screen:"location and time", [{
+      [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+      [
+        (set:_bpv_place to (cond:
+          _bpv_arch is "sugar_daddy" or _bpv_arch is "gentleman", "his elegant apartment, all clean lines and good light",
+          _bpv_arch is "nerd", "his cluttered flat, all books and screens and more warmth than you expected",
+          _bpv_arch is "chad" or _bpv_arch is "dom" or _bpv_arch is "fuckboy", "his place, a big bed and a better view than the rent should allow",
+          "his place, small, but yours now too"))
+        <h3>🏠 Morning at yours &amp; (print:_bpv_name)'s</h3>
+        You wake in (print:_bpv_place). For a breath you forget where you are, then his weight shifts warm beside you and it settles: this is home now.(nl:2)
+        <small>(print:_bpv_name) is stirring beside you, the day waiting outside.</small>
+        (if:$fp_chore_request_day is $day and $fp_chore_request_done is false)[(nl:2)<div class='options'><mark>🧹 (display:"frontpage chore request text")</mark></div>]
+      ]<text|
+      [<div class='options'>
+        <!-- (No off-pills case reaches here anymore: a male player is intercepted by the pill supply at
+             the top of this passage, so the wake screen is always the female "settled in" morning.) -->
+        (link:"Curl into him a while 💋")[(cs:"frontpage morning chat")]
+        <!-- Into the cloned base-home morning (bfh): real rooms, chores, grooming, morning-time budget. -->
+        (link:"Get up and see to the day 🏠")[(cs:"bfh Free morning")]
+      </div>]<options|
+    }])
+  ]
+}
+
+<!-- A slow morning together: a small affection top-up once a day, warm domestic flavour. -->
+:: frontpage morning chat
+{
+  (display:"frontpage residence partner")
+  (if:_ridx is 0)[(cs:"advance time")]
+  (unless:_ridx is 0)[
+    (set:_bpv_p to $frontpage's "partners"'s (_ridx))
+    (set:_bpv_name to (cond:_bpv_p's "name" is a string, _bpv_p's "name", "your partner"))
+    (set:_bpv_gain to $fp_home_chat_day is not $day)
+    (if:_bpv_gain)[
+      (set:$fp_home_chat_day to $day)
+      (set:_bpv_p's "affection" to (min:100, (cond:_bpv_p's "affection" is a number, _bpv_p's "affection", 0) + 2))
+      (set:_bpv_p's "last_seen" to $day)
+      (set:$frontpage's "partners"'s (_ridx) to _bpv_p)
+      (display:"refresh stats")
+    ]
+    (set:$current_location to _bpv_name + "'s place")
+    (screen:"location and time", [{
+      [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+      [
+        <h3>💞 A slow morning</h3>
+        (print:(either:
+          "He makes coffee badly and you drink it anyway, tangled up in the sheets, in no hurry to be anywhere.",
+          "You lie there listening to him breathe and the city wake up outside, and for once nothing about your life feels like it's about to fall over.",
+          "He tells you some rambling half-remembered dream and you laugh at him, and he pulls you closer, and the morning stretches out warm and slow.",
+          "Domestic and unglamorous and completely yours: shared toothpaste, his shirt on your shoulders, a kiss that tastes of sleep."
+        ))(nl:2)
+        (if:_bpv_gain)[<small>The ordinary closeness of it settles something in you both. 💞</small>](else:)[<small>You've already had your slow morning together today. Time to get moving.</small>]
+      ]<text|
+      [<div class='options'>(link:"Get up and start your day ▶")[(cs:"advance time")]</div>]<options|
+    }])
+  ]
+}
+
+<!-- The ask. Triggered from frontpage date finish (or the relationships "move in" link). Reads the
+     partner off $fp_date_pid via `frontpage date find`. -->
+:: frontpage movein ask
+{
+  (display:"frontpage date find")
+  (if:_dpi is 0)[(cs:"advance time")]
+  (unless:_dpi is 0)[
+    (set:_bpv_p to $frontpage's "partners"'s (_dpi))
+    (set:_bpv_name to (cond:_bpv_p's "name" is a string, _bpv_p's "name", "your partner"))
+    (set:_bpv_arch to (cond:_bpv_p's "archetype" is a string, _bpv_p's "archetype", ""))
+    (set:$current_location to _bpv_name + "'s place")
+    (screen:"location and time", [{
+      [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+      [
+        <h3>🏠 "Move in with me"</h3>
+        (if:_bpv_arch is "gentleman" or _bpv_arch is "sugar_daddy")[He takes your hand, his thumb moving slow over your knuckles. "I've been thinking about this a while," he says. "I don't want us in pieces, a night here, a night there. Move in with me. Let me give you a home worth coming back to."]
+        (else-if:_bpv_arch is "nerd")[He's gone pink before he's even started. "So, um, statistically we spend most nights together anyway, so it's arguably more efficient if, I mean, would you, would you want to move in? With me?" He exhales. "I practised that. It went worse than practice."]
+        (else-if:_bpv_arch is "chad" or _bpv_arch is "dom")[He tips your chin up until you're looking right at him. "I'm not a patient man and I'm done pretending. You're mine, and I want you where I can wake up next to you. Move in. That's not really a question."]
+        (else:)[He fidgets, then just says it. "Come live with me. My place, our place, whatever you want to call it. I'm happier when you're around and I'm sick of watching you leave. Say yes?"](nl:2)
+        <small>Say yes and you'll live at his place, your mornings starting there. The family home becomes somewhere you visit. And if it ever ends, you're the one who has to leave.</small>
+      ]<text|
+      [<div class='options'>
+        (link:"\"Yes. Let's do it.\" 🏠")[(cs:"frontpage movein accept")]
+        (link:"\"Not yet. Give me some time.\"")[(cs:"frontpage movein decline")]
+      </div>]<options|
+    }])
+  ]
+}
+
+:: frontpage movein accept
+{
+  <!-- Living away: the family's chores/breakfast demand shouldn't follow you. -->
+  (if:$request is "chores" or $request is "breakfast")[(set:$request to "none")]
+  (display:"frontpage date find")
+  (if:_dpi > 0)[
+    (set:_bpv_p to $frontpage's "partners"'s (_dpi))
+    (set:_bpv_p's "moved_in" to true)
+    (set:_bpv_p's "last_seen" to $day)
+    (set:$frontpage's "partners"'s (_dpi) to _bpv_p)
+    (set:$frontpage's "residence" to _bpv_p's "id")
+    (set:_bpv_name to (cond:_bpv_p's "name" is a string, _bpv_p's "name", "your partner"))
+    (display:"refresh stats")
+    (set:$current_location to _bpv_name + "'s place")
+    (screen:"location and time", [{
+      [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+      [
+        <h3>🏠 Home</h3>
+        You pack the pieces of your old life into boxes and carry them across town. His place, your place now. The bed's bigger, the fridge is fuller, and when you wake tomorrow it'll be here, beside him.(nl:2)
+        <small>You've moved in with (print:_bpv_name). Your mornings start here now, and hiding your nights just got a lot harder. If it ends, so does the roof over your head.</small>
+      ]<text|
+      [<div class='options'>(link:"Settle in ▶")[(cs:"advance time")]</div>]<options|
+    }])
+  ]
+  (if:_dpi is 0)[(cs:"advance time")]
+}
+
+:: frontpage movein decline
+{
+  (display:"frontpage date find")
+  (if:_dpi > 0)[(set:_bpv_p to $frontpage's "partners"'s (_dpi))(set:_bpv_p's "movein_asked" to true)(set:$frontpage's "partners"'s (_dpi) to _bpv_p)]
+  (display:"frontpage enter app")
+  (screen:"location and time", [{
+    [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+    [
+      <h3>Not yet</h3>
+      You tell him you're not ready, not quite yet. He nods, a little disappointed but not pushy about it. "The offer stands," he says, and means it. "Whenever you want it."(nl:2)
+      <small>You can move in with him any time from your relationships, once you're ready.</small>
+    ]<text|
+    [<div class='options'>(link:"Continue ▶")[(cs:"advance time")]</div>]<options|
+  }])
+}

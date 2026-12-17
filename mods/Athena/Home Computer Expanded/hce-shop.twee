@@ -1,0 +1,262 @@
+:: hce shop notes
+<!--
+Summer City online shopping: the framework every shop site shares (DESIGN.md 4.8).
+
+  $hce_basket   (dm: shop -> (a: (dm: "kind", "id", "label", "qty", "price")))   what is in the basket per shop
+  $hce_orders   (a: (dm: "id", "shop", "items", "total", "fee", "day", "due", "status"))   every order placed
+  $hce_parcels  (a: order ids delivered since the player last saw the desktop)
+
+Money is taken at checkout. Delivery is X-Press, next morning: `hce deliveries [advance_day_post]`
+fulfils every order whose due day has come, with the same writes base's counters make, so a
+delivered item is indistinguishable from a mall purchase. Online skips the in-store scenes on purpose.
+
+Fulfilment per item kind lives in `hce deliver item` (pill, bluepill, drug, outfit, disk, card,
+accessory, scent, game, joystick, album, sc30, xcage, rental, pack, starterdeck); a kind it does not
+know falls through to every passage tagged [hce_deliver], with _hce_line in scope, so a mod's own
+shop delivers its own goods without touching this file. See MODDERS-GUIDE.md.
+-->
+
+:: hce shop ensure
+{
+  (if:$hce_basket is 0)[(set:$hce_basket to (dm:))]
+  (if:$hce_orders is 0)[(set:$hce_orders to (a:))]
+  (if:$hce_parcels is 0)[(set:$hce_parcels to (a:))]
+  (if:$hce_order_seq is 0)[(set:$hce_order_seq to 0)]
+}
+
+:: hce shop fee
+{
+  <!-- _hce_sub in, _hce_fee out: X-Press flat $15, free over $300 -->
+  (set:_hce_fee to (cond:_hce_sub >= 300, 0, 15))
+}
+
+:: hce basket add
+{
+  <!-- _hce_shop, _hce_kind, _hce_id, _hce_label, _hce_qty, _hce_price in. Merges with an existing line. -->
+  (display:"hce shop ensure")
+  (unless:$hce_basket contains _hce_shop)[(set:$hce_basket's (_hce_shop) to (a:))]
+  (set:_hce_lines to $hce_basket's (_hce_shop))
+  (set:_hce_found to false)
+  (set:_hce_new to (a:))
+  (for: each _hce_line, ..._hce_lines)[
+    (if:_hce_line's "kind" is _hce_kind and _hce_line's "id" is _hce_id)[
+      (set:_hce_found to true)
+      (set:_hce_new to it + (a:(dm: "kind", _hce_kind, "id", _hce_id, "label", _hce_label, "qty", (min: 5, _hce_line's "qty" + _hce_qty), "price", _hce_price)))
+    ](else:)[(set:_hce_new to it + (a:_hce_line))]
+  ]
+  (unless:_hce_found)[(set:_hce_new to it + (a:(dm: "kind", _hce_kind, "id", _hce_id, "label", _hce_label, "qty", _hce_qty, "price", _hce_price)))]
+  (set:$hce_basket's (_hce_shop) to _hce_new)
+}
+
+:: hce basket remove
+{
+  <!-- _hce_shop, _hce_kind, _hce_id in -->
+  (display:"hce shop ensure")
+  (if:$hce_basket contains _hce_shop)[
+    (set:$hce_basket's (_hce_shop) to (find: _l where not (_l's "kind" is _hce_kind and _l's "id" is _hce_id), ...($hce_basket's (_hce_shop))))
+  ]
+}
+
+:: hce basket total
+{
+  <!-- _hce_shop in; _hce_sub, _hce_fee, _hce_total, _hce_count out -->
+  (display:"hce shop ensure")
+  (set:_hce_sub to 0)(set:_hce_count to 0)
+  (if:$hce_basket contains _hce_shop)[
+    (for: each _hce_line, ...($hce_basket's (_hce_shop)))[
+      (set:_hce_sub to it + _hce_line's "price" * _hce_line's "qty")
+      (set:_hce_count to it + _hce_line's "qty")
+    ]
+  ]
+  (display:"hce shop fee")
+  (set:_hce_total to _hce_sub + _hce_fee)
+}
+
+:: hce checkout
+{
+  <!-- _hce_shop in; _hce_result out: "ok", "empty", "poor" -->
+  (display:"hce basket total")
+  (set:_hce_result to "ok")
+  (if:_hce_count is 0)[(set:_hce_result to "empty")]
+  (else-if:(money:) < _hce_total)[(set:_hce_result to "poor")]
+  (else:)[
+    (pay_money:_hce_total)
+    (set:$hce_order_seq to it + 1)
+    (set:$hce_orders to it + (a:(dm:
+      "id", "XP-" + (text:(1000 + $hce_order_seq)),
+      "shop", _hce_shop,
+      "items", $hce_basket's (_hce_shop),
+      "total", _hce_total,
+      "fee", _hce_fee,
+      "day", $day,
+      "due", $day + 1,
+      "status", "ordered"
+    )))
+    (set:$hce_basket's (_hce_shop) to (a:))
+  ]
+}
+
+:: hce deliver item
+{
+  <!-- _hce_line in. The same writes the mall counters make. -->
+  (if:_hce_line's "kind" is "pill")[
+    (unless:$pill_inventory contains _hce_line's "id")[(set:$pill_inventory's (_hce_line's "id") to 0)]
+    (set:$pill_inventory's (_hce_line's "id") to it + _hce_line's "qty")
+  ]
+  (else-if:_hce_line's "kind" is "bluepill")[
+    <!-- XCL Blue Pills keeps its own inventory -->
+    (if:(datatype:$blue_pill_inventory) is not datamap)[(set:$blue_pill_inventory to (dm:))]
+    (unless:$blue_pill_inventory contains _hce_line's "id")[(set:$blue_pill_inventory's (_hce_line's "id") to 0)]
+    (set:$blue_pill_inventory's (_hce_line's "id") to it + _hce_line's "qty")
+  ]
+  (else-if:_hce_line's "kind" is "drug")[
+    <!-- U666 Drug Framework owns its inventory; its macro is the only correct writer -->
+    (if:(datatype:$df4_add_drug_inventory) is macro)[($df4_add_drug_inventory:_hce_line's "id", _hce_line's "qty")]
+  ]
+  (else-if:_hce_line's "kind" is "outfit")[
+    <!-- the flagship's sale writes (GE.BonwitTeller completePurchase), minus the in-store perks:
+         wardrobe, the new-with-tags list, the paid price and the purchase day ledgers -->
+    (unless:$outfit_inventory contains _hce_line's "id")[(set:$outfit_inventory to it + (a:_hce_line's "id"))]
+    (if:(datatype:$bonwit_new_with_tags) is not array)[(set:$bonwit_new_with_tags to (a:))]
+    (unless:$bonwit_new_with_tags contains _hce_line's "id")[(set:$bonwit_new_with_tags to it + (a:_hce_line's "id"))]
+    (if:(datatype:$bonwit_purchase_prices) is not datamap)[(set:$bonwit_purchase_prices to (dm:))]
+    (set:$bonwit_purchase_prices's (_hce_line's "id") to _hce_line's "price")
+    (if:(datatype:$bonwit_purchase_days) is not datamap)[(set:$bonwit_purchase_days to (dm:))]
+    (set:$bonwit_purchase_days's (_hce_line's "id") to $day)
+    (if:(datatype:$outfits) is array)[
+      (set:_hce_o to (find: _o where _o's "id" is _hce_line's "id", ...$outfits))
+      (if:(length of _hce_o) > 0)[
+        (if:(1st of _hce_o)'s "tags" contains "chores")[(if:$chores_outfit_ids is 0)[(set:$chores_outfit_ids to (ds:))](set:$chores_outfit_ids to it + (ds:_hce_line's "id"))]
+      ]
+    ]
+  ]
+  (else-if:_hce_line's "kind" is "disk")[
+    <!-- Serendipity: the disk is owned by name, the Media Player reads $porn -->
+    (if:(datatype:$porn) is not array)[(set:$porn to (a:))]
+    (unless:$porn contains _hce_line's "id")[(set:$porn to it + (a:_hce_line's "id"))]
+  ]
+  (else-if:_hce_line's "kind" is "accessory")[
+    <!-- Neon Desires: the counter's own write, one of each; the X-Fans achievement fires as it does there -->
+    (if:(datatype:$items) is not array)[(set:$items to (a:))]
+    (unless:$items contains _hce_line's "id")[(set:$items to it + (a:_hce_line's "id"))(achievement:"accessorize-xfans")]
+  ]
+  (else-if:_hce_line's "kind" is "scent")[
+    <!-- Scentsibility: a bottle is sprays in the bag; the counter's own capacity and write -->
+    (if:(passages: where its name is "scent bottle capacity")'s length > 0)[
+      (set:_scent_cap_id to _hce_line's "id")(display:"scent bottle capacity")
+      (if:_scent_cap > 0)[(registry-inventory-add:"$scent_bottles", _hce_line's "id", _scent_cap * _hce_line's "qty", "datamap")]
+    ]
+  ]
+  (else-if:_hce_line's "kind" is "game")[
+    <!-- Mind Games owns a game by NAME; the line carries the database id -->
+    (if:(datatype:$mg_owned) is not array)[(set:$mg_owned to (a:))]
+    (set:_hce_mg_own to _hce_line's "label")
+    (if:(datatype:$mg_database) is datamap)[(if:$mg_database contains _hce_line's "id")[(set:_hce_mg_own to (safeget:$mg_database's (_hce_line's "id"),"name","string",_hce_line's "label"))]]
+    (unless:$mg_owned contains _hce_mg_own)[(set:$mg_owned to it + (a:_hce_mg_own))]
+  ]
+  (else-if:_hce_line's "kind" is "joystick")[
+    (if:(datatype:$items) is not array)[(set:$items to (a:))]
+    (unless:$items contains "mindgames joystick")[(set:$items to it + (a:"mindgames joystick"))]
+  ]
+  (else-if:_hce_line's "kind" is "album")[
+    <!-- Summer City Stereo: the catalogue owns the collection; its grant macro is the only writer -->
+    (if:(datatype:$u666_pm_owned_albums) is not array)[(set:$u666_pm_owned_albums to (a:))]
+    (unless:$u666_pm_owned_albums contains _hce_line's "id")[(set:$u666_pm_owned_albums to it + (a:_hce_line's "id"))]
+  ]
+  (else-if:_hce_line's "kind" is "sc30")[
+    <!-- the Radio Shack counter's write -->
+    (if:(datatype:$u666_pm_device) is datamap)[(set:$u666_pm_device's "owned" to true)(set:$u666_pm_device's "enabled" to false)]
+  ]
+  (else-if:_hce_line's "kind" is "card")[
+    (if:(datatype:$card_inventory) is not array)[(set:$card_inventory to (a:))]
+    (for: each _i, ...(range:1, _hce_line's "qty"))[(set:$card_inventory to it + (a:_hce_line's "id"))]
+  ]
+  (else-if:_hce_line's "kind" is "xcage")[
+    <!-- Get Caged: the vending machine's write -->
+    (if:(datatype:$xcage_inventory) is not number)[(set:$xcage_inventory to 0)]
+    (set:$xcage_inventory to it + _hce_line's "qty")
+  ]
+  (else-if:_hce_line's "kind" is "rental")[
+    <!-- Blockbuster: the counter's own write; the living room reads $movies_rented -->
+    (if:(datatype:$movies_rented) is not array)[(set:$movies_rented to (a:))]
+    (unless:$movies_rented contains _hce_line's "id")[(set:$movies_rented to it + (a:_hce_line's "id"))]
+  ]
+  (else-if:_hce_line's "kind" is "pack")[
+    <!-- X-Change Battles: the pack is opened on the doorstep by the mod's own draws; a line id ending
+         " x10" is a box of ten -->
+    (if:(datatype:$card_inventory) is not array)[(set:$card_inventory to (a:))]
+    (set:_hce_xb_pack to (str-replaced:" x10", "", _hce_line's "id"))
+    (set:_hce_xb_n to _hce_line's "qty" * (cond:_hce_line's "id" contains " x10", 10, 1))
+    (if:_hce_xb_n > 0)[(for: each _i, ...(range:1, _hce_xb_n))[(display:"hce battles open pack")]]
+  ]
+  (else-if:_hce_line's "kind" is "starterdeck")[
+    <!-- X-Change Battles: a starter deck is an upgrade or nothing, the counter's rule, so a better
+         deck bought in the meantime is kept -->
+    (if:(datatype:$battles_you) is datamap)[
+      (set:_hce_xb_deck to _hce_line's "id")(display:"hce battles deck info")
+      (if:_hce_xb_dcan)[(set:$battles_you's "deck" to _hce_line's "id")]
+    ]
+  ](else:)[
+    <!-- a kind HCE does not know: every passage tagged [hce_deliver] runs with _hce_line in scope
+         (kind, id, label, qty, price) and fulfils its own kinds, ignoring the rest -->
+    ($passage_tags:"hce_deliver")
+  ]
+}
+
+:: hce deliveries [advance_day_post]
+{
+  (display:"hce shop ensure")
+  (set:_hce_next to (a:))
+  (set:_hce_arrived to (a:))
+  (for: each _hce_order, ...$hce_orders)[
+    (if:_hce_order's "status" is "ordered" and _hce_order's "due" <= $day)[
+      (for: each _hce_line, ...(_hce_order's "items"))[(display:"hce deliver item")]
+      (set:_hce_arrived to it + (a:_hce_order's "id"))
+      (set:_hce_next to it + (a:_hce_order + (dm:"status", "delivered")))
+    ](else:)[
+      (set:_hce_next to it + (a:_hce_order))
+    ]
+  ]
+  (set:$hce_orders to _hce_next)
+  (if:(length of _hce_arrived) > 0)[
+    (set:$hce_parcels to it + _hce_arrived)
+    (display:"hce parcel mail")
+  ]
+}
+
+:: hce parcel mail
+{
+  <!-- One receipt per delivery morning through Eudora (DatDude's Loose Ends) when its push API
+       is present. The body reads the day's delivered orders back from $hce_orders, so the mail
+       carries no prose and no ids of its own. -->
+  (set:$hce_last_delivery_day to $day)
+  (if:(passages: where its name is "extrascenelets mail push")'s length > 0)[
+    (set:_push_id to "story/hce-parcel-day-" + (text:$day))
+    (set:_push_from to "X-Press Courier")
+    (set:_push_subject to "Delivered this morning: " + (text:(length of _hce_arrived)) + (cond:(length of _hce_arrived) is 1, " parcel", " parcels"))
+    (set:_push_passage to "hce parcel mail body")
+    (set:_push_category to "receipt")
+    (display:"extrascenelets mail push")
+  ]
+}
+
+:: hce parcel mail body
+{
+  (display:"hce shop ensure")
+  (set:_hce_list to (find: _o where _o's "status" is "delivered" and _o's "due" is $hce_last_delivery_day, ...$hce_orders))
+  (if:(length of _hce_list) > 0)[
+    Left at the door this morning by X-Press:(nl:2)
+    (for: each _hce_o, ..._hce_list)[
+      **(print:_hce_o's "id")** from (print:_hce_o's "shop")(nl:1)
+      (for: each _hce_line, ...(_hce_o's "items"))[(print:_hce_line's "qty") x (print:_hce_line's "label")(nl:1)]
+      Paid (currency:_hce_o's "total")(if:_hce_o's "fee" > 0)[, including (currency:_hce_o's "fee") delivery](else:)[, free delivery](nl:2)
+    ]
+    X-Press. Same city, next morning.
+  ](else:)[No parcels are on file for that morning.]
+}
+
+:: hce parcels seen
+{
+  <!-- the desktop calls this once it has shown the parcel notice -->
+  (set:$hce_parcels to (a:))
+}

@@ -1,0 +1,342 @@
+:: backpage venues inside notes
+{
+<!-- ═══════════════ DOWNTOWN — venue interiors (Phase 5+) ═══════════════
+     The "Go inside" screens for the Downtown venues, reached from `backpage venue`. Each is
+     venue-specific: coffee (cafe), wings + the counter guy (fastfood), condoms (nite owl → the existing
+     shop), the motel reception (maid work), Belvedere's concierge (maid work + stairs to the Aviary),
+     and the dive's interior (escort work + barmaid + casual hookups). Buying wings/coffee restores a
+     little energy (AP + the night-work tank), once per day, at night only. -->
+}
+
+<!-- Shared: a snack/coffee restores AP and, if a night's in progress, some of the work-energy tank. -->
+:: backpage snack energy
+{
+  (ap_gain:2)(display:"update action points")
+  (if:$bp_night is a datamap and (datanames:$bp_night) contains "day")[(if:$bp_night's "day" is $day)[
+    (if:(datanames:$bp_night) contains "energy" and (datanames:$bp_night) contains "energy_max")[
+      (unless:$bp_night's "ended" is true)[(set:$bp_night's "energy" to (min:$bp_night's "energy_max", $bp_night's "energy" + 2))]
+    ]
+  ]]
+}
+
+<!-- ─────────────────── Venue toilets — freshen up ───────────────────
+     A shared "step into the restroom" screen for Downtown venues, mirroring the base bar bathroom: wash the
+     mess off your face, fix or redo your makeup, use the mirror (hair/nails), and (with a handbag) change
+     outfit. Reuses the base `wash up option` / `touch up makeup option` displays + the `look in mirror`,
+     `Do your makeup` and `handbag wardrobe enter` flows. Caller sets $bp_toilet_name (display), $bp_toilet_pic
+     (image) and $bp_toilet_home (return passage), then (cs:"backpage toilets"). -->
+:: backpage toilets
+{
+  (set:$current_location to $bp_toilet_name + " restroom")
+  (set:$bp_amb to "bar muffled ambience")(display:"bp ambience")
+  (set:_bpv_hasbag to not ($handbag is 0 or $handbag is "none" or $handbag is ""))
+  <!-- Context for the reused base grooming flows. -->
+  (set:$location_params to (dm:
+    "name", $bp_toilet_name + " restroom",
+    "changing location name", "the bathroom",
+    "changing location pic", $bp_toilet_pic,
+    "ambience", "bar muffled ambience",
+    "home", $bp_toilet_home,
+    "home option", "Back",
+    "change clothes", "false"
+  ))
+  (screen:"location and time", [{
+    [(pic:$bp_toilet_pic)]<image|
+    [
+      <h3>🚻 (print:$bp_toilet_name)</h3>
+      <small>A minute to yourself: a mirror, a sink, a lock on the door. Sort your face out and step back out looking however you want to be seen.</small>
+    ]<text|
+    [<div class='options'>
+      (display:"wash up option")
+      <!-- Makeup + wardrobe are woman's business: hidden entirely while presenting male, and the outfit
+           change still needs a handbag. (bp_dosed:) reads $character's "gender" directly, so a low-masculinity
+           reverted male isn't mis-read as female the way (is_fem:) would. -->
+      (if:(bp_dosed:))[
+        |makeup_touchup>[(display:"touch up makeup option")]
+        (link:"Do your makeup 💄")[(set:$after_makeup to "backpage toilets")(cs:"Do your makeup")]
+        (if:(nailsavailable:) and $character's "temp pill" is not "true")[(link:"Use the mirror 🪞")[(set:$presentation_return to "backpage toilets")(cs:"look in mirror","nostop")]]
+        <!-- Ink/piercings now render inside the BASE mirror ("look in mirror [around]"), so the existing
+             mirror link above covers them and this venue needs no separate ink screen. -->
+        (if:_bpv_hasbag)[(link:"Change your outfit 👜")[(cs:"backpage toilets change")]]
+      ]
+      (link:"Back")[(cs:$bp_toilet_home)]
+    </div>]<options|
+  }])
+}
+
+<!-- Guarded entry to the handbag wardrobe from a Downtown restroom. The base `handbag wardrobe enter`
+     dead-ends when the bag holds nothing wearable: it prints "there's nothing wearable in your handbag"
+     and offers only the Outfit Planner (a HOME feature), with no way back to the restroom or the venue,
+     stranding you. We can't edit that base passage, so we pre-check the wearable count here and, when the
+     bag is empty, show our own message that keeps a Back link. `(handbagpack:"apply wardrobe filter")`
+     returns the count of currently-wearable packed items, the same call the base uses to gate itself. -->
+:: backpage toilets change
+{
+  (set:_bpv_wear to (handbagpack:"apply wardrobe filter"))
+  (if:_bpv_wear < 1)[
+    (screen:"location and time", [{
+      [(pic:$bp_toilet_pic)]<image|
+      [
+        <h3>🚻 (print:$bp_toilet_name)</h3>
+        <small>You dig through your bag, but there's nothing wearable packed in it right now. Pack some outfits into your handbag with the Outfit Planner at home, or bring a bigger bag, and you can change out here.</small>
+      ]<text|
+      [<div class='options'>(link:"Back")[(cs:"backpage toilets")]</div>]<options|
+    }])
+  ](else:)[
+    (set:$location_params to (dm:"home","backpage toilets","change clothes",true))(cs:"handbag wardrobe enter")
+  ]
+}
+
+<!-- ─────────────────── The Daily Grind — coffee ─────────────────── -->
+:: backpage cafe inside
+{
+  (set:$current_location to "The Daily Grind")
+  (set:$bp_amb to "cafe")(display:"bp ambience")
+  (set:_bpv_had to $backpage's "coffee_day" is $day)
+  (screen:"location and time", [{
+    [(pic:"places/downtown/cafe_" + (cond:$time >= 3, "night", "day") + ".jpg")]<image|
+    [
+      <h3>☕ The Daily Grind</h3>
+      <small>Warm light, the hiss of the machine, mismatched armchairs. A good place to catch your breath.</small>
+    ]<text|
+    [<div class='options'>
+      <!-- Same day/night pattern as the wings: the button is always there, but a coffee only picks you
+           up at night; by day, pressing it just tells you you're not in the mood. -->
+      (if:_bpv_had)[<small>You've already had your coffee tonight.</small>(nl:1)]
+      (unless:_bpv_had)[|coffeeslot>[(link:"Buy a large coffee, $5 ☕")[(if:$time >= 3)[(if:(money:) >= 5)[(pay_money:5)(set:$backpage's "coffee_day" to $day)(display:"backpage snack energy")(cs:"backpage cafe inside")](else:)[($notification:"Not enough cash.")]](else:)[(replace:?coffeeslot)[<small>You don't feel like a coffee right now.</small>]]]]]
+      <!-- The bikini-barista shift (gender-gated at `backpage job start`, like the maid/barmaid jobs). -->
+      (link:"Ask about a barista shift 🧋")[(set:$bp_job_venue to "cafe")(set:$bp_job_type to "barista")(cs:"backpage job start")]
+      (link:"Back outside")[(set:$bp_venue_id to "cafe")(cs:"backpage venue")]
+    </div>]<options|
+  }])
+}
+
+<!-- ─────────────────── Shadowspawn's Wings — the writer + wings ─────────────────── -->
+:: backpage wings inside
+{
+  (set:$current_location to "Shadowspawn's Wings")
+  (set:$bp_amb to "food court ambience")(display:"bp ambience")
+  (set:_bpv_had to $backpage's "wings_day" is $day)
+  (screen:"location and time", [{
+    <!-- Small, sized portrait (width dm) rather than the full-bleed image column. -->
+    [(pic:"scenes/backpage/npcs/the_writer.jpg", (dm:"format","center","width","220px"))]<image|
+    [
+      <h3>🍗 Shadowspawn's Wings</h3>
+      <small>Neon, grease, and a laptop glowing at the end of the counter, where a older man types between orders.</small>
+    ]<text|
+    [<div class='options'>
+      (link:"Chat with the writer behind the counter 💬")[(cs:"backpage wings chat")]
+      <!-- The button shows day AND night. Wings are a night thing: press it by day and he waves you
+           off ("You don't feel hungry right now") rather than selling; at night it feeds you (once). -->
+      (if:_bpv_had)[<small>You're stuffed. No more wings tonight.</small>(nl:1)]
+      (unless:_bpv_had)[|wingslot>[(link:"Order a basket of wings, $8 🍗")[(if:$time >= 3)[(if:(money:) >= 8)[(pay_money:8)(set:$backpage's "wings_day" to $day)(display:"backpage snack energy")(cs:"backpage wings inside")](else:)[($notification:"Not enough cash.")]](else:)[(replace:?wingslot)[<small>You don't feel hungry right now.</small>]]]]]
+      (link:"Back outside")[(set:$bp_venue_id to "fastfood")(cs:"backpage venue")]
+    </div>]<options|
+  }])
+}
+
+:: backpage wings chat
+{
+  (set:$current_location to "Shadowspawn's Wings")
+  (screen:"location and time", [{
+    [(pic:"scenes/backpage/npcs/the_writer.jpg", (dm:"format","center","width","220px"))]<image|
+    [
+      <h3>The writer</h3>
+      (print:(either:
+        "\"Wings pay the rent,\" he says, not looking up from her laptop, \"but this is the real work.\" He tilts the screen your way an inch. \"Erotica. Filth, basically, beautiful filth. If The Wharf Library shelves it, I'm a published author. If not, well, there's always more wings.\"",
+        "\"You ever read the smut they keep down at The Wharf Library?\" he asks, still typing. \"Somebody writes all of that. Might as well be me.\" He grins. \"Stuck on a scene, actually. How does a girl describe a man's hands without using the word 'strong' for the tenth time?\"",
+        "\"Three chapters from finishing,\" he says, flexing cramped fingers. \"Working girl meets a mystery man, lots of... research required.\" He winks. \"The Wharf Library only stocks the good stuff, so it's got to be filthy AND make you cry. No pressure.\"",
+        "He slides a greasy napkin across the counter, a paragraph scrawled on it in biro. \"Read that. Too much? Not enough? I need it hot enough for The Wharf Library's back shelf, but not so filthy they won't print my name on the spine.\"",
+        "\"Everyone thinks writing dirty stories is easy,\" he mutters, scowling as he deletes a line. \"It's the hardest thing I've ever done, and I fry chicken for a living. But the day The Wharf Library finally stocks me? Every filthy sentence will have been worth it.\""
+      ))
+    ]<text|
+    [<div class='options'>(link:"Back")[(cs:"backpage wings inside")]</div>]<options|
+  }])
+}
+
+<!-- ─────────────────── Starlite Motel — reception (maid work) ─────────────────── -->
+:: backpage motel inside
+{
+  (set:$current_location to "Starlite Motel")
+  (set:$bp_amb to "city ambience")(display:"bp ambience")
+  (screen:"location and time", [{
+    [(pic:"places/downtown/motel_" + (cond:$time >= 3, "night", "day") + ".jpg")]<image|
+    [
+      <h3>🛎️ Starlite Motel, reception</h3>
+      <small>A buzzing sign, a rack of keys, a bored manager behind scratched plexiglass.</small>(nl:2)
+      "Help ya?" he grunts, not really looking up. "Rooms by the hour out back. Or if it's work you're after, I'm always short a pair of hands on housekeeping."
+    ]<text|
+    [<div class='options'>
+      (link:"Ask about housekeeping work 🧹")[(set:$bp_job_venue to "motel")(set:$bp_job_type to "maid")(cs:"backpage job start")]
+      (link:"Use the restroom 🚻")[(set:$bp_toilet_name to "Starlite Motel")(set:$bp_toilet_pic to "places/downtown/aphrodite_plaza/toilets_interior.jpg")(set:$bp_toilet_home to "backpage motel inside")(cs:"backpage toilets")]
+      (link:"Back outside")[(set:$bp_venue_id to "motel")(cs:"backpage venue")]
+    </div>]<options|
+  }])
+}
+
+<!-- ─────────────────── The Monarch — concierge (maid work) + stairs to the Aviary ───────────────────
+     The Aviary rooftop bar sits atop the hotel (rooftop's registry `parent` is "hotel"). -->
+:: backpage monarch inside
+{
+  (set:$current_location to "The Monarch")
+  (set:$bp_amb to "mall ambience")(display:"bp ambience")
+  (screen:"location and time", [{
+    [(pic:"places/downtown/hotel_lobby.jpg")]<image|
+    [
+      <h3>🛎️ The Monarch</h3>
+      <small>A marble lobby, soft light, a concierge in a sharp suit behind the front desk.</small>(nl:2)
+      He inclines his head, taking you in with a practised eye. "Good evening. Checking in? Or perhaps... looking for a position? We're always short a pair of hands on housekeeping, and very discreet about our staff."
+    ]<text|
+    [<div class='options'>
+      (link:"Ask the concierge about maid work 🧹")[(set:$bp_job_venue to "hotel")(set:$bp_job_type to "maid")(cs:"backpage job start")]
+      (link:"Take the lift up to the Aviary 🍸")[(set:$bp_venue_id to "rooftop")(cs:"backpage venue")]
+      (link:"Freshen up in the powder room 🚻")[(set:$bp_toilet_name to "The Monarch")(set:$bp_toilet_pic to "places/mall/bathroom.jpg")(set:$bp_toilet_home to "backpage monarch inside")(cs:"backpage toilets")]
+      (link:"Back outside")[(set:$bp_venue_id to "hotel")(cs:"backpage venue")]
+    </div>]<options|
+  }])
+}
+
+<!-- ─────────────────── The Bottom Dollar — inside (night only) ───────────────────
+     A real bar floor. This clones the base `Hit the bar` contract: it stands up $location_params and
+     hands off to the base `location event` engine, so "Meet someone's eyes" drives the stock
+     catcall → proposition → sex pickup flow (a stranger chats you up and takes you out back), with
+     NO Bruce / Dredd / blackjack / stripper links (those live in `bar options`, which we do not use).
+     The sex renders reuse the base `bar sex room` / `bar bj room` (a grubby private room reads fine
+     for a dive). Escort work and the barmaid shift now live here, in the options.
+     The "chat up a girl at the bar" path shipped in `backpage-divebar-girls.twee`; it uses its own
+     random-girl source rather than the base roster listing, which force-injects Bruce/Dredd. -->
+:: backpage dive bar
+{
+  (set:$events to (a:))
+  (set:$current_location to "The Bottom Dollar")
+  (set:$bp_amb to "bar ambience")(display:"bp ambience")
+  (set:$turns to 0)
+  (set:$location_params to (dm:
+    "name", "The Bottom Dollar",
+    "crowded", "yes",
+    "sleaze", 3,
+    "spike chance", 0,
+    "spike passage", "bar spike",
+    "change clothes", "false",
+    "intro passage", "backpage dive bar intro",
+    "options passage", "backpage dive bar options",
+    "bj location passage", "bar bj room",
+    "sex location passage", "bar sex room",
+    "sex location name", "one of the back rooms",
+    "sex location pic", "places/bar/private room.jpg",
+    "bj location name", "a grimy back room at the Bottom Dollar",
+    "bj location pic", "places/bar/private room.jpg",
+    "location refresh", "location and time",
+    "registry parent", "dive",
+    "tags", (a:"indoors","bar","nightlife"),
+    "home", "backpage dive bar",
+    "home option", "Back to the bar floor"
+  ))
+  (screen:[], [{
+    |image>[(pic:"places/downtown/dive_night.jpg")]
+    (set:$npc to (dm:"name","Bartender","img","img/npc/store/bartender.jpg"))
+    (display:"location event")
+  }])
+}
+
+:: backpage dive bar intro
+{
+  (twirl:
+    "The Bottom Dollar swallows you in noise, smoke and cheap perfume.",
+    "Inside, the Bottom Dollar is all sticky heat, low red light and hungry eyes.",
+    "The door bangs shut behind you and the bar's roar closes over your head."
+  )
+}
+
+<!-- Clean action menu: the base female-pickup links (drive the catcall/proposition engine) plus the
+     escort shift and barmaid job. Deliberately omits the drink-spike, Dredd, blackjack and stripper
+     links that the base `bar options` carries. -->
+:: backpage dive bar options
+{
+  <div class='options'>
+    |choices>[
+      (if:(is_fem:))[
+        (link:"Meet someone's eyes")[
+          (if:$marked_timer > 0)[(display:"marked message")](else:)[
+            (set:$param to "catcall")
+            (display:"location event refresh")
+          ]
+        ]
+        (link:(twirl:"Look around","Loiter at the bar","Nurse your drink"))[
+          (display:"location event refresh")
+        ]
+      ]
+      (if:$time_events contains "drink")[(link:"Order another drink 🍸")[(cs:"backpage dive buy drink")]]
+      (else:)[(link:"Order a drink 🍸")[(cs:"backpage dive buy drink")]]
+      <!-- As a man you're chatting the girls up (pickup); as a woman it's just girl talk. Both get in. -->
+      (link:(cond:(is_fem:), "Chat with the girls at the bar 💬", "Chat up a girl at the bar 💋"))[(cs:"bp bar girls enter")]
+      (if:(get_escort:) >= 2)[(link:"Turn a trick in here 🌙")[(set:$bp_venue_id to "dive")(cs:"backpage night begin")]]
+      (link:"Tend the bar 🍺")[(set:$bp_job_venue to "dive")(set:$bp_job_type to "barmaid")(cs:"backpage job start")]
+      (link:"The toilets 🚻")[(set:$bp_toilet_name to "The Bottom Dollar")(set:$bp_toilet_pic to "places/downtown/aphrodite_plaza/toilets_interior.jpg")(set:$bp_toilet_home to "backpage dive bar")(cs:"backpage toilets")]
+      (link:"Leave the bar")[(set:$bp_venue_id to "dive")(cs:"backpage venue")]
+    ]
+  </div>
+}
+
+<!-- NOTE: bar-girls (chatting up women) were pulled here. The base `bar chat girl` roster flow hardwires
+     8 returns to base `bar chat patrons` (which force-injects Bruce/Dredd), and the club's girl pickup is
+     welded to its tagalong + drive-home-in-your-car system, so neither lifts cleanly into a standalone
+     dive. A women-pickup path here would need a bespoke flow (generate girl → chat → invoke `girl fuck`),
+     tracked separately. Men-pickup (catcall/proposition) stays and is clean. -->
+
+<!-- Buy a drink: same drinks/prices and the same base `drink alcohol` mechanic (alcohol status ramps
+     appeal in the proposition flow) as the base bar, but self-contained so it returns to our CLEAN bar
+     floor instead of the base `bar options` (which `bar buy drink purchase` hardcodes). Pregnant → soft
+     drinks only, mirroring the base. -->
+:: backpage dive buy drink
+{
+  (set:$current_location to "The Bottom Dollar")
+  (screen:"location and time", [{
+    [(pic:"places/downtown/dive_night.jpg")]<image|
+    [
+      <h3>🍺 At the bar</h3>
+      "(twirl:"What's your poison?","What can I get you, love?","Rough night? Let's fix that.","What'll it be?")" the barkeep asks, wiping a glass that never seems to get cleaner.
+    ]<text|
+    [<div class='options'>
+      (if:(knows_preg:))[
+        <small>You're pregnant, so you're staying off the booze tonight. Soft drinks only, no sense risking it.</small>(nl:1)
+        (if:(money:) >= 3)[(link:"Soft drink ($3)")[(set:$purchase to "soft drink")(set:$price to 3)(cs:"backpage dive drink purchase")]]
+      ](else:)[
+        (if:(money:) >= 5)[(link:"Beer ($5)")[(set:$purchase to "beer")(set:$price to 5)(cs:"backpage dive drink purchase")]]
+        (if:(money:) >= 6)[(link:"Tequila shots ($6)")[(set:$purchase to "tequila")(set:$price to 6)(cs:"backpage dive drink purchase")]]
+        (if:(money:) >= 7)[(link:"Whisky ($7)")[(set:$purchase to "whisky")(set:$price to 7)(cs:"backpage dive drink purchase")]]
+        (if:(money:) >= 10)[(link:"Wine ($10)")[(set:$purchase to "wine")(set:$price to 10)(cs:"backpage dive drink purchase")]]
+        (if:(money:) >= 12)[(link:"Fruity cocktail ($12)")[(set:$purchase to "fruity cocktail")(set:$price to 12)(cs:"backpage dive drink purchase")]]
+      ]
+      (link:"Nevermind")[(cs:"backpage dive bar")]
+    </div>]<options|
+  }])
+}
+
+:: backpage dive drink purchase
+{
+  (set:$current_location to "The Bottom Dollar")
+  (pay_money:$price)
+  (set:$time_events to $time_events + (a:"drink"))
+  (set:$events to $events + (a:"drink"))
+  (set:_bpv_alc to (cond:
+    $purchase is "beer", (twist:12,15) / 10,
+    $purchase is "tequila", (twist:18,20) / 10,
+    $purchase is "wine", (twist:12,16) / 10,
+    $purchase is "fruity cocktail", (twist:7,11) / 10,
+    $purchase is "whisky", (twist:16,17) / 10,
+    0
+  ))
+  (set:_bpv_dimg to (cond:$purchase is "soft drink", "places/downtown/dive_night.jpg", "places/bar/drinks/" + $purchase + ".jpg"))
+  (screen:"location and time", [{
+    [(pic:_bpv_dimg)]<image|
+    [
+      <h3>🍸 (print:(upperfirst:$purchase))</h3>
+      (set:$se to $purchase)(display:"play sound")
+      (set:$gain to _bpv_alc)
+      (if:$gain > 0)[(display:"drink alcohol")](else:)[You sip your soft drink and let the noise of the bar wash over you.]
+      (display:"refresh stats")
+    ]<text|
+    [<div class='options'>(link:"Back to the bar")[(cs:"backpage dive bar")]</div>]<options|
+  }])
+}

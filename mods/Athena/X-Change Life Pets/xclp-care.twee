@@ -1,0 +1,389 @@
+<!--
+  X-Change Life Pets - the daily loop: feeding and attention, morning and night.
+
+  Two feeds a day per animal and one bit of attention, exactly as specified. The
+  bond only ever moves at the day settle in xclp-day.twee; nothing in here changes
+  it directly, so there is one place to read and one place to tune.
+
+  Morning care hangs off "house chores location options" via [around], which puts it
+  in the SEVEN morning activities that enter the house hub (Free morning, Make
+  breakfast, Do chores, Shower, Do laundry, Do your makeup, Style hair) rather than
+  Free morning alone. The cost is minutes on the 7:00-9:00 morning clock.
+
+  Night care uses the [night_options] tag, which fires inside the night screen's own
+  options div, before the Sleep gate.
+-->
+
+:: house chores location options [around]
+{
+  (display:_around)
+  <!-- Base's out-of-time branch ends in (stop:), which is a no-op in ordinary passage
+       flow, so this advice still runs when the morning is over. Guard it explicitly
+       rather than relying on an early exit that does not exit. -->
+  (if:$morning_home_active is true)[
+    (if:$morning_clock < $morning_clock_end)[
+      <!-- The gift roll first, so the present is described before the options that follow
+           it. It is silent unless something actually happened. -->
+      (display:"xclp gift check")
+      (if:_xclp_gift_found)[
+        (display:"xclp gift render")
+      ]
+      (set:$xclp_care_when to "morning")
+      (display:"xclp care block")
+    ]
+  ]
+}
+
+
+:: xclp night care [night_options]
+{
+  (set:$xclp_care_when to "night")
+  (display:"xclp care block")
+}
+
+
+:: xclp care block
+{
+  <!-- $xclp_care_when is a GLOBAL, not a temp: the care actions leave this screen by
+       (cs:), which starts a new render pass, and a temp does not survive that.
+
+       Morning shows only the animals in the room you are standing in, because the
+       morning hub is a place you walk around. Night shows all of them, because you
+       are going round the house before bed. -->
+  (display:"xclp has pets")
+  (if:_xclp_any)[
+    (set:_xclp_here to (a:))
+    (for: each _xclp_cp, ...$xclp_state's "pets")[
+      (if:$xclp_care_when is "night")[
+        (set:_xclp_here to it + (a:_xclp_cp))
+      ](else-if:_xclp_cp's "room" is $current_location)[
+        (set:_xclp_here to it + (a:_xclp_cp))
+      ]
+    ]
+    (if:_xclp_here's length > 0)[
+      <div class='options'>
+        (for: each _xclp_cp, ..._xclp_here)[
+          (display:"xclp care links")
+        ]
+      </div>
+    ]
+  ]
+}
+
+
+:: xclp care links
+{
+  <!-- Caller's loop binding _xclp_cp is the animal. Only the BINDING is read inside a
+       link body: a (set:) temp from the loop would hold its last value by the time a
+       click fires, which is the shape that charged the wrong price in Skin Deep. -->
+  (set:_xclp_raw to _xclp_cp's "name")
+  (display:"xclp safe name")
+  (set:_xclp_cp_name to _xclp_safe)
+  (set:_xclp_q_food to _xclp_cp's "species")
+  (display:"xclp food key")
+  (set:_xclp_cp_feeds to (safeget:$xclp_kit,_xclp_food_key,"num",0))
+  (set:_xclp_plan_rec to _xclp_cp)
+  (display:"xclp feed plan")
+
+  (if:_xclp_req is 0)[
+    <!-- A snake between meals. Saying "fed twice today" about an animal that eats once a
+         week is worse than saying nothing, so it gets its own line. -->
+    (color:"#8a8a8a")[(print:_xclp_cp_name + " is not due to eat yet.")](nl:1)
+  ](else-if:_xclp_fed_now >= _xclp_req)[
+    (color:"#8a8a8a")[(print:_xclp_cp_name + (cond:
+      _xclp_req >= 2," has been fed twice today.",
+      " has been fed today."
+    ))](nl:1)
+  ](else-if:not _xclp_due)[
+    <!-- Fed already in THIS slot but still short for the day: a dog fed at breakfast is
+         not fed again until the evening. -->
+    (color:"#8a8a8a")[(print:_xclp_cp_name + (cond:
+      $xclp_care_when is "morning"," has had breakfast. Feed again tonight.",
+      " has been fed tonight."
+    ))](nl:1)
+  ](else-if:_xclp_cp_feeds < 1)[
+    (color:"#c98a8a")[(print:"No " + _xclp_food_key + " left for " + _xclp_cp_name + ".")](nl:1)
+  ](else:)[
+    (link:"Feed " + _xclp_cp_name)[
+      (set:$xclp_action_id to _xclp_cp's "id")
+      (set:$xclp_action to "feed")
+      (cs:"xclp care do")
+    ]
+  ]
+
+  (if:_xclp_cp's "petted today" >= 1)[
+    (color:"#8a8a8a")[(print:"You have already spent time with " + _xclp_cp_name + " today.")](nl:1)
+  ](else:)[
+    (set:_xclp_cp_verb to (cond:
+      _xclp_cp's "species" is "dog","Play with ",
+      _xclp_cp's "species" is "cat","Sit with ",
+      _xclp_cp's "species" is "fish","Look after ",
+      "Check on "
+    ))
+    (link:_xclp_cp_verb + _xclp_cp_name)[
+      (set:$xclp_action_id to _xclp_cp's "id")
+      (set:$xclp_action to "pet")
+      (cs:"xclp care do")
+    ]
+  ]
+}
+
+
+:: xclp food key
+{
+  <!-- Caller sets _xclp_q_food to a species. Returns _xclp_food_key, matching the
+       "inventory key" the shop writes, so the cupboard and the feeding cannot drift. -->
+  (set:_xclp_food_key to (cond:
+    _xclp_q_food is "dog","dog food",
+    _xclp_q_food is "cat","cat food",
+    _xclp_q_food is "fish","fish food",
+    "reptile food"
+  ))
+}
+
+
+:: xclp care do
+{
+  <!-- Entered by (cs:), so it rebuilds its own centre. $xclp_action_id and
+       $xclp_action are globals rather than temps because a click resolves whenever the
+       player gets round to it, and the temp namespace is shared with every installed
+       mod's sidebar in the meantime. -->
+  (set:_xclp_q_id to $xclp_action_id)
+  (display:"xclp pet index")
+  (if:_xclp_pet_idx is 0)[
+    (display:"xclp care return")
+  ](else:)[
+    (set:_xclp_rec to $xclp_state's "pets"'s (_xclp_pet_idx))
+    (if:$xclp_action is "feed")[
+      (display:"xclp care feed")
+    ](else:)[
+      (display:"xclp care attention")
+    ]
+  ]
+}
+
+
+:: xclp care feed
+{
+  <!-- Caller has _xclp_rec and _xclp_pet_idx. -->
+  (set:_xclp_q_food to _xclp_rec's "species")
+  (display:"xclp food key")
+  (set:_xclp_have to (safeget:$xclp_kit,_xclp_food_key,"num",0))
+  (if:_xclp_have < 1)[
+    ($notification_still:"There is nothing left to feed them.")
+    (display:"xclp care return")
+  ](else:)[
+    (set:$xclp_kit's (_xclp_food_key) to _xclp_have - 1)
+    <!-- Datamaps are VALUE COPIES: change the record and write it back by index. -->
+    (set:_xclp_rec's "fed today" to it + 1)
+    (set:_xclp_rec's "last fed" to $day)
+    <!-- Stamp the SLOT, not just the day: this is the field the care screen tests to
+         refuse a second helping before the evening. -->
+    (set:_xclp_rec's "fed slot" to $xclp_care_when)
+    (set:$xclp_state's "pets"'s (_xclp_pet_idx) to _xclp_rec)
+    (set:$xclp_care_kind to "feed")
+    (display:"xclp care screen")
+  ]
+}
+
+
+:: xclp care attention
+{
+  (set:_xclp_rec's "petted today" to it + 1)
+  (set:$xclp_state's "pets"'s (_xclp_pet_idx) to _xclp_rec)
+  <!-- The mood is for animals you can actually handle. Snakes, lizards and fish are
+       ownable and passive by design: checking on them counts toward the bond, and does
+       not lift your mood. -->
+  (if:(a:"dog","cat") contains _xclp_rec's "species")[
+    (display:"xclp care mood")
+  ]
+  (set:$xclp_care_kind to "pet")
+  (display:"xclp care screen")
+}
+
+
+:: xclp care mood
+{
+  <!-- Caller has _xclp_rec. Strength scales with the bond, so a devoted animal can
+       displace mild irritation and a wary one cannot. "new mood" only overwrites when
+       the new strength beats the current one, which is exactly the behaviour wanted:
+       nothing here should touch mortified or ashamed. -->
+  (set:_xclp_mood_strength to (cond:
+    _xclp_rec's "bond" >= 85,5,
+    _xclp_rec's "bond" >= 70,4,
+    _xclp_rec's "bond" >= 50,3,
+    _xclp_rec's "bond" >= 30,2,
+    1
+  ))
+  (set:_xclp_raw to _xclp_rec's "name")
+  (display:"xclp safe name")
+  (set:$new_mood to (dm:
+    "mood","calm",
+    "emoji","🐾",
+    "strength",_xclp_mood_strength,
+    "length",(cond:_xclp_rec's "bond" >= 70,4,3),
+    "cause","Since you spent a while with " + _xclp_safe + ".",
+    "charm buff",0,
+    "intellect buff",0
+  ))
+  (display:"new mood")
+  (display:"refresh stats")
+}
+
+
+:: xclp care screen
+{
+  <!-- Caller has _xclp_rec. Both routes land here so the time cost and the return
+       link are single-sourced. -->
+  (set:_xclp_raw to _xclp_rec's "name")
+  (display:"xclp safe name")
+  (set:_xclp_pro_sex to _xclp_rec's "sex")
+  (display:"xclp pronouns")
+  (set:_xclp_mins to (cond:
+    $xclp_care_kind is "feed",5,
+    _xclp_rec's "species" is "dog",10,
+    _xclp_rec's "species" is "cat",10,
+    5
+  ))
+  (screen:"location and time",[{
+    (media:_xclp_rec's "art" + "/" + (cond:_xclp_rec's "bond" >= 60,"happy","normal") + ".jpg","left","border xclp-pic")
+    (display:"xclp care text")
+    <div class='options'>
+      (display:"xclp care return link")
+    </div>
+  }])
+}
+
+
+:: xclp care text
+{
+  (if:$xclp_care_kind is "feed")[
+    (if:_xclp_rec's "species" is "dog")[
+      (twirl:
+        "The bag comes out of the cupboard and (print:_xclp_safe) is already sitting, which is not obedience so much as negotiation.",
+        "(print:(upperfirst:_xclp_she)) hears the bowl before (print:_xclp_she) hears you, and arrives at a speed that has nothing to do with hunger.",
+        "You put it down and step back, because the alternative is having it eaten around your hand."
+      )
+    ](else-if:_xclp_rec's "species" is "cat")[
+      (twirl:
+        "(print:(upperfirst:_xclp_she)) watches you open it from the doorway, with the studied indifference of somebody who has been waiting by the cupboard for ten minutes.",
+        "The tray goes down and (print:_xclp_she) waits until you have turned away before touching it.",
+        "You get one long look first, in case you were thinking of doing this later than usual again."
+      )
+    ](else-if:_xclp_rec's "species" is "fish")[
+      (twirl:
+        "A pinch, no more, and the whole tank turns and comes up to meet it.",
+        "The flakes go on the surface and the water rearranges itself underneath them.",
+        "You use far less than looks right, which is the entire skill."
+      )
+    ](else:)[
+      (twirl:
+        "The tongs go in, the lid clips shut, and you stand there watching for longer than the job takes.",
+        "(print:(upperfirst:_xclp_she)) does not appear to notice for a full minute, and then does, all at once.",
+        "It goes in at the warm end. You check the thermometer while you are in there, because you always do."
+      )
+    ]
+  ](else:)[
+    (if:_xclp_rec's "species" is "dog")[
+      (twirl:
+        "The rope toy holds up for about four minutes. (print:(upperfirst:_xclp_she)) wins, which was always going to happen, and brings it straight back.",
+        "(print:(upperfirst:_xclp_she)) drops (print:_xclp_hers) whole weight against your shins and stays there until you sit down on the floor with (print:_xclp_her)."
+      )
+    ](else-if:_xclp_rec's "species" is "cat")[
+      (twirl:
+        "(print:(upperfirst:_xclp_she)) arrives on your lap without being invited, turns around twice, and settles in a way that means you are not getting up.",
+        "You get about a minute of purring before (print:_xclp_she) remembers to be dignified about it."
+      )
+    ](else-if:_xclp_rec's "species" is "fish")[
+      (twirl:
+        "You test the water, scrape a little algae off the front glass, and lose ten minutes watching them.",
+        "The filter needed rinsing. You do it in tank water rather than tap, because the sheet was very clear about that, and then you just stand there."
+      )
+    ](else:)[
+      (twirl:
+        "You check the gradient, mist the cool end, and (print:_xclp_she) shifts about an inch to acknowledge that something happened.",
+        "The glass gets cleaned and the water changed, and (print:_xclp_she) watches the cloth the entire time."
+      )
+    ]
+  ]
+  (nl:2)
+}
+
+
+:: xclp care return link
+{
+  (if:$xclp_care_when is "night")[
+    (link:"Back")[(cs:"Night")]
+  ](else:)[
+    ($advance_morning_time:_xclp_mins)
+    (if:$morning_home_active is true)[
+      (link:"Back")[(cs:"house chores location post change")]
+    ]
+  ]
+}
+
+
+:: xclp care return
+{
+  (if:$xclp_care_when is "night")[
+    (cs:"Night")
+  ](else:)[
+    (cs:"house chores location post change")
+  ]
+}
+
+
+:: Workout [around]
+{
+  <!-- The gym is a MORNING activity, and so is the only window a player has to put
+       breakfast down. Spending it at the gym therefore cost the animals a feed through no
+       fault of anybody's, which is the complaint: you cannot feed twice a day and also
+       train. So the trip covers the morning bowls on the way out, as long as there is
+       food in for them.
+
+       It counts as the morning slot, so the evening feed is still the player's to do,
+       and it goes through the same "xclp feed all due" as the rent and the autofeeders. -->
+  <!-- Feed SILENTLY here, and say so afterwards from inside the gym's own screen.
+
+       "Workout" ends in (display:"Gym"), and Gym ends in (screen:[],[...]), which REBUILDS
+       the screen. Anything this advice prints BEFORE handing back therefore lands in the
+       container that is about to be replaced, and base then builds its new pane inside
+       that leftover: the line appears in the wrong place and the player gets two nested
+       scroll bars, having to use the outer one to reach the bottom of the middle pane.
+       Reported from play on 1.1.0. Print nothing before (display:_around). -->
+  (display:"xclp ensure")
+  (display:"xclp has pets")
+  (set:$xclp_gym_line to "")
+  (if:_xclp_any)[
+    (set:$xclp_care_when to "morning")
+    (set:_xclp_auto_only to false)
+    (display:"xclp feed all due")
+    (if:_xclp_auto_fed > 0)[
+      (set:$xclp_gym_line to (cond:
+        _xclp_auto_fed is 1,"You fill the bowl before you go.",
+        "You do the bowls before you go."
+      ))
+    ]
+    (if:_xclp_auto_short > 0)[
+      (set:$xclp_gym_line to "There is nothing in to feed them before you go.")
+    ]
+  ]
+  (display:_around)
+  <!-- One tick later the gym's screen exists and "location event" has laid down ?text, so
+       the line can be appended INSIDE it. A hook that is not there yet swallows an append
+       silently, which is why this is deferred rather than written straight after the
+       hand-back. If the gym never built a ?text, nothing is shown and the animals are
+       still fed, which is the important half. -->
+  (if:$xclp_gym_line is not "")[
+    (live:0.1s)[
+      <!-- PREPEND, not append: the gym renders its own options inside ?text, so
+           appending put the line underneath the buttons where it read as orphaned.
+           At the top of the pane it sits where base's own notifications sit. -->
+      (prepend:?text)[
+        <mark>(print:$xclp_gym_line)</mark>(nl:2)
+      ]
+      (set:$xclp_gym_line to "")
+      (stop:)
+    ]
+  ]
+}

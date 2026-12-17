@@ -1,0 +1,1775 @@
+:: add weed dealer npc [initialize init_new]
+{
+  (unless:(datanames:$npcs_men) contains "callum")[
+    (set:$relationships's callum to (dm:
+      "id","callum",
+      "name","Callum",
+      "gender","male",
+      "race","white",
+      "respect",0,
+      "dom",0,
+      "friendship",0,
+      "attraction",0,
+      "tags",(a:),
+      "events",(a:)
+    ))
+
+    (set:$npcs_men to it + (dm:"callum", (dm:
+      "id", "callum",
+      "img", "img/npc/guys/callum/portrait_normal.jpg",
+      "first name", "Callum",
+      "last name", "Harthbone",
+      "name", "Callum",
+      "sex name", "Callum",
+      "unfamiliar name", "Stoner",
+      "race", "white",
+      "generation", "millennial",
+      "type", "chad",
+      "breath", "weed and doritos",
+      "age", 25,
+      "agecat", "twenties",
+      "looks", 10,
+      "wealth", 6,
+      "stamina", 12,
+      "oral skill", 4,
+      "fitness", 10,
+      "intellect", 8,
+      "dominance", 2,
+      "hygiene", 6,
+      "personality", 10,
+      "kissing style", "dominant",
+      "tags", (a:"gentleman", "nice", "cool"),
+      "favorite color", "green",
+      "favorite style", "slutty",
+      "preference", "tits",
+      "alternate names", (a:"he", "the stoner", "the pothead"),
+      "alternate possessive names", (a:"his", "the stoner's"),
+      "hands", "strong",
+      "events", (a:""),
+      "cock",999,
+      "ballsdesc","smooth",
+      "cockdesc","long",
+      "tipdesc","mushroom-shaped",
+      "cockrating",10,
+      "cockfatness",8,
+      "cocklength",10,
+      "ballsize",7,
+      "cockimg","img/minigame/masculinity/cocks/bwc/146.jpg"
+    )))
+  ](if:$npcs_dealers_present is 0)[(set:$npcs_dealers_present to (a:))]
+}
+
+:: weed dealer house tracks
+{
+    (newtrack:"gin and juice","aud/music/weed dealer/Gin and Juice.mp3")
+}
+
+<!--
+  CATHERINE IS EXCLUDED FROM THE BAR AT INIT, not only at the Broken Drum.
+
+  $npcs is the bar's random patron pool, and any female NPC in it is a pickup candidate
+  unless she is on $excluded_npcs_from_bar. Catherine was only added to that list inside
+  the "bar current patrons" [around] below, i.e. the first time the player entered the
+  Broken Drum. Any consumer that SNAPSHOTS the list earlier never saw her: The Wharf builds
+  its own persistent girl pool in its [initialize] passage, subtracting the exclusion list
+  at that moment, and a new game fires long before a Broken Drum visit. She went into that
+  pool and stayed for the life of the save (wild report, with screenshot: Catherine dealt
+  as a Wharf bar girl, "Remember what my name is?").
+
+  Base excludes its own NPCs at init ("bar excluded npcs"); this does the same for ours.
+  Tagged [initialize init_new mod_status] so it also covers save-screen loads and
+  auto-resume. Verified on a new game 2026-09-14: she is on the list at day 1 before any
+  venue is visited, appended AFTER base's own "bar excluded npcs" entries and BEFORE
+  other mods'. So initialize dispatch is base first, then mods; and The Wharf declares
+  loadMyMod AFTER Bad Habits in its meta, which is what puts her on the list before the
+  Wharf reads it. Not alphabetical order, as an earlier draft of this note assumed.
+
+  The list can be the NUMBER 0 before base has touched it, and (merge:) on a number
+  throws, so it is type-guarded. The [around] below keeps its own merge; both are
+  idempotent.
+-->
+:: bad habits catherine bar exclusion [initialize init_new mod_status]
+{
+    (if:$excluded_npcs_from_bar is not an array)[(set:$excluded_npcs_from_bar to (a:))]
+    (unless:$excluded_npcs_from_bar contains "catherine")[
+        (set:$excluded_npcs_from_bar to (merge:$excluded_npcs_from_bar,(a:"catherine")))
+    ]
+}
+
+:: bar current patrons [around]
+{
+    <!--
+      $excluded_npcs_from_bar is a PERSISTENT shared global with several owners. Base uses
+      (merge:) everywhere it touches it, precisely so repeat calls do not stack duplicates.
+      This ran "it + (a:'catherine')" on every single bar refresh, so the array grew without
+      bound across a save.
+
+      Catherine's traits are also read through (checkdm:) now. The bare
+      $npcs's "catherine"'s "traits" threw on every bar visit on any save where
+      "add catherine" had not run.
+    -->
+    (set:_bh_dealer_pregnant to false)
+    (if:(datanames:$npcs) contains "catherine")[
+        (set:$excluded_npcs_from_bar to (merge:$excluded_npcs_from_bar,(a:"catherine")))
+        (if:(checkdm:$npcs's "catherine","traits","contains","pregnant"))[(set:_bh_dealer_pregnant to true)]
+    ]
+    (if:_bh_dealer_pregnant)[
+        (set:$excluded_npcs_from_bar to (merge:$excluded_npcs_from_bar,(a:"callum")))
+    ](else:)[
+        (if:$excluded_npcs_from_bar contains "callum")[(set:$excluded_npcs_from_bar to it - (a:"callum"))]
+    ]
+    (display:_around)
+    <!--
+      Dealer presence is the registry's job now. Callum's own eligibility (the $bh_dealer
+      setting, the pregnancy block, Friday, the 1-in-6 roll) lives in his registry record and
+      "callum dealer visible", so this hook only says WHICH VENUE is refreshing.
+    -->
+    (set:_bhd_venue to "bar")
+    <!--
+      Stamp the venue GLOBAL too (1.1.1). $npcs_dealers_present is one shared list, so if
+      another venue's refresh hook never fires (a third-party overhaul mod rerouting or
+      replacing the passage this or the club wraps), that venue would otherwise serve the
+      bar's leftover list: the wild report was Callum on the club floor, with his exits
+      walking the player back to the Broken Drum. The stamp is what the appear options
+      and the picker check against.
+    -->
+    (set:$bh_dealer_venue to "bar")
+    (display:"bad habits refresh dealers")
+}
+
+:: bar dealer appear [bar_options]
+{
+    <!-- Generic: any registered dealer on the floor opens the picker, not just Callum.
+         Stamp-guarded (1.1.1): only offer the picker if the BAR built the current list. -->
+    (if:$bh_dealer_venue is "bar")[
+        (if:$npcs_dealers_present is an array)[
+            (if:$npcs_dealers_present's length > 0)[
+                (link:"Speak to a dealer")[(set:$next to "bar chat dealer patrons")(display:"change screen")]
+            ]
+        ]
+    ]
+}
+
+:: bar chat dealer patrons
+{
+    <!--
+      The bar's entry point into the shared picker. The body moved to "bad habits dealer
+      picker" when the club became the second venue; keeping the named passage means every
+      existing $next target still resolves.
+    -->
+    (set:$bh_dealer_back to "Hit the bar")
+    (display:"bad habits dealer picker")
+}
+
+:: bar chat weed dealer
+{
+    [
+        (display:"load npc male")
+        (set:$npc's "gender" to "male")
+        (set:$npc_select to "callum")
+        (display:"load relationship")
+        (display:"npc screen update")
+        (pic:"npc/guys/" + (text:"id" of $npc) + "/bar_normal.jpg")    ]<center_picture|
+    [[
+        (display:"bar chat weed dealer greeting")
+    ]<chat_text|
+    (print:"")
+    (set:$events to (a:"", ""))
+    (display:"bar chat weed dealer options")]<text|
+    (if:$relationship's friendship >= 10 and $today_events does not contain "bar dealer invite" and (twist:1,2) is 1)[(display:"bar weed dealer invite")]
+}
+
+
+:: bar chat weed dealer greeting
+{
+    (if:$npc's "id" is "callum")[
+        (unless:$met_weed_dealer is "true")[(display:"bar chat weed dealer introduce")](else-if:$global_events contains "dealer pregnancy pay" and $global_events does not contain "dealer pregnancy return")[(display:"bar chat weed dealer pregnancy return")]
+        (else:)[
+            (if:$today_events contains "bought weed")[
+                "(twirl:
+                    "So dude, like, anything else?",
+                    "Anything else I can do for you, dude?"
+                )"
+            ](else:)[
+                "(twirl:
+                    "Yooo, what's up buddy?",
+                    "Yo dude, what's up?"
+                )"
+            ]
+            <!--
+              Callum's single, quiet reaction to the club dealer. Gated on having actually
+              traded with Cash, and on never having said it before, so it lands once and is
+              then gone for the rest of the save.
+            -->
+            (if:$global_events contains "cash traded" and $global_events does not contain "callum noticed cash")[
+                (display:"callum notices cash")
+            ]
+        ]
+    ]
+}
+ 
+:: bar chat weed dealer introduce
+{
+    You practically wade through a cloud of pungent smoke to approach the man. With unfocused half-closed eyes, he looks up at you, blinking hard. 
+    (nl:2)
+    "Yooo, what's up maaan..." He says pulling the joint out of his mouth and waving it around. "I'm Callum, your friendly neighbourhood weed dealer." He chuckles, clicking his fingers and then pointing a finger gun at you.
+    (set:$met_weed_dealer to "true")(set:$npc's "events" to it + (a:"name"))
+}
+
+:: bar weed dealer invite
+{
+    (replace:?text)[
+        (set:$today_events to it + (a:"bar dealer invite"))(set:$reason to "none")
+        (if:$global_events contains "visited weed dealer")[
+            "Yo, dude, wanna hang at mine tonight?" Callum asks, wiggling his joint towards you with a grin. 
+            (nl:2)
+            <div class='options'>
+                (link:"Sure!")[
+                    (set:$next to "leave bar weed dealer")
+                    (display:"change screen")
+                ] 
+                (link:"Maybe, here to buy first")[
+                    (set:$reason to "buy weed")
+                    (display:"bar weed dealer invite decline")
+                ]       
+                (link:"Not tonight, dude")[
+                    (display:"bar weed dealer invite decline")
+                ]
+            </div>
+        ](else:)[
+            "Yo, dude, I was thinking... wanna come back to mine and get proper baked?" he laughs. 
+            (nl:2)
+            "I've got snacks and shit too, obvs, haha." He adds, as if to sweeten the deal.
+            (nl:2)
+            <div class='options'>
+                (link:"Sure!")[
+                    (set:$next to "leave bar weed dealer")
+                    (display:"change screen")
+                ]
+                (link:"Maybe, here to buy first")[
+                    (set:$reason to "buy weed")
+                    (display:"bar weed dealer invite decline")
+                ]               
+                (link:"No thanks")[
+                    (display:"bar weed dealer invite decline")
+                ]
+            </div>
+        ]
+    ]
+}
+
+:: bar weed dealer self invite
+{
+    (replace:?text)[
+        (set:$today_events to it + (a:"bar dealer invite"))
+        "Wanna go back to yours?" You ask.
+        (nl:2)
+        "Aww yeah, dude, let's go get blazed, haha!" Callum laughs.
+        (nl:2)
+        <div class='options'>
+            (link:"Head back to Callum's")[
+                (set:$next to "leave bar weed dealer")
+                (display:"change screen")
+            ]        
+        </div>
+    ]
+}
+
+:: bar weed dealer invite decline
+{
+    (replace:?text)[
+        (if:$reason is "buy weed")[
+            "Haha, fair dude, let me know then!"(nl:2)   
+                <div class='options'> 
+                    (link:"Back")[
+                        (set:$next to "bar chat weed dealer")
+                        (display:"change screen")
+                    ]
+                </div>
+        ](else:)[
+            "Fair enough, dude, maybe another time?"(nl:2)   
+                <div class='options'> 
+                    (link:"Back")[
+                        (set:$next to "bar chat weed dealer")
+                        (display:"change screen")
+                    ]
+                </div>
+        ]
+    ]
+}
+
+:: bar chat weed dealer options
+{
+    <div class='options'>
+        <!--
+          Stock-driven, not hardcoded. Whatever this dealer's registry record lists in
+          "stock" is what they offer, so a dealer from another mod that declares "cocaine"
+          sells it here with no changes on either side. That is what makes "stock" a real
+          contract rather than a decorative field.
+        -->
+        (set:_bhd_stock to (a:))
+        (if:$registered_dealers is an array)[
+            (for: each _bhd_r, ...$registered_dealers)[
+                (if:(safeget:_bhd_r,"id","string","") is (safeget:$npc,"id","string",""))[
+                    (set:_bhd_stock to (safeget:_bhd_r,"stock","array",(a:)))
+                ]
+            ]
+        ]
+        (if:_bhd_stock contains "weed")[
+            (link:"Buy Weed")[
+                (set:$next to "bar buy weed")
+                (display:"change screen")
+            ]
+        ]
+        (if:_bhd_stock contains "cocaine")[
+            (unless:$bh_coke is "Cocaine: Disabled")[
+                (link:"Buy Something Stronger")[
+                    (set:$next to "buy coke")
+                    (display:"change screen")
+                ]
+            ]
+        ]
+        (if:_bhd_stock contains "mushrooms")[
+            (unless:$bh_shrooms is "Mushrooms: Disabled")[
+                (link:"Buy Mushrooms")[
+                    (set:$next to "bar buy shrooms")
+                    (display:"change screen")
+                ]
+            ]
+        ]
+        (unless:$today_events contains "weed dealer bar chat")[
+            (link:"Chat")[
+                (replace:?chat_text)[(display:"bar weed dealer chat")]
+            ]
+        ]   
+        (if:$global_events contains "visited weed dealer" and $relationship's "friendship" > 15)[
+            (link:"Get high at yours?")[
+                (display:"bar weed dealer self invite")
+            ]     
+        ]
+        (link:"Leave")[
+            (display:"save npc male")
+            (set:$next to "bar chat dealer patrons")
+            (display:"change screen")
+        ]
+    </div>
+}
+
+:: bar buy weed
+{
+    [[(pic:"npc/guys/" + (text:"id" of $npc) + "/bar_normal.jpg")]<center_picture|
+    "Yo, you wanna buy some weed?" Callum says cheerfully. "I've got some dope stuff, dude. Homegrown and all that."
+    (nl:2)
+    <!-- Pitch built from the registry (1.1.0): every strain Callum sells introduces itself. -->
+    (display:"bad habits weed state init")
+    (set:_bhw_pitch to "")
+    (for: each _bhw_g, ...(datanames:$weed))[
+        (set:_bhw_rec to $weed's _bhw_g)
+        (if:(safeget:_bhw_rec,"seller","string","callum") is "callum")[
+            (set:_bhw_p to (safeget:_bhw_rec,"pitch","string",("this " + (lowercase:(safeget:_bhw_rec,"name","string","stuff")))))
+            (if:_bhw_pitch is "")[(set:_bhw_pitch to _bhw_p)](else:)[(set:_bhw_pitch to it + ", or " + _bhw_p)]
+        ]
+    ]
+    He pulls out the baggies. "So, I got (print:_bhw_pitch)." He says, as if you know the difference. "You'll have to roll 'em first when you get home though, dude, obvs." he chuckles.
+    (nl:2)
+    <div class='options'>[]<weed_options|(display:"purchase weed")</div>]<text|
+}
+
+:: purchase weed
+{
+    <!--
+      1.1.0: price line and buy links are registry loops (seller callum). Per-record
+      prices; the sold-out-after-3-buys gate now empties a generic availability array.
+    -->
+    (display:"bad habits weed state init")
+    (set:_bhw_prices to "")(set:_bhw_all to 200)
+    (for: each _bhw_g, ...(datanames:$weed))[
+        (set:_bhw_rec to $weed's _bhw_g)
+        (if:(safeget:_bhw_rec,"seller","string","callum") is "callum")[
+            (set:_bhw_line to "$" + (text:(safeget:_bhw_rec,"price","num",200)) + " for the " + (lowercase:(safeget:_bhw_rec,"name","string","bag")))
+            (if:_bhw_prices is "")[(set:_bhw_prices to _bhw_line)](else:)[(set:_bhw_prices to it + ", " + _bhw_line)]
+        ]
+    ]
+    (replace:?weed_options)[<mark>Bags run (print:_bhw_prices). Yeah, dude, it's mad for a 20, but don't complain to me, dude. Summer City's economy is wild. Like, $25 for a soda? (nl:1)Like, dude, weak.(nl:1) []<weed_options_display|</mark>(nl:1)
+    (set:$weed_availability to (a:))
+    (for: each _bhw_g, ...(datanames:$weed))[
+        (if:(safeget:$weed's _bhw_g,"seller","string","callum") is "callum")[
+            (set:$weed_availability to it + (a:_bhw_g))
+        ]
+    ]
+    (if:(count:$today_events,"bought weed") > 2)[(set:$weed_availability to (a:""))]
+    (for: each _bhw_g, ...(datanames:$weed))[
+        (set:_bhw_rec to $weed's _bhw_g)
+        (if:(safeget:_bhw_rec,"seller","string","callum") is "callum")[
+            (set:_bhw_price to (safeget:_bhw_rec,"price","num",200))
+            (set:_bhw_label to (uppercase:(safeget:_bhw_rec,"name","string","?")))
+            (if:(money:) >= _bhw_price)[
+                ($show_tooltip:[{
+                    (link-rerun:_bhw_label)[{
+                    (if:$weed_availability contains _bhw_g)[
+                        (set:$joint_select to _bhw_g)
+                        (display:"purchase weed process")
+                    ]
+                    (else:)[(replace:?weed_options_display)[(nl:1)(twirl:"I'm all sold out, dude, how much do you think I carry at once? Haha.","Sorry, all out, dude!","You've bought all I had, dude! Oh shit, have I even got enou...? Oh, of course I have at home, haha...","You've cleaned me out, dude, sorry!")]]
+                    }]
+                }],[(display:"bad habits joint info")])
+            ](else:)[
+                <mark>(print:(safeget:_bhw_rec,"name","string","?")): not enough money? Aww, dude, that sucks.</mark>(nl:1)
+            ]
+        ]
+    ]
+    (if:$today_events contains "bought weed")[
+        (set:_bhw_unrolled to false)
+        (for: each _bhw_g, ...(datanames:$weed))[
+            (if:(safeget:$weed's _bhw_g,"joints","num",0) > 0 and (safeget:$weed's _bhw_g,"rolled joints","num",0) is 0)[
+                (set:_bhw_unrolled to true)
+            ]
+        ]
+        (if:_bhw_unrolled)[
+            (link:"Can you roll up for me?")[
+                (set:$next to "bar buy weed roll")
+                (display:"change screen")
+            ]
+        ]
+    ]
+    (link:"Back")[
+    (set:$next to "bar chat weed dealer")
+    (display:"change screen")
+    ]]
+}
+
+:: bar buy weed roll
+{
+    [(pic:"scenes/generic/weed/rolling joint.jpg")]<center_picture|
+    <!-- He takes ALL your loose weed, not just the last-selected strain (1.1.0 fix). -->
+    (for: each _bhw_g, ...(datanames:$weed))[
+        (if:(safeget:$weed's _bhw_g,"joints","num",0) > 0)[
+            (set:$weed's _bhw_g's "rolled joints" to it + $weed's _bhw_g's "joints")
+            (set:$weed's _bhw_g's "joints" to 0)
+        ]
+    ]
+    "Oh, yeah, sure thing, dude." He says, whacking out his rizla and things. He takes your weed, and gets to work.
+    (nl:2)
+    He's like a well-oiled machine, rolling joints while his own hangs limply from his lips.
+    (nl:2)
+    "There you go, dude, enjoy!" He says, sliding them over to you in what must be record time. He cracks his knuckles. "Well, if you buy any more today, you'll have to roll it yourself, dude, haha." he chuckles.
+    (nl:2)
+    <div class='options'>
+    (link:"Back")[
+        (set:$next to "bar chat weed dealer")
+        (display:"change screen")
+    ]
+    </div>
+}
+
+:: purchase weed process
+{
+    (unless:$today_events contains "bought weed")[(twirl:"Yooo, cheers bro!","Thanks, dude!","Enjoy, dude!","Cheers, dude!")(set:$gain_friendship to (twist:0,2),$max_friendship to 25)(display:"change relationship")(nl:2)](set:$today_events to it + (a:"bought weed"))(replace:?weed_options)[(set:$se to "kaching")(replace:?weed_options)[<mark>(set:$weed's $joint_select's "joints" to it + (safeget:$weed's $joint_select,"bag joints","num",6))(display:"refresh item inventory")(display:"weed quantity check")Baggy placed in your inventory.</mark>(nl:1)(link:"Buy more")[(display:"purchase weed")](set:_bhw_unrolled to false)(for: each _bhw_g, ...(datanames:$weed))[(if:(safeget:$weed's _bhw_g,"joints","num",0) > 0 and (safeget:$weed's _bhw_g,"rolled joints","num",0) is 0)[(set:_bhw_unrolled to true)]](if:_bhw_unrolled)[(link:"Can you roll up for me?")[(set:$next to "bar buy weed roll")(display:"change screen")]](link:"Back")[(set:$next to "bar chat weed dealer")(display:"change screen")]]]($pay_money:(safeget:$weed's $joint_select,"price","num",200))
+}
+
+:: bar weed dealer chat
+{
+    (if:(twist:1,2) is 1)[
+        (twirl:"He","Callum") (twirl:"goes on at length", "rambles", "goes on a tirade") about various conspiracy theories, like the (twirl:"spider-people","lizard-men","society of stamp collectors", "group of old ladies", "dogs", "organisation of tax collectors", "football hooligans") from (twirl:"Mars","Venus","Peckham","the centre of the Earth","Paul McCartney's basement") that (twirl:"control", "own", "run", "are behind") (twirl:"all family-run pizzerias","all regional banks","all car washes", "pay-per-view movies", "spork factories", "all stand up comics", "cross-stitching", "all pineapple on pizzas", "bingo halls"). 
+         Then he stops, (twirl:"blinking hard, as if trying to keep his eyes open.", "rubbing his eyes, making them even redder than before.", "looking at you expectantly, as if you knew the answer.", "his half-closed eyes struggling not to close the whole way.") He (twirl:"giggles,", "chuckles,", "laughs,", "coughs deeply,", "wheezes,") before (twirl:"resting his head in his hands.", "looking at his fingernails.","yawning deeply.", "staring off into the void for a second.", "rubbing his face with both hands.", "inspecting his joint.", "relighting his joint.") "(twirl:"Duuuude,", "Woah...", "Like, broooo...", "Oh maaaan,", "No way, dude,", "Woooo,") (twirl:"I'm like, soooo baked, for real.", "I'm fucking toasted, duude.", "I'm so high on this sploob maaan.", "I'm like, feeling it, I think.", "I think I'm a bit high dude.", "Do I look high, dude?", "I'm pretty faded right now, ain't gonna lie.", "Maan, this is some good shit.")"     
+    ](else:)[
+    (if:(twist:1,2) is 1)[
+        "(twirl:"Yo,","Hey,","Get this,","Dude,","My dude,", "Like,") (twirl:"you ever thought","y'know","I was thinking","what is it") about(twirl:", like,","... um... like,",", y'know...","... the... thi... I mean,", "... like, y'know, like...", ", like, dude, like,") (twirl:"cats", "dogs", "pigeons", "dolphins", "salmon", "aliens", "lizard people"), (twirl:"like, are they real?", "do they like, have jobs?", "what if they can like... read minds?", "do they have birthdays?", "do they... like, dream and shit?", "imagine if you were one, like, woah, haha.", "what if they like, speak when we're not looking, like full english?", "do they, like, pay rent, or what?") (twirl:"That'd be, like, mad wild, dude.", "Duuude, that'd be like, wow, for real, for real.", "That'd be wiiiiild, right?", "Dude, but like, what if, y'know?", "")"
+    ](else:)[
+        "(twirl:"Yo,","Hey,","Get this,","Dude,","My dude,", "Like,") (twirl:"you ever thought","y'know","I was thinking","what is it") about(twirl:", like,","... um... like,",", y'know...","... the... thi... I mean,", "... like, y'know, like...", ", like, dude, like,") (twirl:"is it possible to", "what happens if you can", "what d'you think about being able to", "is it true that you can", "I wanna know if you, can, like")(twirl:", like,","... um... like,",", y'know...","... the... thi... I mean,", "... like, y'know, like...", ", like, dude, like,") (twirl:"watch someone's dreams like TV?", "send a postcard to a fish?", "play chess with a tree?", "pay rent with good vibes?", "book a trip to Narnia?", "get paid to smoke weed?") (twirl:"Is that a thing, or did I dream it up?", "That can happen, right?", "Or is that like, some bullshit?", "No, for real, I swear I saw that on TV.", "No, dude, I swear I heard about that.")(twirl:" That'd be, like, mad wild, dude.", " Duuude, that'd be like, wow, for real, for real.", " That'd be wiiiiild, right?", " Dude, but like, what if, y'know?", "")" 
+        ] he says, (twirl:"blinking hard, as if trying to keep his eyes open.", "rubbing his eyes, making them even redder than before.", "looking at you expectantly, as if you knew the answer.", "his half-closed eyes struggling not to close the whole way.") Then he (twirl:"giggles,", "chuckles,", "laughs,", "coughs deeply,", "wheezes,") before (twirl:"resting his head in his hands.", "looking at his fingernails.","yawning deeply.", "staring off into the void for a second.", "rubbing his face with both hands.", "inspecting his joint.", "relighting his joint.") "(twirl:"Duuuude,", "Woah...", "Like, broooo...", "Oh maaaan,", "No way, dude,", "Woooo,") (twirl:"I'm like, soooo baked, for real.", "I'm fucking toasted, duude.", "I'm so high on this sploob maaan.", "I'm like, feeling it, I think.", "I think I'm a bit high dude.", "Do I look high, dude?", "I'm pretty faded right now, ain't gonna lie.", "Maan, this is some good shit.")" 
+    ](nl:2)
+    (twirl:"You listen to", "You sit through", "You endure") (twirl:"his","Callum's") (twirl:"disjointed ramblings", "intoxicated nonsense", "sky-high chatter", "stoned rambling") (twirl:"as he carries on.", "as he just keeps going.", "as he continues.") 
+    (twirl:"He seems to appreciate your company a bit more.", "He seems to enjoy rambling to you.", "You're obviously becoming someone he wants to ramble to.", "He clearly feels comfortable rambling to you.")
+    (nl:2)(set:$npc_select to "callum")(set:$gain_friendship to (twist:1,2),$max_friendship to 25)(display:"change relationship")(set:$today_events to it + (a:"weed dealer bar chat"))
+}
+
+:: leave bar weed dealer
+{
+    (set:$current_location_icon to 0)(masteraudio:"stopall")(if:$petname is 0)[(set:$petname to "dude")]
+    ($play:"ambience","outdoors city night ambience")
+    (set:$npc_to_load to "callum")
+    (display:"load npc male")
+    (set:$npc_select to "callum")
+    (display:"load relationship")
+    (display:"npc screen update")
+    (pic:"places/weed dealer house/street outside.jpg",(dm:"class","greyborder"))
+    Together, you and Callum leave the bar.
+    (nl:2)
+    (set:$weed_dealer_change to "false")(if:$global_events contains "weed dealer reveal" and $global_events does not contain "dealer pregnancy return")[(if:(twist:1,2) is 1)[
+        ["Yo, dude, my blue's gonna wear off soon... want me to top up, or...?" He says, giving you a raised eyebrow.
+        <div class='options'>(link:"Yeah, let it wear off")[(replace:?pill_options)[(set:$weed_dealer_change to "true")]]
+            (link:"Nah, top it up")[(replace:?pill_options)[(set:$weed_dealer_change to "false")]](nl:2)
+        </div>]<pill_options|
+    ]]
+    <div class='options'>(link:"Follow Callum")[(set:$next to "weed dealer house arrival")(display:"change screen")]</div>
+}
+
+:: weed dealer house arrival
+{
+    (if:$weed_dealer_change is "true")[(set:$npc to $npcs's "catherine")(display:"dealer change to female")(set:$npc_select to "catherine")(display:"load relationship")(display:"npc screen update")(set:$next to "female weed dealer house arrival")(display:"change screen")]
+    (masteraudio:"stopall")(display:"weed dealer house tracks")(set:$song to "gin and juice")(display:"play song")(unless:$global_events contains "visited weed dealer")[(set:$global_events to it + (a:"visited weed dealer"))]
+    (set:$current_location to "Callum's House")
+    (set:$location_params to (dm:
+        "name","Callum's House",
+        "crowded","no",
+        "sleaze",0,
+        "intro passage","sex bedroom intro",
+        "options passage","sex bedroom options",
+        "ambience","bedroom",
+        "changing location name","your room",
+        "changing location pic","places/weed dealer house/living room.jpg",
+        "bj location passage","sex your bedroom",
+        "bj location name","Callum's living room",
+        "bj location pic","places/weed dealer house/living room.jpg",
+        "sex location passage","sex your bedroom",
+        "sex location name","Callum's bedroom",
+        "sex location pic","places/weed dealer house/bedroom.jpg",
+        "location refresh","location and time and inventory no saving",
+        "tags",(a:"clean"),
+        "home","weed dealer house main",
+        "bed","Callum's bed",
+        "home option","Back to getting high"))
+    (pic:"places/weed dealer house/house exterior.jpg",(dm:"class","greyborder"))
+    You arrive with Callum at his tiny little house.
+    (nl:2)
+    "Mi casa... is... soup castle? Or whatever, haha... come in, dude!" He says, opening the door.
+    (nl:2)
+    <div class='options'>(link:"Head inside")[(set:$next to "weed dealer house main")(display:"change screen")]</div>
+}
+
+:: weed dealer house main
+{
+    [(pic:"places/weed dealer house/living room.jpg",(dm:"class","greyborder"))]<weed_dealer_house_image|
+    []<weed_dealer_house_text|
+    [<div class='options'>
+        (link-repeat:"Smoke weed")[
+            (replace:?weed_dealer_house_image)[(pic:"places/weed dealer house/living room.jpg",(dm:"class","greyborder"))]
+            (display:"weed dealer house smoke weed")
+        ]
+        (link:"Watch TV")[
+            (display:"weed dealer house tv")
+        ]
+        (link:"Chat")[
+            (replace:?weed_dealer_house_image)[(pic:"places/weed dealer house/living room.jpg",(dm:"class","greyborder"))]
+            (display:"weed dealer house chat")
+        ]
+        <!--
+          The munch link closes HERE. It used to stay open across the whole (is_fem:) block
+          below, so every sex option at Callum's was nested inside it and the player had to
+          click "Grab some munch" before any of them appeared. Compare
+          "female weed dealer house main", which has always closed its munch link correctly.
+        -->
+        (link:"Grab some munch")[
+            (display:"weed dealer house munch")
+        ]
+        (if:(is_fem:))[
+            (unless:$global_events contains "first time ask to fuck at weed dealers")[
+                (link:"Ask him to make a move")[
+                    (display:"weed dealer house ask to make a move")
+                ]
+                (link:"Are we gonna fuck or what?")[
+                    (display:"weed dealer house ask to fuck")
+                ]
+            ](else:)[
+                (unless:$today_events contains "weed dealer BJ")[
+                    (link:"Give him a BJ")[
+                        (display:"weed dealer house bj intro")
+                    ]
+                ](unless:$today_events contains "weed dealer fuck")[
+                    (link:"Fuck")[
+                        (set:$next to "weed dealer house fuck")
+                        (display:"change screen")
+                    ]
+                ]
+            ]
+        ]
+    (link:"Go Home")[
+        (set:$next to "weed dealer house go home")
+        (display:"change screen")
+    ]
+    </div>]<weed_dealer_house_options|
+}
+
+:: weed dealer house smoke weed
+{
+    (if:(twist:1,4) is 1 and $today_events does not contain "weed dealer reveal check" and $global_events does not contain "weed dealer reveal")[(display:"weed dealer reveal")](else:)[
+        (replace:?weed_dealer_house_text)[
+        Callum lights up, and after the customary three tokes, passes it you.(nl:2)
+            (set:$weed_gain to 2)
+            (display:"smoke tracks")(if:(is_fem:))[($play:"sound","smoke female")](else:)[($play:"sound","smoke male")]
+
+            (set:$character's "weed smoked" to it + $weed_gain)
+
+            (set:$index to 1)(set:$current_level to 0)
+            (for: each _level, ...$character's "weed tolerance")[
+                (if:$character's "weed smoked" >= _level)[
+                    (set:$current_level to $index)
+                ](inc:'index')
+            ]
+            (if:$character's "weed status" < $current_level)[
+            (set:$character's "weed status" to $current_level)
+            ]<div class='options'>
+            <mark>(display:"apply weed effects")</mark>
+            (display:"smoke something")    
+            (set:$stats's "joints smoked" to it + 1)
+            <!--
+              Callum's own baked joint stays one of HIS two strains on purpose; the status
+              build is the generic record-driven one (1.1.0), so the buff spread always
+              matches whichever strain the twirl picked.
+            -->
+            (set:$joint_select to (twirl:"blue cheese","diesel"))
+            (display:"bad habits weed state init")
+            (set:_bhw_rec to (dm:))
+            (if:(datanames:$weed) contains $joint_select)[(set:_bhw_rec to $weed's $joint_select)]
+            (set:_bhw_buffs to (safeget:_bhw_rec,"status buffs","datamap",(dm:)))
+            (unless:_bhw_buffs is a datamap)[(set:_bhw_buffs to (dm:))]
+            (set:$new_status to (dm:
+                "status","calm",
+                "emoji","<img src='img/ui/stats/128Joint.png' class='noborder' style='width:1.25em;height:1.25em;vertical-align:middle;'>",
+                "strength",4,
+                "length",2,
+                "cause","You're nicely chilled after a joint.",
+                "charm buff",(safeget:_bhw_buffs,"charm buff","num",0),
+                "intellect buff",(safeget:_bhw_buffs,"intellect buff","num",0),
+                "fitness buff",(safeget:_bhw_buffs,"fitness buff","num",-2)
+            ))(display:"new status")(display:"refresh stats")
+            (display:"check smoker mood")</div>
+            (set:$weed_gain to 0)(display:"refresh portrait")
+        You and Callum pass the joint back and forth until it's burned down to the roach.(nl:1)
+        (set:$gain_friendship to (twist:0,2),$max_friendship to 25)(display:"change relationship")
+        ]
+    ]
+}
+
+:: weed dealer house chat
+{
+    (if:(twist:1,4) is 1 and $today_events does not contain "weed dealer reveal check" and $global_events does not contain "weed dealer reveal")[(display:"weed dealer reveal")](else:)[
+        (replace:?weed_dealer_house_text)[
+            (if:(twist:1,2) is 1)[
+                (twirl:"He","Callum") (twirl:"goes on at length", "rambles", "goes on a tirade") about various conspiracy theories, like the (twirl:"spider-people","lizard-men","society of stamp collectors", "group of old ladies", "dogs", "organisation of tax collectors", "football hooligans") from (twirl:"Mars","Venus","Peckham","the centre of the Earth","Paul McCartney's basement") that (twirl:"control", "own", "run", "are behind") (twirl:"all family-run pizzerias","all regional banks","all car washes", "pay-per-view movies", "spork factories", "all stand up comics", "cross-stitching", "all pineapple on pizzas", "bingo halls"). 
+                Then he stops, (twirl:"blinking hard, as if trying to keep his eyes open.", "rubbing his eyes, making them even redder than before.", "looking at you expectantly, as if you knew the answer.", "his half-closed eyes struggling not to close the whole way.") He (twirl:"giggles,", "chuckles,", "laughs,", "coughs deeply,", "wheezes,") before (twirl:"resting his head in his hands.", "looking at his fingernails.","yawning deeply.", "staring off into the void for a second.", "rubbing his face with both hands.", "inspecting his joint.", "relighting his joint.") "(twirl:"Duuuude,", "Woah...", "Like, broooo...", "Oh maaaan,", "No way, dude,", "Woooo,") (twirl:"I'm like, soooo baked, for real.", "I'm fucking toasted, duude.", "I'm so high on this sploob maaan.", "I'm like, feeling it, I think.", "I think I'm a bit high dude.", "Do I look high, dude?", "I'm pretty faded right now, ain't gonna lie.", "Maan, this is some good shit.")"     
+            ](else:)[
+            (if:(twist:1,2) is 1)[
+                "(twirl:"Yo,","Hey,","Get this,","Dude,","My dude,", "Like,") (twirl:"you ever thought","y'know","I was thinking","what is it") about(twirl:", like,","... um... like,",", y'know...","... the... thi... I mean,", "... like, y'know, like...", ", like, dude, like,") (twirl:"cats", "dogs", "pigeons", "dolphins", "salmon", "aliens", "lizard people"), (twirl:"like, are they real?", "do they like, have jobs?", "what if they can like... read minds?", "do they have birthdays?", "do they... like, dream and shit?", "imagine if you were one, like, woah, haha.", "what if they like, speak when we're not looking, like full english?", "do they, like, pay rent, or what?") (twirl:"That'd be, like, mad wild, dude.", "Duuude, that'd be like, wow, for real, for real.", "That'd be wiiiiild, right?", "Dude, but like, what if, y'know?", "")"
+            ](else:)[
+                "(twirl:"Yo,","Hey,","Get this,","Dude,","My dude,", "Like,") (twirl:"you ever thought","y'know","I was thinking","what is it") about(twirl:", like,","... um... like,",", y'know...","... the... thi... I mean,", "... like, y'know, like...", ", like, dude, like,") (twirl:"is it possible to", "what happens if you can", "what d'you think about being able to", "is it true that you can", "I wanna know if you, can, like")(twirl:", like,","... um... like,",", y'know...","... the... thi... I mean,", "... like, y'know, like...", ", like, dude, like,") (twirl:"watch someone's dreams like TV?", "send a postcard to a fish?", "play chess with a tree?", "pay rent with good vibes?", "book a trip to Narnia?", "get paid to smoke weed?") (twirl:"Is that a thing, or did I dream it up?", "That can happen, right?", "Or is that like, some bullshit?", "No, for real, I swear I saw that on TV.", "No, dude, I swear I heard about that.")(twirl:" That'd be, like, mad wild, dude.", " Duuude, that'd be like, wow, for real, for real.", " That'd be wiiiiild, right?", " Dude, but like, what if, y'know?", "")" 
+                ] he says, (twirl:"blinking hard, as if trying to keep his eyes open.", "rubbing his eyes, making them even redder than before.", "looking at you expectantly, as if you knew the answer.", "his half-closed eyes struggling not to close the whole way.") Then he (twirl:"giggles,", "chuckles,", "laughs,", "coughs deeply,", "wheezes,") before (twirl:"resting his head in his hands.", "looking at his fingernails.","yawning deeply.", "staring off into the void for a second.", "rubbing his face with both hands.", "inspecting his joint.", "relighting his joint.") "(twirl:"Duuuude,", "Woah...", "Like, broooo...", "Oh maaaan,", "No way, dude,", "Woooo,") (twirl:"I'm like, soooo baked, for real.", "I'm fucking toasted, duude.", "I'm so high on this sploob maaan.", "I'm like, feeling it, I think.", "I think I'm a bit high dude.", "Do I look high, dude?", "I'm pretty faded right now, ain't gonna lie.", "Maan, this is some good shit.")" 
+            ](nl:2)
+            (twirl:"You listen to", "You sit through", "You endure") (twirl:"his","Callum's") (twirl:"disjointed ramblings", "intoxicated nonsense", "sky-high chatter", "stoned rambling") (twirl:"as he carries on.", "as he just keeps going.", "as he continues.") 
+            (twirl:"He seems to appreciate your company a bit more.", "He seems to enjoy rambling to you.", "You're obviously becoming someone he wants to ramble to.", "He clearly feels comfortable rambling to you.")
+            (nl:2)(set:$npc_select to "callum")(set:$gain_friendship to (twist:0,2),$max_friendship to 20)(display:"change relationship")
+        ]
+    ]
+}
+
+:: weed dealer house munch
+{
+    (if:(twist:1,4) is 1 and $today_events does not contain "weed dealer reveal check" and $global_events does not contain "weed dealer reveal")[(display:"weed dealer reveal")](else:)[
+        (replace:?weed_dealer_house_image)[
+            (pic:"places/weed dealer house/munch.jpg",(dm:"class","greyborder"))
+        ]
+        (replace:?weed_dealer_house_text)[
+            Callum comes back from his kitchen with a bulging armful of crisps, chocolate, and other assorted snacks, letting them fall from his arms onto the sofa.
+            (nl:2)
+            "Dig in, dude!" He chuckles, already opening a packet of Oreos himself.
+            (nl:2)(set:$gain_friendship to (twist:0,2),$max_friendship to 20)(display:"change relationship")
+        ]
+    ]
+}
+:: weed dealer house tv
+{
+    (if:(twist:1,4) is 1 and $today_events does not contain "weed dealer reveal check" and $global_events does not contain "weed dealer reveal")[(display:"weed dealer reveal")](else:)[
+        (replace:?weed_dealer_house_image)[
+            (pic:"places/weed dealer house/TV.jpg",(dm:"class","greyborder"))
+        ]
+        (replace:?weed_dealer_house_text)[
+            You watch an episode of "How It's Made" about making (twirl:"Aluminium foil","Trucks","Plastic bags","Honey","Pills","Plastic injection moulds","Cowboy boots","Snack cakes","Fiberglass insulation","Jelly beans","Halogen bulbs","Manhole covers","Curling stones","Induction cooktops","Oil tankers").
+            (nl:2)
+            (set:$gain_friendship to (twist:0,2),$max_friendship to 20)(display:"change relationship")
+        ]
+    ]
+}
+
+:: weed dealer house ask to make a move
+{
+    (replace:?weed_dealer_house_image)[
+        (pic:"places/weed dealer house/on sofa.jpg",(dm:"class","greyborder"))
+    ]
+    (replace:?weed_dealer_house_text)[
+        "I was hoping you'd have made a move by now..." you say, slumping on the sofa as seductively as you can.
+        (nl:2)
+        Callum lazily turns his head to you. "Oh, sorry dude, you need more space?" he says, shuffling further away from you.
+        (nl:2)
+        You sigh and chuckle slightly. "No, that's not what I meant..."
+        (nl:2)
+        Callum looks away, deep in thought.
+        (nl:2)
+        He strokes his chin as his eyes flicker around.
+        (nl:2)
+        "Ohhhhhhh..." he says, as the realisation dawns upon him.
+        (nl:2)
+        "OH! Oh right, yeah yeah yeah, okay, cool, yeah, alright... of course... 'cause I'm... yeah, yeah, yeah..." he rambles, looking down at himself and then back to you as it actually sinks in. 
+        (set:$gain_attraction to 5)(display:"change relationship")
+        (nl:2)
+        "Well, like I guess, you wanna follow me then, dude?" He laughs, suddenly seeming far more animated than before, and even stumbling a bit as he stands. 
+        Though that could just be the weed rather than the excitement. 
+        Probably both.
+        (nl:2)
+        You follow him to the bedroom.
+        (nl:2)
+    ](set:$global_events to it + (a:"first time ask to fuck at weed dealers","sex on first time weed dealers"))
+    (replace:?weed_dealer_house_options)[
+        <div class='options'>(link:"Time to fuck, finally")[(set:$next to "callum sex bedroom")(display:"change screen")]</div>
+    ]
+}
+
+:: weed dealer house ask to fuck
+{
+    (replace:?weed_dealer_house_image)[
+        (pic:"places/weed dealer house/on sofa.jpg",(dm:"class","greyborder"))
+    ]
+    (replace:?weed_dealer_house_text)[
+        "Are we going to fuck, or what?" you say, a bit more haughtily than you'd intended.
+        (set:$gain_attraction to 3)(display:"change relationship")
+        (nl:2)
+        Callum's current toke becomes a hefty rip he suddenly inhales, and then becomes a hacking cough, during which he manages to choke out a "WH...AA...T?"
+        (nl:2)
+        "Well, that's why you invited me over, wasn't it?" You say,
+        (nl:2)
+        Callum composes himself, a little. "Dude... I invited you over to, like, smoke weed and hang, y'know?" He says, looking at you innocently.
+        (nl:2)
+        You can see there's no lying in his eyes, and you're more than a little taken aback. Not what you were expecting at all, and it's more than a little refreshing. 
+        (nl:2)
+        "Really? You just wanted to hang out?" You ask, more than a little incredulously.
+        (nl:2)
+        "Yeah dude, no lie. I mean, like, yeah you're banging and that, 'course, but you're, like cool and shit, I thought it'd be fun to hang out, y'know? I mean it is, but swear down I didn't have any ultimate motives, or whatever, haha." he says, holding his hands up. 
+        (nl:2)
+    ]
+    (replace:?weed_dealer_house_options)[
+        <div class='options'>
+            (link:"Then let's just hang out")[(set:$next to "weed dealer house ask to fuck 1")(display:"change screen")]
+            (link:"So, you do wanna fuck?")[(set:$next to "weed dealer house ask to fuck 2")(display:"change screen")]
+        </div>
+    ]
+}
+
+:: weed dealer house ask to fuck 1
+{
+    (pic:"places/weed dealer house/living room.jpg",(dm:"class","greyborder"))
+
+        "Okay, then let's just hang out for a bit longer then" you say, feeling a strange kind of mix of relief and jealousy. You're glad he's not just after a night with you, but simultaneously a little annoyed that he isn't. It's what you've come to expect from Summer City, after all. Though it is nice he isn't like everyone else.
+        (nl:2)
+        "Sure thing, dude, we can y'know, always do the other thing next time, or whatever, hah." He says with a wink.
+        (nl:2)
+        You both start giggling feverishly. Probably mostly the weed, but also at the situation.
+        (nl:2) 
+        (set:$gain_friendship to 5)(display:"change relationship")
+        (display:"weed dealer house smoke weed")(nl:1)
+        After another few joints, the night reaches it's natural end point. It was fun, and certainly not what you expected. You say goodbye to Callum, and he cheerfully waves you off. He did offer to walk you home, but you don't want him to have the hassle, plus it's not far.
+        (nl:2)(set:$global_events to it + (a:"first time ask to fuck at weed dealers","no sex on first time weed dealers"))
+    <div class='options'>(link:"Go Home")[(display:"advance time")]</div>
+}
+
+:: weed dealer house ask to fuck 2
+{
+    (pic:"places/weed dealer house/on sofa.jpg",(dm:"class","greyborder"))
+    
+        "So, do you wanna fuck, or not?" you say, cocking your hip and looking at him expectantly.
+        (set:$gain_attraction to 3)(display:"change relationship")
+        (nl:1)
+        Callum looks at you blankly for a second, like someone checking their reflection in a car window without seeing the person inside. Then his words come tumbling out. "Yeah, right, sure, no, yeah, dude, yeah, like, dude, yeah, yeah, yeah."
+        (nl:2)
+        You laugh at his floundering and watch as he rubs his eyes and seemingly tries to wake himself up. 
+        (nl:2)
+        "Well, like I guess, you wanna follow me then, dude?" He laughs, suddenly seeming far more animated than before, and even stumbling a bit as he stands. 
+        Though that could just be the weed rather than the excitement. (nl:1)
+        Probably both.
+        (nl:2)
+        You smile and stand, following him to the bedroom.
+        (nl:2)(set:$global_events to it + (a:"first time ask to fuck at weed dealers","sex on first time weed dealers"))
+        <div class='options'>(link:"Time to fuck, finally")[(set:$next to "callum sex bedroom")(display:"change screen")]</div>
+}
+
+:: weed dealer house fuck
+{
+    (pic:"places/weed dealer house/on sofa.jpg",(dm:"class","greyborder"))
+    (if:$global_events contains "sex on first time weed dealers")[
+        "So, do you wanna have some more fun?" you say, running your finger down Callum's chest.
+        (set:$gain_attraction to 3)(display:"change relationship")
+        (nl:1)
+        "Duuuuuuuuuuuude... sweeeet..." Is all that Callum says in response.
+        (nl:2)
+        You laugh and take him by the hand, leading him to the bedroom.
+        (nl:2)(set:$global_events to it - (a:"sex on first time weed dealers"))(set:$global_events to it + (a:"sex weed dealers house unlock"))
+        <div class='options'>(link:"Time to fuck")[(set:$next to "callum sex bedroom")(display:"change screen")]</div>
+    ](else-if:$global_events contains "no sex on first time weed dealers")[
+        "So, do you wanna have some fun this time?" you say, running your finger down Callum's chest.
+        (set:$gain_attraction to 3)(display:"change relationship")
+        (nl:1)
+        "Yeah, dude, totally, but like, I don't want you thinking that's why I invited you here, like, dude, I like spending time wi-" Is what Callum says before you cut him off with a finger on his lips.
+        (nl:2)
+        "Dude, I know. Now, let's fuck." You chuckle as you take him by the hand, leading him to the bedroom.
+        (nl:2)
+        You hear Callum say "Fuuuucking sweeeet, dude." beneath his breath.
+        (nl:2)(set:$global_events to it - (a:"no sex on first time weed dealers"))(set:$global_events to it + (a:"sex weed dealers house unlock"))
+        <div class='options'>(link:"Time to fuck")[(set:$next to "callum sex bedroom")(display:"change screen")]</div>
+    ](else-if:$global_events contains "sex weed dealers house unlock")[
+        "All this weed has got me tired... let's go to your room..." you say, running your finger down Callum's chest.
+        (nl:1)
+        "Yeah, dude, for sure, like, yeah, dude!" Callum chirrups excitedly.
+        (nl:2)
+        You laugh and take him by the hand, leading him to the bedroom.
+        (nl:2)(set:$global_events to it - (a:"sex on first time weed dealers"))(set:$global_events to it + (a:"sex weed dealers house unlock"))
+        <div class='options'>(link:"Time to fuck")[(set:$next to "callum sex bedroom")(display:"change screen")]</div>
+    ]
+}
+
+:: callum sex bedroom
+{
+    (masteraudio:"stopall")(display:"play sex music")(set:$ambience to "bedroom")(display:"play ambience")(set:$today_events to it + (a:"weed dealer fuck"))
+    (set:$social_timer to 0)(if:$petname is 0)[(set:$petname to "dude")](set:$today_events to it + (a:"callum night room bang"))
+    [(pic:"places/weed dealer house/bedroom.jpg",(dm:"class","greyborder"))]<image|[{(set:$current_location to "Callum's Bedroom")(set:$location_params to (dm:
+        "name","Callum's Bedroom",
+        "crowded","no",
+        "sleaze",0,
+        "intro passage","sex bedroom intro",
+        "options passage","sex bedroom options",
+        "ambience","bedroom",
+        "changing location name","your room",
+        "changing location pic","places/weed dealer house/bedroom.jpg",
+        "bj location passage","sex your bedroom",
+        "bj location name","your bedroom",
+        "bj location pic","places/weed dealer house/bedroom.jpg",
+        "sex location passage","sex your bedroom",
+        "sex location name","Callum's bedroom",
+        "sex location pic","places/weed dealer house/bedroom.jpg",
+        "location refresh","location and time and inventory no saving",
+        "tags",(a:"clean"),
+        "home","weed dealer house main",
+        "bed","Callum's bed",
+        "home option","Go to bed"))
+
+        (set:$ambience to "bedroom")
+        (set:$npc_to_load to "callum")
+        (display:"play ambience")
+        (display:"load npc male")
+        (set:$npc_select to "callum")
+        (display:"load relationship")
+        (display:"npc screen update")
+    (set:$room to "bedroom")(display:"npc position inventory")
+    (set:$couch to "couch")
+    (set:$wall to "bedroom wall")
+    (set:$floor to "bedroom floor")
+    (set:$desk to "desk")
+    (set:$robe to "false")
+    (set:$scene to (dm:"events",(a:"begin","begin")))
+    (set:$minigame to (dm:
+        "difficulty",7,
+        "babe type","clothed",
+        "cock type","nsfw",
+        "masculinity level",80,
+        "reason 1",(twirl:"What a slut, sleeping with your weed dealer..."),
+        "reason 2","How did you like that?",
+        "reason 3","You looked so cute and desperate, the way you dressed up to come here.",
+        "afterwards","sex transactional finish"))
+    (set:$your_name to $character's "female name")
+    (set:$option to "none")(set:$max_attraction to 5)
+    (set:$breeder_ruined_orgasms to 0)(set:$beg_creampie to "false")
+    (set:$scene_type to "sex bedroom")(set:$caught_chance to 0)
+    (display:"breathing ambience")(set:$his_choice to "none")
+    (set:$sex_descriptions to (twisted:"sensation","sound","he talks","body","action","thought","you talk"))
+    (display:"petname initial")(display:"sex sound variants")(set:$his_pleasure to 0)(set:$your_name to $character's "female name")(set:$his_pleasure_threshold to $npc's stamina)(set:$his_satisfaction to 0)(set:$energy to (max:3,(get_fitness:)))(set:$max_energy to (max:3,(get_fitness:)))(set:$your_pleasure to 0)(set:$orgasms to 0)(set:$control to 5)(if:(datanames:$npc) contains "dominance")[(set:$control to (min:10,(max:1,10 - $npc's dominance)))](set:$stamina_stat to "enabled")(set:$control_stat to "enabled")(set:$lubrication_stat to "enabled")(display:"refresh stats sex girl")(set:$lubrication to (ceil:$character's "arousal"/2))
+    (unless:(is_nude:))[(set:$character's "pussy" to "inaccessible")](else:)[(set:$character's "pussy" to "accessible")]
+    (display:"sex doggy transactional")(display:"sex oral")(set:$oral_loop to $sex_loop)(set:$npc's "cock" to "not out")
+    (if:$robe is "true")[(twirl:"You drop","You open") (twirl:"your bathrobe","the robe","your robe","the bathrobe"), (if:(is_nude:))[(twirl:"revealing your naked body","baring your naked body to him","revealing that underneath, you were naked").](else:)[revealing your (print:$outfit's description).](nl:2)](display:"npc describe outfit")(set:$gain to 0)(set:$gain_attraction to 0)(if:$outfit's category is "fetish" or $outfit's locations contains "fetishwear")["(twirl:"Wow...","Holy crap...","WOW...","God...")" he says, gazing at your (print:$outfit's description). "(twirl:"That's epic.","You look amazing in that.","That is... wow. Yum.","Yummy.")"(set:$gain to 3)(set:$gain_attraction to 2)]
+    (else-if:$outfit's tags contains "mens")[
+        "(twirl:
+            "Snap dude, we're practically wearing the same thing, haha.",
+            "That shit looks comfy, mind if I borrow that top sometime?",
+            "Dude, I have that same top somewhere, hah."
+        )" (display:"npc pronoun") says. 
+        "(twirl:
+            "If you need some more threads, just like, ask, y'know.",
+            "If you need other duds, just like, raid my closet, hah."
+        )"](else-if:(is_nude:))["(twirl:"Haha","Wow","Nice"), (twirl:"you're totally naked","you're completely naked","you're naked under there","you weren't wearing anything under there")," (display:"npc pronoun") says.(set:$gain to 1)](else-if:$outfit's emphasizes contains "cleavage" and (twist:1,2) is 1)["(twirl:"Damn","Honestly","Sheesh","Shit"), (display:"npc calls you")," (display:"npc pronoun") says. "(twirl:"I love how your cleavage looks in ","I just can't take my eyes off that cleavage when you're wearing ") $outfit_desc."(set:$gain to 1)](else-if:$outfit's category is "lingerie")["Whoa," (display:"npc pronoun") says. "(twirl:"Just wearing your lingerie, I see.","Just wearing lingerie.")"(set:$gain to 1)(set:$gain_attraction to 1)](else-if:$outfit's sluttiness > 8 and $npc's personality < 3 and (twist:1,2) is 1)["(twirl:"Haha, you look like a whore,","Ha, you look like a total slut,","Damn, you're really trying to get me excited, huh?","You're such a whore, $your_name,")" (display:"npc pronoun") laughs at your (print:$outfit's description).](else-if:(checkdm:$outfit,"style","is","slutty") or $outfit's sluttiness > 7)["(twirl:"Fuck, that's slutty,","Damn, that's a slutty outfit,","That outfit really shows off your body,")" (display:"npc pronoun") says.(set:$gain to 2)(set:$gain_attraction to 1)](else-if:(checkdm:$outfit,"style","is","relaxed"))["Really looking relaxed there, huh?" (display:"npc pronoun") says, obviously not too impressed with your outfit.(set:$gain to -1)](else-if:$outfit's type is "bikini")["I can't believe you just wore a bikini," (display:"npc pronoun") laughs at you. (if:$npc's "tags" contains "nerd")["You're like those anime girls!"](else-if:$npc's tags contains "fuckboy")["Guess you're a bit of a ditz."](else-if:(checkdm:$outfit,"style","is","professional"))["This isn't a job interview, you know," (display:"npc pronoun") chuckles at your outfit. (if:$outfit's sluttiness > 6)["It's nice and slutty, at least!"(set:$gain to 1)]](else-if:$npc's "tags" contains "chad")["Guess you really wanted to impress me, huh?"](else-if:$npc's age > 35)["Guess that's what the kids must be doing these days!"]](else-if:(checkdm:$outfit,"style","is","modest"))["So modest," (display:"npc pronoun") laughs. "Let's get those clothes off of you."](else-if:(checkdm:$outfit,"style","is","sexy"))[(if:$npc's "personality" > 5)["(twirl:"Wow","Damn","God"), (display:"npc calls you")," (display:"npc pronoun") says. "(twirl:"You look absolutely stunning in that outfit.","I can't stop looking at you. You're so sexy in that outfit.","You'd always be able to make my head turn in an outfit like that.","I love the way that outfit hugs your curves. You're a goddess.","That outfit almost takes my breath away.","I don't think I've ever seen anyone look as sexy as you do right now.","You have an incredible body, and that outfit shows it off perfectly.","I'm a lucky guy - you look so sexy in that outfit!","You're a vision in that outfit. I feel super lucky.","I could stare at you all day in that outfit.")"(set:$gain to 2)(set:$gain_attraction to 1)](else:)["(twirl:"You look hot as hell in that outfit.","I love how that outfit shows off your assets. You're killin' it.","You're a total smokeshow in that outfit. I can't look away.","I don't think I've ever seen anyone rock a trashy look as well as you do.","You're giving me all kinds of dirty thoughts in that outfit. Good thing I got the chance to act on them now!","I love how confident and sassy you look in that outfit.","You have no idea how sexy you are right now. I can't stop staring.","You're lookin' pretty sexy.")"]](else:)[(set:$case to "upper")(display:"npc pronoun") looks you up and down, in anticipation.](set:$seen to "none")(unless:$outfit's tags contains "mens" or (is_nude:))[(unless:(datanames:$npc) contains "seen outfits")[(if:(datanames:$outfit) contains "id")[(set:$npc's "seen outfits" to (a:$outfit's id))](else:)[(set:$npc's "seen outfits" to (a:))](set:$seen to "false")](else-if:$npc's "seen outfits" contains $outfit's id)[(set:$seen to "true")](else:)[(set:$seen to "false")(set:$npc's "seen outfits" to it + (a:$outfit's id))]](if:$seen is "false")[(inc:'gain')(inc:'gain_attraction')<div class='options'><mark>Satisfaction/attraction boosted because he hasn't seen you wear your (print:$outfit's description) before.</mark></div>](unless:$gain is 0)[(display:"gain his satisfaction")(display:"change relationship")]
+
+    (set:$npc_select to "callum")(set:$seen to "none")(unless:$outfit's tags contains "mens" or (is_nude:))[(unless:(datanames:$npc) contains "seen outfits")[(if:(datanames:$outfit) contains "id")[(set:$npc's "seen outfits" to (a:$outfit's id))](else:)[(set:$npc's "seen outfits" to (a:))](set:$seen to "false")](else-if:$npc's "seen outfits" contains $outfit's id)[(set:$seen to "true")](else:)[(set:$seen to "false")(set:$npc's "seen outfits" to it + (a:$outfit's id))]](if:$seen is "false")[(inc:'gain')(inc:'gain_attraction')<div class='options'><mark>Satisfaction/attraction boosted because he hasn't seen you wear your (print:$outfit's description) before.</mark></div>](unless:$gain is 0)[(display:"gain his satisfaction")(display:"change relationship")]
+
+    (display:"npc screen update sex guy")(display:"display outfit")
+    (set:$surface to $couch)(set:$your_choice to "none")
+    (if:$doggy_text's 1st is "couch")[(set:$surface to $couch)](if:$doggy_text's 1st is "desk")[(set:$surface to $desk)]
+    (if:$doggy_text's 1st is "floor")[(set:$surface to $floor)]
+    (if:$doggy_text's 1st is "wall")[(set:$surface to $wall)]
+    (if:$doggy_text's 1st is "standing")[(set:$surface to $wall)]
+    (set:$scene's "status" to "foreplay")(live:2s)[(display:"fix outfit")(stop:)](if:(datanames:$outfit) contains "id")[(set:$sex_outfit to $outfit's "id")](else:)[(set:$sex_outfit to "none")](set:$scene to (dm:"events",(a:"begin"),"status","foreplay","interrupt chance",3))
+    (display:"refresh girl sex meters")
+    }]<text|(if:$npc's tags contains "stepdad dislikes")[(set:$scene's "interrupt chance" to it + 2)]
+    (set:$scene's "interrupt chance" to it - (($relationships's "stepdad")'s "respect"))($passage_tags:"interrupt_chance")(set:$scene's "interrupt chance" to (min:25,(max:0,$scene's "interrupt chance")))(if:$disable_caught is "Getting Caught Disabled: True" or $rent_this_week > 149 or (checkdm:$npc,"ground rules","contains","keep quiet"))[(set:$scene's "interrupt chance" to 0)(set:$caught_chance to 0)](set:$caught_chance to $scene's "interrupt chance")[
+    (set:$his_name to $npc's "name")
+    <div class='options'>(display:"sex transactional option links")]<options|
+}
+
+:: weed dealer house go home
+{
+    (pic:"places/weed dealer house/house exterior.jpg",(dm:"class","greyborder"))
+        After a while of hanging out, the night reaches its natural endpoint.
+        (nl:2)
+        "Yoo dude, thanks for coming. You're always welcome!" Callum says, forcing you to engage in some kind of complex handshake that you can't even tell if either of you are doing right.
+        (nl:2)
+        "Thanks, Callum, I had fun!" You say, as you leave. He did offer to walk you home, but you don't want him to have the hassle, plus it's not far.
+        (nl:2)
+    <div class='options'>(link:"Go Home")[(display:"advance time")]</div>
+}
+
+:: weed dealer house bj intro
+{
+    (replace:?weed_dealer_house_text)[
+        You nestle a bit closer to Callum, and slide your hand over his jeans. You look up and see his wide staring eyes and subdued smile.
+        (nl:2)
+        (set:$npc_select to "callum")(set:$gain_attraction to 2)(display:"change relationship")
+        (nl:1)
+        (replace:?weed_dealer_house_options)[
+            <div class='options'>
+                (link:"Get his cock out")[
+                    (set:$next to "weed dealer bj begin")
+                    (display:"change screen")
+                ]
+            </div>
+        ]
+    ]
+}
+
+:: weed dealer bj begin
+{
+    (set:$reward to "none")(set:$scene to 0)(display:"npc describe cock")(set:$npc's "cock" to "out")($play:"sound","unzip")(set:$npc's "events" to $npc's "events" + (a:"cock"))<div class='top_left_half'>(pic:(text:$npc's "cockimg"),(dm:"class","greyborder"))</div>
+    (display:"npc cock rating")
+    You whip out his impressive cock, and hold it your hand.
+    (nl:2)
+    <div class='options'>(link:"Suck his cock")[(set:$next to "weed dealer bj")(display:"change screen")]</div>
+    (display:"breathing ambience")(display:"exhibitionist warning count")
+}
+
+:: weed dealer bj
+{
+    (set:$blowjob to (dm:"load","normal","result passage","weed dealer proposition bj end"))($cs:"blowjob transactional initialize")(set:$stats's "blowjobs given" to $stats's "blowjobs given" + 1)(set:$today_events to it + (a:"weed dealer BJ"))
+    (nl:2)
+    "Good girl, show me what you can do." Callum interlocks his fingers behind his head, leaning back and letting you get to work.
+}
+
+:: weed dealer proposition bj end
+{
+    (media:$location_params's "bj location pic")(set:$social_timer to 0)
+    "(if:$satisfaction < 1)[(twirl:
+            "Maybe that wasn't the best, dude, but that's, like, ok, dude.",
+            "That wasn't the best, dude, but that's ok.",
+            "You probably need to, like, practice a bit more, dude.") 
+        (twirl:
+            "Anyway, dude, you tried!",
+            "At least you tried, man.",
+            "You did what you could, dude, right?") 
+        (unless:(twist:1,3) is 1)[
+            (if:$his_choice is "face")[
+                (twirl:
+                    "But at least I got to cum on that pretty face, haha,",
+                    "But it felt great cumming all over that pretty face,",
+                    "But it was good to cum all over your face, haha,",
+                    "But it was still fun cumming all over that lovely face,",
+                    "But I enjoyed drowning your little face,") $petname,
+            ](else:)[
+                (twirl:
+                    "But at least I got to fill that pouty mouth with cum,",
+                    "But it felt great cumming in your mouth,",
+                    "But it did feel awesome cumming in your mouth,")
+            ]
+        ](else:)[
+            (twirl:
+                "But at least I emptied my balls - that's what matters,",
+                "But at least I came,",
+                "But it felt good to cum,",
+                "But I did need to cum,",
+                "But I did need to unload, so thanks for that,",
+                "But thanks for helping me get my rocks off,")
+        ]
+    ](else:)[
+        (twirl:
+            "That was, like, pretty rad,",
+            "Dude, that was sick, like good sick, y'know,",
+            "You nailed that, bro,",
+            "Fuuuck, duude, that was nice,",
+            "You got some skills there, dude,") 
+        (twirl:
+            "so, like, thanks,",
+            "cheers,",
+            "thanks,",
+            "like, thanks,",
+            "cheeeers,") 
+        (twirl:$petname,$character's "female name","dude","bro","man"). 
+        (if:$his_choice is "face")[
+            (twirl:
+                "Painting",
+                "Cumming on",
+                "Hosing down") 
+            (twirl:
+                "that",
+                "your") 
+            (twirl:
+                "pretty",
+                "cute") face 
+            (twirl:
+                "was rad",
+                "was sick",
+                "was dope").
+        ](else:)[
+            (twirl:
+                "Cumming in your mouth",
+                "Shooting my load in your mouth") 
+            (twirl:
+                "was rad",
+                "was sick",
+                "was dope").
+        ]
+    ]" (print:(twirl:$npc's "name","the " + (lowerfirst:$npc's "unfamiliar name"))) says, (twirl:"zipping up his pants","pulling his pants back on","zipping back up"). 
+    (if:$satisfaction < 0 and $reward is "money")[
+        (if:$npc's tags contains "fuckboy" or $npc's tags contains "chad" and (twist:1,2) is 1)[
+            (set:$reward to "none")He explains that your (twirl:"lackluster performance","sucky blowjob","poor performance") means (twirl:"no cash","he doesn't need to pay you").
+        ](else-if:$npc's tags contains "gentleman")[
+            He says (twirl:"a deal is a deal","he's still honor the deal").
+        ](else-if:(twist:1,2) is 1)[
+            He (twirl:"explains","says") that your (twirl:"lackluster performance","sucky blowjob","poor performance") means (twirl:"that you only get half the agreed payment","that you only get half the agreed money","that he can only pay you half").(set:$reward_amount to (ceil:$reward_amount / 2))
+        ]
+    ](if:$satisfaction > 1 and $reward is "money" and $npc's wealth > 3 and (twist:1,2) is 1 and not ($npc's tags contains "fuckboy"))[
+        (set:$reward_amount to $reward_amount + 20)(twirl:"He even offers you a $20 *tip* since he loved your blowjob so much.","He even offers you a $20 tip.")
+    ](if:$reward is "money")[
+        (nl:2)<mark>He gives you $(print:$reward_amount).</mark>(set:$character's money to $character's money + $reward_amount)(display:"refresh stats")(display:"refresh portrait")
+    ](nl:2)Then he sits down and lights up a fresh joint.
+    (unless:$cum_text is 0)[
+        (if:$cum_text contains "clothes" and (datanames:$outfit) contains "colors")[
+            (nl:2)(display:"cum on clothes")(if:(datanames:$outfit) contains "image")[<div class='top_left_pic'>(print:$outfit's "image")</div>]
+        ]
+    ](nl:2)(display:"proposition bj check shame")
+    (if:$npc's tags contains "coworker")[
+        (display:"save coworker")(set:$gain to 2)(display:"gain job sexual reputation")
+    ]<div class='options'>
+        (if:$character's "status" is "cum" and $location_params's tags contains "clean")[
+            (link:"Clean yourself up")[
+                (if:$text contains "cumdump")[
+                    *(twirl:
+                        "Sorry, that's wayy too much cum to clean up here.",
+                        "You've been turned into a cumdump, no way you can clean up easily.",
+                        "You think you can easily just wipe up that much cum???",
+                        "Sorry, there's wayyy too much jizz on your face to clean here.")*
+                ](else-if:($exhib_check:))[
+                    *(twirl:
+                        "It's too tempting to show your face off like this.",
+                        "But think of all the looks you'll get! You can't clean it up now.",
+                        "The thought of all the stares with this cum on your face convinces you to leave it.")*
+                ](else:)[
+                    (portrait:($core_female_status:))
+                ]
+            ]
+        ](link:$location_params's "home option")[
+            (if:$location_params contains "post sex code")[
+                (display:$location_params's "post sex code")
+            ](set:$next to $location_params's "home")(display:"change screen")
+        ]
+    </div>
+}
+
+:: sex transactional finish [around]
+{
+    (if:(checkdm:$npc,"id","is","callum"))[
+        <!--
+          Replaces base's navigation so the scene returns to Callum's living room instead of
+          the venue exit, which means it also owns base's cleanup. The meter teardown was
+          missing, so the sex meters leaked out of the scene and into the house hub.
+        -->
+        (remove_meters:"your","pleasure","stamina","control","lubrication")
+        (remove_meters:"npc")
+        (unless:$character's "status" is "cum")[(set:$character's "status" to ($core_female_status:))]
+        (display:"refresh portrait")($passage_tags:"sex_finish")
+        (set:$next to $location_params's "home")(display:"change screen")
+    ](else:)[(display:_around)]
+}
+
+:: weed dealer reveal
+{
+    (set:$today_events to it + (a:"weed dealer reveal check"))
+    (replace:?weed_dealer_house_image)[
+        (pic:"places/weed dealer house/on sofa.jpg",(dm:"class","greyborder"))
+    ]
+    (replace:?weed_dealer_house_text)[
+        (set:$required to (dm:"friendship",20))(display:"check relationship")
+        Callum's digital watch starts beeping, but he's too stoned to notice. You give him a nudge.
+        (nl:2)
+        "Hmmm? What is it? Oh, thanks dude!" He says turning off the alarm. 
+        (nl:2)
+        "What's that for?" You ask.
+        (nl:2)
+        (if:(win:))[
+        "It's just my meds, dude!" He says cheerfully.
+        (nl:2)
+        "Oh sorry, I didn't mean to pry..." You say.
+        (nl:2)
+        "Oh nah, dude, it's nothing like that. It's just my blues, y'know?"
+        (nl:2)
+        "Wait, X-Change?" You say, more than a little surprised.
+        (nl:2)
+        "Oh yeah, dude... yeah, I'd always forget when it runs out, so I just set an alarm. But, y'know, you're cool, so I'll just let it run down, haha." As soon as he finishes explaining he looks down at his now trembling hands. 
+        (nl:2)
+        "Speaking of, dude, looks like I set the timer a little late today, haha." His voice cracking a bit as he speaks, causing him to giggle at himself while his body shifts and changes before your eyes.
+        (nl:2)
+        (replace:?weed_dealer_house_options)[
+        <div class='options'>
+        (link:"Watch")[
+            (set:$next to "weed dealer reveal 1")
+            (display:"change screen")]
+        </div>
+        ]
+        ](else:)[
+            "Oh... err... it's, like, ummm... nah, it's nothing dude... be right back." He says, shuffling into his bedroom.
+        (nl:2)
+        A few minutes later, he's back. "Right where were we... oh yeah, getting blitzed!" He laughs as he flops back down to the sofa.
+        ]
+    ]
+}
+
+:: weed dealer reveal 1
+{
+    (set:$global_events to it + (a:"weed dealer reveal"))
+        (display:"dealer change to female")
+        (set:$npc to $npcs's "catherine")
+        (set:$npc_select to "catherine")
+        (set:$npc's "events" to it + (a:"name"))
+        (display:"load relationship")
+        (display:"npc screen update")
+    (pic:"places/weed dealer house/on sofa female.jpg",(dm:"class","greyborder"))
+    The transformation ends, and you're left face-to-face with a beautiful stoner. You could almost forget that she was Callum until a few moments ago before she starts to speak.
+    (nl:2)
+    "Like, Ta-da! Wha'dya think, dude? I'm like, a total stunner, right?" She giggles in a kind of hoarse melodic rhythm that feels immediately contagious.
+    (nl:2)
+    Your mouth flaps open like a fish, as your words fail to make it past your teeth. You're not sure if it's how she looks, or the confusion, or the surprise, or what.
+    (nl:2)
+    "Speechless, haha, typical dude, dude. Anyway, I'm sure you have questions, so fire away, dude!"
+    (nl:2)
+    <div class='options'>(link:"Why do you use it?")[(set:$next to "weed dealer reveal 2")(display:"change screen")](link:"Nope, no questions")[(set:$next to "weed dealer reveal no questions")(display:"change screen")]</div>
+}
+
+:: weed dealer reveal 2
+{
+    (pic:"places/weed dealer house/on sofa female.jpg",(dm:"class","greyborder"))
+    "Why?" She scoffs. "Why do you?" She retorts.
+    (nl:2)
+    "Well, I didn't mean it like that, I-" You say, before she cuts you off.
+    (nl:2)
+    "Well, without getting into a philosophical debate into like, gender identity and shit, I'll just say like, a bunch of reasons, dude." She says, brushing her hair back. "I mean firstly, when I moved here and started selling weed, it was just, like, a total hassle, y'know? Most dudes don't *just* want to buy a bag from this, do they?" She says, gesturing to herself. "So, like, I tried X-Change, then it was so much easier to sell my shit. Don't have to worry about spiking, either; can't feel it when when you're already on it, hah."
+    She pauses and looks down before looking back at you. "Plus, dude, like, having a cock is just, like fun, hahah. (if:$global_events contains "xchange transformation")[Dude, you've been a woman, right? Then dude, you like, personally know how much it sucks not being able to just like, whip it out and piss in a bush, haha. Don't have to wipe, just fling it about a bit, haha.]"
+    (nl:2)
+    "Fair enough." You say, feeling a bit bad to put her on the spot. (if:$global_events contains "xchange transformation")[And more than a little hypocritical too.] "I didn't mean anything by it. I just, haven't spoken to a woman who like, uses a blue... I-"
+    (nl:2)
+    "Dude, like, chill, it's fine, y'know?" She says, lessening the tension. "Now, you look like you need a smoke!" She grins.
+    (set:$gain_friendship to 2,$max_friendship to 25)
+    (nl:2)
+    <div class='options'>(link:"Back to hanging out")[(set:$next to "female weed dealer house main")(display:"change screen")]</div>
+}
+:: weed dealer reveal no questions
+{
+    (pic:"places/weed dealer house/on sofa female.jpg",(dm:"class","greyborder"))
+    <div class='options'>(link:"next")[(set:$next to "female weed dealer house main")(display:"change screen")][(link:"Nope, no questions")[(set:$next to "weed dealer reveal no questions")(display:"change screen")]]<no_questions|</div>
+    "Really? Huh." She says, scratching her head. "Like, every time I've thought about doing this, dude, I was sure I'd get asked at least ONE question, haha."
+    (nl:2)
+    "Nope." You say, quite nonchalantly. (if:$global_events contains "xchange transformation")["I've used X-Change, your reasons are your own, I think."](else:)["It's your business, I don't need to know any more than that."]
+    (nl:2)
+    (set:$gain_friendship to 3,$max_friendship to 25)
+    "Well, dude, like, fair, haha." She chuckles, still seeming a bit shocked. 
+    (nl:2)
+    After a few moments of comfortable silence, she speaks again, gesturing at one of her joints. "So, back to it?"
+    (nl:2)
+    "Back to it!" You repeat.
+    (nl:2)
+    <div class='options'>(link:"Back to it")[(set:$next to "female weed dealer house main")(display:"change screen")]</div>
+}
+
+:: next day [around]
+{
+    (display:_around)
+    (if:$weed_dealer_change is "true")[(display:"dealer change to male")(set:$weed_dealer_change to "false")]
+}
+
+:: dealer change to female
+{
+    (set:$relationships's "catherine"'s "friendship" to $relationships's "callum"'s "friendship")
+    (set:$relationships's "catherine"'s "dom" to $relationships's "callum"'s "dom")
+    (set:$relationships's "catherine"'s "respect" to $relationships's "callum"'s "respect")
+    (set:$relationships's "catherine"'s "attraction" to $relationships's "callum"'s "attraction")   
+}
+
+:: dealer change to male
+{
+    (set:$relationships's "callum"'s "friendship" to $relationships's "catherine"'s "friendship")
+    (set:$relationships's "callum"'s "dom" to $relationships's "catherine"'s "dom")
+    (set:$relationships's "callum"'s "respect" to $relationships's "catherine"'s "respect")
+    (set:$relationships's "callum"'s "attraction" to $relationships's "catherine"'s "attraction")
+}
+
+:: add catherine [initialize init_new]
+{
+    (unless:(datanames:$npcs) contains "catherine")[
+        (set:_drinks to (twisted:"tequila","fruity cocktail","whisky","beer","wine"))
+
+        (set:_drinks to it - (a:"fruity cocktail"))
+
+        (set:_roll10 to (twist: 1,10))
+        (set:_racepref to (cond:
+            (_roll10 >= 2 and _roll10 <= 5), "white",
+            (_roll10 >= 6 and _roll10 <= 9), "black",
+            _roll10 is 1, "latin",
+            _roll10 is 10, "asian",
+            "black"))
+
+        <!--
+          NO COMMENTS INSIDE THE (dm:) BELOW. One sat between "dislikes" and "traits" and
+          would have swallowed every key after it (traits, events, topics, sex positions,
+          both img keys) with no error to say so. Keep explanation out here.
+
+          On "dealer" in her traits: Catherine is Callum on blues, not a separately
+          registered dealer, so she never appears in $registered_dealers and the framework's
+          automatic trait stamp cannot reach her. She should still answer yes to
+          "is this NPC a dealer?", so it is set literally.
+
+          "npc kind", "npc schema version" and "gender" are what XCLNPCs.validate() checks
+          for first. Without them Catherine failed validation outright
+          ("npc kind: missing, npc schema version: missing, gender: missing"), which meant
+          the NPC repair and backfill passes could not recognise what she was. Base bar
+          girls (leah, harley) carry all three; hand-rolled mod girls routinely do not.
+
+          Set explicitly rather than via (npc_backfill:)/(npc_ensure_fields:) on purpose:
+          those repair passes rewrite fields they think are wrong, and have been observed
+          renaming an authored girl outright. Three literal keys cannot do that.
+        -->
+        (set:$npcs to it + (dm:
+        "catherine", (dm:
+            "id", "catherine",
+            "npc kind", "female",
+            "npc schema version", 1,
+            "gender", "female",
+            "race", "white",
+            "name", "Catherine",
+            "unfamiliar name", "Stoner girl",
+            "familiarity male", 0,
+            "familiarity female", 0,
+            "likes", (a:
+            "black",
+            "fruity cocktail",
+            "rough sex",
+            (twirl: "doggystyle", "riding", "missionary")),
+            "dislikes", (a:
+            "gentle sex",
+            (twirl:1, 2, 3, 4) of _drinks),
+            "traits", (a:
+            "size queen",
+            "only bbc",
+            "likes assertive",
+            "kind",
+            "dealer",
+            (twirl: "pill", "no pill")),
+            "events", (a:),
+            "topics", (a:),
+            "sex positions", (a:),
+            "img", "img/npc/girls/catherine/portrait_normal.jpg",
+            "img dir", "img/npc/girls/catherine/portrait_"
+        )))
+
+        (set:_temp to 0)
+        (set:$relationships's "catherine" to (dm:
+        "id","catherine",
+        "name",(text:"name" of $npcs's "catherine"),
+        "gender","female",
+        "respect",_temp,
+        "dom",0,
+        "friendship",0,
+        "attraction",0,
+        "tags",(a:),
+        "events",(a:)
+        ))
+
+        (set:$relationships's "catherine while female" to (dm:
+        "id","catherine",
+        "name",(text:"name" of $npcs's "catherine"),
+        "gender","female",
+        "respect",_temp,
+        "dom",0,
+        "friendship",0,
+        "attraction",0,
+        "tags",(a:"while on xchange"),
+        "events",(a:)
+        ))
+    ]
+    <!--
+      Migration for saves that already carry the old 14-field Catherine. The block above is
+      guarded on her not existing, so it never runs for them; this runs unconditionally and
+      is idempotent. [init_new] fires for loaded saves, so an existing playthrough repairs
+      itself on the next load.
+    -->
+    (if:(datanames:$npcs) contains "catherine")[
+        (unless:(datanames:$npcs's "catherine") contains "npc kind")[
+            (set:$npcs's "catherine"'s "npc kind" to "female")
+        ]
+        (unless:(datanames:$npcs's "catherine") contains "npc schema version")[
+            (set:$npcs's "catherine"'s "npc schema version" to 1)
+        ]
+        (unless:(datanames:$npcs's "catherine") contains "gender")[
+            (set:$npcs's "catherine"'s "gender" to "female")
+        ]
+        <!-- Same reason as the creation block: she is the dealer, but never a registered one. -->
+        (set:_bhd_cat_traits to (safeget:$npcs's "catherine","traits","array",(a:)))
+        (unless:_bhd_cat_traits contains "dealer")[
+            (set:$npcs's "catherine" to it + (dm:"traits", _bhd_cat_traits + (a:"dealer")))
+        ]
+    ]
+}
+
+:: female weed dealer house arrival
+{
+    (masteraudio:"stopall")(display:"weed dealer house tracks")(set:$song to "gin and juice")(display:"play song")
+    (set:$current_location to "Callum's House")
+    (set:$location_params to (dm:
+        "name","Callum's House",
+        "crowded","no",
+        "sleaze",0,
+        "intro passage","sex bedroom intro",
+        "options passage","sex bedroom options",
+        "ambience","bedroom",
+        "changing location name","your room",
+        "changing location pic","places/weed dealer house/bedroom.jpg",
+        "bj location passage","sex your bedroom",
+        "bj location name","Callum's living room",
+        "bj location pic","places/weed dealer house/living room.jpg",
+        "sex location passage","sex your bedroom",
+        "sex location name","Callum's bedroom",
+        "sex location pic","places/weed dealer house/bedroom.jpg",
+        "location refresh","location and time and inventory no saving",
+        "tags",(a:"clean"),
+        "home","weed dealer house main",
+        "bed","Callum's bed",
+        "home option","Back to getting high"))
+    (pic:"places/weed dealer house/house exterior.jpg",(dm:"class","greyborder"))
+    You arrive with Catherine at her tiny little house.
+    (nl:2)
+    (if:(is_fem:))["Girls night, dude, haha!" Catherine cheers as she leads you inside.](else:)["Mi casa... is... yeah, you know the drill, haha." Catherine says, leading you inside.]
+    (nl:2)
+    <div class='options'>(link:"Head inside")[(set:$next to "female weed dealer house main")(display:"change screen")]</div>
+}
+
+:: female weed dealer house main
+{
+    [(pic:"places/weed dealer house/living room.jpg",(dm:"class","greyborder"))]<weed_dealer_house_image|
+    []<weed_dealer_house_text|
+    [<div class='options'>
+        (link-repeat:"Smoke weed")[
+            (replace:?weed_dealer_house_image)[(pic:"places/weed dealer house/living room.jpg",(dm:"class","greyborder"))]
+            (display:"female weed dealer house smoke weed")
+        ]
+        (link:"Watch TV")[
+            (display:"female weed dealer house tv")
+        ]
+        (link:"Chat")[
+            (replace:?weed_dealer_house_image)[(pic:"places/weed dealer house/living room.jpg",(dm:"class","greyborder"))]
+            (display:"female weed dealer house chat")
+        ]
+        (link:"Grab some munch")[
+            (display:"female weed dealer house munch")
+        ]
+        (if:(is_male:))[
+            (if:$global_events contains "first time dealer fem bj")[
+                (unless:$today_events contains "dealer fem bj")[
+                    (link:"Ask for a BJ")[
+                        (display:"female weed dealer bj intro")
+                    ]
+                ]
+                (link:"Make a move")[
+                    (display:"female weed dealer fuck")
+                ]
+            ]
+        ]
+    (link:"Go Home")[
+        (set:$next to "female weed dealer house go home")
+        (display:"change screen")
+    ]
+    </div>]<weed_dealer_house_options|
+}
+
+
+:: female weed dealer house smoke weed
+{
+    (replace:?weed_dealer_house_text)[
+        Catherine lights up, and after the customary three tokes, passes it you.(nl:2)
+            (set:$weed_gain to 2)
+            (display:"smoke tracks")(if:(is_fem:))[($play:"sound","smoke female")](else:)[($play:"sound","smoke male")]
+
+            (set:$character's "weed smoked" to it + $weed_gain)
+
+            (set:$index to 1)(set:$current_level to 0)
+            (for: each _level, ...$character's "weed tolerance")[
+                (if:$character's "weed smoked" >= _level)[
+                    (set:$current_level to $index)
+                ](inc:'index')
+            ]
+            (if:$character's "weed status" < $current_level)[
+            (set:$character's "weed status" to $current_level)
+            ]<div class='options'>
+            <mark>(display:"apply weed effects")</mark>
+            (display:"smoke something")    
+            (set:$stats's "joints smoked" to it + 1)
+            <!-- Catherine's own joint: same generic record-driven status build (1.1.0). -->
+            (set:$joint_select to (twirl:"blue cheese","diesel"))
+            (display:"bad habits weed state init")
+            (set:_bhw_rec to (dm:))
+            (if:(datanames:$weed) contains $joint_select)[(set:_bhw_rec to $weed's $joint_select)]
+            (set:_bhw_buffs to (safeget:_bhw_rec,"status buffs","datamap",(dm:)))
+            (unless:_bhw_buffs is a datamap)[(set:_bhw_buffs to (dm:))]
+            (set:$new_status to (dm:
+                "status","calm",
+                "emoji","<img src='img/ui/stats/128Joint.png' class='noborder' style='width:1.25em;height:1.25em;vertical-align:middle;'>",
+                "strength",4,
+                "length",2,
+                "cause","You're nicely chilled after a joint.",
+                "charm buff",(safeget:_bhw_buffs,"charm buff","num",0),
+                "intellect buff",(safeget:_bhw_buffs,"intellect buff","num",0),
+                "fitness buff",(safeget:_bhw_buffs,"fitness buff","num",-2)
+            ))(display:"new status")(display:"refresh stats")
+            (display:"check smoker mood")</div>
+            (set:$weed_gain to 0)(display:"refresh portrait")
+        You and Catherine pass the joint back and forth until it's burned down to the roach.(nl:1)
+        (set:$gain_friendship to (twist:0,2),$max_friendship to 25)(display:"change relationship")
+    ](if:(is_male:))[(unless:$global_events contains "first time dealer fem bj" and (twist:1,6) is 1)[(display:"female weed dealer bj intro")]]
+}
+
+:: female weed dealer house chat
+{
+    (replace:?weed_dealer_house_text)[
+        (if:(twist:1,2) is 1)[
+            (twirl:"She","Catherine") (twirl:"goes on at length", "rambles", "goes on a tirade") about various conspiracy theories, like the (twirl:"spider-people","lizard-men","society of stamp collectors", "group of old ladies", "dogs", "organisation of tax collectors", "football hooligans") from (twirl:"Mars","Venus","Peckham","the centre of the Earth","Paul McCartney's basement") that (twirl:"control", "own", "run", "are behind") (twirl:"all family-run pizzerias","all regional banks","all car washes", "pay-per-view movies", "spork factories", "all stand up comics", "cross-stitching", "all pineapple on pizzas", "bingo halls"). 
+            Then she stops, (twirl:"blinking hard, as if trying to keep her eyes open.", "rubbing her eyes, making them even redder than before.", "looking at you expectantly, as if you knew the answer.", "her half-closed eyes struggling not to close the whole way.") she (twirl:"giggles,", "chuckles,", "laughs,", "coughs deeply,", "wheezes,") before (twirl:"resting her head in her hands.", "looking at her fingernails.","yawning deeply.", "staring off into the void for a second.", "rubbing her face with both hands.", "inspecting her joint.", "relighting her joint.") "(twirl:"Duuuude,", "Woah...", "Like, broooo...", "Oh maaaan,", "No way, dude,", "Woooo,") (twirl:"I'm like, soooo baked, for real.", "I'm fucking toasted, duude.", "I'm so high on this sploob maaan.", "I'm like, feeling it, I think.", "I think I'm a bit high dude.", "Do I look high, dude?", "I'm pretty faded right now, ain't gonna lie.", "Maan, this is some good shit.")"     
+        ](else:)[
+        (if:(twist:1,2) is 1)[
+            "(twirl:"Yo,","Hey,","Get this,","Dude,","My dude,", "Like,") (twirl:"you ever thought","y'know","I was thinking","what is it") about(twirl:", like,","... um... like,",", y'know...","... the... thi... I mean,", "... like, y'know, like...", ", like, dude, like,") (twirl:"cats", "dogs", "pigeons", "dolphins", "salmon", "aliens", "lizard people"), (twirl:"like, are they real?", "do they like, have jobs?", "what if they can like... read minds?", "do they have birthdays?", "do they... like, dream and shit?", "imagine if you were one, like, woah, haha.", "what if they like, speak when we're not looking, like full english?", "do they, like, pay rent, or what?") (twirl:"That'd be, like, mad wild, dude.", "Duuude, that'd be like, wow, for real, for real.", "That'd be wiiiiild, right?", "Dude, but like, what if, y'know?", "")"
+        ](else:)[
+            "(twirl:"Yo,","Hey,","Get this,","Dude,","My dude,", "Like,") (twirl:"you ever thought","y'know","I was thinking","what is it") about(twirl:", like,","... um... like,",", y'know...","... the... thi... I mean,", "... like, y'know, like...", ", like, dude, like,") (twirl:"is it possible to", "what happens if you can", "what d'you think about being able to", "is it true that you can", "I wanna know if you, can, like")(twirl:", like,","... um... like,",", y'know...","... the... thi... I mean,", "... like, y'know, like...", ", like, dude, like,") (twirl:"watch someone's dreams like TV?", "send a postcard to a fish?", "play chess with a tree?", "pay rent with good vibes?", "book a trip to Narnia?", "get paid to smoke weed?") (twirl:"Is that a thing, or did I dream it up?", "That can happen, right?", "Or is that like, some bullshit?", "No, for real, I swear I saw that on TV.", "No, dude, I swear I heard about that.")(twirl:" That'd be, like, mad wild, dude.", " Duuude, that'd be like, wow, for real, for real.", " That'd be wiiiiild, right?", " Dude, but like, what if, y'know?", "")" 
+            ] she says, (twirl:"blinking hard, as if trying to keep her eyes open.", "rubbing her eyes, making them even redder than before.", "looking at you expectantly, as if you knew the answer.", "her half-closed eyes struggling not to close the whole way.") Then she (twirl:"giggles,", "chuckles,", "laughs,", "coughs deeply,", "wheezes,") before (twirl:"resting her head in her hands.", "looking at her fingernails.","yawning deeply.", "staring off into the void for a second.", "rubbing her face with both hands.", "inspecting her joint.", "relighting her joint.") "(twirl:"Duuuude,", "Woah...", "Like, broooo...", "Oh maaaan,", "No way, dude,", "Woooo,") (twirl:"I'm like, soooo baked, for real.", "I'm fucking toasted, duude.", "I'm so high on this sploob maaan.", "I'm like, feeling it, I think.", "I think I'm a bit high dude.", "Do I look high, dude?", "I'm pretty faded right now, ain't gonna lie.", "Maan, this is some good shit.")" 
+        ](nl:2)
+        (twirl:"You listen to", "You sit through", "You endure") (twirl:"her","Catherine's") (twirl:"disjointed ramblings", "intoxicated nonsense", "sky-high chatter", "stoned rambling") (twirl:"as she carries on.", "as she just keeps going.", "as she continues.") 
+        (twirl:"She seems to appreciate your company a bit more.", "She seems to enjoy rambling to you.", "You're obviously becoming someone she wants to ramble to.", "She clearly feels comfortable rambling to you.")
+        (nl:2)(set:$npc_select to "catherine")(set:$gain_friendship to (twist:0,2),$max_friendship to 20)(display:"change relationship")
+    ](if:(is_male:))[(unless:$global_events contains "first time dealer fem bj" and (twist:1,6) is 1)[(display:"female weed dealer bj intro")]]
+}
+
+:: female weed dealer house munch
+{
+    (replace:?weed_dealer_house_image)[
+        (pic:"places/weed dealer house/munch.jpg",(dm:"class","greyborder"))
+    ]
+    (replace:?weed_dealer_house_text)[
+        Catherine comes back from her kitchen with a bulging armful of crisps, chocolate, and other assorted snacks, letting them fall from her arms onto the sofa.
+        (nl:2)
+        "Dig in, dude!" She chuckles, already opening a packet of Oreos herself.
+        (nl:2)(set:$gain_friendship to (twist:0,2),$max_friendship to 20)(display:"change relationship")
+    ](if:(is_male:))[(unless:$global_events contains "first time dealer fem bj" and (twist:1,6) is 1)[(display:"female weed dealer bj intro")]]
+}
+:: female weed dealer house tv
+{
+    (replace:?weed_dealer_house_image)[
+        (pic:"places/weed dealer house/TV.jpg",(dm:"class","greyborder"))
+    ]
+    (replace:?weed_dealer_house_text)[
+        You watch an episode of "How It's Made" about making (twirl:"Aluminium foil","Trucks","Plastic bags","Honey","Pills","Plastic injection moulds","Cowboy boots","Snack cakes","Fiberglass insulation","Jelly beans","Halogen bulbs","Manhole covers","Curling stones","Induction cooktops","Oil tankers").
+        (nl:2)
+        (set:$gain_friendship to (twist:0,2),$max_friendship to 20)(display:"change relationship")
+    ](if:(is_male:))[(unless:$global_events contains "first time dealer fem bj" and (twist:1,6) is 1)[(display:"female weed dealer bj intro")]]
+}
+
+:: female weed dealer house go home 
+{
+    (pic:"places/weed dealer house/house exterior.jpg",(dm:"class","greyborder"))
+        After a while of hanging out, the night reaches its natural endpoint.
+        (nl:2)
+        "Yoo dude, thanks for coming. You're always welcome!" Catherine says, forcing you to engage in some kind of complex handshake that you can't even tell if either of you are doing right.
+        (nl:2)
+        "Thanks, Catherine, I had fun!" You say, as you leave. She did offer to walk you home, but you don't want her to have the hassle, plus it's not far.
+        (nl:2)
+    <div class='options'>(link:"Go Home")[(display:"advance time")]</div>
+}
+
+:: female weed dealer fuck
+{
+    (replace:?weed_dealer_house_text)[
+        It's as if she reads your mind. Before you can even ask, she's leading you to the bedroom.(nl:2)
+    ]
+    (replace:?weed_dealer_house_options)[
+        <div class='options'>
+            (link:"Fuck her.")[
+                <!--
+                  Do NOT set $select here. Base "girl fuck" sets $girl_select itself from
+                  (npc:"id") on entry, and $select is a shared lookup variable: parking an
+                  NPC id in it makes base outfit code run (getoutfit:) against it and
+                  overwrite $outfit with the failure.
+                -->
+                (set:$npc to $npcs's "catherine")
+                (masteraudio:"stopall")
+                (display:"play sex music")
+                (set:$ambience to "bedroom")
+                (display:"play ambience")
+                ($cs:"girl fuck")
+            ]
+        </div>
+    ]
+}
+
+:: female weed dealer bj intro
+{
+    (masteraudio:"stopall")(display:"play sex music")(set:$ambience to "bedroom")(display:"play ambience")
+    (unless:$global_events contains "first time dealer fem bj")[
+        (set:$global_events to it + (a:"first time dealer fem bj"))(set:$today_events to it + (a:"dealer fem bj"))
+        (replace:?weed_dealer_house_image)[
+            (pic:"places/weed dealer house/on sofa female.jpg",(dm:"class","greyborder"))
+        ]
+        (replace:?weed_dealer_house_text)[
+            You feel a soft hand on your thigh, and turn to see Catherine looking straight at you.
+            (nl:2)
+            (if:$global_events contains "first time ask to fuck at weed dealers")[
+            "Dude, like, now the tables are turned..." she says, rubbing your leg, "... seems only fair that I return the favour, right?" Her smile is warm and soft as it always is, but her eyes are almost predatory with lust. Just one look sends a viscerally deep shudder down your chest to your groin. "I mean... I don't usually do this... but I'll make an exception for you."
+            (nl:1)
+            (set:$gain to 10)(display:"gain arousal")
+            (nl:2)
+            "Yeah, that's fair..." Is all you manage to say, feeling strangely intimidated in the best sort of way.
+            ](else:)[
+            "I like hanging out with you, dude." She says, her hand tracing small circles on your leg, and you turn to see Catherine looking straight at you. "You're not like the guys I usually hang around with." She says, biting her lip for a second before shaking her head.
+            (nl:2)
+            "Thanks, I like hanging out with you, too."
+            (nl:2)
+            "Want me to show my appreciation?" She whispers, and a shiver travels down your spine.
+            ]
+            (nl:2)
+            She takes you by the hand and you follow her to the bedroom.
+            (nl:2)
+        ]
+        (replace:?weed_dealer_house_options)[
+            <div class='options'>(link:"Time to be rewarded")[(set:$next to "female weed dealer bj 1")(display:"change screen")]</div>
+        ]
+    ](else:)[
+       (replace:?weed_dealer_house_image)[
+            (pic:"places/weed dealer house/on sofa female.jpg",(dm:"class","greyborder"))
+        ]
+        (replace:?weed_dealer_house_text)[
+            "Y'know... if you're bored of sucking on joints..." you say, as slyly as you can manage.
+            (nl:2)
+            Catherine looks at you and bursts out laughing. "Duuuude, hahah, that's like, so not subtle." 
+            (nl:2)
+            She punches you playfully in the arm and shakes her head, seemingly thinking about something for a second, then she shrugs as she begins to reach into your trousers.
+            (nl:2)
+        ]
+        (replace:?weed_dealer_house_options)[
+            <div class='options'>(link:"Sit back and relax")[(set:$next to "female weed dealer bj 2")(display:"change screen")]</div>
+        ] 
+    ]
+}
+
+:: female weed dealer bj 1
+{
+    (print:"<video disableRemotePlayback src='img/npc/girls/catherine/weed dealer house/strip.mp4' autoplay='' loop='' muted='' playsinline/>")
+    Catherine strips off her tatty weed-smelling hoody and jeans, and stands there in far fancier lingerie than you would have imagined she owned.
+    (nl:2)
+    She notices your expression and responds: "What? Dude, you think I don't have good taste?" in mock offence.
+    (nl:2)
+    She teasingly removes her lingerie and caresses her body, in a private show, just for you. She can see you twitch and squirm, and so she just prolongs the dance.
+    (nl:2)
+    <div class='options'>(link:"She comes closer")[(set:$next to "female weed dealer bj 2")(display:"change screen")]</div>  
+}
+
+:: female weed dealer bj 2
+{
+    (if:$character's "race" is "black")[(set:$your_race to "bbc")](else:)[(set:$your_race to "bwc")]
+    (print:"<video disableRemotePlayback src='img/npc/girls/catherine/weed dealer house/bj 1 " + $your_race + ".mp4' autoplay='' loop='' muted='' playsinline/>")(display:"blowjob sounds")
+    (unless:$global_events contains "first time dealer fem bj")[
+        You brain practically turns to static as her soft mouth wraps around your manhood.
+        (nl:2)
+        You mumble and moan various platitudes and ramblings while she skillfully gets to work.
+        (nl:2)
+    ](else:)[
+        (if:$character's "race" is "black")[
+            Catherine gets to work, slurping and moaning with a practiced focus and attention and certain amount of zeal. She's like a woman possessed.
+            (nl:2)
+            You're glad you're not standing, as your legs tremble like jelly.
+            (nl:2)
+        ](else:)[
+            Catherine gets to work, slurping and moaning with a practiced focus and attention.
+            (nl:2)
+            You're glad you're not standing, as your legs tremble like jelly.
+            (nl:2)
+        ]
+    ](nl:2)
+    <div class='options'>(link:"Enjoy the attention")[(set:$next to "female weed dealer bj 3")(display:"change screen")]</div>      
+}
+
+:: female weed dealer bj 3
+{
+    (print:"<video disableRemotePlayback src='img/npc/girls/catherine/weed dealer house/bj 2 " + $your_race + ".mp4' autoplay='' loop='' muted='' playsinline/>")(display:"blowjob sounds")
+    (unless:$global_events contains "first time dealer fem bj")[
+        She keeps up the performance, and you know you won't last much longer.
+    ](else:)[
+        She keeps up the performance, and you know you won't last much longer.
+    ](nl:2)
+    <div class='options'>(link:"Here it cums")[(set:$next to "female weed dealer bj 4")(display:"change screen")]</div>    
+}
+
+:: female weed dealer bj 4
+{
+    (print:"<video disableRemotePlayback src='img/npc/girls/catherine/sex/" + $your_race + "/cum face.mp4' autoplay='' loop='' muted='' playsinline/>")(display:"blowjob sounds")
+    (unless:$global_events contains "first time dealer fem bj")[
+        You can't hold back any more. 
+        (nl:2)
+        (set:$se to (twirl:"male cum 1","male cum 2","male cum 3"))(display:"play sound")(display:"female weed dealer bj cum count")
+        (nl:2)
+        Catherine smiles, and when she speaks, her voice is soft and sweet. "Well, dude, I'm guessing you liked that?"
+        (nl:2)
+        You feel too drained to speak, but you just nod furiously instead.
+        (nl:2)
+        She giggles. "Do you thnk you can still stand, dude? I know, like, I'm pretty good." She says, clearly proud of her performance. 
+        (nl:2)
+        "Now, back to the smokefest, dude!" She says cheerfully, cleaning herself up.
+    ](else:)[
+        You can't hold back any more. 
+        (nl:2)
+        (set:$se to (twirl:"male cum 1","male cum 2","male cum 3"))(display:"play sound")(display:"female weed dealer bj cum count")
+        (nl:2)
+        Catherine smiles and gives your cock a little pat.
+        (nl:2)
+        "Now, back to the smokefest, dude!" She says cheerfully, cleaning herself up.
+    ]
+    <div class='options'>(link:"Back to business")[(masteraudio:"stopall")(display:"weed dealer house tracks")(set:$song to "gin and juice")(display:"play song")(set:$next to "female weed dealer house main")(display:"change screen")]</div>
+}
+
+:: female weed dealer bj cum count
+{
+(set:$cum_amount to (twirl:1,2,3,4,4,4,4,5,5,6,6,7,8,9,10,11,12,13,9,8,7,5,5,4,4,4,4,3,2,1))
+(set:$index to (text:(cock:"balls")))
+(set:$cum_desc_creampie to (text:$cum_amount) + " " + ($index of (dm:
+"1",(twirl:"weak","thick","small","warm"),
+"2",(twirl:"weak","thick","small","warm","hot"),
+"3",(twirl:"fat","thick","heavy","warm","warm, wet"),
+"4",(twirl:"big","thick","sticky","warm","hot"),
+"5",(twirl:"big","thick","sticky","warm","hot","fat"),
+"6",(twirl:"big","thick","sticky","warm","hot"),
+"7",(twirl:"big","thick","sticky","warm","hot","mega"),
+"8",(twirl:"big","thick","sticky","warm","hot","powerful","heavy"),
+"9",(twirl:"big","thick","sticky","warm","hot","powerful","heavy","massive","potent"),
+"10",(twirl:"big","thick","sticky","warm","hot","powerful","heavy","massive","potent"),
+"11",(twirl:"big","thick","sticky","warm","hot","powerful","heavy","massive","potent"),
+"12",(twirl:"big","thick","sticky","warm","hot","powerful","heavy","massive","potent"),
+"13",(twirl:"big","thick","sticky","warm","hot","powerful","heavy","massive","potent"))) + " " + (twirl:"jets","spurts","squirts","jets","spurts","ropes","spurts","spurts"))
+<div class='options'><mark>(twirl:"You blast $cum_desc_creampie","You shoot $cum_desc_creampie","You unload $cum_desc_creampie","You spray $cum_desc_creampie","You shoot $cum_desc_creampie") (twirl:"of cum","of sperm","of cum","of jizz","of semen","of cum","of cum").</mark></div>
+}
+
+:: female weed dealer bj begin
+{
+	
+(set: $sex_loop to "bj loop " + $npc's "id" + " " + (text: $img))
+  (display: "play sex loop")
+  (set: $position to "bj")
+  (set: $select to "bj_" + $img)
+  (display: "girl update npc image")
+
+  (if: $stage is 1)[
+    (set: $current_img to "npc/girls/" + $npc's "id" + "/sex/" + (text: $img) + "/bj 1.mp4")
+    (print: "<video disableRemotePlayback src='img/" + (text: $current_img) + "' autoplay='' loop='' muted='' playsinline/>")
+  ](else:)[
+    (set: $current_img to "npc/girls/" + $npc's "id" + "/sex/" + (text: $img) + "/bj 2.mp4")
+    (print: "<video disableRemotePlayback src='img/" + (text: $current_img) + "' autoplay='' loop='' muted='' playsinline/>")
+  ]
+
+(if:$events contains "bj")[(if:$events's last is "bj" or $events's last is "bj edge pass" or $events's last is "bj edge fail")[(if:(twist:1,2) is 1)[(display:"girl sex you speak")](else-if:(checkdm:$npc,"id","is","alexia"))[(display:"girl sex alexia bj taunt")](else:)[(twirl:(upperfirst:$her_name),"She","She") (if:(twist:1,2) is 1)[(twirl:"continues","keeps") (twirl:"suckling on","sucking","servicing","pleasuring","gently blowing","blowing") your (twirl:"cock","dick","shaft").](else:)[(twirl:"keeps going","continues","continues the blowjob","isn't done yet").]]](else:)[(twirl:(upperfirst:$her_name),"She","She") (if:(twist:1,2) is 1)[(twirl:"goes back to","returns to","once again begins") (twirl:"suckling on","sucking","servicing","pleasuring","gently blowing","blowing") your (twirl:"cock","dick","shaft").](else:)[(twirl:"goes back to blowing you","gets your cock back in her mouth","goes back to servicing you with her mouth","gives you a blowjob again").]]](else:)[(set:$character's "arousal" to $character's "arousal" + 1)(if:(checkdm:$npc,"id","is","mariselle"))[(display:"girl bj mariselle text")](else-if:(checkdm:$npc,"id","is","alexia"))[(display:"girl bj alexia text")](else:)[(if:(twist:1,2) is 1)[(twirl:(upperfirst:$her_name),"She") (twirl:"smiles and wraps her lips around your cock","wraps her lips around your cock","starts blowing you","starts giving you a blowjob","puts her warm mouth around your cock","starts performing fellatio").](else:)["(twirl:"I want to blow you,","I want to give you a blowjob,","Let me give you a blowjob,","Time to get your dick sucked,","I want to... suck on it,","Can I suck on it?")" she says(if:(twist:1,2) is 1)[, (twirl:"sweetly","innocently","cheerfully","submissively")](if:(twist:1,2) is 1)[, (twirl:"as she starts going down on you","and she gets to work","and begins").](else:)[.] ] ]](set:$events to $events + (a:"bj"))[]<text|<div class='options'>|options>[(set:$next to "girl bj")(set:$type to "normal")(link:"Just enjoy it")[(display:"regain energy")(display:"girl sex you pleasure gain")(replace:?text)[(set:$her_pleasure_gain to 0)(display:"girl sex register her pleasure")](replace:?options)[(display:"girl fuck options")]](if:$energy >= 1)[(link:"Edge ⚡")[(dec:'energy')(display:"refresh stats sex")(set:$type to "edge")(display:"change screen")]]]</div>}
+
+:: female weed dealer bj
+{
+(set:$sex_loop to "bj loop " + $npc's "id" + " " + (text:$img))
+(display:"play sex loop")
+(set:$position to "bj")
+
+(if:$type is "normal")[
+  (display:"girl sex you pleasure gain")
+  (set:$events to $events + (a:"bj"))
+  (if:$stage is 1)[
+     (print:"<video disableRemotePlayback src='img/npc/girls/" + $npc's "id" + "/sex/" + (text:$img) + "/bj 1.mp4' autoplay='' loop='' muted='' playsinline/>")
+  ](else:)[
+    (print:"<video disableRemotePlayback src='img/npc/girls/" + $npc's "id" + "/sex/" + (text:$img) + "/bj 2.mp4' autoplay='' loop='' muted='' playsinline/>")
+  ]
+  (display:"girl sex register her pleasure")
+  (display:"girl fuck options")
+](else:)[
+  (if:$stage is 1)[
+     (set:$current_img to "npc/girls/" + $npc's "id" + "/sex/" + (text:$img) + "/bj 1.mp4")
+  ](else:)[
+    (set:$current_img to "npc/girls/" + $npc's "id" + "/sex/" + (text:$img) + "/bj 2.mp4")
+  ]
+  (set:$quicktime_params to (dm:
+    "objective","Keep your pleasure under control!",
+    "skill check","orgasm control",
+    "skill check difficulty",50,
+    "timing message","but not faster than she sucks.",
+    "result passage","girl bj edge result",
+    "backdrop",$current_img,
+    "sex loop",$sex_loop,
+    "time",20,
+    "rhythm",750,
+    "interrupt passage","girl bj edge interrupt",
+    "type","resist cum",
+    "interrupts", 2
+  ))
+  (set:$sex_events to $sex_events + (a:"blowjobs received"))
+  (set:$next to "dont cum initialize")
+  (display:"change screen")
+]}
+
+:: npc pregnancy phone call initial text [around]
+{
+    (if:$npc's "id" is "catherine")[
+        "DUDE! Dude, like, fuck, dude, duuuuuuuude, fuuuuuuuuuck..." You can tell it's Catherine just from that.
+        (nl:2)
+        "Dude, like, I just got back from the, like doctor and shit, and dude, like, duuuuude... I'm pregnant. 
+        And it's, like, totally yours, y'know. I mean, I knew, but - they, like, confirmed it with all that science shit, dude. 
+        Dude, this like, totally sucks. I can't smoke weed while I'm pregnant? Like, what?! What am I going to do, dude?
+        Oh, yeah, shit, and like, the costs and shit, I forgot about that, dude. Can't smoke or sell weed while I'm like, all knocked up and shit,
+        so, like, you'll help with some of the expenses, right dude? Dude?"
+    ](else:)[(display:_around)]
+}
+
+:: npc pregnancy phone call result [around]
+{
+    (if:$npc's "id" is "catherine")[
+        ($screen:"location and time",[
+            (pic:"npc/girls/pregnancy/preg-sil-phone-" + $npc_pregnancy_img + ".jpg", "left"){(if:$choice is "Don't pay.")[(set:$gain_attraction to -12, $gain_friendship to -30, $gain_respect to -30)(set:$global_events to it + (a:"dealer pregnancy no pay block"))](else:)[($pay_money:$preg_cost_share)(set:$gain_friendship to 5, $gain_respect to 5)(set:$global_events to it + (a:"dealer pregnancy pay"))](display:"change relationship")}
+        
+        (if:$choice is "Don't pay.")[
+            "DUDE?!? WHAT THE FUCK?! I... I... really thought... Dude... *sniffle* ...this fucking sucks, dude, how can you, like, be such... like, a... you... HOW CAN YOU BE SUCH A FUCKING CUNT, DUDE?!? LIKE, HOW can you do this? To ME? To your own fucking CHILD? I thought we were tight, dude? Like, guess fucking not. I hope whatever money you're saving is worth knowing you abandoned your baby..."
+        (nl:2)
+        "Oh, and like, you can totally fucking forget about ever buying weed from me again, you, like, total PRICK."
+        (nl:2)
+        She hangs up before you can say anything else.
+        ](else:)["Oh thank fuck, dude. Ahhhhh cheeeeers dude, like, mega thanks, dude. I was major stressing and shit, like, and I can't even have a joint, haha, like, it's... thank you, dude, I mean it. Like, you totally stepped up and took responsibility, like, dude, that's cool. I'm still, like, pissed that you did this, but like, y'know, not as much now..."
+        (nl:2)
+        You chat for a few more minutes and end the call on a friendly note.
+        ]($centered:[(link:"Next.")[(display:"events")]])])(display:"npc screen update location")
+    ](else:)[(display:_around)]
+}
+
+:: bar chat weed dealer pregnancy return
+{
+    You practically wade through a cloud of pungent smoke to approach the man. He looks up at you with a stern, slightly softened face.
+    (nl:2)
+    "Yes, I'm back." He says, taking a slow toke on his joint. "Dude, I missed this." He says, gesturing to his joint. "Thanks to you."
+    (nl:2)
+    "Look, I'm sor-" You begin, but Callum cuts you off.
+    (nl:2)
+    "Dude, it's alright, it's done, y'know. We can get back to normal... well, normal-ish, I won't be slacking off on my blues around you for a long while, haha." He chuckles.
+    (set:$global_events to it + (a:"dealer pregnancy return"))
+}

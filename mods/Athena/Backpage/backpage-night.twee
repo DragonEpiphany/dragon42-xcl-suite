@@ -1,0 +1,431 @@
+:: backpage night notes
+{
+<!-- PHASE 2 — the night-loop engine. INCREMENT 1 (screening core) is live:
+       begin  → set up the run state ($bp_night) for the venue + look + statue blessing
+       work   → hub: post up / approach / call it a night
+       client → roll an archetype from the venue's clientele, seed a cop or bad client by heat/exposure,
+                build $bp_client with skill-scaled tells
+       screening → read the tells, then TAKE / HAGGLE / SET TERMS / WALK
+       take   → routes to bust (cop) / robbed (bad) / destination → act → payout (clean)
+     The full loop is live: destination pick + the base/condom act (between take-clean and payout), risk
+     tuning + corruption/heat, the statue blessing, the Strain vector at settle, and the fitness-derived
+     energy cap that ends the night. $bp_night = run state; $bp_client = the current prospect. -->
+}
+
+:: backpage night begin
+{
+  <!-- Female-only: soliciting out here only works while transformed. Turn a male player away, back to
+       whichever venue he tried to work from ($bp_venue_id: park -> plaza, club -> The Roost, else the
+       generic venue screen, which still has $bp_venue_id set). -->
+  (if:not (bp_dosed:))[(set:$bp_gate_kind to "work")(set:$bp_gate_back to (cond:$bp_venue_id is "park", "backpage plaza", $bp_venue_id is "club", "backpage raven club", "backpage venue"))(gt:"bp female gate")]
+  <!-- Start OR continue the night. The night state (energy + tally) persists across venues within one
+       evening, so re-entering a venue must NOT reset it; a new day starts a fresh night with a full
+       tank. "energy" is our own fitness-derived night resource (NOT base stamina) and is the sole cap.
+       Statue blessing (Inc 5) lives on $backpage's "blessing"; read it defensively (nested guards
+       dodge Harlowe's eager `and`). -->
+  <!-- Fresh unless we're mid-night: same in-game day AND the night wasn't already ended (heading
+       home / leaving Downtown flags "ended", so the next visit always starts rested). -->
+  (set:_bpv_fresh to true)
+  (if:$bp_night is a datamap)[(if:(datanames:$bp_night) contains "day")[(if:$bp_night's "day" is $day)[
+    (set:_bpv_ended to false)
+    (if:(datanames:$bp_night) contains "ended")[(if:$bp_night's "ended" is true)[(set:_bpv_ended to true)]]
+    (if:not _bpv_ended)[(set:_bpv_fresh to false)]
+  ]]]
+  (if:_bpv_fresh)[
+    <!-- Moved in with a Frontpage partner? Slipping out to work the night risks him noticing (once per
+         fresh night; nudges his suspicion, which the daily hook can eventually turn into discovery). -->
+    (display:"frontpage nightwork suspicion")
+    (set:_bpv_bless to false)
+    (if:$backpage is a datamap)[(if:(datanames:$backpage) contains "blessing")[(if:$backpage's "blessing" is true)[(set:_bpv_bless to true)(set:$backpage's "blessing" to false)]]]
+    <!-- Night energy is OUR OWN resource (not base stamina, which acts zero out and only refills on
+         the base sleep flow). It resets to a fitness-derived max each fresh night, so a fitter escort
+         works more clients before she's spent. -->
+    (set:_bpv_emax to (max:4, (get_fitness:"level") + 2))
+    (set:$bp_night to (dm:
+      "day", $day,
+      "venue", $bp_venue_id,
+      "clients", 0,
+      "energy", _bpv_emax,
+      "energy_max", _bpv_emax,
+      "ended", false,
+      "look", (backpage_look_tier:),
+      "blessing", _bpv_bless
+    ))
+  ]
+  (set:$bp_night's "venue" to $bp_venue_id)
+  (cs:"backpage night work")
+}
+
+:: backpage night work
+{
+  (set:_bpv_ven to $bp_night's "venue")
+  <!-- Venue-flavoured working ambience: the dive AND the Aviary get the busy bar floor, the Roost is the
+       hushed lounge, and every outdoor corner/plaza gets the quiet-city-night bed. -->
+  (set:$bp_amb to (cond: (_bpv_ven is "dive") or (_bpv_ven is "rooftop"), "bar ambience", _bpv_ven is "club", "bar quiet ambience", "outdoors city night ambience"))(display:"bp ambience")
+  (set:_bpv_ok to $backpage_venues is a datamap and (datanames:$backpage_venues) contains _bpv_ven)
+  (set:_bpv_vname to "the streets")(set:_bpv_iv to "night")
+  (set:_bpv_vimg to "places/downtown/" + _bpv_ven + "_" + _bpv_iv + ".jpg")
+  (if:_bpv_ok)[
+    (set:_bpv_vname to $backpage_venues's (_bpv_ven)'s "name")
+    (if:$backpage_venues's (_bpv_ven)'s "img" is "day")[(set:_bpv_iv to "day")]
+    (set:_bpv_vimg to "places/downtown/" + _bpv_ven + "_" + _bpv_iv + ".jpg")
+    <!-- A venue may override the derived exterior with an explicit "art" full-path (e.g. The Roost, which
+         has no places/downtown art). -->
+    (if:(datanames:$backpage_venues's (_bpv_ven)) contains "art")[(set:_bpv_vimg to $backpage_venues's (_bpv_ven)'s "art")]
+  ]
+  <!-- The night ends when your night-energy runs low. It resets each night (in `begin`). -->
+  (set:_bpv_energy to (cond:(datanames:$bp_night) contains "energy", $bp_night's "energy", 0))
+  (set:_bpv_emax to (cond:(datanames:$bp_night) contains "energy_max", $bp_night's "energy_max", 1))
+  (set:_bpv_spent to _bpv_energy < 2)
+  (set:_bpv_frac to _bpv_energy / (max:1, _bpv_emax))
+  (set:_bpv_when to (cond:_bpv_frac >= 0.66, "You're feeling fresh.", _bpv_frac >= 0.33, "You're starting to flag.", "You're running on fumes."))
+  (screen:"location and time", [{
+    [(if:_bpv_ok)[(pic:_bpv_vimg)]]<image|
+    [
+      <h3>Working at (print:_bpv_vname)</h3>
+      <small>Energy: <b>(print:_bpv_energy)</b>/(print:_bpv_emax) ⚡ · (print:_bpv_when)(if:$bp_night's "clients" > 0)[ Served tonight: <b>(print:$bp_night's "clients")</b>.]</small>(nl:1)
+      (if:$bp_night's "blessing" is true)[<small>💋 Aphrodite's blessing is on you tonight. The wrong sort keep their distance.</small>(nl:1)]
+    ]<text|
+    [
+      (if:_bpv_spent)[
+        <small>You're wrung out. Your legs are shaking and you can barely stand. Time to head home.</small>(nl:1)
+        <div class='options'>(link:"Head home 💤")[(if:$bp_night is a datamap)[(set:$bp_night's "ended" to true)](cs:"advance time")]</div>
+      ]
+      (unless:_bpv_spent)[
+        <div class='options'>
+          (link:"Post up — wait for a walk-in")[(cs:"backpage night client")]
+          (link:"Approach someone")[(cs:"backpage night client")]
+          (link:"Move on")[(cs:"backpage downtown")]
+        </div>
+      ]
+    ]<options|
+  }])
+}
+
+:: backpage night client
+{
+  (set:_bpv_ven to $bp_night's "venue")
+  (set:_bpv_v to $backpage_venues's (_bpv_ven))
+  (set:_bpv_pool to _bpv_v's "clientele")
+  (if:(datatype:_bpv_pool) is not array or _bpv_pool's length is 0)[(set:_bpv_pool to (a:"fuckboy"))]
+  (set:_bpv_arch to (either: ..._bpv_pool))
+  <!-- Base offer: venue pay tier x archetype offer multiplier, rounded to $5. -->
+  (set:_bpv_pay to _bpv_v's "pay")
+  (set:_bpv_base to (cond:_bpv_pay >= 3, 220, (cond:_bpv_pay is 2, 110, 50)))
+  (set:_bpv_price to (round:(_bpv_base * (backpage_arch_offermult: _bpv_arch)) / 5) * 5)
+  <!-- Cop odds scale with venue heat + your exposure; bad-client odds with venue heat x archetype
+       danger. A statue blessing halves both. -->
+  (set:_bpv_exp to 0)
+  (if:$backpage is a datamap)[(if:(datanames:$backpage) contains "exposure")[(if:$backpage's "exposure" is a number)[(set:_bpv_exp to $backpage's "exposure")]]]
+  (set:_bpv_copch to (min:60, _bpv_v's "heat" * 5 + (round:_bpv_exp / 4)))
+  (set:_bpv_badch to (min:55, _bpv_v's "heat" * (backpage_client_danger: _bpv_arch) * 4))
+  (if:$bp_night's "blessing" is true)[(set:_bpv_copch to (round:_bpv_copch / 2))(set:_bpv_badch to (round:_bpv_badch / 2))]
+  (set:_bpv_cop to false)(set:_bpv_bad to false)
+  (if:(twist:1,100) <= _bpv_copch)[(set:_bpv_cop to true)]
+  (if:_bpv_cop is false and (twist:1,100) <= _bpv_badch)[(set:_bpv_bad to true)]
+  <!-- Where he wants to take you (from the venue's destinations) and what he's after. Cheaper
+       venues skew toward a quick blowjob; pricier ones toward full sex. -->
+  (set:_bpv_dests to _bpv_v's "destinations")
+  (if:(datatype:_bpv_dests) is not array or _bpv_dests's length is 0)[(set:_bpv_dests to (a:"alley"))]
+  (set:_bpv_dest to (either: ..._bpv_dests))
+  (set:_bpv_act to (cond:(twist:1,100) <= (cond:_bpv_pay >= 2, 35, 60), "bj", "sex"))
+  (set:$bp_client to (dm:
+    "arch", _bpv_arch,
+    "cop", _bpv_cop,
+    "bad", _bpv_bad,
+    "price", _bpv_price,
+    "condom", true,
+    "haggled", false,
+    "walked", false,
+    "dest", _bpv_dest,
+    "act", _bpv_act,
+    "tells", (backpage_client_tells: _bpv_arch, _bpv_cop, _bpv_bad, (get_escort:))
+  ))
+  <!-- Generate the walk-in client NPC NOW (before screening) so his portrait shows on the right
+       through the whole encounter and the same NPC carries into the act. A cop/bad client is still
+       a normal-looking guy. -->
+  (set:$npc_type to "single")
+  (display:"generate random guy")
+  (set:$npc's "tags" to it + (a:_bpv_arch))
+  (cs:"backpage screening")
+}
+
+<!-- Night right column: the base day/location display plus the client's portrait (no chem meter). -->
+:: backpage night rightbar
+{
+  (replace:?right_screen)[(display:"day display")(display:"location")|right_pre_options>[(nl:1)(if:$npc is a datamap)[(if:(datanames:$npc) contains "img")[(pic:$npc's "img")]]]|right_options>[]|right_post_options>[]]
+}
+
+:: backpage screening
+{
+  (set:_bpv_ven to $bp_night's "venue")
+  (set:_bpv_v to $backpage_venues's (_bpv_ven))
+  (set:_bpv_iv to (cond:_bpv_v's "img" is "day", "day", "night"))
+  (set:_bpv_simg to "places/downtown/" + _bpv_ven + "_" + _bpv_iv + ".jpg")
+  (if:(datanames:_bpv_v) contains "art")[(set:_bpv_simg to _bpv_v's "art")]
+  <!-- Condoms are a consumable bought at the Nite Owl. With none in your bag, you can't protect
+       yourself, so the terms fall to bareback and the "insist" option disappears. -->
+  (set:_bpv_havecondoms to $backpage is a datamap and $backpage's "condoms" > 0)
+  (if:not _bpv_havecondoms)[(set:$bp_client's "condom" to false)]
+  (screen:"backpage night rightbar", [{
+    [(pic:_bpv_simg)]<image|
+    [
+      <h3>Sizing him up</h3>
+      <small>(print:(backpage_arch_blurb: $bp_client's "arch", "sex"))</small>(nl:1)
+      He's offering <b>(currency: $bp_client's "price")</b> for <b>(cond:$bp_client's "act" is "bj", "a blowjob", "full sex")</b>.(nl:1)
+      <small>Protection: (if:$bp_client's "condom" is true)[<b>wrapped</b> &middot; (print:$backpage's "condoms") in your bag](else:)[<b>bareback</b>(if:not _bpv_havecondoms)[ &middot; you're out, the Nite Owl sells them]]. Raw pays a premium, but there's nothing between you and whatever he's carrying.</small>(nl:1)
+      <b>What you can read:</b>
+      (print:$bp_client's "tells")
+      <small>Read him, then decide. The desperate money is usually the dangerous money.</small>
+    ]<text|
+    [
+      <div class='options'>
+        (link:"Take him 🌙")[(cs:"backpage night take")]
+        (if:$bp_client's "haggled" is false)[(link:"Haggle the price up")[(cs:"backpage night haggle")]]
+        (if:$bp_client's "condom" is true)[(link:"Set terms: go bareback (he'll pay more)")[(set:$bp_client's "condom" to false)(cs:"backpage screening")]]
+        (if:$bp_client's "condom" is false and _bpv_havecondoms)[(link:"Set terms: insist on a condom")[(set:$bp_client's "condom" to true)(cs:"backpage screening")]]
+        (link:"Walk away")[(cs:"backpage night walk")]
+      </div>
+    ]<options|
+  }])
+}
+
+<!-- Charm minigame: your charm sets the odds, the archetype's meanness with money the difficulty.
+     Play it safe (soft) or push hard (bigger cut, lower odds, and a bad miss loses him). -->
+:: backpage night haggle
+{
+  (set:_bpv_arch to $bp_client's "arch")
+  (set:_bpv_diff to (cond:_bpv_arch is "fuckboy", 22, _bpv_arch is "chad", 14, _bpv_arch is "dom", 8, _bpv_arch is "sugar_daddy", 6, 4))
+  (set:_bpv_charm to (get_charm:))   <!-- EFFECTIVE charm (honours buffs/debuffs), not the base level -->
+  (set:_bpv_chance to (max:5, (min:95, 35 + _bpv_charm * 6 - _bpv_diff)))
+  (set:_bpv_push to (max:5, _bpv_chance - 18))
+  (set:_bpv_ven to $bp_night's "venue")
+  (set:_bpv_iv to (cond:$backpage_venues's (_bpv_ven)'s "img" is "day", "day", "night"))
+  (set:_bpv_himg to "places/downtown/" + _bpv_ven + "_" + _bpv_iv + ".jpg")
+  (if:(datanames:$backpage_venues's (_bpv_ven)) contains "art")[(set:_bpv_himg to $backpage_venues's (_bpv_ven)'s "art")]
+  (screen:"backpage night rightbar", [{
+    [(pic:_bpv_himg)]<image|
+    [
+      <h3>Talk him up 🍀</h3>
+      You lean in close and go to work on the price. He's holding at <b>(currency: $bp_client's "price")</b>.(nl:1)
+      <small>Your charm right now: <b>(print:_bpv_charm)</b>. Read him. Push too hard and he walks.</small>
+    ]<text|
+    [
+      <div class='options'>
+        (link:"Sweet-talk him — " + (text:_bpv_chance) + "% for +25%")[(set:$bp_haggle_mode to "soft")(set:$bp_haggle_chance to _bpv_chance)(cs:"backpage night haggle roll")]
+        (link:"Push hard — " + (text:_bpv_push) + "% for +40%")[(set:$bp_haggle_mode to "hard")(set:$bp_haggle_chance to _bpv_push)(cs:"backpage night haggle roll")]
+        (link:"Don't bother")[(set:$bp_client's "haggled" to true)(cs:"backpage screening")]
+      </div>
+    ]<options|
+  }])
+}
+
+:: backpage night haggle roll
+{
+  (set:$bp_client's "haggled" to true)
+  (set:_bpv_needed to (max:2, 21 - (round:$bp_haggle_chance / 5)))
+  (set:_bpv_roll to (twist:1,20))
+  (set:_bpv_win to _bpv_roll >= _bpv_needed)
+  (set:_bpv_ven to $bp_night's "venue")
+  (set:_bpv_iv to (cond:$backpage_venues's (_bpv_ven)'s "img" is "day", "day", "night"))
+  (set:_bpv_himg to "places/downtown/" + _bpv_ven + "_" + _bpv_iv + ".jpg")
+  (if:(datanames:$backpage_venues's (_bpv_ven)) contains "art")[(set:_bpv_himg to $backpage_venues's (_bpv_ven)'s "art")]
+  (screen:"backpage night rightbar", [{
+    [(pic:_bpv_himg)]<image|
+    [
+      <h3>(cond:_bpv_win, "He bites 😏", "He's not having it")</h3>
+      <small>🎲 Charm check: needed <b>(print:_bpv_needed)</b>, rolled <b>(print:_bpv_roll)</b>.</small>(nl:2)
+      (if:_bpv_win)[
+        (set:$bp_client's "price" to (round:($bp_client's "price" * (cond:$bp_haggle_mode is "hard", 1.4, 1.25)) / 5) * 5)
+        You hold his eye, drop your voice, and let the number settle. He caves. Now <b>(currency: $bp_client's "price")</b>.
+      ]
+      (if:not _bpv_win and $bp_haggle_mode is "soft")[He snorts. "Nice try. Take it or leave it." The price doesn't budge.]
+      (if:not _bpv_win and $bp_haggle_mode is "hard" and _bpv_roll > 3)[
+        (set:$bp_client's "price" to (round:($bp_client's "price" * 0.9) / 5) * 5)
+        He bristles at the hard sell and knocks you down out of spite. Now <b>(currency: $bp_client's "price")</b>.
+      ]
+      (if:not _bpv_win and $bp_haggle_mode is "hard" and _bpv_roll <= 3)[
+        (set:$bp_client's "walked" to true)
+        You pushed too hard. He calls you a greedy bitch and walks off into the dark.
+      ]
+    ]<text|
+    [
+      <div class='options'>
+        (if:$bp_client's "walked" is true)[(link:"Damn.")[(cs:"backpage night work")]]
+        (unless:$bp_client's "walked" is true)[(link:"Back to him")[(cs:"backpage screening")]]
+      </div>
+    ]<options|
+  }])
+}
+
+:: backpage night walk
+{
+  (screen:"location and time", [{
+    (if:$bp_client's "cop" is true)[You give a vague smile and drift off before a price is ever said out loud. Good instinct. That one felt wrong.]
+    (if:$bp_client's "cop" is false and $bp_client's "bad" is true)[You make an excuse and put distance between you, fast. Something about him wasn't safe.]
+    (if:$bp_client's "cop" is false and $bp_client's "bad" is false)[You pass on him and melt back into the night.]
+    (nl:2)<div class='options'>(link:"Back to work")[(cs:"backpage night work")]</div>
+  }])
+}
+
+:: backpage night take
+{
+  (if:$bp_client's "cop" is true)[(cs:"backpage night bust")]
+  (if:$bp_client's "cop" is false and $bp_client's "bad" is true)[(cs:"backpage night robbed")]
+  (if:$bp_client's "cop" is false and $bp_client's "bad" is false)[(cs:"backpage night destination")]
+}
+
+:: backpage night bust
+{
+  (set:_bpv_det to (cond: $backpage is a datamap and (datanames:$backpage) contains "det_stage", $backpage's "det_stage", 0))
+  <!-- Detective routing: a protector waves it away; mid-evade he nails you; otherwise a normal bust
+       that ratchets his interest, and a second slip brings the confrontation. -->
+  (if:_bpv_det is 4)[(cs:"backpage detective protect wave")]
+  (if:_bpv_det is 2)[(cs:"backpage detective evade fail")]
+  (if:_bpv_det is not 4 and _bpv_det is not 2)[
+    (if:$bp_night is a datamap and (datanames:$bp_night) contains "energy")[(set:$bp_night's "energy" to (max:0, $bp_night's "energy" - 1))]
+    (set:_bpv_fine to (min:(money:), $bp_client's "price" * 2 + 50))
+    (pay_money: _bpv_fine)
+    (set:$bp_rep_axis to "exposure")(set:$bp_rep_amount to 12)(display:"backpage rep change")
+    (set:_bpv_confront to false)(set:_bpv_first to false)
+    (if:_bpv_det is 0 and $backpage is a datamap)[
+      (unless:(datanames:$backpage) contains "det_heat")[(set:$backpage's "det_heat" to 0)]
+      (set:$backpage's "det_heat" to it + 1)
+      (if:$backpage's "det_heat" >= 2)[(set:_bpv_confront to true)]
+      (if:$backpage's "det_heat" is 1)[(set:_bpv_first to true)]
+    ]
+    (screen:"location and time", [{
+      []<image|
+      [
+        (pic:"scenes/backpage/npcs/detective.jpg","left")
+        <h3>Busted</h3>
+        The second you say yes, his whole face changes. Badge, cuffs, a bored voice reading you your night. No cell, just a citation, a fine, and your name typed into a system that doesn't forget.(nl:1)
+        (if:_bpv_first)[He holds your eye a beat too long as he hands the ticket back. "Make this the last time." Something about him files you away.(nl:1)]
+        <small>Lost <b>(currency: _bpv_fine)</b>. Your exposure climbs, and that record sticks.</small>(nl:1)
+        (set:$new_mood to (dm:"mood","rattled","emoji","😰","strength",4,"length",2,"cause","after a brush with the law.","charm buff",-1,"intellect buff",0))
+        (display:"new mood")(display:"refresh stats")
+      ]<text|
+      [<div class='options'>
+        (if:_bpv_confront)[(link:"He steps out of the car...")[(cs:"backpage detective confront")]]
+        (unless:_bpv_confront)[(link:"Slink off")[(cs:"backpage night work")]]
+      </div>]<options|
+    }])
+  ]
+}
+
+:: backpage night robbed
+{
+  (if:$bp_night is a datamap and (datanames:$bp_night) contains "energy")[(set:$bp_night's "energy" to (max:0, $bp_night's "energy" - 3))]
+  (set:_bpv_loss to (min:(money:), $bp_client's "price" + 30))
+  (pay_money: _bpv_loss)
+  (set:$bp_rep_axis to "exposure")(set:$bp_rep_amount to 3)(display:"backpage rep change")
+  (screen:"location and time", [{
+    [(pic:"places/downtown/alley_night.jpg")]<image|
+    [
+      <h3>That went wrong</h3>
+      It turns the moment you're alone. He's not here to pay. He's here to take. You get out with a fright, a bruise, and lighter pockets.(nl:1)
+      <small>Lost <b>(currency: _bpv_loss)</b>, and you're bruised and shaken (energy sapped). Screening this one better would have saved you.</small>(nl:1)
+      (set:$new_mood to (dm:"mood","shaken","emoji","😨","strength",6,"length",3,"cause","after a client turned on you in the dark.","charm buff",-2,"intellect buff",-1))
+      (display:"new mood")(display:"refresh stats")
+    ]<text|
+    [<div class='options'>(link:"Get out of there")[(cs:"backpage night work")]</div>]<options|
+  }])
+}
+
+<!-- He's agreed. Go where he wants (from the venue's destinations) — the act runs at THIS spot. -->
+:: backpage night destination
+{
+  (set:_bpv_dest to $bp_client's "dest")
+  (set:_bpv_act to $bp_client's "act")
+  <!-- Bareback premium: clients pay extra for raw. Applied once, before the act/payout reads the fee.
+       The Strain (rolled at settle) is the counterweight to this easy money. -->
+  (if:$bp_client's "condom" is false)[(set:$bp_client's "price" to (round:($bp_client's "price" * 1.25) / 5) * 5)]
+  (set:_bpv_img to (cond:_bpv_dest is "alley", "places/downtown/alley_night.jpg", _bpv_dest is "treeline", "places/downtown/aphrodite_plaza/plaza_night.jpg", _bpv_dest is "motel", "places/downtown/motel_room.jpg", _bpv_dest is "his_place", "scenes/backpage/dates/his_place.jpg", "places/downtown/hotel_suite.jpg"))
+  (set:_bpv_place to (cond:_bpv_dest is "alley", "a dark alley off the strip", _bpv_dest is "treeline", "the treeline behind the plaza", _bpv_dest is "motel", "a cheap motel room", _bpv_dest is "hotel", "a room down at The Monarch", _bpv_dest is "suite", "the suite upstairs", _bpv_dest is "his_place", "his place", "somewhere quiet"))
+  (screen:"backpage night rightbar", [{
+    [(pic:_bpv_img)]<image|
+    [
+      <h3>(print:(upperfirst:_bpv_place))</h3>
+      He leads you to (print:_bpv_place). (print:(cond:_bpv_act is "bj", "He wants your mouth.", "He wants to fuck.")) (nl:1)
+      <small>Agreed: <b>(currency: $bp_client's "price")</b>(if:$bp_client's "condom" is false)[ · bareback].</small>
+    ]<text|
+    [<div class='options'>
+      <!-- Corruption payoff: once you're jaded enough (tier 2+), you'll offer him no limits for a fat
+           premium. It bumps the fee and coarsens you further. The higher road simply never sees it. -->
+      (if:(backpage_corr_tier: $backpage's "corruption") >= 2)[(link:"Tell him no limits, whatever he wants (+40%) 😈")[(set:$bp_client's "price" to (round:($bp_client's "price" * 1.4) / 5) * 5)(set:$bp_rep_axis to "corruption")(set:$bp_rep_amount to 4)(display:"backpage rep change")(cs:"backpage night act")]]
+      (link:(cond:_bpv_act is "bj", "Get to work 💋", "Give him what he paid for 🌙"))[(cs:"backpage night act")]
+    </div>]<options|
+  }])
+}
+
+<!-- Hand off to the SHIPPED act flow: the client NPC was generated at the roll, so we just stash a
+     synthetic booking so `backpage award` pays the negotiated fee, flag it a street gig so the
+     payout loops back here, then run the real base blowjob/bedroom act. -->
+:: backpage night act
+{
+  (set:_bpv_arch to $bp_client's "arch")
+  (set:_bpv_act to $bp_client's "act")
+  (set:$backpage_active to (dm:
+    "id", "street",
+    "archetype", _bpv_arch,
+    "act", _bpv_act,
+    "fee", $bp_client's "price",
+    "generosity", (backpage_arch_generosity: _bpv_arch)
+  ))
+  (set:$scene_events_bp to (a:))
+  (set:$bp_street_gig to true)
+  (set:$backpage_gfe_bonus to 0)
+  (set:$backpage_gfe_regular_won to false)
+  <!-- Protected? The base act has no condom concept and hardcodes the cum finish, so a wrapped gig runs
+       our own written scene (nothing lands on you) instead of the base bj/sex. Bareback runs the full
+       base act. Both hand off to the same award + settle. -->
+  (if:$bp_client's "condom" is true)[(cs:(cond:_bpv_act is "bj", "backpage condom bj", "backpage condom sex"))]
+  (unless:$bp_client's "condom" is true)[(cs:(cond:_bpv_act is "bj", "backpage bj start", "backpage sex start"))]
+}
+
+<!-- Street-gig tail, reached from the shipped bj/sex payout (which already paid via backpage award).
+     Adds the street reputation spread by how public the destination was, banks the client, and loops
+     back to the hub. -->
+:: backpage night settle
+{
+  (set:_bpv_dest to (cond:$bp_client is a datamap and (datanames:$bp_client) contains "dest", $bp_client's "dest", "alley"))
+  <!-- Condom economy + Strain vector: a protected gig burns one condom; a bareback gig rolls the
+       catch. Either way it's sexual activity, so it resets the Strain's dry-week cure clock. -->
+  (if:$bp_client is a datamap)[
+    (if:$bp_client's "condom" is true)[
+      (if:$backpage is a datamap and $backpage's "condoms" > 0)[(set:$backpage's "condoms" to it - 1)]
+    ]
+    (if:$bp_client's "condom" is false)[(display:"backpage strain catch")]
+  ]
+  (if:$backpage is a datamap)[(set:$backpage's "strain_last" to $day)]
+  <!-- Public/outdoor spots (alley, treeline) burn exposure; the anonymous gloryhole barely registers. -->
+  (set:_bpv_expo to (cond:_bpv_dest is "alley", 6, _bpv_dest is "treeline", 6, _bpv_dest is "motel", 3, 1))
+  (if:$bp_night is a datamap and $bp_night's "look" >= 3)[(set:_bpv_expo to _bpv_expo + 2)]
+  (set:$bp_rep_axis to "exposure")(set:$bp_rep_amount to _bpv_expo)(display:"backpage rep change")
+  <!-- An anonymous gloryhole gig earns little standing; other gigs build street cred. -->
+  (set:$bp_rep_axis to "street_cred")(set:$bp_rep_amount to (cond:_bpv_dest is "gloryhole", 1, 2))(display:"backpage rep change")
+  <!-- The work coarsens you: a little corruption every gig, more for public spots, most for the hole. -->
+  (set:$bp_rep_axis to "corruption")(set:$bp_rep_amount to (cond:_bpv_dest is "gloryhole", 3, _bpv_dest is "alley", 2, _bpv_dest is "treeline", 2, 1))(display:"backpage rep change")
+  <!-- Bank the gig and spend the night down: full sex tires you more than a quick blowjob. -->
+  (set:_bpv_act to (cond:$bp_client is a datamap and (datanames:$bp_client) contains "act", $bp_client's "act", "bj"))
+  (set:_bpv_cost to (cond:_bpv_act is "sex", 3, 2))
+  (if:$bp_night is a datamap)[
+    (set:$bp_night's "clients" to $bp_night's "clients" + 1)
+    (if:(datanames:$bp_night) contains "energy")[(set:$bp_night's "energy" to (max:0, $bp_night's "energy" - _bpv_cost))]
+  ]
+  (set:$bp_street_gig to false)
+  (set:$backpage_active to "")
+  <!-- Push the reputation/mood changes to the sidebar now — (cs:) only re-renders the centre, so the
+       injected Street Cred / Exposure cells stay stale without a stat refresh. -->
+  (display:"refresh stats")
+  <div class='options'>
+    (if:_bpv_dest is "gloryhole")[
+      (link:"Stay at the wall 🕳️")[(cs:"backpage plaza gloryhole work")]
+      (link:"Back to the plaza")[(cs:"backpage plaza")]
+    ]
+    (unless:_bpv_dest is "gloryhole")[
+      (link:"Back to work")[(cs:"backpage night work")]
+      (link:"Move on")[(cs:"backpage downtown")]
+    ]
+  </div>
+}

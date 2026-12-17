@@ -1,0 +1,1352 @@
+:: bae pool start
+{
+    (display:"bar blackjack clear meters")
+
+    (set:_bae_girl to (npc:"gender") is "female")
+    (set:_bae_friendly to (_bae_girl and (is_fem:)))
+    (display:"bae settings init")
+    (set:_bae_id to (npc:"id"))
+
+    (set:$blackjack_params to (dm:
+        "challenge", (cond:
+            _bae_friendly, "Outshoot your bar buddy!",
+            _bae_girl, "Win the friendly game of eight ball!",
+            "Win the rack!"
+        ),
+        "near victory", "dynamic",
+        "near defeat", "dynamic",
+        "difficulty", (cond:_bae_girl, "easy", "medium"),
+        "npc", "enabled",
+        "type", "pool",
+        "victory", (cond:
+            _bae_friendly, "Bragging rights, secured!",
+            _bae_girl, "Clean rack!",
+            "Good shooting!"
+        ),
+        "defeat", (cond:
+            _bae_friendly, "She takes this one.",
+            _bae_girl, "She got you this time.",
+            "Shit..."
+        ),
+        "good icon", (cond:_bae_friendly, "🤝", _bae_girl, "💘", "🎱"),
+        "bad icon", (cond:_bae_girl, "🍸", "🎱"),
+        "good action", (cond:_bae_friendly, "run the table", _bae_girl, "impress her", "win the rack"),
+        "bad action", (cond:_bae_girl, "let her win", "lose the rack"),
+
+        "skill check", "fitness",
+        "skill check difficulty", (cond:
+            _bae_id is "dredd", 110,
+            _bae_id is "bruce", 100,
+            _bae_girl, 90,
+            95
+        ),
+
+        "result passage", "bae pool result",
+        "backdrop", "places/bar/wide vignette.jpg"
+    ))
+
+    (if:_bae_id is "dredd")[
+        (set:$xchange_bet to "false")
+    ]
+
+    (cs:"bae pool initialize")
+}
+
+
+:: bae pool initialize
+{
+(set:$bae_pool_state to "loading")
+(set:$style to "bae pool")
+
+(set:_bae_id to (npc:"id"))
+(set:_bae_girl to (npc:"gender") is "female")
+(set:_bae_traits to (cond:_bae_girl, (npc:"traits"), (a:)))
+
+(set:_bae_opp_style to "solid")
+(set:_bae_opp_sigma to 35)
+(set:_bae_opp_lucky to 0)
+
+(if:_bae_id is "bruce")[
+    (set:_bae_opp_style to "hero")
+    (set:_bae_opp_sigma to 30)
+](else-if:_bae_id is "dredd")[
+    (set:_bae_opp_style to "safe")
+    (set:_bae_opp_sigma to 20)
+](else-if:_bae_traits contains "bimbo")[
+    (set:_bae_opp_style to "chaos")
+    (set:_bae_opp_sigma to 55)
+    (set:_bae_opp_lucky to 6)
+](else-if:_bae_traits contains "sporty")[
+    (set:_bae_opp_sigma to 26)
+](else-if:_bae_traits contains "bitch")[
+    (set:_bae_opp_style to "hero")
+    (set:_bae_opp_sigma to 33)
+](else-if:_bae_traits contains "nerdy")[
+    (set:_bae_opp_sigma to 30)
+](else-if:_bae_traits contains "feminist")[
+    (set:_bae_opp_sigma to 33)
+](else-if:_bae_traits contains "slut")[
+    (set:_bae_opp_sigma to 36)
+](else-if:_bae_traits contains "rich")[
+    (set:_bae_opp_sigma to 38)
+](else-if:_bae_traits contains "religious")[
+    (set:_bae_opp_sigma to 40)
+](else-if:_bae_traits contains "kind")[
+    (set:_bae_opp_sigma to 40)
+]
+
+(set:$bae_pool_config to (dm:
+    "fitness", (cond:$bae_pool_penalties is "Pool: No Penalties", 10, (get_fitness:)),
+    "drink", (cond:$bae_pool_penalties is "Pool: No Penalties", 0, (safeget:$character,"alcohol status","number",0)),
+    "opp name", (cond:_bae_girl, (npc:"name"), _bae_id is "bruce", "Bruce", _bae_id is "dredd", "Dredd", (npc:"name")),
+    "opp style", _bae_opp_style,
+    "opp sigma", _bae_opp_sigma,
+    "opp lucky", _bae_opp_lucky
+))
+
+<style id="bae-pool-inline-style">
+  #baepoolheader {
+    width: 100%;
+    text-align: center;
+    padding: 0.3em 0 0.5em 0;
+    position: relative;
+    z-index: 3;
+    font-size: 1.1em;
+  }
+  #baepoolscreen {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 9 / 5;
+    max-height: 62vh;
+    min-height: 24vh;
+    overflow: hidden;
+    border: 0 !important;
+    border-radius: var(--border-radius-xcl-sm);
+    background:
+      radial-gradient(circle at 50% 42%, rgba(30, 24, 18, 0.95) 0%, rgba(16, 12, 9, 0.98) 70%, rgba(10, 8, 6, 1) 100%);
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  /* tw-hook containing-block trap: see the darts screen and the vault gotcha. */
+  #baepoolscreen > tw-hook {
+    position: static;
+  }
+  #baepoolgame {
+    position: absolute;
+    inset: 0;
+  }
+  #baepoolscreen canvas.bae-pool-canvas {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+    background: transparent !important;
+    touch-action: none;
+  }
+</style>
+
+<div id="baepoolheader">
+    <mark>|challenge_text>[(print:$blackjack_params's "challenge")]</mark>
+</div>
+
+<div id="baepoolscreen">[]<game_screen|</div>
+
+<div class="xp-display-slot">|xp_display>[]</div>
+
+<div class='options'>[]<score|</div>
+
+(replace:?right_options)[{
+    <div id="bae-pool-instructions" class='shadow'>(if:$mobile_mode is "Real Time Minigames: Disabled")[(Real Time Minigames are Disabled.)](else:)[Each shot is two steps. Aim first: the dashed lines follow the balls through the cushions to wherever they would end up, and letting go locks the angle. (if:$bae_pool_penalties is "Pool: Fitness and Drink Apply")[The faint fan around the line is your steadiness, so softer shots(if:(safeget:$character,"alcohol status","number",0) > 0)[, fewer drinks,] and steadier hands keep it narrow.](else:)[The faint fan around the line is as narrow as it gets: Fitness and drink are switched off for pool in the mod options, so the ball goes where the line says.] Then drag the power slider and release to shoot, or tap the felt to re-aim. Pot your group, then the eight. Scratch and your opponent gets the cue ball in hand.]</div>
+
+    (if:_bae_id is "bruce" and (is_male:) and ($xchange_bet is "true" or $xchange_bet is "match"))[
+        <div class='shadow'>(display:"bae bruce pool stakes line")</div>
+    ]
+
+    <div id='baebeginpool'>|enter>[
+        (unless:$mobile_mode is "Real Time Minigames: Disabled")[
+            (display:"bae pool setup")
+            (link:"Play pool")[(display:"bae pool begin")]
+        ]
+    ]</div>
+
+    (display:"blackjack skill check link")
+
+    (if:$minigame_skip is "Skippable Minigames: On")[
+        (link:"Skip (win)")[
+            (replace:?right_options)[]
+            (set:$result to "pass")
+            (cs:$blackjack_params's "result passage")
+        ]
+        (link:"Skip (lose)")[
+            (replace:?right_options)[]
+            (set:$result to "fail")
+            (cs:$blackjack_params's "result passage")
+        ]
+    ]
+}]
+}
+
+
+:: bae bruce pool stakes line
+{
+    (twirl:
+        "\"Rack 'em, sweetheart. Every ball you leave up is one step closer to a C-cup.\"",
+        "\"I run this table, man. Ask anyone here. That pill's basically already in your mouth.\"",
+        "\"Eight ball in the corner, X-Change down your throat. I'm calling both.\"",
+        "\"Take all the time you want lining up. The estrogen's patient.\"",
+        "\"You scratch, you swallow. House rules tonight.\""
+    )
+}
+
+
+:: bae pool setup
+{
+    (live:0.5s)[
+        (replace:?game_screen)[
+            <div id="baepoolgame"></div>
+        ]
+        {
+            (display:"bae pool javascript")
+        }
+        (stop:)
+    ]
+}
+
+
+:: bae pool javascript
+{<script after>
+(function () {
+  'use strict';
+  try {
+
+  var H = window.XLowe || window.Harlowe;
+  if (!H || typeof H.variable !== 'function') { return; }
+
+  // ------- config ------------------------------------------------------------
+  function cfgGet(key, dflt) {
+    try {
+      var m = H.variable('$bae_pool_config');
+      if (m && typeof m.get === 'function' && m.has(key)) { return m.get(key); }
+    } catch (e) {}
+    return dflt;
+  }
+
+  var FITNESS = Math.max(1, Math.min(10, Number(cfgGet('fitness', 5)) || 5));
+  var DRINK = Math.max(0, Math.min(5, Number(cfgGet('drink', 0)) || 0));
+  var OPP = {
+    name: String(cfgGet('opp name', 'Your opponent')),
+    style: String(cfgGet('opp style', 'solid')),   // hero | safe | solid | chaos
+    sigma: Number(cfgGet('opp sigma', 35)) || 35,  // aim error, table-mille
+    lucky: Number(cfgGet('opp lucky', 0)) || 0
+  };
+
+  // ------- table geometry (normalized units: playfield 2.0 x 1.0, origin center)
+  var R = 0.028;                       // ball radius
+  var HALF_W = 1.0, HALF_H = 0.5;
+  var HEADSTRING_X = -0.5;
+  var POCKETS = [
+    { x: -1.0, y: -0.5, r: 0.055 }, { x: 1.0, y: -0.5, r: 0.055 },
+    { x: -1.0, y: 0.5, r: 0.055 },  { x: 1.0, y: 0.5, r: 0.055 },
+    { x: 0.0, y: -0.5, r: 0.048 },  { x: 0.0, y: 0.5, r: 0.048 }
+  ];
+  var SOLID_COLORS = ['#f5c542', '#2e6fdd', '#d0342c', '#7b3fb8', '#e07b28', '#2e8b57', '#8b3a2e'];
+
+  // ------- execution error ----------------------------------------------------
+  var AIM_SIGMA_BASE = 0.010 + 0.0045 * (10 - FITNESS) + 0.005 * DRINK; // radians
+  function gauss() {
+    var u = 0, v = 0;
+    while (u === 0) { u = Math.random(); }
+    while (v === 0) { v = Math.random(); }
+    return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+  }
+
+  // ------- state ---------------------------------------------------------------
+  var mount = document.getElementById('baepoolgame');
+  if (!mount) { return; }
+  var screenEl = document.getElementById('baepoolscreen') || mount.parentNode;
+
+  var canvas = document.createElement('canvas');
+  canvas.className = 'bae-pool-canvas';
+  mount.appendChild(canvas);
+  var ctx = canvas.getContext('2d');
+
+  var view = { w: 0, h: 0, dpr: 1, scale: 100, ox: 0, oy: 0 };
+  var rafId = 0;
+  var destroyed = false;
+  var timeouts = [];
+  var lastMs = 0;
+
+  var balls = [];            // {id, kind: cue|solid|stripe|eight, color, x, y, vx, vy, inPlay}
+  var phase = 'idle';        // idle | aim | power | place | rolling | npc | over
+  var shooter = 'you';       // you | opp
+  var groups = { you: null, opp: null };  // 'solid' | 'stripe' once assigned
+  var pointer = { x: 0, y: 0, down: false };
+  var lockedAim = null;      // {x, y} unit vector, set when the angle is locked
+  var powerVal = 0.45;       // slider position while in the power stage
+  var grabbingSlider = false;
+  var shotMeta = null;       // {firstContact, potted: [], byWhom, wasOn8}
+  var oppPotCount = 0;       // opponent's legal pots this rack, for the shutout
+  var timeScale = 1;
+  var toast = null;
+  var verdict = null;        // {text, until}
+  var npcQueued = false;
+
+  function later(fn, ms) {
+    var id = setTimeout(function () {
+      if (!destroyed) { try { fn(); } catch (e) {} }
+    }, ms);
+    timeouts.push(id);
+  }
+
+  // ------- sound (synth only, guarded) -----------------------------------------
+  function synth(profile) {
+    try {
+      var mgr = window.xclAudioManager;
+      if (!mgr || typeof mgr.playSynth !== 'function') { return; }
+      profile.id = 'bae-pool-' + Math.floor(Math.random() * 100000);
+      mgr.playSynth(profile);
+    } catch (e) {}
+  }
+  var sfxLast = {};
+  function sfx(kind, vol) {
+    var now = performance.now();
+    if (sfxLast[kind] && now - sfxLast[kind] < 60) { return; }
+    sfxLast[kind] = now;
+    vol = Math.max(0.15, Math.min(1, vol || 1));
+    if (kind === 'clack') {
+      synth({ oscillators: [{ wave: 'triangle', frequency: 900, frequencyEnd: 620, sweepTime: 0.02, gain: 0.5 * vol, attack: 0.001, peak: 0.22 * vol, sustain: 0.004, decay: 0.015, release: 0.03, duration: 0.05 }],
+        noiseLayers: [{ gain: 0.1 * vol, attack: 0.001, peak: 0.08 * vol, sustain: 0.004, duration: 0.02, release: 0.02, filterType: 'bandpass', filterFrequency: 2600, filterQ: 0.9 }],
+        attack: 0.001, peak: 0.26 * vol, sustain: 0.005, decay: 0.015, release: 0.03, duration: 0.06, filterType: 'lowpass', filterFrequency: 5200, filterQ: 0.4 });
+    } else if (kind === 'cushion') {
+      synth({ oscillators: [{ wave: 'sine', frequency: 200, frequencyEnd: 150, sweepTime: 0.04, gain: 0.4 * vol, attack: 0.001, peak: 0.14 * vol, sustain: 0.008, decay: 0.02, release: 0.04, duration: 0.07 }],
+        attack: 0.001, peak: 0.16 * vol, sustain: 0.008, decay: 0.02, release: 0.04, duration: 0.08, filterType: 'lowpass', filterFrequency: 1400, filterQ: 0.5 });
+    } else if (kind === 'pocket') {
+      synth({ oscillators: [
+        { wave: 'sine', frequency: 320, frequencyEnd: 180, sweepTime: 0.08, gain: 0.5, attack: 0.002, peak: 0.24, sustain: 0.02, decay: 0.05, release: 0.08, duration: 0.16 },
+        { wave: 'triangle', frequency: 640, frequencyEnd: 360, sweepTime: 0.06, gain: 0.2, attack: 0.002, peak: 0.12, sustain: 0.01, decay: 0.04, release: 0.06, duration: 0.12 }],
+        attack: 0.002, peak: 0.3, sustain: 0.02, decay: 0.05, release: 0.08, duration: 0.18, filterType: 'lowpass', filterFrequency: 2400, filterQ: 0.5 });
+    } else if (kind === 'scratch') {
+      synth({ oscillators: [{ wave: 'sawtooth', frequency: 180, frequencyEnd: 120, sweepTime: 0.16, gain: 0.4, attack: 0.004, peak: 0.18, sustain: 0.06, decay: 0.05, release: 0.12, duration: 0.28 }],
+        attack: 0.004, peak: 0.22, sustain: 0.06, decay: 0.05, release: 0.12, duration: 0.3, filterType: 'lowpass', filterFrequency: 1100, filterQ: 0.55 });
+    } else if (kind === 'win') {
+      synth({ oscillators: [
+        { wave: 'triangle', frequency: 660, frequencyEnd: 990, sweepTime: 0.1, gain: 0.5, attack: 0.003, peak: 0.3, sustain: 0.08, decay: 0.05, release: 0.14, duration: 0.3 },
+        { wave: 'sine', frequency: 1320, frequencyEnd: 1760, sweepTime: 0.1, gain: 0.2, attack: 0.003, peak: 0.16, sustain: 0.05, decay: 0.04, release: 0.12, duration: 0.26, startDelay: 0.05 }],
+        attack: 0.003, peak: 0.4, sustain: 0.1, decay: 0.05, release: 0.14, duration: 0.34, filterType: 'lowpass', filterFrequency: 4600, filterQ: 0.35 });
+    } else if (kind === 'lose') {
+      synth({ oscillators: [{ wave: 'sawtooth', frequency: 220, frequencyEnd: 160, sweepTime: 0.16, gain: 0.45, attack: 0.004, peak: 0.2, sustain: 0.08, decay: 0.05, release: 0.14, duration: 0.3 }],
+        attack: 0.004, peak: 0.26, sustain: 0.08, decay: 0.05, release: 0.14, duration: 0.32, filterType: 'lowpass', filterFrequency: 1400, filterQ: 0.5 });
+    }
+  }
+
+  // ------- setup ----------------------------------------------------------------
+  function makeBall(id, kind, color, x, y) {
+    return { id: id, kind: kind, color: color, x: x, y: y, vx: 0, vy: 0, inPlay: true };
+  }
+
+  function rackBalls() {
+    balls = [];
+    balls.push(makeBall(0, 'cue', '#f2ede4', -0.55, 0));
+    // Standard-ish triangle at the foot spot: 8 in the middle of row three,
+    // back corners one solid and one stripe.
+    var plan = [
+      ['solid', 0], ['stripe', 1], ['solid', 1],
+      ['solid', 2], ['eight', 0], ['stripe', 2],
+      ['stripe', 3], ['solid', 3], ['stripe', 4], ['solid', 4],
+      ['solid', 5], ['stripe', 5], ['solid', 6], ['stripe', 6], ['stripe', 0]
+    ];
+    var idx = 0, id = 1;
+    for (var row = 0; row < 5; row++) {
+      for (var j = 0; j <= row; j++) {
+        var p = plan[idx++];
+        var x = 0.5 + row * (R * 1.74);
+        var y = (j - row / 2) * (R * 2.04);
+        if (p[0] === 'eight') {
+          balls.push(makeBall(8, 'eight', '#1a1a1a', x, y));
+        } else {
+          balls.push(makeBall(id++, p[0], SOLID_COLORS[p[1]], x, y));
+        }
+      }
+    }
+  }
+
+  function cueBall() { return balls[0]; }
+  function ballsLeft(kind) {
+    var n = 0;
+    for (var i = 0; i < balls.length; i++) {
+      if (balls[i].inPlay && balls[i].kind === kind) { n++; }
+    }
+    return n;
+  }
+  function groupCleared(who) {
+    return groups[who] !== null && ballsLeft(groups[who]) === 0;
+  }
+
+  // ------- physics ---------------------------------------------------------------
+  var FRICTION = 1.05;       // exponential damping per second
+  var STOP_EPS = 0.035;
+  var CUSHION_REST = 0.82;
+  var BALL_REST = 0.96;
+
+  // How hard a full-power shot is struck, in table units per second. The table
+  // is two units long, and a ball coasts (MAX_SHOT_SPEED - STOP_EPS) / FRICTION
+  // units before it dies, so this is what decides how far the cue ball runs.
+  // At 2.6 a maximum-power shot travelled 1.18 table lengths and arrived at the
+  // far cushion at a fifth of its launch speed, which is why it felt like the
+  // ball would barely cross the table. Measured at 6.0 it runs 2.39 lengths and
+  // still settles in about four and a half seconds.
+  var MAX_SHOT_SPEED = 6.0;
+  var ROLLOUT = (MAX_SHOT_SPEED - STOP_EPS) / FRICTION;
+
+  function anyMoving() {
+    for (var i = 0; i < balls.length; i++) {
+      if (balls[i].inPlay && (balls[i].vx !== 0 || balls[i].vy !== 0)) { return true; }
+    }
+    return false;
+  }
+
+  function stepPhysics(dt) {
+    var i, j, b;
+    for (i = 0; i < balls.length; i++) {
+      b = balls[i];
+      if (!b.inPlay) { continue; }
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      var damp = Math.exp(-FRICTION * dt);
+      b.vx *= damp;
+      b.vy *= damp;
+      if (Math.abs(b.vx) < STOP_EPS && Math.abs(b.vy) < STOP_EPS) { b.vx = 0; b.vy = 0; }
+
+      // pockets
+      for (j = 0; j < POCKETS.length; j++) {
+        var pk = POCKETS[j];
+        var dx = b.x - pk.x, dy = b.y - pk.y;
+        if (dx * dx + dy * dy < pk.r * pk.r) {
+          b.inPlay = false;
+          b.vx = 0; b.vy = 0;
+          if (shotMeta) { shotMeta.potted.push(b); }
+          sfx(b.kind === 'cue' ? 'scratch' : 'pocket');
+          break;
+        }
+      }
+      if (!b.inPlay) { continue; }
+
+      // cushions
+      if (b.x < -HALF_W + R) { b.x = -HALF_W + R; b.vx = Math.abs(b.vx) * CUSHION_REST; sfx('cushion', Math.abs(b.vx)); }
+      if (b.x > HALF_W - R) { b.x = HALF_W - R; b.vx = -Math.abs(b.vx) * CUSHION_REST; sfx('cushion', Math.abs(b.vx)); }
+      if (b.y < -HALF_H + R) { b.y = -HALF_H + R; b.vy = Math.abs(b.vy) * CUSHION_REST; sfx('cushion', Math.abs(b.vy)); }
+      if (b.y > HALF_H - R) { b.y = HALF_H - R; b.vy = -Math.abs(b.vy) * CUSHION_REST; sfx('cushion', Math.abs(b.vy)); }
+    }
+
+    // ball-ball collisions
+    for (i = 0; i < balls.length; i++) {
+      var a = balls[i];
+      if (!a.inPlay) { continue; }
+      for (j = i + 1; j < balls.length; j++) {
+        var c = balls[j];
+        if (!c.inPlay) { continue; }
+        var dx2 = c.x - a.x, dy2 = c.y - a.y;
+        var d2 = dx2 * dx2 + dy2 * dy2;
+        var min = 2 * R;
+        if (d2 > 0 && d2 < min * min) {
+          var d = Math.sqrt(d2);
+          var nx = dx2 / d, ny = dy2 / d;
+          // separate
+          var overlap = (min - d) / 2;
+          a.x -= nx * overlap; a.y -= ny * overlap;
+          c.x += nx * overlap; c.y += ny * overlap;
+          // elastic impulse along the normal (equal mass)
+          var rel = (a.vx - c.vx) * nx + (a.vy - c.vy) * ny;
+          if (rel > 0) {
+            var imp = rel * ((1 + BALL_REST) / 2);
+            a.vx -= imp * nx; a.vy -= imp * ny;
+            c.vx += imp * nx; c.vy += imp * ny;
+            sfx('clack', Math.min(1, rel / 1.5));
+            if (shotMeta && !shotMeta.firstContact && (a.kind === 'cue' || c.kind === 'cue')) {
+              shotMeta.firstContact = (a.kind === 'cue') ? c.kind : a.kind;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // ------- shot resolution ----------------------------------------------------
+  function beginShot(byWhom) {
+    // "On the eight" must be judged from the state at the MOMENT of the stroke:
+    // potting your last group ball and the eight on one shot is a loss, not a win.
+    shotMeta = { firstContact: null, potted: [], byWhom: byWhom, wasOn8: groupCleared(byWhom) };
+    phase = 'rolling';
+  }
+
+  function endGame(won) {
+    phase = 'over';
+    toast = { text: won ? 'Rack over. The table is yours.' : 'Rack over.', cls: won ? 'win' : 'lose', until: performance.now() + 2600 };
+    sfx(won ? 'win' : 'lose');
+    if (won && oppPotCount === 0) {
+      try { H.variable('$bae_pool_shutout', true); } catch (e) {}
+    }
+    try { H.variable('$bae_pool_state', won ? 'won' : 'lost'); } catch (e) {}
+  }
+
+  function respotCueBall(forWhom) {
+    var b = cueBall();
+    b.inPlay = true;
+    b.vx = 0; b.vy = 0;
+    if (forWhom === 'you') {
+      phase = 'place';
+      b.x = -0.55; b.y = 0;
+      nudgeFree(b);
+      toast = { text: 'Ball in hand. Place the cue ball, then shoot.', cls: '', until: performance.now() + 2200 };
+    } else {
+      b.x = -0.55; b.y = (Math.random() - 0.5) * 0.2;
+      nudgeFree(b);
+    }
+  }
+
+  function nudgeFree(b) {
+    var tries = 0;
+    while (tries++ < 60) {
+      var clear = true;
+      for (var i = 1; i < balls.length; i++) {
+        var o = balls[i];
+        if (!o.inPlay) { continue; }
+        var dx = o.x - b.x, dy = o.y - b.y;
+        if (dx * dx + dy * dy < (2.2 * R) * (2.2 * R)) { clear = false; break; }
+      }
+      if (clear) { return; }
+      b.x = Math.max(-HALF_W + 2 * R, Math.min(HEADSTRING_X - R, b.x + (Math.random() - 0.5) * 0.1));
+      b.y = Math.max(-HALF_H + 2 * R, Math.min(HALF_H - 2 * R, b.y + (Math.random() - 0.5) * 0.1));
+    }
+  }
+
+  function resolveShot() {
+    var me = shotMeta.byWhom;
+    var other = me === 'you' ? 'opp' : 'you';
+    var potted = shotMeta.potted;
+    var scratched = false;
+    var pottedKinds = [];
+    var i;
+    for (i = 0; i < potted.length; i++) {
+      if (potted[i].kind === 'cue') { scratched = true; }
+      else { pottedKinds.push(potted[i].kind); }
+    }
+    var potted8 = pottedKinds.indexOf('eight') >= 0;
+    var wasOn8 = shotMeta.wasOn8;
+
+    // The eight decides racks immediately.
+    if (potted8) {
+      if (!wasOn8 || scratched) { endGame(me === 'opp'); }
+      else { endGame(me === 'you'); }
+      shotMeta = null;
+      return;
+    }
+
+    // Scratching while shooting the eight loses the rack on the spot.
+    if (scratched && wasOn8) {
+      endGame(me === 'opp');
+      shotMeta = null;
+      return;
+    }
+
+    // Group assignment on the first legal pot of an open table.
+    if (groups[me] === null && pottedKinds.length > 0) {
+      var first = null;
+      for (i = 0; i < pottedKinds.length; i++) {
+        if (pottedKinds[i] === 'solid' || pottedKinds[i] === 'stripe') { first = pottedKinds[i]; break; }
+      }
+      if (first) {
+        groups[me] = first;
+        groups[other] = first === 'solid' ? 'stripe' : 'solid';
+        toast = { text: (me === 'you' ? 'You are' : OPP.name + ' is') + ' on ' + groups[me] + 's.', cls: '', until: performance.now() + 2000 };
+      }
+    }
+
+    var pottedOwn = false;
+    if (groups[me] !== null) {
+      for (i = 0; i < pottedKinds.length; i++) {
+        if (pottedKinds[i] === groups[me]) { pottedOwn = true; break; }
+      }
+    } else {
+      pottedOwn = pottedKinds.length > 0;
+    }
+    if (me === 'opp' && pottedOwn) { oppPotCount++; }
+
+    shotMeta = null;
+
+    if (scratched) {
+      sfx('scratch');
+      toast = { text: (me === 'you' ? 'Scratch! ' + OPP.name + ' gets ball in hand.' : OPP.name + ' scratches. Ball in hand.'), cls: me === 'you' ? 'lose' : 'win', until: performance.now() + 2200 };
+      shooter = other;
+      respotCueBall(other);
+      if (other === 'opp') { queueNpcTurn(900); }
+      return;
+    }
+
+    if (pottedOwn) {
+      shooter = me;
+      if (me === 'you') {
+        phase = 'aim';
+      } else {
+        queueNpcTurn(750);
+      }
+    } else {
+      shooter = other;
+      if (other === 'you') {
+        phase = 'aim';
+        toast = toast || { text: 'Your shot.', cls: '', until: performance.now() + 1200 };
+      } else {
+        queueNpcTurn(900);
+      }
+    }
+  }
+
+  // ------- NPC turn -------------------------------------------------------------
+  function segmentBlocked(x1, y1, x2, y2, ignoreA, ignoreB) {
+    for (var i = 0; i < balls.length; i++) {
+      var b = balls[i];
+      if (!b.inPlay || b === ignoreA || b === ignoreB) { continue; }
+      var dx = x2 - x1, dy = y2 - y1;
+      var len2 = dx * dx + dy * dy;
+      if (len2 === 0) { continue; }
+      var t = ((b.x - x1) * dx + (b.y - y1) * dy) / len2;
+      t = Math.max(0, Math.min(1, t));
+      var px = x1 + t * dx, py = y1 + t * dy;
+      var ddx = b.x - px, ddy = b.y - py;
+      if (ddx * ddx + ddy * ddy < (2 * R * 0.95) * (2 * R * 0.95)) { return true; }
+    }
+    return false;
+  }
+
+  function candidateShots(who) {
+    var cue = cueBall();
+    var targetKind = groups[who];
+    var onEight = groupCleared(who);
+    var out = [];
+    for (var i = 1; i < balls.length; i++) {
+      var b = balls[i];
+      if (!b.inPlay) { continue; }
+      if (onEight) { if (b.kind !== 'eight') { continue; } }
+      else if (targetKind === null) { if (b.kind === 'eight') { continue; } }
+      else if (b.kind !== targetKind) { continue; }
+
+      for (var p = 0; p < POCKETS.length; p++) {
+        var pk = POCKETS[p];
+        var tpx = pk.x - b.x, tpy = pk.y - b.y;
+        var tpd = Math.sqrt(tpx * tpx + tpy * tpy);
+        if (tpd < R) { continue; }
+        var ux = tpx / tpd, uy = tpy / tpd;
+        var gx = b.x - ux * 2 * R, gy = b.y - uy * 2 * R;   // ghost-ball point
+        var cgx = gx - cue.x, cgy = gy - cue.y;
+        var cgd = Math.sqrt(cgx * cgx + cgy * cgy);
+        if (cgd < R) { continue; }
+        // cut angle between cue->ghost and ball->pocket
+        var cosCut = (cgx * ux + cgy * uy) / cgd;
+        if (cosCut < 0.25) { continue; }                     // > ~75 degrees: reject
+        if (segmentBlocked(cue.x, cue.y, gx, gy, cue, b)) { continue; }
+        if (segmentBlocked(b.x, b.y, pk.x, pk.y, b, null)) { continue; }
+        var score = cosCut * 0.65 + (1 - Math.min(1, (cgd + tpd) / 2.6)) * 0.35;
+        out.push({ ball: b, pocket: pk, gx: gx, gy: gy, dist: cgd + tpd, score: score });
+      }
+    }
+    out.sort(function (a, b2) { return b2.score - a.score; });
+    return out;
+  }
+
+  function npcShot() {
+    if (destroyed || phase === 'over') { return; }
+    var cue = cueBall();
+    var shots = candidateShots('opp');
+    var pick = null;
+    var power, aimX, aimY;
+
+    if (OPP.style === 'chaos') {
+      pick = shots.length ? shots[Math.floor(Math.random() * Math.min(3, shots.length))] : null;
+      if (pick && OPP.lucky > 0 && Math.random() * 100 < OPP.lucky) { OPP._luckyNow = true; } else { OPP._luckyNow = false; }
+    } else if (OPP.style === 'hero') {
+      // Bruce goes for glory: prefer long, showy shots when a makeable one exists.
+      pick = shots.length ? shots.slice(0, 3).sort(function (a, b2) { return b2.dist - a.dist; })[0] : null;
+    } else if (OPP.style === 'safe' && (!shots.length || shots[0].score < 0.5)) {
+      pick = null;  // deliberate safety
+    } else {
+      pick = shots.length ? shots[0] : null;
+    }
+
+    if (pick) {
+      aimX = pick.gx - cue.x; aimY = pick.gy - cue.y;
+      var d = Math.sqrt(aimX * aimX + aimY * aimY) || 1;
+      aimX /= d; aimY /= d;
+      power = Math.min(1, 0.35 + pick.dist * 0.4 + (OPP.style === 'hero' ? 0.25 : 0));
+      // sigma in table-mille converts to radians at x1.1: Dredd 20 shoots
+      // tighter than an average player, the bimbo's 55 is a genuine gamble.
+      var sigma = (OPP._luckyNow ? OPP.sigma * 0.25 : OPP.sigma) / 1000 * 1.1;
+      var err = gauss() * sigma;
+      var cos = Math.cos(err), sin = Math.sin(err);
+      var rx = aimX * cos - aimY * sin, ry = aimX * sin + aimY * cos;
+      aimX = rx; aimY = ry;
+    } else {
+      // Safety or nothing makeable: roll the nearest legal ball toward a cushion, soft.
+      var tgt = null, best = 1e9;
+      var kind = groupCleared('opp') ? 'eight' : groups.opp;
+      for (var i = 1; i < balls.length; i++) {
+        var b = balls[i];
+        if (!b.inPlay) { continue; }
+        if (kind !== null && b.kind !== kind) { continue; }
+        if (kind === null && b.kind === 'eight') { continue; }
+        var dx = b.x - cue.x, dy = b.y - cue.y;
+        var dd = dx * dx + dy * dy;
+        if (dd < best) { best = dd; tgt = b; }
+      }
+      if (!tgt) { tgt = balls[8] || balls[1]; }
+      var ddx = tgt.x - cue.x, ddy = tgt.y - cue.y;
+      var dl = Math.sqrt(ddx * ddx + ddy * ddy) || 1;
+      var serr = gauss() * (OPP.sigma / 1000 * 1.1);
+      var sc = Math.cos(serr), ss = Math.sin(serr);
+      aimX = (ddx / dl) * sc - (ddy / dl) * ss;
+      aimY = (ddx / dl) * ss + (ddy / dl) * sc;
+      power = 0.3;
+    }
+
+    beginShot('opp');
+    var speed = MAX_SHOT_SPEED * power;
+    cue.vx = aimX * speed;
+    cue.vy = aimY * speed;
+  }
+
+  function queueNpcTurn(delayMs) {
+    phase = 'npc';
+    npcQueued = true;
+    toast = { text: OPP.name + ' is shooting. Tap to hurry.', cls: '', until: performance.now() + 1600 };
+    later(function () {
+      npcQueued = false;
+      if (phase === 'npc') { npcShot(); }
+    }, delayMs);
+  }
+
+  // ------- player input -----------------------------------------------------------
+  function toTable(px, py) {
+    return { x: (px - view.ox) / view.scale, y: (py - view.oy) / view.scale };
+  }
+
+  function clientPos(ev) {
+    var rect = canvas.getBoundingClientRect();
+    return { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
+  }
+
+  // Two-stage shot (Athena, 0.2.0 playtest): drag to aim and release to lock
+  // the angle, then a dedicated slider sets power; releasing the slider fires.
+  // Tapping the felt during the power stage goes back to aiming.
+  function sliderRect() {
+    var w = view.w * 0.46;
+    var h = Math.max(22, view.h * 0.055);
+    return { x: view.ox - w / 2, y: view.h - h * 1.9, w: w, h: h };
+  }
+
+  function inSlider(px, py) {
+    var s = sliderRect();
+    var pad = s.h * 0.9;
+    return px >= s.x - pad && px <= s.x + s.w + pad && py >= s.y - pad && py <= s.y + s.h + pad;
+  }
+
+  function powerFromX(px) {
+    var s = sliderRect();
+    return Math.max(0, Math.min(1, (px - s.x) / s.w));
+  }
+
+  function onPointerDown(ev) {
+    var p = clientPos(ev);
+    pointer.down = true;
+    pointer.x = p.x; pointer.y = p.y;
+
+    if (phase === 'npc' || (phase === 'rolling' && shooter === 'opp')) {
+      timeScale = timeScale > 1 ? 1 : 4;
+      toast = { text: timeScale > 1 ? 'Hurrying up.' : 'Back to real time.', cls: '', until: performance.now() + 900 };
+    } else if (phase === 'place') {
+      var t = toTable(p.x, p.y);
+      var b = cueBall();
+      b.x = Math.max(-HALF_W + R, Math.min(HEADSTRING_X - R, t.x));
+      b.y = Math.max(-HALF_H + R, Math.min(HALF_H - R, t.y));
+      nudgeFree(b);
+      phase = 'aim';
+    } else if (phase === 'power') {
+      if (inSlider(p.x, p.y)) {
+        grabbingSlider = true;
+        powerVal = powerFromX(p.x);
+      } else {
+        phase = 'aim';
+        lockedAim = null;
+      }
+    }
+    ev.preventDefault();
+  }
+
+  function onPointerMove(ev) {
+    var p = clientPos(ev);
+    pointer.x = p.x; pointer.y = p.y;
+    if (grabbingSlider) { powerVal = powerFromX(p.x); }
+  }
+
+  function currentAim() {
+    var cue = cueBall();
+    var t = toTable(pointer.x, pointer.y);
+    var dx = t.x - cue.x, dy = t.y - cue.y;
+    var d = Math.sqrt(dx * dx + dy * dy);
+    if (d < 0.0001) { return null; }
+    return { x: dx / d, y: dy / d, dist: d };
+  }
+
+  function fireShot(power) {
+    var aim = lockedAim;
+    if (!aim) { return; }
+
+    // Fitness execution roll: the aimed direction is what you MEANT.
+    var cone = AIM_SIGMA_BASE * (0.7 + 0.7 * power);
+    var err = gauss() * cone;
+    var quality = Math.abs(err) / cone;
+    verdict = {
+      text: quality < 0.5 ? 'Clean stroke.' : (quality < 1.2 ? 'A little push on the follow-through.' : 'You wobble the follow-through.'),
+      until: performance.now() + 1600
+    };
+    var cos = Math.cos(err), sin = Math.sin(err);
+    var ax = aim.x * cos - aim.y * sin;
+    var ay = aim.x * sin + aim.y * cos;
+    var powErr = 1 + gauss() * 0.05;
+
+    lockedAim = null;
+    beginShot('you');
+    var cue = cueBall();
+    var speed = MAX_SHOT_SPEED * Math.max(0.12, Math.min(1, power * powErr));
+    cue.vx = ax * speed;
+    cue.vy = ay * speed;
+  }
+
+  function onPointerUp(ev) {
+    if (!pointer.down) { return; }
+    pointer.down = false;
+
+    if (phase === 'aim') {
+      var aim = currentAim();
+      if (aim) {
+        lockedAim = { x: aim.x, y: aim.y };
+        phase = 'power';
+        grabbingSlider = false;
+        toast = { text: 'Angle locked. Set your power.', cls: '', until: performance.now() + 1300 };
+      }
+    } else if (phase === 'power' && grabbingSlider) {
+      grabbingSlider = false;
+      if (powerVal >= 0.05) {
+        fireShot(powerVal);
+      }
+    }
+    ev.preventDefault();
+  }
+
+  // ------- drawing ----------------------------------------------------------------
+  function fit_canvas() {
+    var rect = screenEl.getBoundingClientRect();
+    var dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+    view.w = Math.max(240, rect.width);
+    view.h = Math.max(140, rect.height);
+    view.dpr = dpr;
+    canvas.width = Math.round(view.w * dpr);
+    canvas.height = Math.round(view.h * dpr);
+    // Fit the 2.0 x 1.0 playfield plus a wooden rim.
+    var margin = 0.16;
+    view.scale = Math.min(view.w / (2 * (HALF_W + margin)), view.h / (2 * (HALF_H + margin) + 0.12));
+    view.ox = view.w / 2;
+    view.oy = view.h / 2 + view.h * 0.02;
+  }
+
+  function tp(x, y) { return { x: view.ox + x * view.scale, y: view.oy + y * view.scale }; }
+
+  function drawTable() {
+    var rimW = 0.11 * view.scale;
+    var tl = tp(-HALF_W, -HALF_H), br = tp(HALF_W, HALF_H);
+
+    // wooden rim
+    ctx.fillStyle = '#4a2f1b';
+    ctx.beginPath();
+    roundRect(tl.x - rimW, tl.y - rimW, (br.x - tl.x) + rimW * 2, (br.y - tl.y) + rimW * 2, rimW * 0.8);
+    ctx.fill();
+
+    // felt
+    ctx.fillStyle = '#2c6e49';
+    ctx.fillRect(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+    var grad = ctx.createRadialGradient(view.ox, view.oy, 0, view.ox, view.oy, (br.x - tl.x) / 1.5);
+    grad.addColorStop(0, 'rgba(255,255,255,0.05)');
+    grad.addColorStop(1, 'rgba(0,0,0,0.14)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+
+    // headstring
+    var hs = tp(HEADSTRING_X, -HALF_H);
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+    ctx.setLineDash([4, 6]);
+    ctx.beginPath();
+    ctx.moveTo(hs.x, tl.y);
+    ctx.lineTo(hs.x, br.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // pockets
+    for (var i = 0; i < POCKETS.length; i++) {
+      var pk = POCKETS[i];
+      var pp = tp(pk.x, pk.y);
+      ctx.beginPath();
+      ctx.arc(pp.x, pp.y, pk.r * view.scale, 0, Math.PI * 2);
+      ctx.fillStyle = '#0a0a0a';
+      ctx.fill();
+    }
+  }
+
+  function roundRect(x, y, w, h, r2) {
+    ctx.moveTo(x + r2, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r2);
+    ctx.arcTo(x + w, y + h, x, y + h, r2);
+    ctx.arcTo(x, y + h, x, y, r2);
+    ctx.arcTo(x, y, x + w, y, r2);
+  }
+
+  function drawBall(b) {
+    if (!b.inPlay) { return; }
+    var p = tp(b.x, b.y);
+    var rr = R * view.scale;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
+    ctx.fillStyle = b.kind === 'stripe' ? '#f2ede4' : b.color;
+    ctx.fill();
+    if (b.kind === 'stripe') {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.fillStyle = b.color;
+      ctx.fillRect(p.x - rr, p.y - rr * 0.45, rr * 2, rr * 0.9);
+    }
+    ctx.restore();
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    // highlight
+    ctx.beginPath();
+    ctx.arc(p.x - rr * 0.3, p.y - rr * 0.35, rr * 0.28, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function raycastFirstBall(ox, oy, dx, dy, exclude) {
+    var best = null, bestT = 1e9;
+    for (var i = 0; i < balls.length; i++) {
+      var b = balls[i];
+      if (!b.inPlay || b === exclude) { continue; }
+      var mx = b.x - ox, my = b.y - oy;
+      var proj = mx * dx + my * dy;
+      if (proj <= 0) { continue; }
+      var perp2 = (mx * mx + my * my) - proj * proj;
+      var rr = 2 * R;
+      if (perp2 > rr * rr) { continue; }
+      var t = proj - Math.sqrt(rr * rr - perp2);
+      if (t > 0 && t < bestT) { bestT = t; best = b; }
+    }
+    return best ? { ball: best, t: bestT } : null;
+  }
+
+  function rayPocketT(ox, oy, dx, dy) {
+    var best = Infinity;
+    for (var i = 0; i < POCKETS.length; i++) {
+      var pk = POCKETS[i];
+      var mx = pk.x - ox, my = pk.y - oy;
+      var proj = mx * dx + my * dy;
+      if (proj <= 0) { continue; }
+      var perp2 = (mx * mx + my * my) - proj * proj;
+      if (perp2 > pk.r * pk.r) { continue; }
+      var t = proj - Math.sqrt(pk.r * pk.r - perp2);
+      if (t > 0 && t < best) { best = t; }
+    }
+    return best;
+  }
+
+  // Trace a rolling ball's expected path: through cushion bounces (losing pace
+  // per bounce) until it meets a ball, drops in a pocket, or the roll runs out.
+  var MAX_GUIDE_BOUNCES = 5;
+  function traceLine(ox, oy, dx, dy, budget, exclude) {
+    var out = { segs: [], ball: null, pocket: false, remaining: 0, endX: ox, endY: oy, dirX: dx, dirY: dy };
+    var remaining = budget;
+    for (var b = 0; b <= MAX_GUIDE_BOUNCES; b++) {
+      if (remaining <= 0.02) { break; }
+      var hit = raycastFirstBall(ox, oy, dx, dy, exclude);
+      var tBall = hit ? hit.t : Infinity;
+      var tX = dx > 0 ? (HALF_W - R - ox) / dx : (dx < 0 ? (-HALF_W + R - ox) / dx : Infinity);
+      var tY = dy > 0 ? (HALF_H - R - oy) / dy : (dy < 0 ? (-HALF_H + R - oy) / dy : Infinity);
+      if (tX < 0) { tX = Infinity; }
+      if (tY < 0) { tY = Infinity; }
+      var tPock = rayPocketT(ox, oy, dx, dy);
+      var tEnd = Math.min(tBall, tX, tY, tPock, remaining);
+      if (!(tEnd > 0.0005)) { break; }
+      out.segs.push({ x1: ox, y1: oy, x2: ox + dx * tEnd, y2: oy + dy * tEnd });
+      ox += dx * tEnd; oy += dy * tEnd;
+      remaining -= tEnd;
+      out.endX = ox; out.endY = oy; out.dirX = dx; out.dirY = dy; out.remaining = remaining;
+      if (tPock <= tEnd + 1e-9) { out.pocket = true; break; }
+      if (tBall <= tEnd + 1e-9) { out.ball = hit.ball; break; }
+      if (tX <= tEnd + 1e-9) { dx = -dx; }
+      if (tY <= tEnd + 1e-9) { dy = -dy; }
+      if (tX <= tEnd + 1e-9 || tY <= tEnd + 1e-9) { remaining *= CUSHION_REST; }
+    }
+    return out;
+  }
+
+  function drawGuide() {
+    if (phase !== 'aim' && phase !== 'power') { return; }
+    var cue = cueBall();
+    if (!cue.inPlay) { return; }
+    var aim = phase === 'power' ? lockedAim : currentAim();
+    if (!aim) { return; }
+
+    var powerNow = phase === 'power' ? powerVal : Math.max(0.3, powerVal);
+    var budget = ROLLOUT * Math.max(0.15, powerNow);
+
+    ctx.save();
+
+    // Accuracy fan: the same error cone the stroke actually rolls against,
+    // drawn at one and a half sigma. Steadier hands and softer shots keep it
+    // narrow; drink and power open it up. This is the player-visible accuracy.
+    var cone = AIM_SIGMA_BASE * (0.7 + 0.7 * powerNow) * 1.5;
+    var coneLen = 0.75;
+    var caL = Math.cos(cone), saL = Math.sin(cone);
+    var lxd = aim.x * caL - aim.y * saL, lyd = aim.x * saL + aim.y * caL;
+    var rxd = aim.x * caL + aim.y * saL, ryd = -aim.x * saL + aim.y * caL;
+    var c0 = tp(cue.x, cue.y);
+    var cl = tp(cue.x + lxd * coneLen, cue.y + lyd * coneLen);
+    var cr = tp(cue.x + rxd * coneLen, cue.y + ryd * coneLen);
+    ctx.beginPath();
+    ctx.moveTo(c0.x, c0.y);
+    ctx.lineTo(cl.x, cl.y);
+    ctx.lineTo(cr.x, cr.y);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(255, 240, 200, 0.07)';
+    ctx.fill();
+    ctx.setLineDash([3, 5]);
+    ctx.strokeStyle = 'rgba(255, 240, 200, 0.28)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(c0.x, c0.y); ctx.lineTo(cl.x, cl.y);
+    ctx.moveTo(c0.x, c0.y); ctx.lineTo(cr.x, cr.y);
+    ctx.stroke();
+
+    // Cue-ball path: dashed through cushion bounces until it meets a ball,
+    // drops in a pocket, or the roll runs out at this power.
+    var trace = traceLine(cue.x, cue.y, aim.x, aim.y, budget, cue);
+    ctx.setLineDash([6, 7]);
+    ctx.strokeStyle = 'rgba(255, 240, 200, 0.85)';
+    ctx.lineWidth = Math.max(1.2, view.scale * 0.008);
+    ctx.beginPath();
+    var gi, sg, p1, p2;
+    for (gi = 0; gi < trace.segs.length; gi++) {
+      sg = trace.segs[gi];
+      p1 = tp(sg.x1, sg.y1); p2 = tp(sg.x2, sg.y2);
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+    }
+    ctx.stroke();
+
+    if (trace.pocket) {
+      // Scratch preview: the cue ball's path ends in a pocket.
+      var scr = tp(trace.endX, trace.endY);
+      ctx.strokeStyle = 'rgba(224, 91, 75, 0.95)';
+      ctx.beginPath();
+      ctx.arc(scr.x, scr.y, R * view.scale * 1.15, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    if (trace.ball) {
+      // Ghost ball at contact, then the object ball's own traced path,
+      // cushions and all, until it stops, meets a ball, or drops.
+      var gp = tp(trace.endX, trace.endY);
+      ctx.strokeStyle = 'rgba(255, 240, 200, 0.85)';
+      ctx.beginPath();
+      ctx.arc(gp.x, gp.y, R * view.scale, 0, Math.PI * 2);
+      ctx.stroke();
+
+      var odx = trace.ball.x - trace.endX, ody = trace.ball.y - trace.endY;
+      var od = Math.sqrt(odx * odx + ody * ody) || 1;
+      odx /= od; ody /= od;
+      var cosCut = Math.max(0, odx * trace.dirX + ody * trace.dirY);
+      var objBudget = Math.max(0.18, trace.remaining * Math.max(0.2, cosCut));
+      var objTrace = traceLine(trace.ball.x, trace.ball.y, odx, ody, objBudget, trace.ball);
+      ctx.strokeStyle = 'rgba(140, 220, 255, 0.9)';
+      ctx.beginPath();
+      for (gi = 0; gi < objTrace.segs.length; gi++) {
+        sg = objTrace.segs[gi];
+        p1 = tp(sg.x1, sg.y1); p2 = tp(sg.x2, sg.y2);
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+      }
+      ctx.stroke();
+      if (objTrace.pocket) {
+        // The object ball's path ends in a pocket: highlight the drop.
+        var op = tp(objTrace.endX, objTrace.endY);
+        ctx.strokeStyle = 'rgba(255, 213, 74, 0.95)';
+        ctx.beginPath();
+        ctx.arc(op.x, op.y, R * view.scale * 1.15, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    ctx.setLineDash([]);
+
+    // cue stick, pulled back with power
+    var power = phase === 'power' ? powerVal : 0;
+    var back = 0.10 + power * 0.22;
+    var s1 = tp(cue.x - aim.x * back, cue.y - aim.y * back);
+    var s2 = tp(cue.x - aim.x * (back + 0.55), cue.y - aim.y * (back + 0.55));
+    ctx.strokeStyle = '#b98a4a';
+    ctx.lineWidth = Math.max(2.5, view.scale * 0.016);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(s1.x, s1.y);
+    ctx.lineTo(s2.x, s2.y);
+    ctx.stroke();
+
+    // power slider (the second stage): drag the bar, release to shoot
+    if (phase === 'power') {
+      var s = sliderRect();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.62)';
+      ctx.beginPath();
+      roundRect(s.x - s.h * 0.6, s.y - s.h * 0.25, s.w + s.h * 1.2, s.h * 1.5, s.h * 0.5);
+      ctx.fill();
+      // track
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+      ctx.fillRect(s.x, s.y + s.h * 0.35, s.w, s.h * 0.3);
+      // fill
+      ctx.fillStyle = powerVal > 0.85 ? '#e05b4b' : '#ffd54a';
+      ctx.fillRect(s.x, s.y + s.h * 0.35, s.w * powerVal, s.h * 0.3);
+      // handle
+      var hx = s.x + s.w * powerVal;
+      ctx.beginPath();
+      ctx.arc(hx, s.y + s.h * 0.5, s.h * 0.55, 0, Math.PI * 2);
+      ctx.fillStyle = '#f2ede4';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      // label
+      ctx.fillStyle = 'rgba(240, 232, 210, 0.9)';
+      ctx.font = '600 ' + Math.max(10, Math.round(s.h * 0.5)) + 'px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText('Power ' + Math.round(powerVal * 100) + '%. Release to shoot, tap the felt to re-aim.', view.ox, s.y - s.h * 0.35);
+    }
+    ctx.restore();
+  }
+
+  function ballIcon(kind) { return kind === 'solid' ? '●' : '◍'; }
+
+  function drawHud() {
+    ctx.save();
+    ctx.textBaseline = 'top';
+    var pad = Math.max(6, view.w * 0.012);
+    var fs = Math.max(11, Math.round(view.w * 0.022));
+    ctx.font = '600 ' + fs + 'px sans-serif';
+
+    var youLabel = 'You';
+    var oppLabel = OPP.name;
+    if (groups.you) { youLabel += ' · ' + groups.you + 's · ' + ballsLeft(groups.you) + ' left'; }
+    if (groups.opp) { oppLabel += ' · ' + groups.opp + 's · ' + ballsLeft(groups.opp) + ' left'; }
+    if (!groups.you && !groups.opp) { youLabel += ' · open table'; }
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ffd54a';
+    ctx.fillText(youLabel, pad, pad);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#7fd4ff';
+    ctx.fillText(oppLabel, view.w - pad, pad);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(230, 220, 190, 0.8)';
+    ctx.font = '600 ' + Math.max(10, Math.round(fs * 0.9)) + 'px sans-serif';
+    var sub = '';
+    if (phase === 'idle') { sub = 'Press Play to chalk up'; }
+    else if (phase === 'aim') { sub = (groupCleared('you') ? 'On the eight. ' : 'Your shot. ') + 'Aim, then release to lock the angle.'; }
+    else if (phase === 'power') { sub = 'Drag the slider. Let go to shoot.'; }
+    else if (phase === 'place') { sub = 'Ball in hand. Tap behind the line to place.'; }
+    else if (phase === 'npc') { sub = OPP.name + ' is lining up. Tap to hurry.'; }
+    else if (phase === 'rolling' && timeScale > 1) { sub = 'Fast forward. Tap to slow down.'; }
+    ctx.fillText(sub, view.ox, pad);
+
+    var now = performance.now();
+    if (toast && now < toast.until) {
+      ctx.fillStyle = toast.cls === 'win' ? '#ffd54a' : (toast.cls === 'lose' ? '#ff9d8a' : '#e8ddc4');
+      ctx.font = '800 ' + Math.max(13, Math.round(view.w * 0.03)) + 'px sans-serif';
+      ctx.fillText(toast.text, view.ox, pad + fs * 1.5);
+    }
+    if (verdict && now < verdict.until) {
+      ctx.fillStyle = '#c9ecff';
+      ctx.font = '600 ' + Math.max(11, Math.round(view.w * 0.02)) + 'px sans-serif';
+      ctx.fillText(verdict.text, view.ox, view.h - Math.max(18, view.h * 0.06));
+    }
+    ctx.restore();
+  }
+
+  function frame(ms) {
+    if (destroyed) { return; }
+    if (!canvas.isConnected) { destroy(); return; }
+    var dtMs = Math.min(50, ms - (lastMs || ms));
+    lastMs = ms;
+
+    if (phase === 'rolling') {
+      var dt = (dtMs / 1000) * timeScale;
+      var sub = Math.max(2, Math.ceil(dt / 0.004));
+      for (var s = 0; s < sub; s++) { stepPhysics(dt / sub); }
+      if (!anyMoving()) {
+        timeScale = 1;
+        resolveShot();
+      }
+    }
+
+    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    ctx.clearRect(0, 0, view.w, view.h);
+    drawTable();
+    for (var i = balls.length - 1; i >= 0; i--) { drawBall(balls[i]); }
+    if (shooter === 'you' && cueBall().inPlay) { drawGuide(); }
+    if (phase === 'place') {
+      var b = cueBall();
+      var pp = tp(b.x, b.y);
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+      ctx.beginPath();
+      ctx.arc(pp.x, pp.y, R * view.scale * 1.4, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    drawHud();
+    rafId = requestAnimationFrame(frame);
+  }
+
+  // ------- lifecycle -----------------------------------------------------------
+  function onResize() { fit_canvas(); }
+
+  function destroy() {
+    if (destroyed) { return; }
+    destroyed = true;
+    try { canvas.removeEventListener('pointerdown', onPointerDown); } catch (e) {}
+    try { canvas.removeEventListener('pointermove', onPointerMove); } catch (e) {}
+    try { canvas.removeEventListener('pointerup', onPointerUp); } catch (e) {}
+    try { canvas.removeEventListener('pointercancel', onPointerUp); } catch (e) {}
+    try { window.removeEventListener('resize', onResize); } catch (e) {}
+    for (var t = 0; t < timeouts.length; t++) { try { clearTimeout(timeouts[t]); } catch (e) {} }
+    timeouts = [];
+    if (rafId) { try { cancelAnimationFrame(rafId); } catch (e) {} }
+    rafId = 0;
+    if (canvas && canvas.parentNode) { try { canvas.parentNode.removeChild(canvas); } catch (e) {} }
+    canvas = null;
+    ctx = null;
+  }
+
+  function start() {
+    if (destroyed || phase !== 'idle') { return; }
+    phase = 'aim';
+    toast = { text: 'Your break.', cls: '', until: performance.now() + 1400 };
+  }
+
+  canvas.style.pointerEvents = 'auto';
+  canvas.addEventListener('pointerdown', onPointerDown);
+  canvas.addEventListener('pointermove', onPointerMove);
+  canvas.addEventListener('pointerup', onPointerUp);
+  canvas.addEventListener('pointercancel', onPointerUp);
+  window.addEventListener('resize', onResize);
+
+  window.GE = window.GE || {};
+  window.GE.baePool = { start: start, destroy: destroy };
+
+  rackBalls();
+  fit_canvas();
+  try { H.variable('$bae_pool_state', 'ready'); } catch (e) {}
+  rafId = requestAnimationFrame(frame);
+
+  } catch (e) {
+    try { console.error('bae pool failed to initialize', e); } catch (e2) {}
+  }
+})();
+</script>}
+
+
+:: bae pool begin
+{
+    (replace:?right_options)[]
+    {
+        <script after>
+        try { window.GE && window.GE.baePool && window.GE.baePool.start && window.GE.baePool.start(); } catch (e) {}
+        </script>
+    }
+    (live:0.5s)[
+        (if:$bae_pool_state is "won" or $bae_pool_state is "lost")[
+            (replace:?right_options)[(display:"bae pool finish")]
+            (stop:)
+        ]
+    ]
+}
+
+
+:: bae pool finish
+{
+    (if:$bae_pool_state is "won")[(display:"bae pool win")]
+    (if:$bae_pool_state is "lost")[(display:"bae pool lose")]
+}
+
+
+:: bae pool win
+{
+    (set:$result to "pass")
+    (replace:?score)[($highlight:[(font-size:1.6)[<span class='shadow'>You (print:$blackjack_params's "good action").</span>]])]
+    (replace:?xp_display)[(display:"blackjack gain xp")]
+    (replace:?right_options)[
+        (link:"Next")[{
+            <script after>
+            try { window.GE && window.GE.baePool && window.GE.baePool.destroy && window.GE.baePool.destroy(); } catch (e) {}
+            </script>
+            (set:$result to "pass")
+            (cs:$blackjack_params's "result passage")
+            (replace:?right_options)[]
+        }]
+    ]
+}
+
+
+:: bae pool lose
+{
+    (set:$result to "fail")
+    (replace:?score)[(font-size:1.6)[<span class='shadow'>You (print:$blackjack_params's "bad action").</span>]]
+    (replace:?xp_display)[(display:"blackjack gain xp")]
+    (replace:?right_options)[
+        (link:"Next")[{
+            <script after>
+            try { window.GE && window.GE.baePool && window.GE.baePool.destroy && window.GE.baePool.destroy(); } catch (e) {}
+            </script>
+            (set:$result to "fail")
+            (cs:$blackjack_params's "result passage")
+            (replace:?right_options)[]
+        }]
+        (if:$action_points > 0)[
+            (link:"Use Action Point")[
+                (set:$action_params to (dm:"cost",1,"result",$blackjack_params's "result passage","type","minigame"))
+                (display:"use action point")
+            ]
+        ]
+    ]
+}
+
+
+:: bae pool clean vars
+{
+    (del:
+    "bae_pool_state",
+    "bae_pool_config"
+    )
+}

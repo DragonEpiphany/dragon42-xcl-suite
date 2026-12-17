@@ -1,0 +1,93 @@
+:: xgoth mutatio info
+<!--
+X-Change Goth - Nyx's counter at Mutatio.
+
+The goth line is sold HERE, not at the pharmacy: an option injected into
+the potion shop's options list (method-1 tag). The counter itself is the
+BASE GAME's generic shop flow (shop inventory / shop buy item / shop
+purchase item), which reads everything from $sublocation_params: our
+shelf datamap, "Potion Shop options" as the Back target, and a Nyx voice
+passage for the clerk lines the flow requests by $line. Structure is
+therefore identical to the pharmacy, quantity dropdown, money guard and
+all, and tracks any future base shop changes for free. The Basic-broke
+"work something out" branch is keyed to the pharmacy's home value in
+base, so it can never fire here.
+-->
+
+:: xgoth portrait eligible
+{
+  <!-- The goth pills replace the FACE, so they are only sold to characters
+       whose portrait combo declares trad goth art. This is the portrait
+       system's own contract ($char_passage "portrait combo data <id>"), so
+       playable-character mods that ship the art are eligible automatically.
+       Recomputed on every Mutatio options render and in the daily ensure,
+       so a character change is always caught. -->
+  (display:"load portrait combo")
+  (set:$xgoth_eligible to (checkdm:$portrait_combo,"enabled","is",true) and (checkdm:$portrait_combo,"looks","contains","trad goth"))
+}
+
+:: xgoth mutatio option [potion_shop_options]
+{
+  (display:"xgoth portrait eligible")
+  (if:$xgoth_eligible is true)[
+    (show_tooltip:[{
+      (link:"The X-Change Goth Counter")[
+        (cs:"xgoth mutatio counter")
+      ]
+    }],
+    [{
+      A black lacquered case of X-Change pills, each bottle wearing a tiny velvet shroud.
+    }])
+  ](else:)[
+    (show_tooltip:[{
+      (css:"opacity:0.55;")[The X-Change Goth Counter]
+    }],
+    [{
+      Nyx glances up once and shakes her head. "Not this face, darling. The night has not painted a portrait for it yet."
+    }])
+  ]
+}
+
+:: xgoth mutatio counter
+{
+  (display:"xgoth portrait eligible")
+  (if:$xgoth_eligible is not true)[
+    (cs:"xgoth mutatio refused")
+  ](else:)[
+    (if:(datatype:$xgoth_shop_inventory) is not datamap)[
+      (display:"xgoth pill registry")
+    ]
+    (set:$sublocation_params to (dm:
+      "home", "Potion Shop options",
+      "inventory", $xgoth_shop_inventory,
+      "options", "Potion Shop options",
+      "voice", "xgoth nyx voice line"
+    ))
+    (cs:"shop inventory")
+  ]
+}
+
+:: xgoth mutatio refused [fullscreen]
+{
+(screen:"location and time",[
+  (pic:"places/mall/potion shop/shopkeeper_wide.jpg")
+  (nl:1)
+  "(twirl:
+  "Not this face, darling. The night paints its portraits one at a time, and yours is not on the easel yet.",
+  "I could sell you the bottle, but the dark would have nowhere to put the face. Come back wearing someone it has painted.",
+  "Alas. The case stays closed for you today. The night knows every face it has prepared, and it does not improvise.")"
+  (nl:1)
+  <div class='options'>(link:"Back")[(cs:"Potion Shop options")]</div>
+])
+}
+
+:: xgoth nyx voice line
+{
+  (nl:1)
+  (if:$line is "cant afford that")[
+    "(twirl:
+    "The night extends many courtesies. Credit is not among them.",
+    "Come back when your purse matches your palette, little moth.",
+    "Alas. Even the dark has an accountant.")"
+  ]
+}

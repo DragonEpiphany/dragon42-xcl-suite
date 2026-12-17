@@ -1,0 +1,112 @@
+:: backpage notes
+{
+<!-- Scheduling for Backpage. An accepted booking lives in $backpage's "scheduled".
+     Each planner refresh, we inject a "Backpage appointment" entry into the matching
+     slot's activity menu (female only). Selecting it runs the router below, which loads
+     the client and jumps to the intro scene.
+
+     We advise `refresh possible activities home` (NOT `...relationships`) on purpose:
+     LESBIANED already wraps `...relationships`, and two [around] passages can't share a
+     title. `home` runs on every planner refresh just the same. -->
+}
+
+:: refresh possible activities home [around]
+{
+  (display:_around)
+  <!-- Surface a booked appointment in its time slot's activity menu — but ONLY while the
+       player is a woman AND a booking actually matches that slot today (or overdue). We set
+       present/absent for EVERY slot on every refresh: (activities:) is sticky, so if we only
+       ever added it, a once-added appointment would linger on days with no booking (the bug).
+       Nested guards (not one eager `and`) so an unset $backpage never reaches (datanames:). -->
+  (if:$backpage_init is true)[(if:$backpage is a datamap)[(if:(datanames:$backpage) contains "scheduled")[
+    (for: each _bp_slot, ...(a:"morning","daytime","evening"))[
+      (set:_bp_has to false)
+      (if:(bp_dosed:))[
+        (for: each _s, ...$backpage's "scheduled")[
+          (if:_s's "day" <= $day and _s's "slot" is _bp_slot)[(set:_bp_has to true)]
+        ]
+      ]
+      (activities: _bp_has, "Backpage appointment", _bp_slot, false, "none", "📱")
+    ]
+  ]]]
+  <!-- Head Downtown: the evening on-ramp, present once the nudge lands (heard_downtown) or Raven's
+       already been met. (activities:) is sticky, so set present/absent every refresh. -->
+  (set:_dt_ok to false)
+  <!-- NOT pill-gated: once Downtown is unlocked (which only happens while dosed), a reverted (off-pill)
+       player can still travel there — the girls/Raven/work turn him away in-fiction, the legit stops don't. -->
+  (if:$backpage_init is true and $backpage is a datamap)[
+    (if:$backpage's "heard_downtown" is true or $backpage's "met_raven" is true)[(set:_dt_ok to true)]
+  ]
+  <!-- Day (tame, plaza/jobs) and evening (the hunt) both, so all Downtown content is reachable. -->
+  (for: each _dt_slot, ...(a:"daytime","evening"))[
+    (activities: _dt_ok, "Head Downtown", _dt_slot, false, "none", "🌆")
+  ]
+  <!-- Frontpage: a scheduled date appears in the DAYTIME planner on its day. One shared activity;
+       the "Go on your date" router picks the due partner. (activities:) is sticky, so set every refresh. -->
+  (set:_fp_date_due to false)
+  (if:$frontpage is a datamap and (bp_dosed:) and (datanames:$frontpage) contains "partners")[
+    (for:each _fpp, ...$frontpage's "partners")[
+      (if:(datanames:_fpp) contains "date_day")[(if:_fpp's "date_day" is a number)[(if:_fpp's "date_day" > 0 and _fpp's "date_day" <= $day)[(set:_fp_date_due to true)]]]
+    ]
+  ]
+  (activities: _fp_date_due, "Go on your date", "daytime", false, "none", "💘")
+}
+
+:: Backpage appointment
+{
+  <!-- The activity the player selected from the day planner. Pick the booking for the
+       current slot (falling back to any of today's), consume it, spin up the client NPC,
+       and hand off to the intro scene. -->
+  (set:_bpv_slot to (cond:$time is 1, "morning", $time is 2, "daytime", "evening"))
+  (set:_bpv_bk to "none")
+  (for: each _s, ...$backpage's "scheduled")[
+    (if:_bpv_bk is "none" and _s's "day" <= $day and _s's "slot" is _bpv_slot)[(set:_bpv_bk to _s)]
+  ]
+  (if:_bpv_bk is "none")[
+    (for: each _s, ...$backpage's "scheduled")[
+      (if:_bpv_bk is "none" and _s's "day" <= $day)[(set:_bpv_bk to _s)]
+    ]
+  ]
+  (if:_bpv_bk is "none" or not (bp_dosed:))[
+    <!-- Nothing to fulfil (or off your pill): bail back into the day. -->
+    (display:"advance time")
+  ](else:)[
+    <!-- Stash the active booking and remove it from the schedule (consumed). -->
+    (set:$backpage_active to _bpv_bk)
+    (set:_bpv_kept to (a:))
+    (for: each _s, ...$backpage's "scheduled")[
+      (unless:_s's "id" is _bpv_bk's "id")[(set:_bpv_kept to it + (a:_s))]
+    ]
+    (set:$backpage's "scheduled" to _bpv_kept)
+    (set:$backpage's "active" to _bpv_bk's "id")
+    <!-- Generate the male client and stamp his booked identity + archetype. -->
+    (set:$npc_type to "single")
+    (display:"generate random guy")
+    (set:$npc's "name" to _bpv_bk's "client_name")
+    (set:$npc's "first name" to _bpv_bk's "client_name")
+    (set:$npc's "sex name" to _bpv_bk's "client_name")
+    (set:$npc's "tags" to it + (a:_bpv_bk's "archetype"))
+    (set:$scene_events_bp to (a:))
+    <!-- GFE goes straight into the date; BJ/Sex use the hotel-room intro. -->
+    (cs:(cond: _bpv_bk's "act" is "gfe", "backpage gfe start", "backpage intro"))
+  ]
+}
+
+:: backpage daily [advance_day_pre]
+{
+  (if:$backpage_init is true and $backpage is a datamap)[
+    <!-- No-show cleanup: bookings whose day has passed un-fulfilled expire (rep ding). -->
+    (if:(datanames:$backpage) contains "scheduled")[
+      (set:_bpv_kept to (a:))
+      (set:_bpv_missed to 0)
+      (for: each _s, ...$backpage's "scheduled")[
+        (if:_s's "day" < $day)[(set:_bpv_missed to it + 1)](else:)[(set:_bpv_kept to it + (a:_s))]
+      ]
+      (set:$backpage's "scheduled" to _bpv_kept)
+      <!-- No-show hurts more than an advance cancel (−2), so cancelling is the smart call. -->
+      (if:_bpv_missed > 0)[(set:$backpage's "rep" to (max:0, $backpage's "rep" - (_bpv_missed * 3)))]
+    ]
+    <!-- Fresh requests for the new day. -->
+    (display:"backpage generate requests")
+  ]
+}

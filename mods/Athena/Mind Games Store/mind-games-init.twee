@@ -1,0 +1,198 @@
+<!-- Every state key the mod owns, created only if it is missing. Called from the mod's two choke
+     points ("mindgames stock check" on entering the shop, and "play videogames activity check",
+     which base runs on every activity refresh), so a save resumed after a version bump gets its
+     new keys backfilled without an [init_new] pass — [init_new] is only dispatched from the save
+     screen's load path, not on an auto-resume. Nothing here overwrites an existing value, which is
+     why it is safe to call on every refresh. -->
+:: mindgames ensure
+{
+  (unless:$mg_database is a datamap)[(set:$mg_database to (dm:))]
+  (unless:$mg_owned is an array)[(set:$mg_owned to (a:))]
+  (unless:$mg_gamingdays is an array)[(set:$mg_gamingdays to (a:))]
+  (unless:$mg_completed_games is an array)[(set:$mg_completed_games to (a:))]
+  (unless:$game_id_seq is a number)[(set:$game_id_seq to 0)]
+
+  <!-- 1.31 stored these four as INTEGERS (1 = yes). 1.4.0 stores booleans. The type guards below
+       treat anything non-boolean as "never set" and hand back the default, which for
+       $mg_adult_firststock means "not generated yet" - so an inherited save would generate the three
+       adult records a SECOND time, duplicating them in $mg_database and listing Tentaclevan twice.
+       Migrate the legacy values first, then let the guards handle genuinely absent ones.
+       Found by loading a simulated 1.31 save; nothing static could have caught it. -->
+  (if:$mg_adult_firststock is 1)[(set:$mg_adult_firststock to false)]
+  (if:$mg_adult_firststock is 0)[(set:$mg_adult_firststock to true)]
+  (if:$mg_adultvisited is 1)[(set:$mg_adultvisited to true)]
+  (if:$mg_joysticksex is 1)[(set:$mg_joysticksex to true)]
+  (if:$mg_masturbated is 1)[(set:$mg_masturbated to true)]
+
+  (unless:$mg_firstvisit is a boolean)[(set:$mg_firstvisit to true)]
+  (unless:$mg_firstvisit_f is a boolean)[(set:$mg_firstvisit_f to true)]
+  (unless:$mg_firstvisit_m is a boolean)[(set:$mg_firstvisit_m to true)]
+  (unless:$mg_adultvisited is a boolean)[(set:$mg_adultvisited to false)]
+  (unless:$mg_purchase is a boolean)[(set:$mg_purchase to false)]
+
+  (unless:$mg_firststock is a boolean)[(set:$mg_firststock to true)]
+  (unless:$mg_secondstock is a boolean)[(set:$mg_secondstock to true)]
+  (unless:$mg_adult_firststock is a boolean)[(set:$mg_adult_firststock to true)]
+
+  (unless:$mg_reclusive_gamer is a boolean)[(set:$mg_reclusive_gamer to false)]
+  (unless:$mg_sex_count is a number)[(set:$mg_sex_count to 0)]
+  (unless:$mg_joysticksex is a boolean)[(set:$mg_joysticksex to false)]
+  (unless:$mg_masturbated is a boolean)[(set:$mg_masturbated to false)]
+  (unless:$mg_masturbate is a string)[(set:$mg_masturbate to "none")]
+
+  (unless:$mg_stepdadtalk is a number)[(set:$mg_stepdadtalk to 0)]
+  (unless:$mg_stepdadtalk_day is a number)[(set:$mg_stepdadtalk_day to -7)]
+  (unless:$mg_stepdad_ogling is a number)[(set:$mg_stepdad_ogling to 0)]
+  (unless:$mg_stepdad_attracted is a number)[(set:$mg_stepdad_attracted to 0)]
+  (unless:$mg_same_clothing is a number)[(set:$mg_same_clothing to 0)]
+  (unless:$mg_clothing is a string)[(set:$mg_clothing to "")]
+
+  (unless:$mg_goingout is a string)[(set:$mg_goingout to "false")]
+  (unless:$mg_clubask is a string)[(set:$mg_clubask to "false")]
+  (unless:$mg_part is a number)[(set:$mg_part to 0)]
+  <!-- One shared state scalar for every arcade game: (live:) cannot poll a name chosen at
+       runtime, and a datamap mutated by reference from JS would be invisible to the poll.
+       $mg_nw_state and $mg_ff_state were the per-game predecessors. -->
+  (unless:$mg_arcade_state is a string)[(set:$mg_arcade_state to "ready")]
+  <!-- An unset global reads as the NUMBER 0, so the lose screen has to type-guard this before
+       comparing it to "". Seeding it keeps that guard from being the only thing standing between a
+       fresh save and a wrong lose line. -->
+  (unless:$mg_arcade_reason is a string)[(set:$mg_arcade_reason to "")]
+  <!-- Third-party PC games, rebuilt from their tags every time so a mod added to an ongoing save
+       appears without starting over. See mind-games-pc.twee. -->
+  (unless:$mg_pc_registry is an array)[(set:$mg_pc_registry to (a:))]
+  (display:"mindgames pc registry")
+
+  <!-- Bespoke-minigame reconciliation. $mg_database is generated ONCE, on the first shop visit, and
+       then lives in the save forever - so a game that moves off a base engine in a version bump
+       never reaches its new engine on any existing save. The record still says "lights out" and the
+       dispatch quietly sends the player to the old minigame, with no error to notice.
+       Re-asserting only the "gameplay" field leaves win count, times completed and every other
+       piece of player progress untouched. Add a line here whenever a game becomes bespoke. -->
+  (set:_mg_ensure_bespoke to (dm:
+    "Numberwang","numberwang",
+    "Finale Fantasia","finale fantasia",
+    "Behold the Eyes","behold the eyes",
+    "Town of Magic","town of magic",
+    "Sportsball","sportsball",
+    "Uber Plumber Kart","kart",
+    "Road Brawler","brawler",
+    "Spikey Speedster","speedster",
+    "Uber Plumber Bros","plumber",
+    "Extreme Ironing","ironing",
+    "Tentaclevan","van",
+    "Captivity","captivity"
+  ))
+  (if:(datanames:$mg_database)'s length > 0)[
+    (for:each _mg_ensure_gid, ...(datanames:$mg_database))[
+      (set:_mg_ensure_rec to $mg_database's (_mg_ensure_gid))
+      (set:_mg_ensure_name to (safeget:_mg_ensure_rec,"name","string",""))
+      (if:(datanames:_mg_ensure_bespoke) contains _mg_ensure_name)[
+        (set:_mg_ensure_want to _mg_ensure_bespoke's (_mg_ensure_name))
+        (unless:(safeget:_mg_ensure_rec,"gameplay","string","") is _mg_ensure_want)[
+          (set:_mg_ensure_rec's "gameplay" to _mg_ensure_want)
+          (set:(_mg_ensure_gid) of $mg_database to _mg_ensure_rec)
+        ]
+      ]
+    ]
+  ]
+
+  (display:"mika ensure")
+}
+
+
+:: mindgames meta options [mod_options]
+{
+    (_setting_button:
+        "$mg_gamerspeed",
+        (a:"Mindgames Faster Gaming: Inactive","Mindgames Faster Gaming: Active"),
+        "If active will halve how long it takes to complete all games, but also reduces how much Identity you are rewarded for beating them.")
+}
+
+
+<!-- Mall entry, two routes (Paradise Mall Expanded is NOT required):
+     - Without PMX: the [mall_options] tag renders the classic link on the flat mall page; the
+       registered place below targets parent "mall_east_lower", which no base hub renders, so it
+       stays invisible.
+     - With PMX: the shop appears on the East Wing Lower Level via the registry (named in the
+       floor's menu and hover tooltip), and the [mall_options] passage steps aside at render time
+       via the $pmx_installed guard. -->
+
+:: Mind Games Link [mall_options]
+{
+  (unless:$pmx_installed is defined)[
+    (display:"Mind Games Mall Link")
+  ]
+}
+
+:: Mind Games Mall Link
+(show_tooltip:[{
+  (link:"Mind Games")[
+    (set:$places_visited to $places_visited + (a:"mindgames"))
+    (cs:"mindgames")
+  ]
+}],[Shelves of game cases, walls of posters, and a curtain at the back you are pretending not to have noticed.])
+
+:: mindgames place [register_places]
+{
+  (set:$registered_places to it + (a:(dm:
+    "id","mindgames_store_east",
+    "parent","mall_east_lower",
+    "label","Mind Games",
+    "tooltip","Shelves of game cases, walls of posters, and a curtain at the back you are pretending not to have noticed.",
+    "kind","passage",
+    "passage","mindgames",
+    "visit flag","mindgames",
+    "sort",65
+  )))
+}
+
+
+:: refresh possible activities [around]
+{
+  (display:"play videogames activity check")
+  (display:_around)
+}
+
+
+<!-- Registers the Play videogames activity in both afternoon and evening slots. The sixth
+     (activities:) argument is the planner's emoji: without it the card is the only one in the
+     planner with no icon. The condition has to be a real boolean, which is why the ownership test
+     is built up as a temp first rather than inlined twice. -->
+:: play videogames activity check
+{
+  (display:"mindgames ensure")
+  <!-- One shared answer, so the planner gate and the evening entry check cannot disagree. -->
+  (display:"mindgames playable check")
+  (set:_mg_can_play to _mg_playable)
+  (activities:_mg_can_play,"Play videogames","daytime",false,"none","🕹️",false)
+  (activities:_mg_can_play,"Play videogames","evening",false,"none","🕹️",false)
+}
+
+
+:: outfit type [around]
+{
+  (display:_around)
+  (if:$next is "Play videogames")[(set:$filter to "lounge")(set:$clothing_type to $filter)]
+}
+
+<!-- One answer to "can this player play anything", used by the day-planner activity gate and by the
+     evening entry check, so the two can never disagree about whether the joystick is required. -->
+:: mindgames playable check
+{
+  (display:"mindgames ensure")
+  (set:_mg_playable to false)
+  (set:_mg_has_pc_game to false)
+  (set:_mg_has_console_game to false)
+  (for: each _mg_id, ...(datanames:$mg_database))[
+    (set:_mg_rec to $mg_database's (_mg_id))
+    (if:$mg_owned contains (safeget:_mg_rec,"name","string",""))[
+      (if:(safeget:_mg_rec,"pc","boolean",false) is true)[(set:_mg_has_pc_game to true)]
+      (else:)[(set:_mg_has_console_game to true)]
+    ]
+  ]
+  (if:$items contains "computer")[
+    (if:_mg_has_pc_game is true)[(set:_mg_playable to true)]
+    (if:$items contains "mindgames joystick" and _mg_has_console_game is true)[(set:_mg_playable to true)]
+  ]
+}

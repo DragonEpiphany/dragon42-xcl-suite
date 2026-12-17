@@ -1,0 +1,311 @@
+:: masturbate orgasm [around]
+{
+  <!-- §2.5 FAKE ORGASM SALVAGE. This one [around] on the base `masturbate orgasm` covers bedroom,
+       public, and beach masturbation, because all three resolve their climax through this passage.
+
+       NO AUTO-ARM ANY MORE (Athena's spec, the recording audit): solo recording is BUTTON-ONLY - the
+       upload screen's Record card at home, the film button in a public scene. An auto-arm block here
+       used to switch the recorder on for EVERY masturbation the moment a camera was owned, which is
+       most of what "it records things it shouldn't" was. The auto_record key still exists for mods
+       that run their own visible consent surface (see the modders guide), but the base game no longer
+       reads it. -->
+
+  (display:_around)
+
+  <!-- The offer itself lives in `x-fans fake orgasm offer` because it has TWO entry points now - see the
+       header of that passage. This site covers the flavoured fails ("fail breeder", "fail exhib") plus the
+       public and beach routes, all of which do reach this passage. Plain "fail" is listed for safety only;
+       on the bedroom route it can never arrive here, which is the whole reason the second entry exists. -->
+  (if:(a:"fail","fail breeder","fail exhib") contains $result)[(display:"x-fans fake orgasm offer")]
+}
+
+
+:: masturbation setup [around]
+{
+  <!-- A MODDED PLAYER CHARACTER WITH NO SOLO SCENE OF HER OWN STILL GETS ONE.
+       The base opens this passage with (display:"masturbation setup " + $character's "id") and has a
+       variant for each of its own ten characters. A player-character mod is expected to ship one too, and
+       the well-behaved ones do - the Library Girl provides "masturbation setup librarygirl" and works
+       perfectly. One that does not gets a red error printed into the scene, and because the base then
+       runs (set:$img to "scenes/" + $img + ".mp4") over whatever $img still held from the last scene, it
+       ends up with a doubled path like "scenes/scenes/.../masturbate 4.mp4.mp4". Reproduced: the display
+       error, then a backdrop that cannot resolve.
+
+       That is a base gap rather than an X-Fans one, but the fallout lands here: the quicktime backdrop is
+       the clip the recorder banks, so a broken $img is a recording with no usable footage. Falling back to
+       the generic solo footage the base already ships costs nothing and keeps such a character playable.
+
+       Existence is tested with (passages:) rather than (passage:), which throws on a name that does not
+       exist and so cannot be used to ask whether it does. -->
+  (if:(passages: where its name is ("masturbation setup " + $character's "id"))'s length > 0)[
+    (display:_around)
+  ](else:)[
+    <!-- Mirrors the base passage: set the logical name, let the same "scenes/" + name + ".mp4" wrap run,
+         then build the quicktime call it would have built. Re-sync if the base's own setup changes. -->
+    (portrait:"sex")
+    (set:$img to (twirl:"generic/masturbate/light 1","generic/masturbate/light 2"))
+    (set:$img to "scenes/" + $img + ".mp4")
+    (set:$quicktime_params to (dm:
+      "difficulty","medium",
+      "type","masturbate",
+      "skill check","female masturbation",
+      "skill check difficulty",50,
+      "victory","She liked that!",
+      "defeat","Too hard...",
+      "points to win",30,
+      "points",10,
+      "sequence",(twisted:"up","right","down","left","up","right","down","left","up","right","down","left"),
+      "quicktime timer",1,
+      "result passage","masturbation result",
+      "backdrop",$img
+    ))
+  ]
+}
+
+
+:: masturbation result [around]
+{
+  <!-- §2.5b THE SECOND ENTRY POINT, and the reason a failed recording used to produce nothing at all.
+       `masturbation result` guards its climax with `(unless:$result is "fail")`, and the ONLY things inside
+       that guard are `(display:"masturbate orgasm")` and the orgasm sound. So on a plain "fail" the base
+       game never displays `masturbate orgasm` - which is the single passage the solo capture and the
+       fake-it offer both hang off. The player pressed Record, played the scene, lost, and got silence: no
+       video, no offer, no message. Field-reported as "masturbation doesn't record anything".
+
+       Plain "fail" is what the masturbation minigame sets on every ordinary loss - losing the quicktime,
+       pressing "Skip (lose)", or missing the skill roll - so this was the common outcome, not an edge case.
+       The flavoured fails ("fail time" and friends) DO pass that guard, which is why faking has always
+       seemed to work when tested: the tested cases were the ones that reach the passage.
+
+       Only ever fires when `masturbate orgasm` did NOT run, so the two entries cannot both offer. All three
+       callers of this passage (both bedroom routes and watching porn) are quicktime RESULT passages, so a
+       fail here is the scene ending, never a mid-scene setback. The public loop uses its own
+       `public masturbation result` and is untouched.
+
+       PLACEMENT. The offer belongs between the scene image and the end-of-scene menu, and an [around] can
+       only render before or after the passage as a whole - after puts it underneath the menu, before puts
+       it above the image. So this arms a one-shot slot instead, and thin wraps on the two menus that end
+       this passage spend it on their way in. The slot is only ever set here, is cleared by whoever renders
+       it, and an unset Harlowe global reads as 0 rather than true, so it needs no initialisation and
+       cannot be true for anything else. -->
+  (if:$result is "fail")[(set:$xfans_fake_slot to true)]
+
+  (display:_around)
+
+  <!-- Backstop: if this scene ever ends through some other menu, show the offer here rather than drop it.
+       Below the menu is worse than above it; silently losing the take is worse than both. -->
+  (if:$xfans_fake_slot is true)[
+    (set:$xfans_fake_slot to false)
+    (display:"x-fans fake orgasm offer")
+  ]
+}
+
+
+:: night options [around]
+{
+  <!-- Spends the slot armed by `masturbation result [around]` so the fake-it offer renders ABOVE the night
+       menu rather than under it. Displayed from eleven places across the base game, so it does nothing at
+       all unless that scene armed the slot on its way here. -->
+  (if:$xfans_fake_slot is true)[
+    (set:$xfans_fake_slot to false)
+    (display:"x-fans fake orgasm offer")
+  ]
+  (display:_around)
+}
+
+
+:: morning masturbation finish [around]
+{
+  <!-- The morning half of the same slot. Recording a morning masturbation is reachable - the Record button
+       sets $masturbation_type from $morning_home_active - and this menu ends that route instead of the
+       night one, so leaving it out would put the offer back under the menu for morning shoots only. -->
+  (if:$xfans_fake_slot is true)[
+    (set:$xfans_fake_slot to false)
+    (display:"x-fans fake orgasm offer")
+  ]
+  (display:_around)
+}
+
+
+:: x-fans fake orgasm offer
+{
+  <!-- FAKE-IT OFFER. If a recording was armed but no climax completed it, `recording_active` is still true
+       (a real or weak orgasm would have consumed it via the orgasm_solo hook). Acting check: ~30% at acting
+       L1 up to ~90% at L10. Success -> capture at acting-driven quality + a little acting XP. Failure -> the
+       take is ruined (recording consumed, no video). The fake never clears arousal: you got the content, not
+       the release.
+
+       Shared by both entry points above rather than written twice, so the odds, the quality curve and the
+       wording cannot drift apart. Callers decide WHICH results qualify; everything else is checked here.
+       Temps are namespaced `_xff` because (display:) runs in the caller's temp scope and one of those
+       callers is a base passage. -->
+  (set:_xffcam to (cond:$current_location is "Your Bedroom", $x_fans's "camera_owned", $x_fans's "camera_owned" is true or $x_fans's "handheld_camera_owned" is true))
+  (if:$x_fans_init is true and $x_fans's "subscribers" > 0 and _xffcam is true and $x_fans's "recording_active" is true and $xfans_take_ctx is "solo")[
+    <br>
+    |xf_fake>[
+      (set:_xffchance to (round: 30 + ($xfans_skill_factor: "acting") * 60))
+      <div class='options'>(link:"Fake it for the camera (Acting Check)")[
+        (replace:?xf_fake)[
+          (if:(random:1,100) <= _xffchance)[
+            (set:$x_fans's "recording_active" to false)
+            (set:$xfans_take_ctx to "")
+            <!-- §2.5 ACTING-DRIVEN, as the spec asks. This used to hard-set raw 4 - identical to a real
+                 orgasm - so acting decided only whether you got AWAY with faking, never how good the fake
+                 was, and a barely-trained actor produced the same take as a maxed one. Now it scales from
+                 2 at acting level 1 to 4 at level 10: a novice's fake is visibly a worse performance, and
+                 even a perfect fake only ever MATCHES a genuine take, never beats one.
+                 Raw performance only - the gear ceiling and acting fill are layered at upload by the §1.1
+                 reshape, so this must not pre-apply either. -->
+            (set:_xffstars to (round: 2 + ($xfans_skill_factor: "acting") * 2))
+            (set:_xfftype to (cond:(is_male:), "Male Solo", "Female Solo"))
+            (set:_xfftitle to (cond:(is_male:), "Male ", "Female ") + "Solo Session - Day " + (text:$day))
+            ($xfans_capture: (dm:"title",_xfftitle,"quality",_xffstars,"type",_xfftype,"faked",true))
+            ($xfans_gain_skill: "acting", 6)
+            <div class='options'><mark>(either:...$xfans_fake_success) X-Fans: Scene Recorded! Quality: (print:_xffstars) stars</mark></div>
+          ](else:)[
+            (set:$x_fans's "recording_active" to false)
+            (set:$xfans_take_ctx to "")
+            <div class='options'><mark>(either:...$xfans_fake_fail)</mark></div>
+          ]
+        ]
+      ]</div>
+      <small>Your acting skill sells the performance. The better your acting, the better your odds and the better the take.</small>
+    ]
+  ]
+}
+
+
+:: proposition bj options [around]
+{
+  (display:_around)
+  <!-- §2.5 BLOWJOB RECORD OPT-IN. Athena's call: unlike masturbation, filming a blowjob is opt-in and the
+       player has to ask, added right at the unzip-options stage. Same charm-gated consent as transactional
+       sex. Shows at stage 1 (choosing how his cock comes out) and stage 2 (before "Begin"). -->
+  <!-- §2.5c A REFUSAL SILENCES THE MAN WHO GAVE IT, NOBODY ELSE.
+       This gate used to read the bare refusal flag, and nothing clears that flag when a BLOWJOB ends -
+       every sex scene clears it at its shame check, this one never did. So: ask the first man to film,
+       he says no, do it anyway, and the next man to proposition you in the same time slot has no film
+       option at all. Field-reported exactly that way. The flag only cleared when time advanced, which is
+       usually after you have already met the second man.
+       Scoping it to the refuser fixes the whole class rather than that one path: a no from one person is
+       not a no from the next, and it stops mattering whether some scene forgot to tidy up after itself.
+       Falls back to the old all-or-nothing behaviour when the refuser was never identified, so a refusal
+       recorded before this change still suppresses rather than leaking an ask he already declined. -->
+  (set:_xfbjask to true)
+  (if:$x_fans_consent_refused is true)[
+    (set:_xfbjask to false)
+    (if:$x_fans_consent_refused_id is a string)[(if:$x_fans_consent_refused_id is not "")[
+      (if:$npc is a datamap)[(if:(datanames:$npc) contains "id")[
+        (if:$x_fans_consent_refused_id is not (text:$npc's "id"))[(set:_xfbjask to true)]
+      ]]
+    ]]
+  ]
+  (if:$x_fans_init is true and $x_fans's "subscribers" > 0 and $x_fans's "recording_active" is false and _xfbjask is true and (a:1,2) contains $stage)[
+    (set:_cam to (cond:$current_location is "Your Bedroom", $x_fans's "camera_owned", $x_fans's "handheld_camera_owned"))
+    <!-- _cam already resolves the right camera for where you are (standard at home, handheld out), so it
+         is the whole condition. It used to ALSO require owning the standard camera or having auto-record
+         on, which meant a handheld-only player away from home could not take a manual opt-in unless a
+         setting about AUTOMATIC recording happened to be enabled. A setting should not gate a deliberate
+         choice. -->
+    (if:_cam is true)[
+      <br>
+      <div class='options'>(link:"Ask him to film it (Charm Check)")[
+        (set:_relKey to $npc's "id")
+        (if:$relationships does not contain _relKey)[(set:_relKey to "npc " + (text:$npc's "id"))]
+        (set:_attraction to 0)(set:_friendship to 0)
+        (if:$relationships contains _relKey)[
+          (set:_rel to $relationships's _relKey)
+          (if:(datanames:_rel) contains "attraction")[(set:_attraction to _rel's "attraction")]
+          (if:(datanames:_rel) contains "friendship")[(set:_friendship to _rel's "friendship")]
+        ]
+        <!-- CAPPED AT 12. The subtraction means a relationship only ever HELPS, and 12 is the stranger baseline. Without the cap a NEGATIVE attraction or friendship inverts it: at attraction -10 the difficulty becomes 20, and charm 10 plus a d6 tops out at 16, so the ask is arithmetically impossible and reads to the player as the check being broken. Field-reported as "the agreement chance isn't working". The floor stays at 2 so a great relationship is never a certainty. -->
+        (set:_difficulty to (max:2, (min:12, 12 - (floor:(_attraction + _friendship) / 2))))
+        (if:(get_charm:) + (random:1,6) > _difficulty)[
+          (set:$x_fans's "recording_active" to true)
+          (set:$xfans_take_ctx to "scene")
+          (display:"x-fans mark take")(display:"x-fans stamp take public")
+          <div class='options'><mark>He grins and props his phone up to film. You're recording.</mark></div>
+        ](else:)[
+          (set:$x_fans_consent_refused to true)(set: $x_fans_consent_refused_id to (cond: $npc is a datamap and (datanames:$npc) contains "id", (text:$npc's "id"), ""))
+          <div class='options'><mark style='color:red'>(either:"\"Nah, no cameras.\"","\"Not on camera, sorry.\"","\"I'm not getting filmed doing this.\"") He's not up for being recorded.</mark></div>
+        ]
+      ]</div>
+    ]
+  ]
+}
+
+
+:: proposition bj check shame [around]
+{
+  (display:_around)
+  <!-- §2.5 BLOWJOB CAPTURE. Mirrors `proposition sex check shame [around]`. Fires only if the player armed
+       recording at the unzip stage. Quality is the raw scene performance (how well the bj went = partner
+       satisfaction, 1-5); the gear ceiling and acting skill are layered on at upload by the §1.1 reshape,
+       same as every other capture. Type is the dedicated "Blowjob" content type (own tag + pool weighting). -->
+  (if:$x_fans's "recording_active" is true and $xfans_take_ctx is "scene" and $x_fans_init is true and $x_fans's "subscribers" > 0 and ($x_fans's "camera_owned" is true or $x_fans's "handheld_camera_owned" is true))[
+    (set:$x_fans's "recording_active" to false)
+    (set:$xfans_take_ctx to "")
+    (set:_sat to (get_npc_satisfaction:))
+    (set:_stars to (cond: _sat >= 10, 5, _sat >= 8, 4, _sat >= 5, 3, (random:1,2)))
+    (set:_title to "Blowjob with " + $npc's name + " - Day " + (text:$day))
+    ($xfans_capture: (dm:"title",_title,"quality",_stars,"type","Blowjob","partner_name",$npc's name))
+    <br><br>
+    <div class='options'><mark>X-Fans: Scene Recorded! Quality: (print:_stars) stars</mark></div>
+    (set:$x_fans's "guy_recordings" to it + 1)
+    <!-- NPC memory, matching the other recording hooks -->
+    (if:$x_fans_npc_mem does not contain $npc's "id")[(set:$x_fans_npc_mem's ($npc's "id") to 0)]
+    (set:$x_fans_npc_mem's ($npc's "id") to it + 1)
+  ]
+  (set:$x_fans's "recording_active" to false)
+  (set:$xfans_take_ctx to "")
+  <!-- The tidy-up every sex scene already did at its own shame check and this one did not, which is how a
+       refusal here outlived its scene in the first place. Redundant now that the gate is scoped per person,
+       and kept anyway: the flag should not survive the scene it was set in whoever reads it next. -->
+  (set:$x_fans_consent_refused to false)
+  (set:$x_fans_consent_refused_id to "")
+}
+
+
+:: x-fans public solo film button
+{
+  <!-- §2.5/route 4b: PUBLIC SOLO FILMS BY BUTTON, never automatically. Shared by the two entry wraps
+       below. Handheld only - these scenes are outside the house by definition, and the solo capture
+       (x-fans solo recording check) accepts the handheld anywhere that is not the bedroom. Renders
+       nothing without an account, subscribers, or the camera. Arms the "solo" context so ONLY the solo
+       capture can consume this recording, and marks the take so footage starts at the button press. -->
+  (if:$x_fans_init is true and $x_fans is a datamap)[
+    (if:$x_fans's "subscribers" > 0 and $x_fans's "handheld_camera_owned" is true)[
+      (if:$x_fans's "recording_active" is true)[
+        <div class='options'><mark>🎥 Handheld out. Recording for X-Fans...</mark></div>
+      ](else:)[
+        <div class='options'>(link:"🎥 Film this for X-Fans (handheld)")[
+          (set:$x_fans's "recording_active" to true)
+          (set:$xfans_take_ctx to "solo")
+          (display:"x-fans mark take")(set:$xfans_take_public to true)
+          <mark>🎥 Handheld out. Recording for X-Fans...</mark>
+        ]</div>
+      ]
+    ]
+  ]
+}
+
+
+:: public masturbation initialize [around]
+{
+  <!-- §2.5/route 4b: the exhibitionism flow (mall / bar / gym / beach room / office / club). Wrapped at
+       the scene INITIALIZE, which renders exactly once per scene, rather than at "public masturbation
+       strip" - that passage re-displays itself after every Strip click and would stack a fresh button
+       each time. The button stays available below the scene, so the player can also start filming
+       mid-scene; the take mark means the video only contains what happened after they pressed it. -->
+  (display:_around)
+  (display:"x-fans public solo film button")
+}
+
+
+:: beach masturbate [around]
+{
+  <!-- §2.5/route 4b: the outdoor flow (beach / waterfall / trail). Renders once; the film button must be
+       pressed before "Masturbate" hands off to the quicktime. -->
+  (display:_around)
+  (display:"x-fans public solo film button")
+}

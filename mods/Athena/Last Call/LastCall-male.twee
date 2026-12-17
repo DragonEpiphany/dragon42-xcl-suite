@@ -1,0 +1,343 @@
+:: xclo male good beat
+{
+    (if:(npc:"gender") is "female")[
+        (set:$her_name to (npc:"name"))
+        (if:$xclo_mix_state is "perfect")[
+            (twirl:
+                "She stays at the bar afterwards instead of taking it back to her table, which is a decision, and she made it.",
+                "She turns the glass around on the counter and looks at you over the top of it.",
+                "Her friend goes back to the table. $her_name does not."
+            )
+        ](else:)[
+            (twirl:
+                "She stays where she is for a moment before she goes.",
+                "She gives you a small nod on her way back to her table."
+            )
+        ]
+    ](else:)[
+        (twirl:
+            "He goes back to whatever he was arguing about before he came over.",
+            "He puts the change in the jar without making anything of it."
+        )
+    ](nl:2)
+}
+
+
+:: xclo male good options
+{
+    (if:(npc:"gender") is "female" and $xclo_flirted_this_customer is not true)[
+        (link:"Say something to her")[
+            (set:$xclo_flirted_this_customer to true)
+            (set:_xclo_att to (safeget:$relationship,"attraction","number",0))
+            ($charm_check:"xclo male flirt result", (clamp:62 - (_xclo_att * 4), 25, 90))
+        ]
+    ]
+}
+
+
+:: xclo male flirt result
+{
+    (set:$npc_select to (npc:"id"))
+    (set:$her_name to (npc:"name"))
+    (if:$result is "pass")[
+        (twirl:
+            "You tell her the drink is on the house if she can pronounce it, and she cannot, and she pays anyway and stays another twenty minutes.",
+            "You say something about the state of the club's robot barman, and she laughs properly, the loud kind that turns two heads down the bar.",
+            "You ask what she does that means she is out on a Tuesday, and she tells you, and then asks what you did before you were doing this."
+        )(nl:2)
+        (set:$gain_attraction to 2)
+        (set:$gain_friendship to 1)
+        (display:"change relationship")
+        (if:(safeget:$xclo_shift,"kind","string","") is "generated girl")[
+            <!-- A stranger has nothing to give you but the rest of her round. -->
+            (set:$xclo_tip_add to 4)
+            (display:"xclo tip")
+            ($notification_still:"She leaves the change.")
+        ](else:)[
+            (display:"xclo male number check")
+        ]
+    ](else:)[
+        (twirl:
+            "You say the thing, and it lands about a foot to the left of where you meant it to.",
+            "You go for the line and the timing is wrong, because somebody two along wants serving and you look at them instead.",
+            "She has heard it. You can tell she has heard it from somebody standing exactly where you are standing."
+        )(nl:2)
+        (set:$gain_attraction to -1)
+        (display:"change relationship")
+    ]
+}
+
+
+:: xclo male number check
+{
+    <!-- Two drinks she liked and a conversation she wanted to be in. -->
+    <!-- Only a named regular. A generated woman is gone at closing and cannot
+         be persisted without turning every stranger you ever served into a
+         permanent fixture of the bar. -->
+    (set:_xclo_named to (safeget:$xclo_shift,"kind","string","") is "girl")
+    (set:_xclo_id to (npc:"id"))
+    (set:_xclo_att to (safeget:$relationship,"attraction","number",0))
+    <!-- Read this woman's own tally rather than the transient one the last
+         serve left lying about, or chatting someone up across the bar would
+         cash in drinks you made perfectly for somebody else. -->
+    (set:_xclo_seen to (safeget:$xclo_shift,"impressed","datamap",(dm:)))
+    (set:_xclo_impressions to (cond:
+        (datatype:_xclo_seen) is datamap and _xclo_seen contains _xclo_id, _xclo_seen's _xclo_id,
+        0
+    ))
+    (if:_xclo_named and _xclo_impressions >= 2 and _xclo_att >= 3 and not ((npc:"events") contains "got number"))[
+        (twirl:
+            "She writes it on the back of a card that came with somebody else's drink and puts it under the till side of the counter, where only you will find it.",
+            "She holds her hand out for your phone, and does not explain why, and types it in.",
+            "She says you should text her when you are not standing behind three feet of mahogany."
+        )(nl:2)
+        (set:$npc's "familiarity male" to 1)
+        (npc_append:"events","got number")
+        (set:$events to $events + (a:"got number"))
+        ($passage_tags:"girl_number")
+        (set:$xclo_shift's "numbers" to (safeget:$xclo_shift,"numbers","array",(a:)) + (a:_xclo_id))
+        (set:$xclo_shift's "leaving with" to _xclo_id)
+        (set:$xclo's "numbers" to (safeget:$xclo,"numbers","array",(a:)) + (a:_xclo_id))
+        (achievement:"xclo_got_number")
+        ($passage_tags:"xclo_number")
+        **You got her number.**(nl:2)
+        She adds that she is not going anywhere until you finish, which you decide not to read anything into and then read something into.
+    ]
+}
+
+
+:: xclo male room chat
+{
+    (set:$xclo_flirted_this_customer to false)
+    (set:$her_name to (npc:"name"))
+    (set:$his_name to (npc:"name"))
+    (if:(npc:"gender") is "female")[
+        (twirl:
+            "You go down to her end with the cloth in your hand, which is the bartender's excuse for standing somewhere.",
+            "She has been nursing the same drink for a while, which at this bar is an invitation.",
+            "You lean on the counter opposite her and let her decide whether this is a conversation."
+        )(nl:2)
+        <div class='options'>
+            (link:"Talk to her")[
+                (set:_xclo_att to (safeget:$relationship,"attraction","number",0))
+                ($charm_check:"xclo male flirt result", (clamp:58 - (_xclo_att * 4), 25, 90))
+            ]
+            (link:"Back to the bar")[(cs:"xclo shift hub")]
+        </div>
+    ](else:)[
+        (if:(npc:"id") is "bruce")[
+            (twirl:
+                "Bruce tells you about a car you have not asked about, and then about a woman, in that order and with the same tone.",
+                "Bruce wants to know what $xclo_keep is paying you, and does not believe the answer, and says so."
+            )
+        ](else-if:(npc:"id") is "dredd")[
+            (twirl:
+                "Dredd asks how long you are on for tonight. He does not say why he wants to know.",
+                "Dredd says the cocktails are a good idea, which from him sounds less like a compliment than an assessment."
+            )
+        ](else:)[
+            (twirl:
+                "He talks at you for a while about the traffic on the coast road.",
+                "He asks whether you get to drink on shift, and looks disappointed by the answer."
+            )
+        ](nl:2)
+        (set:$npc_select to (npc:"id"))
+        (set:$gain_friendship to 1)
+        (display:"change relationship")
+        <div class='options'>
+            (link:"Back to the bar")[(cs:"xclo shift hub")]
+        </div>
+    ]
+}
+
+
+:: xclo taste is spiked
+{
+    <!-- Whether the drink he pushes back at you has anything in it. Every
+         guard here is the player's own setting, not a mod invention: the
+         Non-con toggle turns the spike off entirely and leaves the taste-test
+         as a competence beat, and the base once-a-day limit still applies.
+         Written as one nested condition rather than a series of early exits,
+         because (stop:) does not actually stop passage flow and everything
+         after it would still run. -->
+    (set:$xclo_taste_spiked to false)
+    (if:$drugging is not "Non-con: Disabled")[
+        (unless:$today_events contains "spiked")[
+            (if:(is_male:))[
+                <!-- Named and generated men alike will try it on. Dredd is the
+                     exception: everything downstream of his spike is BLACKED's
+                     content, so without that mod he pushes the drink back and
+                     nothing has been put in it. -->
+                (set:_xclo_chance to (cond:
+                    (npc:"id") is "bruce", 50,
+                    (npc:"id") is "dredd", (cond:(exists:"blacked compatibility"), 45, 0),
+                    30
+                ))
+                (if:(twist:1,100) <= _xclo_chance)[
+                    (set:$xclo_taste_spiked to true)
+                ]
+            ]
+        ]
+    ]
+}
+
+
+:: xclo male failure
+{
+    (set:$xclo_taste_refused to false)
+    (display:"xclo taste is spiked")
+    (set:$his_name to (npc:"name"))
+    (if:(npc:"id") is "bruce")[
+        "I'm not drinking that," Bruce says, and pushes it back across the counter until it is in front of you. "You drink it. Go on. Tell me that's right."
+    ](else-if:(npc:"id") is "dredd")[
+        Dredd looks at the glass for long enough that the two men beside him find somewhere else to be.(nl:2)
+        "You taste it," he says.
+    ](else:)[
+        $his_name pushes it back at you.(nl:2)
+        "Nah. You try it," he says. "If it's fine, I'll drink it."
+    ](nl:2)
+    You look at the glass. There is a version of this where you just say no.
+    ($passage_tags:"xclo_taste_test")
+    (set:$xclo_taste_looked to false)
+    []<xclo_taste_verdict|
+    <div class='options'>[(display:"xclo taste options")]<xclo_taste_opts|</div>
+}
+
+
+:: xclo taste options
+{
+    <!-- Rebuilt after an inspection so the choices are not offered twice, and
+         so the check cannot be rolled over and over until it passes. The
+         verdict prints into its own hook above this one, which is why
+         replacing this block does not delete it. -->
+    (if:$xclo_taste_looked is not true)[
+        (link:"Look at it properly first")[
+            (set:$xclo_taste_looked to true)
+            ($intellect_check:"xclo taste inspect result", (clamp:55 + (10 * (safeget:$character,"alcohol status","number",0)), 25, 95))
+        ]
+    ]
+    (link:"Drink it")[(cs:"xclo taste drink")]
+    (link:"Refuse")[(cs:"xclo taste refuse")]
+}
+
+
+:: xclo taste inspect result
+{
+    (replace:?xclo_taste_verdict)[{
+        (nl:2)
+        (if:$result is "pass")[
+            (if:$xclo_taste_spiked)[
+                (twirl:
+                    "You tilt the glass under the bar light and there is a fine grain still turning over near the bottom, the way sugar does not.",
+                    "The surface has a film on it that should not be there in a drink you built ninety seconds ago."
+                )(nl:2)
+                **There is something in it.**
+            ](else:)[
+                (twirl:
+                    "You hold it up. It is a badly built cocktail and that is the entire extent of what is wrong with it.",
+                    "You give it a proper look. Wrong order, right ingredients, nothing else."
+                )(nl:2)
+                **It is only a bad drink.**
+            ]
+        ](else:)[
+            (twirl:
+                "You look at it. It is a glass with liquid in it and you are being watched by a man who is enjoying that.",
+                "You look, and there is nothing to see, and there was never going to be time to be sure."
+            )(nl:2)
+            **You cannot tell.**
+        ]
+    }]
+    (replace:?xclo_taste_opts)[(display:"xclo taste options")]
+}
+
+
+:: xclo taste refuse
+{
+    (display:"xclo screen npc")
+    {
+            (set:$xclo_taste_refused to true)
+            You put the glass in the sink without drinking any of it.(nl:2)
+            (if:(npc:"id") is "bruce")[
+                "Suit yourself," Bruce says, and takes his money back off the counter, and takes his time doing it.
+            ](else-if:(npc:"id") is "dredd")[
+                Dredd nods once, as though you have told him something useful about yourself, and pays for a beer instead.
+            ](else:)[
+                He calls you something under his breath and goes to the other end of the bar where $xclo_keep is.
+            ](nl:2)
+            No tip. You are fairly sure that was the right call anyway.
+            (set:$npc_select to (npc:"id"))
+            (set:$gain_respect to -1)
+            (display:"change relationship")
+            <div class='options'>
+                (link:"Back to the bar")[(cs:"xclo shift hub")]
+            </div>
+    }
+}
+
+
+:: xclo taste drink
+{
+    (display:"xclo screen npc")
+}
+<!-- Deliberately outside the collapsing block above. The spiked branch hands
+     off to the base transformation description, which lays itself out in
+     paragraphs, and a collapsing block flattens the whole thing into one
+     run-on block of text. -->
+(if:$xclo_taste_spiked)[(display:"xclo taste spiked outcome")](else:)[(display:"xclo taste clean outcome")]
+
+
+:: xclo taste clean outcome
+{
+    You drink about a third of it standing up, and it is exactly what you thought it was, which is a (print:(xclo_drink_name:(safeget:$xclo_shift,"drink","string",""))) built by somebody who was in a hurry.(nl:2)
+    (if:(npc:"id") is "bruce")[
+        "See?" Bruce says, delighted with himself. "Now make me a proper one."
+    ](else-if:(npc:"id") is "dredd")[
+        "Then make it again," Dredd says, "properly," and goes back to waiting.
+    ](else:)[
+        He shrugs. "Alright. Do it again and I'll pay for it."
+    ](nl:2)
+    You get a clean glass.
+    <div class='options'>
+        (link:"Build it again")[
+            (set:$xclo_mix_drink to (safeget:$xclo_shift,"drink","string",""))
+            (set:$xclo_mix_context to "shift")
+            (set:$xclo_mix_result_passage to "xclo serve resolve")
+            (cs:"xclo mix setup")
+        ]
+    </div>
+}
+
+
+:: xclo taste spiked outcome
+You drink about a third of it standing up. It goes down like a badly built cocktail and then, three seconds later, it does not.(nl:2)(if:(npc:"id") is "bruce")[Bruce is not looking at the glass. He is looking at your face, waiting for the exact moment.](else-if:(npc:"id") is "dredd")[Dredd does not move at all, which is how you know.](else:)[He has both hands flat on the counter and he has stopped pretending to be annoyed about the drink.](nl:2){
+(set:$xclo_shift's "spiked" to true)
+<!-- Where the night stood when it happened, so finishing the shift after it
+     can be told apart from being spiked on the last drink. -->
+(set:$xclo_shift's "served at spike" to (safeget:$xclo_shift,"served","number",0))
+(set:$xclo's "spiked on shift" to (safeget:$xclo,"spiked on shift","number",0) + 1)
+(set:$today_events to it + (a:"spiked"))
+(set:$spike_context to "bar")
+(set:$spike_motive to (cond:(npc:"id") is "bruce", "humiliate", (npc:"id") is "dredd", "control", "lust"))
+(display:"dynamic spike pressure hit")
+(display:"dynamic spike select pill")
+(set:$take_card_disabled to "xclo spiked aftermath")
+}($passage_tags:"xclo_spiked")(display:"spike transform")
+
+
+:: xclo spiked aftermath
+{
+    (remember:"spike",10,"none","none","bar")
+    (nl:2)
+    $xclo_keep is at the other end of the bar with $xclo_keep_his back to you and four people waiting, and $xclo_keep_he does not turn round.(nl:2)
+    (if:(npc:"id") is "bruce")[
+        "Well," Bruce says, taking his time about looking at you. "That's a much better bartender."
+    ](else-if:(npc:"id") is "dredd")[
+        "Apron still fits," Dredd says.
+    ](else:)[
+        "You should keep the apron on," he says. "It works."
+    ](nl:2)
+    (display:"spike reluctance")
+    <div class='options'>
+        (link:"Next")[(cs:"xclo escalation offer")]
+    </div>
+}

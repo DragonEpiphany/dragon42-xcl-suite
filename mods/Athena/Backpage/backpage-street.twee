@@ -1,0 +1,184 @@
+:: backpage street notes
+{
+<!-- ═══════════════ DOWNTOWN — "word on the street" + the plaza girls ═══════════════
+     Two linked systems that give the night texture:
+     1. A rumor/opportunity rolled ONCE per night ($backpage's "street_word", gated by "street_day").
+        A teaser shows on the Downtown strip; the full version comes from the girls at the plaza.
+     2. The plaza girls: recurring named faces (Mona/Star/Dee/Lola) you can catch up with, hear the
+        word from, and hang out with to build standing ("girls_standing"), with a once-nightly perk.
+     Text branches are raw (not macro strings) so the dialogue quotes need no escaping. -->
+}
+
+<!-- Defensive: older saves (or a hot-swapped build where the [initialize] migration didn't re-fire)
+     predate these keys. Make sure they exist before any read, so we never hit a missing-data-name error. -->
+:: backpage street ensure
+{
+  (if:$backpage is a datamap)[
+    (unless:(datanames:$backpage) contains "street_day")[(set:$backpage's "street_day" to -1)]
+    (unless:(datanames:$backpage) contains "street_word")[(set:$backpage's "street_word" to 1)]
+    (unless:(datanames:$backpage) contains "girls_standing")[(set:$backpage's "girls_standing" to 0)]
+    (unless:(datanames:$backpage) contains "girls_hung_day")[(set:$backpage's "girls_hung_day" to -1)]
+    (unless:(datanames:$backpage) contains "girls_present")[(set:$backpage's "girls_present" to (a:))]
+    (unless:(datanames:$backpage) contains "girls_present_day")[(set:$backpage's "girls_present_day" to -1)]
+  ]
+}
+
+<!-- Roll tonight's word once per day. 12 entries: 1-4 opportunity, 5-7 heat, 8-9 danger, 10-12 gossip. -->
+:: backpage roll street word
+{
+  (display:"backpage street ensure")
+  (if:$backpage's "street_day" is not $day)[
+    (set:$backpage's "street_day" to $day)
+    (set:$backpage's "street_word" to (twist:1,12))
+  ]
+}
+
+<!-- Short teaser for the Downtown strip. -->
+:: backpage street word teaser
+{
+  (set:_bpv_wi to $backpage's "street_word")
+  (if:_bpv_wi is 1)[a whale's checked into the Monarch, throwing money around.]
+  (if:_bpv_wi is 2)[a bachelor party has the Bottom Dollar heaving tonight.]
+  (if:_bpv_wi is 3)[there's a conference in town, the Aviary's full of lonely suits.]
+  (if:_bpv_wi is 4)[someone rich is holding court at Belvedere.]
+  (if:_bpv_wi is 5)[cops are working Fifth Street hard tonight.]
+  (if:_bpv_wi is 6)[vice swept the Starlite an hour ago.]
+  (if:_bpv_wi is 7)[there's a plainclothes making the rounds.]
+  (if:_bpv_wi is 8)[the girls are passing word about a bad john.]
+  (if:_bpv_wi is 9)[someone got hurt down the alley last night.]
+  (if:_bpv_wi is 10)[one of the girls finally saved enough to get out.]
+  (if:_bpv_wi is 11)[Raven's got a set at The Roost this weekend.]
+  (if:_bpv_wi is 12)[it's a slow one. Even the neon looks tired.]
+}
+
+<!-- The full version, as the girls tell it. -->
+:: backpage street word full
+{
+  (set:_bpv_wi to $backpage's "street_word")
+  (if:_bpv_wi is 1)["There's a proper whale checked into the Monarch," Mona says. "Old money, lonely, tipping like it's going out of fashion. Get yourself up to the Aviary, that's where he's drinking."]
+  (if:_bpv_wi is 2)["Bachelor party tore into the Bottom Dollar an hour ago," Star grins. "Rowdy as hell, but their wallets are wide open. Easy money if you don't mind a few wandering hands."]
+  (if:_bpv_wi is 3)["Some tech conference booked out half the Aviary," Lola says, examining her nails. "Expense accounts and wedding rings tucked in their pockets. Go be someone's business trip."]
+  (if:_bpv_wi is 4)["A regular of mine's throwing himself a birthday at Belvedere," Mona says. "Champagne everywhere. He likes company that knows which fork to use, so mind your manners and he tips like a king."]
+  (if:_bpv_wi is 5)["Stay off Fifth tonight," Dee says flatly. "Vice has been parked there since sundown, picking girls off one at a time. It's not worth it, work somewhere else."]
+  (if:_bpv_wi is 6)["They swept the Starlite an hour ago," Dee mutters. "Cuffed two of ours. Lie low, keep it quiet, and screen everyone twice before you get in a car."]
+  (if:_bpv_wi is 7)["Watch yourself out there," Dee says, eyes on the street. "There's a plainclothes working the strip. Clean shoes, nervous hands, offers you too much too fast. You know the type."]
+  (if:_bpv_wi is 8)["Grey sedan, does a lot of sweet talking," Dee says. "Roughed up one of the new girls by the alley last night. If he pulls up on you, walk away. Pass it on."]
+  (if:_bpv_wi is 9)["One of ours ended up in the ER," Mona says quietly. "Went off alone with a stranger. So nobody goes anywhere on their own tonight, understand? We watch each other's backs down here."]
+  (if:_bpv_wi is 10)["You hear about Reyna?" Star's practically bouncing. "Saved up, packed her bags, gone. Actually got out. Doesn't happen often down here. Makes you think it's possible, huh?"]
+  (if:_bpv_wi is 11)["Raven's got a set at The Roost this weekend," Lola says. "Whole strip'll empty out to see her. Girl went from working corners to headlining. You've got to respect that."]
+  (if:_bpv_wi is 12)["Dead night," Mona sighs, lighting a cigarette. "Sometimes they're just like this. Sit with us a while, save your feet. The desperate ones always crawl out eventually."]
+}
+
+<!-- Category + which venue's hot (for the tip). Sets _word_cat / _word_hot in the caller. -->
+:: backpage street word meta
+{
+  (set:_bpv_wi to $backpage's "street_word")
+  (set:_bpv_word_cat to (cond:
+    _bpv_wi <= 4, "opportunity",
+    _bpv_wi <= 7, "heat",
+    _bpv_wi <= 9, "danger",
+    "gossip"))
+  (set:_bpv_word_hot to (cond:
+    _bpv_wi is 1, "the Monarch and the Aviary above it",
+    _bpv_wi is 2, "the Bottom Dollar",
+    _bpv_wi is 3, "the Aviary",
+    _bpv_wi is 4, "Belvedere",
+    ""))
+}
+
+<!-- Roll which recurring girls are at the fountain tonight (2 or 3 of the four). -->
+:: backpage roll plaza girls
+{
+  (display:"backpage street ensure")
+  (if:$backpage's "girls_present_day" is not $day)[
+    (set:$backpage's "girls_present_day" to $day)
+    (set:_bpv_pool to (twisted: ...(a:"Mona","Star","Dee","Lola")))
+    (set:$backpage's "girls_present" to (subarray:_bpv_pool, 1, (either:2,3)))
+  ]
+}
+
+<!-- ─────────────────── The plaza girls hub ─────────────────── -->
+:: backpage plaza girls
+{
+  <!-- Female-only: the fountain crowd is the working girls' own. A man gets the cold shoulder. -->
+  (if:not (bp_dosed:))[(set:$bp_gate_kind to "girls")(set:$bp_gate_back to "backpage plaza")(gt:"bp female gate")]
+  (set:$current_location to "Aphrodite Plaza")
+  (display:"bp ambience outdoor")
+  (display:"backpage roll street word")
+  (display:"backpage roll plaza girls")
+  (screen:"location and time", [{
+    [(pic:"places/downtown/aphrodite_plaza/plaza_night.jpg")]<image|
+    [
+      <!-- Build names + read standing from globals INSIDE the hook: temps set before the screen after a
+           (display:) don't survive into the screen's hooks (scope pollution). -->
+      (set:_bpv_names to "")(for:each _g, ...$backpage's "girls_present")[(set:_bpv_names to _bpv_names + (cond:_bpv_names is "", "", ", ") + _g)]
+      <h3>The girls</h3>
+      <small>(print:_bpv_names) are gathered by the fountain, passing a cigarette and keeping half an eye on the street.</small>(nl:2)
+      (if:$backpage's "girls_standing" >= 60)["There she is." One of them waves you over without hesitation. You're one of them now.]
+      (else-if:$backpage's "girls_standing" >= 25)[They shuffle along the fountain's edge to make room. You're becoming a familiar face down here.]
+      (else:)[The girls glance up as you approach, sizing you up. You're still a new face to them.]
+    ]<text|
+    [<div class='options'>
+      (link:"Hear what's going around 🗞️")[(cs:"backpage plaza girls word")]
+      (link:"Hang out for a while 🚬")[(cs:"backpage plaza girls hang")]
+      (link:"Back to the plaza")[(cs:"backpage plaza")]
+    </div>]<options|
+  }])
+}
+
+:: backpage plaza girls word
+{
+  (set:$current_location to "Aphrodite Plaza")
+  (display:"backpage roll street word")
+  (screen:"location and time", [{
+    [(pic:"places/downtown/aphrodite_plaza/plaza_night.jpg")]<image|
+    [
+      <h3>Word on the street</h3>
+      (display:"backpage street word full")(nl:2)
+      <!-- Compute category/hot inline from the global index (avoids temps that don't survive the screen). -->
+      (set:_bpv_wi to $backpage's "street_word")
+      (set:_bpv_hot to (cond:_bpv_wi is 1, "the Monarch and the Aviary above it", _bpv_wi is 2, "the Bottom Dollar", _bpv_wi is 3, "the Aviary", _bpv_wi is 4, "Belvedere", ""))
+      (set:_bpv_cat to (cond:_bpv_wi <= 4, "opportunity", _bpv_wi <= 7, "heat", _bpv_wi <= 9, "danger", "gossip"))
+      (if:_bpv_hot is not "")[<small>If you're working tonight, (print:_bpv_hot) is where the money is.</small>(nl:2)]
+      <!-- At decent standing, the girls actively look out for you on the rough nights. -->
+      (if:$backpage's "girls_standing" >= 40 and (_bpv_cat is "heat" or _bpv_cat is "danger"))[<small>(print:(either:"Dee catches your sleeve as you turn to go. \"Stay sharp tonight, yeah? We'll keep an eye out for you.\"","\"Anything looks wrong, you come straight back here,\" Mona says. \"We've got you.\""))</small>(nl:2)]
+      <small><i>(print:(either:
+        "\"Same old, same old,\" one of them shrugs. \"Feet hurt, rent's due, men are men.\"",
+        "One of the girls shows you a new pair of shoes she's proud of. Little wins.",
+        "They trade notes on which regulars tip and which ones are all talk.",
+        "\"You're getting a name for yourself out here,\" someone tells you. It's hard to say if it's a compliment.",
+        "Someone's phone buzzes. A quick glance, a small smile, tucked away again."
+      ))</i></small>
+    ]<text|
+    [<div class='options'>(link:"Back")[(cs:"backpage plaza girls")]</div>]<options|
+  }])
+}
+
+:: backpage plaza girls hang
+{
+  (set:$current_location to "Aphrodite Plaza")
+  (display:"backpage street ensure")
+  (screen:"location and time", [{
+    [(pic:"places/downtown/aphrodite_plaza/plaza_night.jpg")]<image|
+    [
+      <!-- Mutations + outcome all INSIDE the hook so the flavour reads the right temps (pre-screen temps
+           don't survive into the screen's hooks). Day-gated so standing/perk only pay out once a night. -->
+      (set:_bpv_first to $backpage's "girls_hung_day" is not $day)
+      (if:_bpv_first)[(set:$backpage's "girls_hung_day" to $day)(set:$backpage's "girls_standing" to (min:100, $backpage's "girls_standing" + 10))(set:_bpv_perk to (twist:1,3))](else:)[(set:_bpv_perk to 0)]
+      (if:_bpv_perk is 1)[(set:$backpage's "condoms" to $backpage's "condoms" + 3)]
+      (if:_bpv_perk is 2)[(set:_bpv_split to (twist:20,45))($gain_money: _bpv_split)]
+      <h3>A while with the girls</h3>
+      (print:(either:
+        "You perch on the fountain's edge and let the night wash over you. Someone tells a story about a client so ridiculous you're all wheezing before the end of it.",
+        "You share a cigarette and swap horror stories and small triumphs. For a little while it doesn't feel like work, it feels like people.",
+        "The talk drifts from bad clients to good shoes to whose landlord is the worst. Ordinary things. It helps, more than you'd expect.",
+        "One of the girls does an impression of a regular's terrible pickup line and the whole group loses it. Aphrodite's fountain gurgles on, unbothered."
+      ))(nl:2)
+      (if:_bpv_first)[<small>The girls warm to you a little. <i>(Standing with the girls went up.)</i></small>](else:)[<small>You've already spent time with them tonight, but it's good to sit a while longer.</small>]
+      (if:_bpv_perk is 1)[(nl:1)Mona presses a little strip of condoms into your hand. "Never run dry, love. Rule one."]
+      (if:_bpv_perk is 2)[(nl:1)"Here, you're owed a cut of that." One of the girls peels off a few notes from a generous client you all half-shared. <small>(You pocket the split.)</small>]
+      (display:"refresh stats")
+    ]<text|
+    [<div class='options'>(link:"Back")[(cs:"backpage plaza girls")]</div>]<options|
+  }])
+}

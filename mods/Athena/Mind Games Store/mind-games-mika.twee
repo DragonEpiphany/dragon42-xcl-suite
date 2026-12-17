@@ -1,0 +1,367 @@
+<!-- Mika Tanaka, the shop assistant. She was already in the mod as an unnamed body carrying boxes
+     in "mindgames greeting"; this gives her a name, a face and a counter to stand behind.
+
+     Deliberately NOT registered into $npcs or $relationships: the bar builds its patron list from
+     (datanames:$npcs) minus the exclusion array, so a mod NPC parked there turns up at the Broken
+     Drum with none of her media unless she is also excluded. She is a shop character, so she keeps
+     her own state and her own affinity number. That is also the migration point if she is ever made
+     dateable.
+
+     House style note for anyone editing the prose: quote marks around dialogue are literal text in
+     the passage body, and the (twirl:) strings inside them carry no double quotes of their own.
+     That is base's own pattern and it avoids escaping entirely. -->
+:: mika ensure
+{
+  (unless:$mg_mika is a datamap)[
+    (set:$mg_mika to (dm:
+      "met",false,
+      "affinity",0,
+      "pick",""
+    ))
+  ]
+  <!-- Keys added after the first release backfill here, one guard each, so a resumed save is never
+       missing one: [init_new] is only dispatched from the save screen's load path. -->
+  (unless:(datanames:$mg_mika) contains "pick day")[(set:$mg_mika's "pick day" to -99)]
+  (unless:(datanames:$mg_mika) contains "pick bought")[(set:$mg_mika's "pick bought" to false)]
+  (unless:(datanames:$mg_mika) contains "topics")[(set:$mg_mika's "topics" to (a:))]
+  (unless:(datanames:$mg_mika) contains "joystick")[(set:$mg_mika's "joystick" to "none")]
+  (unless:(datanames:$mg_mika) contains "achieved")[(set:$mg_mika's "achieved" to false)]
+  (unless:$mg_mika_mood is a string)[(set:$mg_mika_mood to "auto")]
+  (unless:$mg_mika_next is a string)[(set:$mg_mika_next to "mika talk")]
+  (unless:$mg_mika_sold_pick is a boolean)[(set:$mg_mika_sold_pick to false)]
+}
+
+
+<!-- Affinity, clamped to -10..20. Everything that moves her goes through here so the range stays
+     honest and there is one place to retune. Reads the caller's _mg_gain: a (display:)ed passage
+     shares the caller's temp scope, so no global is needed for the delta. -->
+:: mika affinity
+{
+  (set:$mg_mika's "affinity" to (max:-10,(min:20,$mg_mika's "affinity" + _mg_gain)))
+  (display:"mika affinity check")
+}
+
+
+<!-- Loads her into the shared $npc slot with the portrait her mood calls for. $mg_mika_mood lets a
+     scene force one for a single render; anything else falls through to the affinity bands. -->
+:: mika portrait
+{
+  (set:_mg_face to "normal")
+  (if:$mg_mika_mood is "auto")[
+    (if:$mg_mika's "affinity" >= 6)[(set:_mg_face to "happy")]
+    (if:$mg_mika's "affinity" <= -3)[(set:_mg_face to "unhappy")]
+  ](else:)[
+    (set:_mg_face to $mg_mika_mood)
+  ]
+  (set:$npc to (dm:
+    "name",(cond:$mg_mika's "met","Mika","Shop Assistant"),
+    "img","img/mindgames/npc/mika/portrait_" + _mg_face + ".jpg"
+  ))
+  (set:$mg_mika_mood to "auto")
+  <!-- Sets $npc and nothing else. It used to call "npc screen update location" itself, which does
+       (replace:?right_screen) - fine under the old hand-built layout that declared that hook, and a
+       silent no-op under (screen:), which is why Mika's portrait disappeared from the shop. The
+       screen below now names that passage as its refresh, which is how base drives every other
+       NPC-bearing screen. -->
+}
+
+
+<!-- Her screen. Built once; every beat re-enters through "mika goto" so the portrait and the sidebar
+     are rebuilt with the current mood rather than going stale mid-conversation. -->
+<!-- Through (screen:), like the rest of the shop. The hand-built panes this replaced also left
+     the top_right one EMPTY, so standing at Mika's counter dropped the day, the clock and the
+     location from the sidebar entirely. -->
+:: mika screen
+{
+  (set:$current_location to "Mind Games")
+  (set:$current_location_icon to "mindgames/shopicon.png")
+  (display:"mika portrait")
+  (screen:"npc screen update location", [{
+    (display:"mindgames banner")
+    (display:$mg_mika_next)
+  }])
+}
+
+
+:: mika goto
+{
+  (cs:"mika screen")
+}
+
+
+:: mika talk
+{
+  (display:"mika ensure")
+  (display:"mika staff pick roll")
+  (if:$mg_mika's "met" is false)[
+    (display:"mika first meeting")
+  ](else:)[
+    (display:"mika talk hub")
+  ]
+}
+
+
+:: mika first meeting
+{
+  (set:$mg_mika's "met" to true)
+  She is halfway up a stepladder with an armful of boxes when she notices you looking, and comes down the last two rungs in one go.(nl:2)
+  "Hey. Sorry, I am restocking." She blows a strand of blue hair out of her face and shifts the boxes onto one hip. "Do you need something, or are you browsing? Browsing is fine. Browsing is most of my day."(nl:2)
+  There is a name badge pinned crookedly to her jacket, somewhere under a constellation of enamel pins. It says MIKA, and underneath, in smaller letters that someone has clearly added by hand, it says ASK ME ABOUT ANYTHING.(nl:2)
+  "That part is a joke," she says, following your eyes. "My manager did not get it either. I am Mika."
+  (nl:2)
+  (set:_mg_gain to 1)(display:"mika affinity")
+  <div class='options'>(link:"Talk to her")[(set:$mg_mika_next to "mika talk hub")(display:"mika goto")]</div>
+}
+
+
+:: mika talk hub
+{
+  (display:"mika greet")
+  (display:"mika talk options")
+}
+
+
+:: mika greet
+{
+  (if:$mg_mika's "affinity" >= 6)[
+    (twirl:
+      "She spots you before you are properly through the door and lifts a hand. There she is.",
+      "She stacks the last three boxes with her knee and turns round properly. Give her one second.",
+      "Oh good, she says, someone with taste. You decide to take that as a greeting.")
+  ](else-if:$mg_mika's "affinity" <= -3)[
+    (twirl:
+      "She sees you coming and does not stop shelving.",
+      "She makes a small noise that is most of a greeting, and carries on.",
+      "She looks up, registers that it is you, and goes back to the boxes.")
+  ](else:)[
+    (twirl:
+      "She sets down the box she is holding and pushes her hair back.",
+      "She wipes her hands on her jacket and straightens up.",
+      "She glances up from a shelf of cases.")
+  ]
+  (nl:2)
+}
+
+
+:: mika talk options
+{
+  <div class='options'>
+  (link:"Ask what you should get")[(set:$mg_mika_next to "mika staff pick")(display:"mika goto")]
+  (link:"Talk about games")[(set:$mg_mika_next to "mika chat")(display:"mika goto")]
+  (unless:$items contains "mindgames joystick")[
+    (link:"Ask what the joystick is for")[(set:$mg_mika_next to "mika joystick ask")(display:"mika goto")]
+  ]
+  (link:"Back to the shop")[(cs:"mindgames back")]
+  </div>
+}
+
+
+<!-- Her staff pick, rerolled weekly out of the live database rather than a hardcoded list, so a game
+     added by a later version, or by another mod, can be picked without touching this passage. Adult
+     stock is only eligible once the player has been through the curtain, because those three records
+     do not exist in $mg_database until then. -->
+:: mika staff pick roll
+{
+  (if:$day >= ($mg_mika's "pick day" + 7))[
+    <!-- A pick that expired unbought costs her a little patience. -->
+    (if:$mg_mika's "pick" is not "")[
+      (if:$mg_mika's "pick bought" is false)[
+        (set:_mg_gain to -1)(display:"mika affinity")
+      ]
+    ]
+    (set:_mg_pool to (a:))
+    (for:each _mg_id, ...(datanames:$mg_database))[
+      (set:_mg_rec to _mg_id of $mg_database)
+      (unless:$mg_owned contains _mg_rec's "name")[
+        (set:_mg_ok to true)
+        (if:_mg_rec's "genre" is "Adult")[
+          (unless:$mg_adultvisited)[(set:_mg_ok to false)]
+        ]
+        (if:_mg_ok)[(set:_mg_pool to it + (a:_mg_id))]
+      ]
+    ]
+    (set:$mg_mika's "pick day" to $day)
+    (set:$mg_mika's "pick bought" to false)
+    (if:length of _mg_pool > 0)[
+      (set:$mg_mika's "pick" to (either:..._mg_pool))
+    ](else:)[
+      (set:$mg_mika's "pick" to "")
+    ]
+  ]
+}
+
+
+:: mika staff pick
+{
+  (if:$mg_mika's "pick" is not "")[
+    (unless:(datanames:$mg_database) contains $mg_mika's "pick")[(set:$mg_mika's "pick" to "")]
+  ]
+  (if:$mg_mika's "pick" is "")[
+    "Honestly? You own everything I would push on you." She spreads her hands. "That is either really good for you or really bad for you, I cannot decide which."(nl:2)
+    "(twirl:"Come back when we have new stock and I will have opinions again.","Give me a week. Something always turns up.","I could recommend one you already own, if you want to hear me talk.")"(nl:2)
+  ](else:)[
+    (set:_mg_pick to $mg_mika's "pick" of $mg_database)
+    (if:$mg_owned contains _mg_pick's "name")[
+      You tell her you already picked it up. She looks genuinely pleased about that.(nl:2)
+      "Good," she says. "I am going to take full credit."(nl:2)
+      (if:$mg_mika's "pick bought" is false)[
+        (set:$mg_mika's "pick bought" to true)
+        (set:_mg_gain to 2)(display:"mika affinity")
+      ]
+    ](else:)[
+      She does not even have to think about it.(nl:2)
+      "(print:_mg_pick's "name")." She pulls the case off the shelf and turns it over in her hands.
+      "(twirl:"It is the one I would take home this week.","Nobody is buying it and it is the best thing we have got.","I have put it back on the display twice. People keep not looking at it.")"(nl:2)
+      (print:_mg_pick's "blurb")(nl:2)
+      (if:_mg_pick's "genre" is "Adult")[
+        "(twirl:"And before you ask, yes, I have played it. It is a slow week back there.","Do not make it weird. It is a good game that happens to be filthy.","I am not going to pretend I have not finished it.")"
+      ](else:)[
+        "(twirl:"It will not waste your time.","Trust me on this one.","It is not for everyone, but I think it is for you.")" She turns the case over. "(print:(upperfirst:_mg_pick's "difficulty"))(twirl:", if that matters to you.", ". Go in knowing that.")"
+      ](nl:2)
+      <mark>Mika's pick this week: (print:_mg_pick's "name"), (currency:_mg_pick's "price")</mark>(nl:2)
+    ]
+  ]
+  <div class='options'>
+  <!-- Only offer to go and look when there is something to look at. -->
+  (if:$mg_mika's "pick" is not "")[
+    (link:"Go and look at it")[(cs:"mindgames buy games")]
+  ]
+  (link:"Back")[(set:$mg_mika_next to "mika talk hub")(display:"mika goto")]
+  </div>
+}
+
+
+<!-- Non-repeating topic bank. Topics are gated on the player's own library and progress, so what she
+     says is a read on how you have actually been playing rather than generic filler. -->
+:: mika chat
+{
+  (set:_mg_topics to (a:))
+  (if:length of $mg_owned is 0)[(set:_mg_topics to it + (a:"nothing"))]
+  (if:length of $mg_owned >= 3)[(set:_mg_topics to it + (a:"collection"))]
+  (if:length of $mg_completed_games >= 1)[(set:_mg_topics to it + (a:"finished"))]
+  (if:length of $mg_completed_games >= 6)[(set:_mg_topics to it + (a:"halfway"))]
+  (if:$mg_adultvisited)[(set:_mg_topics to it + (a:"curtain"))]
+  (if:$items contains "mindgames joystick")[(set:_mg_topics to it + (a:"joystick owned"))]
+  (if:$mg_mika's "joystick" is "bought")[(set:_mg_topics to it + (a:"joystick sold"))]
+  (set:_mg_topics to it + (a:"shift","pins","manager"))
+  (set:_mg_topics to _mg_topics - $mg_mika's "topics")
+
+  (if:length of _mg_topics is 0)[
+    "(twirl:"I think you have had everything I have got. I am not a deep well.","We have done this. Go and play something.","Ask me again next week, I will have restocked my personality.")"(nl:2)
+  ](else:)[
+    (set:_mg_topic to (either:..._mg_topics))
+    (set:$mg_mika's "topics" to it + (a:_mg_topic))
+    (set:_mg_gain to 1)(display:"mika affinity")
+    (if:_mg_topic is "nothing")["You have been in here how many times now and bought nothing?" She says it without any edge. "That is fine. I window shop my own store. But at some point you have to actually own a game."]
+    (if:_mg_topic is "collection")["Your shelf must be filling up." She taps the counter. "Do you finish them, or do you just have them? Be honest. Half this town just has them."]
+    (if:_mg_topic is "finished")["You actually finished one." She looks up properly. "Do you know how rare that is? People buy a game, play it for a weekend, and then it is furniture."]
+    (if:_mg_topic is "halfway")["Okay, you are a problem," she says. "You have beaten more of our catalogue than I have, and I work here. I am not saying I am competitive about it. I am saying I noticed."]
+    (if:_mg_topic is "curtain")[She tips her head towards the curtain at the back. "You have been in the back room. Everyone goes in there like it is a bank heist." She shrugs. "It is a room with games in it. The games are just rude."]
+    (if:_mg_topic is "joystick owned")["So how is the joystick treating you," she says, and then, half a second later, hears it. Her face does something complicated. "Controller. How is the controller."]
+    (if:_mg_topic is "joystick sold")["I still think about ringing that thing up," she says. "Not in a good way. In a lying awake at two in the morning way."]
+    (if:_mg_topic is "shift")["I close tonight," she says, restacking a shelf that did not need it.
+      "Which means two hours of a man asking me whether we buy old consoles. We do not buy old consoles. It is on the door."]
+    (if:_mg_topic is "pins")[You ask about the pins on her jacket. She looks down at them like she has forgotten they are there. "One for every game I finished. That is the rule. I made the rule, so it is a good rule."]
+    (if:_mg_topic is "manager")["My manager thinks the back room is why we make rent," she says. "It is not. It is the joystick. Nobody comes in for the joystick and leaves with only the joystick."]
+    (nl:2)
+  ]
+  <div class='options'>
+  (link:"Keep talking")[(set:$mg_mika_next to "mika chat")(display:"mika goto")]
+  (link:"Back")[(set:$mg_mika_next to "mika talk hub")(display:"mika goto")]
+  </div>
+}
+
+
+:: mika joystick ask
+{
+  You ask, as neutrally as you can manage, what exactly the Mind Games joystick is for.(nl:2)
+  She looks at you. She looks at the joystick on its little lit display stand. She looks back at you.
+  (nl:2)
+  "It is a controller," she says. "It is a proprietary controller. You need it to run any of our licensed titles. That is the whole answer."(nl:2)
+  "(twirl:"I know what it looks like. Everybody knows what it looks like. Corporate has been told.","You are not the first person to ask me that today, which is a sentence I hate.","There is a suggestion box. I have used it. Twice.")"(nl:2)
+  She goes back to her boxes with the air of someone who has had this conversation more times than she signed up for.(nl:2)
+  (set:_mg_gain to 1)(display:"mika affinity")
+  <div class='options'>(link:"Back")[(set:$mg_mika_next to "mika talk hub")(display:"mika goto")]</div>
+}
+
+
+<!-- Fired from the joystick purchase: the beat the whole running joke is built towards, and the only
+     place the surprised portrait is used. -->
+:: mika joystick sale
+{
+  (display:"mika ensure")
+  (set:$mg_mika's "joystick" to "bought")
+  (set:$mg_mika_mood to "surprised")
+  (set:$mg_mika_next to "mika joystick sale text")
+  (display:"mika goto")
+}
+
+
+:: mika joystick sale text
+{
+  (if:$mg_mika's "met")[
+    Mika rings it up.(nl:2)
+    She does not say anything at first. She scans it, and the scanner makes its small cheerful noise,
+    and she puts it in a bag that is not quite long enough for it.(nl:2)
+    "Right," she says.(nl:2)
+    "(twirl:"Enjoy your games. Your games.","Do you want the receipt in the bag or. In the bag. I will put it in the bag.","It comes with a two year warranty.")"(nl:2)
+    (if:$mg_mika's "affinity" >= 6)[
+      She catches your eye as she hands it over, and the professionalism cracks for exactly one second.(nl:2)
+      "We are never talking about this," she says.(nl:2)
+    ]
+    <!-- The activity is gated on owning a computer as well as the joystick, and base's
+         (activities:) simply omits a card whose condition is false. Without this the player buys
+         the joystick, buys a game, and then finds nothing in the planner and no reason why. -->
+    (if:$items is an array)[(unless:$items contains "computer")[
+      She stops with her hand still on the bag.(nl:2)
+      "You have got something to plug this into, right?"(nl:2)
+      You admit that you have not.(nl:2)
+      "(twirl:"Radio Shack, down the hall. Ask for the Silicon Graphics Commander.","Okay. Radio Shack first, then back here. In that order, ideally.","Right. So at the moment you have bought an ornament.")"(nl:2)
+    ]]
+  ](else:)[
+    <!-- One line on purpose: this passage is inside a collapsing { } block, which eats the line
+         break entirely rather than leaving a space, and the two halves rendered as "dowhen". -->
+    The shop assistant with the blue hair rings it up without comment, in the specific way people do when they have decided to have no comment.(nl:2)
+    She puts it in a bag that is not quite long enough for it, and hands it over holding the very end.
+    (nl:2)
+    (if:$items is an array)[(unless:$items contains "computer")[
+      As you turn to go she says, to the counter rather than to you, that it needs a computer to plug into, and that Radio Shack is down the hall.(nl:2)
+    ]]
+  ]
+  <div class='options'>(link:"Leave the counter")[(cs:"mindgames back")]</div>
+}
+
+
+<!-- Called from the game purchase. Awards her pick at the moment it happens rather than waiting for
+     the player to go back and mention it, and sets the flag "mindgames back" reads for her line. -->
+:: mika purchase check
+{
+  (display:"mika ensure")
+  (set:$mg_mika_sold_pick to false)
+  (if:$mg_mika's "pick" is not "")[
+    (if:$mg_mika's "pick bought" is false)[
+      (if:(datanames:$mg_database) contains $mg_mika's "pick")[
+      (set:_mg_pick to $mg_mika's "pick" of $mg_database)
+      (if:_mg_pick's "name" is $mg_select)[
+        (set:$mg_mika's "pick bought" to true)
+        (set:$mg_mika_sold_pick to true)
+        (set:_mg_gain to 2)(display:"mika affinity")
+      ]
+      ]
+    ]
+  ]
+}
+
+
+<!-- Capstone. Her affinity ceiling is 20 and the ways up are small and repeatable (a topic, a pick
+     bought, the joystick question), so this lands for a player who actually talks to her over a few
+     weeks rather than one who clicks through once. -->
+:: mika affinity check
+{
+  (if:$mg_mika's "affinity" >= 20)[
+    (if:$mg_mika's "achieved" is false)[
+      (set:$mg_mika's "achieved" to true)
+      (display:"Mind Games Player Two Trigger")
+    ]
+  ]
+}

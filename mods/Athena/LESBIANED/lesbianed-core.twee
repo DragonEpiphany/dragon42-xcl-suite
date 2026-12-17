@@ -1,0 +1,398 @@
+:: lesbianed initialize [initialize init_new]
+{
+  <!-- On a brand new game $lesbianed is still 0, and (datanames:0) is an ERROR
+       ("must only be given a datamap") that surfaced in the log at character
+       creation. Test the datatype instead, which is safe on both new and
+       resumed saves. -->
+  (if:$lesbianed is not a datamap)[
+    (set:$lesbianed to (dm:
+      "initialized", true,
+      "fuck buddies", (a:),
+      "our girls", (a:),
+      "encounters", 0
+    ))
+  ]
+  <!-- Field-level backfill for saves that predate a key (whole-datamap guards
+       never fire on them). -->
+  (unless:(datanames:$lesbianed) contains "fuck buddies")[(set:$lesbianed's "fuck buddies" to (a:))]
+  (unless:(datanames:$lesbianed) contains "encounters")[(set:$lesbianed's "encounters" to 0)]
+  (unless:(datanames:$lesbianed) contains "our girls")[(set:$lesbianed's "our girls" to (a:))]
+  (unless:(datanames:$lesbianed) contains "flirted")[(set:$lesbianed's "flirted" to (dm:))]
+  <!-- The bar-girl scene marker. Both scene endings now branch on
+       "$lesbianed_bargirl is (npc:"id")", so it must always hold either 0 or an id string
+       rather than being undefined on a resumed save. -->
+  (unless:$lesbianed_bargirl is a string)[(set:$lesbianed_bargirl to 0)]
+  <!-- Restore the player's SAVED choice, do not hard-set a default.
+       (_setting_button:) persists each choice to local storage, but it only writes the story
+       variable back while that variable is still unset. The old lines here ran first on every
+       new game and stamped the DEFAULT in, which made the variable non-empty, so the saved
+       choice was never restored: a player who had chosen "Less" silently played every new game
+       at Normal - a 30% female-encounter rate behaving as 50%. Reported from the field as
+       "LESBIANED NPCs appear too regularly", and it is the whole of that report.
+       (get_storage:) reads the same key (_setting_button:) writes, verified live.
+       Guard on the TYPE, not on `is 0`: a zeroed variable IS defined, so `is 0` also missed
+       saves where something else had touched it. Same pattern as bgxc / x-fans / mystery pill. -->
+  (unless:$lesbianedfreq is a string)[
+    (set:$lesbianedfreq to (get_storage:"local","lesbianedfreq","Female Encounters: Normal"))
+  ]
+  (unless:$lesbianedCumLimit is a string)[
+    (set:$lesbianedCumLimit to (get_storage:"local","lesbianedCumLimit","Female NPC Orgasm Limit: 2"))
+  ]
+  (unless:$lesbianed_orientation_setting is a string)[
+    (set:$lesbianed_orientation_setting to (get_storage:"local","lesbianed_orientation_setting","Orientation Matters: On"))
+  ]
+  (initialize_lesbianed_skills:)
+}
+
+:: lesbianed options [mod_options]
+{
+  (css:"color: #ff69b4; font-weight: bold; padding: 2px;")[LESBIANED] Settings:(nl:1)
+  (_setting_button:
+    "$lesbianedfreq",(a:
+      "Female Encounters: Normal",
+      "Female Encounters: Less",
+      "Female Encounters: More",
+      "Female Encounters: Always",
+      "Female Encounters: Never"
+    ), "Determines how often you will encounter random women hitting on you instead of men at bars and clubs."
+  )
+  (_setting_button:
+    "$lesbianed_orientation_setting",(a:
+      "Orientation Matters: On",
+      "Orientation Matters: Off"
+    ), "Bar girls are lesbian, bi or straight. A girl whose tastes match yours is a little easier to win over, one whose tastes do not is harder, and landed pickup lines close that gap. Turn this off to seduce every bar girl on her stats alone."
+  )
+  (_setting_button:
+    "$lesbianedCumLimit",(a:
+      "Female NPC Orgasm Limit: 2",
+      "Female NPC Orgasm Limit: 1",
+      "Female NPC Orgasm Limit: 3",
+      "Female NPC Orgasm Limit: 4",
+      "Female NPC Orgasm Limit: 5"
+    ), "Determines how many times the female NPC can cum before the sex scene ends"
+  )
+}
+
+:: lesbianed breast rating table
+{
+  (print:'<div class="dual-bg-meter meter-cock-girth" style="--meter-percentage: ' + (text:(round:(_breastshape/10) * 100)) + '%;"> Shape: ' + (text:_breastshape) + '/10 </div>')
+  (print:'<div class="dual-bg-meter meter-cock-length" style="--meter-percentage: ' + (text:(round:(_breastcup/10) * 100)) + '%;"> Cup Size: ' + (text:_breastcup) + '/10 </div>')
+  (print:'<div class="dual-bg-meter meter-cock-balls" style="--meter-percentage: ' + (text:(round:(_breastback/10) * 100)) + '%;"> Back Size: ' + (text:_breastback) + '/10 </div>')
+}
+
+:: lesbianed npc breast rating
+{
+  (set:_breastshape to $npc's "breastshape")
+  (set:_breastcup to $npc's "breastcup")
+  (set:_breastback to $npc's "breastback")
+  <!-- The breasts are already shown by the reveal (a sized "left squared" pic) and in the
+       NPC sidebar; a second unsized (pic:) here rendered full-width (the big image). Show
+       only the rating table. -->
+  (display:"lesbianed breast rating table")
+  (set:$gain to (floor:($npc's "breastrating")/4))
+  (if:$gain > 0)[
+    (display:"gain arousal and lubrication")
+  ]
+}
+
+:: lesbianed check shame
+{
+  <div class='options'>
+  (set:$shame to 0)
+  (if:(masc:) > 75)[
+    (set:$shame to (8-$npc's looks))
+    (if:$npc's tags contains "assertive")[(inc:'shame')]
+    (if:$npc's age > 42)[(inc:'shame')]
+    (if:$npc's tags contains "confident" or $npc's personality > 6)[(dec:'shame',2)]
+  ](else-if:(masc:) > 50)[
+    (set:$shame to 6-$npc's looks)
+    (if:$npc's tags contains "assertive")[(inc:'shame',2)]
+    (if:$npc's tags contains "confident")[(dec:'shame',2)]
+  ]
+  (if:$score_multiplier is 0)[(set:$score_multiplier to 1)]
+  (set:$shame to (ceil:$shame * (1/$score_multiplier)))
+  (set:$shame to (ceil:$shame / 2))
+  (if:(masc:) < 80)[(set:$shame to (floor:$shame / 1.5))]
+  (if:(masc:) < 50)[(set:$shame to (floor:$shame / 1.5))]
+  (if:(masc:) < 40)[(set:$shame to 0)]
+
+  (set:$shame to $shame - $character's "alcohol status")
+  (if:$character's "alcohol status" > 2)[(set:$shame to 0)]
+  (if:(is_bim:) and $shame > 0)[(set:$bimbo_shame to $bimbo_shame + $shame)(set:$shame to 0)]
+
+  (if:$shame < 1)[
+    <mark>You don't feel any shame for doing that.</mark>
+    (if:$character's "alcohol status" > 0)[
+      (print:" ")(print:(text:$character's "alcohol status") of
+        (dm:"1","(-1 shame from being buzzed.)",
+        "2","(-2 shame from being tipsy.)",
+        "3","(No shame gain while drunk.)",
+        "4","(No shame gain while sloshed.)"))
+    ]
+  ](else:)[
+    (set:$new_mood to (dm:
+      "mood","ashamed",
+      "emoji","😔",
+      "strength",8,
+      "length",8,
+      "cause",(cond:$scene_type is "lesbianed oral","because you had oral sex with a woman.","because you had sex with a woman."),
+      "charm buff",-2,
+      "arousal buff",-1,
+      "intellect buff",-1
+    ))
+    (display:"new mood")(display:"refresh stats")
+    (set:$shame_npc to $npc)
+    (set:$shame_reason to "lesbianed encounter")
+  ]
+  </div>
+
+  (unless:(mood:"ashamed"))[
+    (if:$orgasms > 2)[
+      (set:$new_mood to (dm:
+        "mood","fucked silly",
+        "emoji","🤪",
+        "strength",11,
+        "length",5,
+        "cause","since you had a few too many orgasms, turning your brain to mush...",
+        "charm buff",1,
+        "intellect buff",-1
+      ))
+      (display:"new mood")(display:"refresh stats")
+    ](else-if:$orgasms > 1)[
+      (set:$new_mood to (dm:
+        "mood","well-fucked",
+        "emoji","😩",
+        "strength",10,
+        "length",5,
+        "cause","since you had two great orgasms during sex.",
+        "charm buff",1,
+        "intellect buff",1
+      ))
+      (display:"new mood")(display:"refresh stats")
+    ](else-if:$orgasms > 0)[
+      (set:$new_mood to (dm:
+        "mood","freshly fucked",
+        "emoji","🤭­",
+        "strength",9,
+        "length",4,
+        "cause","since you had a great orgasm during sex.",
+        "charm buff",1,
+        "intellect buff",1
+      ))
+      (display:"new mood")(display:"refresh stats")
+    ](else-if:$orgasms is 0)[
+      (set:$new_status to (dm:
+        "status","sexually frustrated",
+        "emoji","😑",
+        "strength",5,
+        "length",3,
+        "cause","You had sex with " + ($npc's name) + ", but she didn't make you cum.",
+        "charm buff",-1,
+        "intellect buff",-1,
+        "fitness buff",0
+      ))
+      (display:"new status")(display:"refresh stats")
+    ]
+  ]
+}
+
+:: lesbianed fuck buddy offer
+{
+  (if:(get_npc_satisfaction:) > 3)[
+    (set:_npc_id to (text:$npc's "id"))
+    (if:not ($lesbianed's "fuck buddies" contains _npc_id))[
+      (nl:2)
+      (if:$npc's tags contains "confident")[
+        "(twirl:"We should do this again sometime. Give me your number.","I want more of you. Let's exchange numbers.","That was too good to be a one-time thing.")"
+      ](else-if:$npc's tags contains "shy")[
+        "(twirl:"Um... can I... get your number? I'd really like to see you again.","I know this might be weird but... I'd love to do this again sometime.","Would it be okay if I... gave you my number?")"
+      ](else-if:$npc's tags contains "party girl")[
+        "(twirl:"Girl, we NEED to do this again! Gimme your number!","OMG we should be fuck buddies! Give me your digits!","That was SO fun, I need a repeat! Number, NOW!")"
+      ](else-if:$npc's tags contains "assertive")[
+        "(twirl:"Give me your number. This is happening again.","I'm not done with you yet. We'll be seeing each other again.","You don't get a choice in this - give me your number. I want more.")"
+      ](else-if:$npc's tags contains "flirty")[
+        "(twirl:"I can't stop thinking about you already. Give me your number?","That was amazing... we should definitely see each other again.","I'm not letting you get away that easily. Number?")"
+      ](else-if:$npc's tags contains "tomboy")[
+        "(twirl:"Hey, that was really fun. We should hang out again sometime.","So uh, you wanna swap numbers? No big deal or anything.","That was cool. Wanna do it again sometime?")"
+      ](else:)[
+        "(twirl:"That was really fun. Want to exchange numbers?","I'd love to see you again sometime.","Can I get your number? I'd really like to do this again.")"
+      ]
+      (nl:1)
+      <div class='options'>
+        (link:"Exchange numbers")[(replace:?text)[
+          (display:"save npc male")(display:"lesbianed mark our girl")
+          (set:$lesbianed's "fuck buddies" to it + (a:_npc_id))
+          (set:_rel_key to "npc " + _npc_id)
+          (if:$relationships does not contain _rel_key)[
+            (set:$relationships to it + (dm:_rel_key,(dm:)))
+          ]
+          (set:$relationships's _rel_key to (dm:
+            "id",_rel_key,
+            "name",$npc's name,
+            "gender","female",
+            "respect",0,
+            "dom",0,
+            "friendship",(floor:(get_npc_satisfaction:)/3),
+            "attraction",(get_npc_satisfaction:),
+            "tags",(a:"fuckbuddy","lesbianed")
+          ))
+          <mark>You exchanged numbers with (print:$npc's "name"). She's been added as a fuck buddy. 💕</mark>(nl:1)
+          (display:"sex transactional end final")
+        ]]
+        (link:"Decline")[(replace:?text)[
+          (if:$npc's tags contains "assertive")[
+            "(twirl:"Your loss, babe.","Hmm. Fine. But you'll regret it.","Whatever. Your loss.")"
+          ](else-if:$npc's tags contains "shy")[
+            "(twirl:"Oh... okay. That's fine.","Right, of course... sorry for asking.")"
+          ](else-if:$npc's tags contains "party girl")[
+            "(twirl:"Aww, really? Okay babe, no pressure!","Your loss, babe! If you change your mind, you know where to find me!")"
+          ](else:)[
+            "(twirl:"That's cool! No pressure.","No worries, it was fun anyway!")"
+          ]
+          (display:"sex transactional end final")
+        ]]
+      </div>
+    ](else:)[
+      (display:"sex transactional end final")
+    ]
+  ](else:)[
+    (display:"sex transactional end final")
+  ]
+}
+
+
+:: lesbianed drink react
+{
+  (if:$response is "friendly")[
+    (set:$gain to $alcohol_content)(display:"drink alcohol")
+    (print:($character's "arousal" + 1) of (a:
+      (twirl:"Thanks,","Thank you,"),
+      (twirl:"Sure, thanks,","Thanks,","Thank you,"),
+      (twirl:"Thank youuu,","Why, thank you,","Wow, thank you,","Thanks,"),
+      (twirl:"Thank youuu,","Why, thank you,","Wow, thank you,","Thanks,"),
+      (twirl:"Thank youuu,","Why, thank you,","Wow, thank you,","Thanks,"),
+      (twirl:"Thank youuu,","Why, thank you,","Wow, thank you,","Thanks,","Hehe, thanks,"),
+      (twirl:"Thank youuu,","Why, thank you,","Wow, thank you,","Oooh! Thank you,","Hehe, thanks,"),
+      (twirl:"Thank youuu,","Why, thank you,","Wow, thank you,","Oooh! Thank you,","Hehe, thanks,"),
+      (twirl:"Thank youuu,","Why, thank you,","Wow, thank you,","Oooh! Thank you,","Hehe, thanks,"),
+      (twirl:"Thank youuu,","Why, thank you,","Wow, thank you,","Yummm, thank you,","Hehe, thanks,"),
+      (twirl:"Thank youuu,","Why, thank you,","Wow, thank you,","Yummm, thank you,","Hehe, thanks,")))
+    (if:((twist:1,2) is 1) or $character's "arousal" > 4)[ (print:$npc's "name"),]
+    " you accept the $purchase.
+    (set:$time_events to $time_events + (a:"drink"))
+    (set:$response to "friendly")(display:"lesbianed proposition")
+  ](else:)[
+    "(twirl:"No thanks","Sorry, I appreciate it but no thanks")," you (twirl:"say","politely decline","say").
+    "(twirl:"No worries!","That's okay!","All good, have a nice night!")" she says, and walks away.
+    <div class='options'>(link:"Next")[(cs:$location_params's "home")]</div>
+  ]
+}
+
+
+:: female npc pronoun
+(npc:"pronoun",$case)(set:$case to "lower")
+
+
+:: female npc possessive pronoun
+(npc:"possessive pronoun",$case)(set:$case to "lower")
+
+
+:: lesbianed mark our girl
+<!-- Record the current $npc as a girl THIS MOD created, and keep her out of the bar's
+     random patron cast.
+
+     Why she leaks without this: base builds that cast in "bar current patrons" as
+     (subarray:(twisted: ...(datanames:$npcs),"dredd","bruce")-$excluded_npcs_from_bar,...).
+     Our girls land in $npcs because "save npc male" is (npc_persist:$npc) with no kind,
+     and the service layer infers the kind from the record - npcs.js persist() ends
+     `storeName = kind is "female" ? "npcs" : "npcs_men"`, and she carries gender:"female".
+     So every girl the player meets became a permanent bar regular, competing with the
+     authored girls for the four patron slots.
+
+     She STAYS in $npcs on purpose: "npc find girls numbers" and "npc find girls home
+     invite numbers" read that same registry, and that is what makes her number and
+     "Invite girl over" work. Only the bar CAST is filtered.
+
+     SELF-GUARDING, and it has to be: "npc leaves handling" fires for adapted BAR GIRLS
+     too ((is_lesbianed:) is true for them), so an unguarded mark would bar Lily from her
+     own bar. A generated girl's "img" is written by "generate random girl" as
+     img/npc/girls/generated/<generation>/<type>/<race>/<n>.jpg; no authored NPC in the
+     base data uses that folder (checked: 0 of them), and the bar-girl adapter only ever
+     writes "breastimg"/"pussyimg", never "img". The scene marker is a second belt. -->
+{
+  (if:$npc is a datamap and (datanames:$npc) contains "id" and (datanames:$npc) contains "img")[
+    (set:_lzm_id to (text:$npc's "id"))
+    (if:_lzm_id is not "" and not ($lesbianed_bargirl is _lzm_id) and (text:$npc's "img") contains "npc/girls/generated/")[
+      (if:$lesbianed is a datamap)[
+        (unless:(datanames:$lesbianed) contains "our girls")[(set:$lesbianed's "our girls" to (a:))]
+        (unless:$lesbianed's "our girls" contains _lzm_id)[
+          (set:$lesbianed's "our girls" to it + (a:_lzm_id))
+        ]
+        (display:"lesbianed ensure bar exclusions")
+      ]
+    ]
+  ]
+}
+
+
+:: lesbianed ensure bar exclusions
+<!-- Idempotent. Re-adds every girl this mod created to the base bar blocklist.
+
+     Called from "bar current patrons [around]" below, i.e. immediately before base
+     builds the cast. That choke point is deliberate: an [initialize init_new] pass is
+     SKIPPED on auto-resume, so an init-time write would miss every resumed save, and
+     $excluded_npcs_from_bar is shared state that another mod may rewrite between
+     visits. Running it at the point of use self-heals both.
+
+     $excluded_npcs_from_bar has several owners (base seeds story NPCs into it, and
+     Beach Party, Bad Habits, BLACKED, Backpage and Bar Girls on X Change all write it),
+     so this only ever ADDS. It must never remove an id it did not add - base itself
+     parks "bruce" on the list and takes him off again around the roster build. -->
+{
+  <!-- An unset global reads as the NUMBER 0, and `contains` on a number throws, so the
+       type guard has to come before any membership test. -->
+  (if:$excluded_npcs_from_bar is not an array)[(set:$excluded_npcs_from_bar to (a:))]
+  (if:$lesbianed is a datamap)[
+    (unless:(datanames:$lesbianed) contains "our girls")[(set:$lesbianed's "our girls" to (a:))]
+    <!-- One-time repair for saves made before the mark existed. Two sources: every girl
+         already on the fuck-buddy list is ours by definition, and any girl sitting in
+         $npcs whose portrait is under the generated-art folder was built by a generator
+         rather than authored. -->
+    (unless:(datanames:$lesbianed) contains "bar exclusions repaired")[
+      (if:(datanames:$lesbianed) contains "fuck buddies")[
+        (for: each _lzx_fb, ...$lesbianed's "fuck buddies")[
+          (unless:$lesbianed's "our girls" contains (text:_lzx_fb))[
+            (set:$lesbianed's "our girls" to it + (a:(text:_lzx_fb)))
+          ]
+        ]
+      ]
+      (if:$npcs is a datamap)[
+        (for: each _lzx_id, ...(datanames:$npcs))[
+          (set:_lzx_rec to $npcs's (text:_lzx_id))
+          (if:_lzx_rec is a datamap and (datanames:_lzx_rec) contains "img")[
+            (if:(text:_lzx_rec's "img") contains "npc/girls/generated/")[
+              (unless:$lesbianed's "our girls" contains (text:_lzx_id))[
+                (set:$lesbianed's "our girls" to it + (a:(text:_lzx_id)))
+              ]
+            ]
+          ]
+        ]
+      ]
+      (set:$lesbianed's "bar exclusions repaired" to true)
+    ]
+    (for: each _lzx_our, ...$lesbianed's "our girls")[
+      (unless:$excluded_npcs_from_bar contains (text:_lzx_our))[
+        (set:$excluded_npcs_from_bar to it + (a:(text:_lzx_our)))
+      ]
+    ]
+  ]
+}
+
+
+:: bar current patrons [around]
+<!-- The choke point for the exclusion list. Advice, not an overwrite: base's own body
+     (and any other mod advising this passage) still runs untouched. -->
+{
+  (display:"lesbianed ensure bar exclusions")
+  (display:_around)
+}

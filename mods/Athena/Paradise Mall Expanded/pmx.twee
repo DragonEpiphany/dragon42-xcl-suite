@@ -1,0 +1,192 @@
+<!-- Paradise Mall Expanded (pmx) - core state and hooks.
+
+     Restructures Paradise Mall into an Entrance Hall plus two wings with two
+     levels each, reusing all base-game mall media, events, and machinery.
+
+     How it works:
+     - $pmx_area tracks where the player stands: "entrance", "west_lower",
+       "west_upper", "east_lower", "east_upper".
+     - "mall options" is advised ([around], in pmx-areas.twee) to render the
+       Entrance Hall. All legacy mod content (the [mall_options] tag and
+       registry entries with parent "mall") lands there, so existing mods keep
+       working without changes.
+     - Each area is just a different "options passage" in $location_params, so
+       every base system that re-renders options (Loiter, girl events,
+       catcalls, encounters) keeps working in whatever area you stand.
+     - Store exits rebuild $location_params via "Go shopping"; the [around] on
+       "mall screen" re-applies the current area so you come back out of a
+       store into the wing it lives in, not the entrance.
+
+     Modder API (see DESIGN.md):
+     - Registry parents: mall_west_lower, mall_west_upper, mall_east_lower,
+       mall_east_upper (and "mall" = Entrance Hall, as before).
+     - Passage tags: mall_west_lower_options, mall_west_upper_options,
+       mall_east_lower_options, mall_east_upper_options (and mall_options =
+       Entrance Hall, as before).
+     - $pmx_area is readable for "visible passage" checks and encounter
+       scoping (encounters still register with parent "mall" and fire
+       mall-wide).
+-->
+
+:: pmx setup [initialize init_new]
+{
+  (set:$pmx_installed to true)
+  (if:$pmx_area is not defined)[(set:$pmx_area to "entrance")]
+}
+
+:: pmx daily reset [daily]
+{
+  (set:$pmx_area to "entrance")
+}
+
+<!-- These also clear the crime layer's per-trip state (heat and the loot bag). It lives
+     here rather than in its own [around] because two same-named advice passages inside
+     one mod would be a duplicate-passage-name conflict, not a chain. -->
+
+<!-- The ban is enforced HERE, on arrival, and deliberately not on "Go shopping": every mall
+     store exits through that passage, so gating it would re-run the confrontation each time
+     the player left a shop. -->
+:: Go to the mall [around]
+{
+  (set:$pmx_area to "entrance")
+  (display:"pmx crime trip reset")
+  (display:"pmx crime active")
+  (set:$pmx_banned to false)
+  (if:$pmx_crime_on)[(display:"pmx ban active")]
+  (if:$pmx_banned)[
+    (cs:"pmx ban door")
+  ](else:)[
+    (display:_around)
+  ]
+}
+
+:: exit mall [around]
+{
+  (set:$pmx_area to "entrance")
+  (display:"pmx crime trip reset")
+  (display:_around)
+}
+
+:: mall screen [around]
+{
+  (display:"pmx apply area")
+  (display:_around)
+}
+
+:: pmx apply area
+{
+  <!-- $pmx_installed is the documented way for another mod to tell whether this one is here,
+       and it used to be set ONLY by [initialize init_new]. "initialize" fires from character
+       creation and "init_new" from the save-screen load path, so a player who dropped this mod
+       into an ongoing save and simply carried on never had it set. Their guard then read this
+       mod as absent, and any mod that both registers a place AND keeps a legacy [mall_options]
+       link rendered BOTH: one in the wing, one in the Entrance Hall. Set here as well, because
+       this runs on every mall entry and every wing, always before the option tags dispatch. -->
+  (set:$pmx_installed to true)
+  (if:$pmx_area is not defined)[(set:$pmx_area to "entrance")]
+  (unless:(a:"entrance","west_lower","west_upper","east_lower","east_upper") contains $pmx_area)[
+    (set:$pmx_area to "entrance")
+  ]
+  (if:(checkdm:$location_params,"registry parent","is","mall"))[
+    (if:$pmx_area is "west_lower")[
+      (set:$location_params's "options passage" to "pmx west lower options")
+      (set:$location_params's "location text passage" to "pmx west lower flavor")
+    ](else-if:$pmx_area is "west_upper")[
+      (set:$location_params's "options passage" to "pmx west upper options")
+      (set:$location_params's "location text passage" to "pmx west upper flavor")
+    ](else-if:$pmx_area is "east_lower")[
+      (set:$location_params's "options passage" to "pmx east lower options")
+      (set:$location_params's "location text passage" to "pmx east lower flavor")
+    ](else-if:$pmx_area is "east_upper")[
+      (set:$location_params's "options passage" to "pmx east upper options")
+      (set:$location_params's "location text passage" to "pmx east upper flavor")
+    ](else:)[
+      (set:$location_params's "options passage" to "mall options")
+      (set:$location_params's "location text passage" to "pmx entrance flavor")
+    ]
+  ]
+}
+
+:: pmx area walk
+{
+  (display:"location and time and inventory")
+  (replace:?image)[(display:"mall image")]
+  (display:"location event refresh")
+}
+
+:: pmx goto entrance
+{
+  (set:$pmx_area to "entrance")
+  (display:"pmx apply area")
+  (set:$current_location to "Paradise Mall")
+  (display:"pmx area walk")
+}
+
+:: pmx goto west lower
+{
+  (set:$pmx_area to "west_lower")
+  (display:"pmx apply area")
+  (set:$current_location to "West Wing - Lower Level")
+  (display:"pmx area walk")
+}
+
+:: pmx goto west upper
+{
+  (set:$pmx_area to "west_upper")
+  (display:"pmx apply area")
+  (set:$current_location to "West Wing - Upper Level")
+  (display:"pmx area walk")
+}
+
+:: pmx goto east lower
+{
+  (set:$pmx_area to "east_lower")
+  (display:"pmx apply area")
+  (set:$current_location to "East Wing - Lower Level")
+  (display:"pmx area walk")
+}
+
+:: pmx goto east upper
+{
+  (set:$pmx_area to "east_upper")
+  (display:"pmx apply area")
+  (set:$current_location to "East Wing - Upper Level")
+  (display:"pmx area walk")
+}
+
+<!-- Wing crowd pull: guys generated while the player stands in a themed wing
+     lean toward that wing's crowd, mirroring the base game's presentation-pull
+     pattern (post-generation probabilistic tag/wealth nudges). Numbers sit
+     below the presentation pull so outfit choice still matters more than
+     location. East Upper and the Entrance Hall are deliberately unbiased.
+     Guarded to the mall only, so approaches everywhere else are untouched. -->
+
+:: generate random guy [around]
+{
+  (display:_around)
+  (display:"pmx wing crowd pull")
+}
+
+:: pmx wing crowd pull
+{
+  (if:(checkdm:$location_params,"registry parent","is","mall"))[
+    (if:$npc is a datamap)[
+      (if:$pmx_area is "west_upper")[
+        (if:(twist:1,100) <= 50)[(npc_add_unique:"tags","gentleman")]
+        (if:(twist:1,100) <= 35)[(npc_add_unique:"tags","rich")]
+        (if:(twist:1,100) <= 40)[(npc_add_unique:"tags","well-dressed")]
+        (if:(twist:1,100) <= 50)[
+          (set:_pmx_wealth to (twist:7,10))
+          (if:(safeget:$npc,"wealth","num",0) < _pmx_wealth)[
+            (npc_set:"wealth",_pmx_wealth)
+          ]
+        ]
+      ](else-if:$pmx_area is "west_lower")[
+        (if:(twist:1,100) <= 40)[(npc_add_unique:"tags","well-dressed")]
+        (if:(twist:1,100) <= 30)[(npc_add_unique:"tags","charming")]
+      ](else-if:$pmx_area is "east_lower")[
+        (if:(twist:1,100) <= 50)[(npc_add_unique:"tags","nerd")]
+      ]
+    ]
+  ]
+}

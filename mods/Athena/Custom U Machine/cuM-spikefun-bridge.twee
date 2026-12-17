@@ -1,0 +1,157 @@
+<!-- =====================================================
+     Custom-U Machine × Spiked Fun Bridge
+
+     Adds "Custom-U Pill" as a weighted option inside
+     Spiked Fun's random pill selection pool.
+     The player can configure the weight via Mod Options.
+
+     If SF rolls Custom-U, a random pill is generated via
+     Custom-U Machine's generate random pill code passage.
+
+     These [around] passages only fire when Spiked Fun
+     is loaded. If SF is absent, they are inert.
+     ===================================================== -->
+
+
+<!-- ===== INITIALIZATION ===== -->
+
+:: cuM spike init [initialize]
+{
+  <!-- Restore the player's persisted choice; [initialize] runs every load, so a hard default here reverted
+       the setting on every load and defeated the _setting_button storage-restore. -->
+  (set:$cuM_spike_weight_setting to (get_storage:"local","cuM_spike_weight_setting","Custom-U Spike Weight: Off"))
+  (set:$cuM_spike_active to false)
+}
+
+:: cuM spike init on load [init_new]
+{
+  (if:$cuM_spike_weight_setting is 0)[
+    (set:$cuM_spike_weight_setting to "Custom-U Spike Weight: Off")
+  ]
+  (if:$cuM_spike_active is 0)[
+    (set:$cuM_spike_active to false)
+  ]
+}
+
+
+<!-- ===== MOD OPTIONS ===== -->
+
+:: cuM spike options [mod_options]
+{==
+  (nl:2)<span class='shadow top_right_week_day'>———— Custom-U × Spike Fun ————</span>
+
+  (_setting_button:"$cuM_spike_weight_setting",(a:"Custom-U Spike Weight: Off","Custom-U Spike Weight: Low","Custom-U Spike Weight: Medium","Custom-U Spike Weight: High","Custom-U Spike Weight: Very High"),"When Spike Fun selects a random pill for spiking, there's a chance it picks a randomly generated Custom-U pill instead. Off = Never, Low ≈ 5%, Medium ≈ 13%, High ≈ 23%, Very High ≈ 33%.")
+
+  ——————————————————(nl:3)
+
+
+<!-- ===== HELPERS ===== -->
+
+:: cuM resolve spike weight
+{
+  (set:$cuM_spike_weight to 0)
+  (if:$cuM_spike_weight_setting is "Custom-U Spike Weight: Low")[(set:$cuM_spike_weight to 50)]
+  (if:$cuM_spike_weight_setting is "Custom-U Spike Weight: Medium")[(set:$cuM_spike_weight to 150)]
+  (if:$cuM_spike_weight_setting is "Custom-U Spike Weight: High")[(set:$cuM_spike_weight to 300)]
+  (if:$cuM_spike_weight_setting is "Custom-U Spike Weight: Very High")[(set:$cuM_spike_weight to 500)]
+}
+
+
+<!-- ===== INTERCEPT: Pill Selection ===== -->
+<!-- Runs SF's normal weighted selection first, then does
+     a secondary roll to potentially override with Custom-U.
+     This is mathematically equivalent to adding Custom-U
+     to SF's pill_options array with the configured weight. -->
+
+:: spike pill selection [around]
+{==(css:"display:none")[
+  (consolelog:"CuM-SF: spike pill selection around FIRED")
+
+  <!-- Reset flag -->
+  (set:$cuM_spike_active to false)
+
+  <!-- Run original SF pill selection (sets $select, $sf_pill_type, $cumulativeWeight) -->
+  (display:_around)
+
+  (consolelog:"CuM-SF: SF picked " + (str:$select) + " | cumulativeWeight=" + (str:$cumulativeWeight))
+
+  <!-- Resolve weight from player setting -->
+  (display:"cuM resolve spike weight")
+
+  <!-- Secondary roll: should Custom-U override SF's pick? -->
+  (if:$cuM_spike_weight > 0)[
+    <!-- $cumulativeWeight was set by the original selection -->
+    (set:_totalWeight to $cumulativeWeight + $cuM_spike_weight)
+    (set:_roll to (twist:1, _totalWeight))
+
+    (if:_roll > $cumulativeWeight)[
+      <!-- Custom-U wins the roll! Generate a random Custom-U pill. -->
+      (consolelog:"[CuM×SF] Custom-U SELECTED — roll:" + (str:_roll) + " > SF weight:" + (str:$cumulativeWeight))
+      (display:"cuM refresh lists")
+      (display:"generate random pill code")
+
+      <!-- Map Custom-U config onto SF's expected variables -->
+      (set:$select to $customPillBase)
+      (set:$sf_pill_type to $customPillBase)
+
+      <!-- Tell SF's [take_pill] timer handler to use Custom-U's duration -->
+      (set:$sf_pill_timer to $customPillDuration)
+      <!-- Let the base pill type determine pregnancy chance -->
+      (set:$sf_preg_chance to 0)
+      <!-- Custom-U handles DNA; skip SF's clone mechanics -->
+      (set:$sf_clone_effect to false)
+
+      <!-- Flag so random spike transform knows to use Custom-U path -->
+      (set:$cuM_spike_active to true)
+      (consolelog:"[CuM×SF] Pill config — Base:" + $customPillBase + " | Duration:" + (str:$customPillDuration) + " | DNA:" + $cuM_dna_target + " | SEs:" + (str:$customePillSideEffects's length))
+    ]
+  ]
+]
+
+
+<!-- ===== INTERCEPT: Random Spike Transform ===== -->
+<!-- When Custom-U was selected, applies Custom-U's generated
+     side effects and DNA swap instead of SF's random roller.
+     When Custom-U was NOT selected, falls through to SF's
+     original transform with (display:_around). -->
+
+:: random spike transform [around]
+{==
+  (consolelog:"CuM-SF: random spike transform around FIRED | cuM_spike_active=" + (str:$cuM_spike_active))
+  (if:$cuM_spike_active is true)[
+    (consolelog:"[CuM×SF] Using Custom-U transform path")
+    (css:"display:none")[
+      (set:$is_spikefun_pill to true)
+
+      <!-- Custom-U DNA swap (before the visual transform) -->
+      (if:$cuM_randomDNA is true)[
+        (display:"cuM apply DNA swap")
+      ]
+
+    <!-- Visual break: end hidden → show transform → resume hidden -->
+    ](display:"take pill")
+    (css:"display:none")[
+
+      <!-- Standard spiked / involuntary flags -->
+      (set:$pill_known to "false")
+      (set:$involuntary_pill to true)
+      (set:$is_spiked to "true")
+
+      <!-- Apply Custom-U's randomly generated side effects -->
+      (for: each _se, ...$customePillSideEffects)[
+        (unless:$character's "side effects" contains _se)[
+          (set:$character's "side effects" to it + (a:_se))
+        ]
+      ]
+
+      <!-- Maintain SF's pill tracking -->
+      (set:$select to $sf_pill_type)
+      (set:$pill_taken to $sf_pill_type)
+
+      (set:$cuM_spike_active to false)
+    ]
+  ](else:)[
+    <!-- Not a Custom-U spike — use SF's normal transform -->
+    (consolelog:"[CuM×SF] Using normal SF transform path")
+    (display:_around)
+  ]

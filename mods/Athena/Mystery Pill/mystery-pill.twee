@@ -1,0 +1,218 @@
+:: mystery pill mod info
+<!--
+X-Change Mystery Pill v1.2.0 - by Athena
+
+1.2.0: an Unknown-mode Bimbo roll no longer names itself in the pill
+status readout. Base "spike transform" sets $pill_known to "false"
+BEFORE take pill register runs; this mod was only setting it at the
+take_pill tag, which fires after the Bimbo branch has already repainted
+the status panel. A [around] on "take pill register core" now hides the
+dose for the whole register, matching base ordering.
+Also: Mystery is excluded from the pharmacy's random discount (base
+does the same for Plus), and hidden from Bruce's match-the-bet menu,
+whose scene path bypasses the reroll and would hand him an inert pill.
+
+1.1.1: an Unknown-mode X-Tend roll no longer reveals itself through the
+base anti-pill notification; the dose is flagged as unknowing (spiked)
+for the duration of the register, matching base spike behaviour, so no
+anti-pill is granted. Revealed mode still grants the anti-pill.
+
+Adds a purchasable "Mystery" pill to the X-Change Pharmacy for $299.
+Taking it doses the player with a random pill drawn live from the
+pharmacy registry ($pill_shop_inventory), so pills added by other mods
+via the init_pills tag are automatically included in the pool.
+Permanent pills (min_length < 0, i.e. Plus) are excluded.
+
+By default the dose stays hidden: $pill_known is set to "false" exactly
+like the base game's spiking system, so the pill status sidebar shows an
+unknown pill and the pharmacy's $25 test kit is the way to identify it.
+A Mod Options toggle ($mystery_pill_reveal, persisted to localStorage as
+"mystery_pill_reveal") can instead reveal the pill on swallow.
+
+Passages:
+- mystery pill registry [init_pills]      registers db/description/shop entries
+- mystery pill purchase safety [purchase_pills]  documented $pill_inventory guard
+- mystery pill options [mod_options]      the Unknown/Revealed settings toggle
+- mystery pill roll                       builds the pool and rerolls $select
+- take pill [around]                      intercepts the normal take flow
+- take another pill [around]              intercepts the pill-expiry retake flow
+- take pill register core [around]        hides the dose for the whole register
+- mystery pill taken [take_pill]          hides or reveals the pill + flavor line
+- mystery pill no discount [pills_shop_inventory]  keeps Mystery off the sale roll
+- bar play cards bruce [around]           hides Mystery from the match-the-bet menu
+-->
+
+:: mystery pill registry [init_pills]
+{
+  (set:$pills_db to it + (dm:
+    "Mystery", (dm:
+      "vendor",       "X-Change",
+      "min_length",   4,
+      "max_length",   4,
+      "preg_chance",  0,
+      "side_effects", (a:)
+    )
+  ))
+  (set:$pill_descriptions to it + (dm:
+    "Mystery",
+      "A factory-sealed surprise from the X-Change line. Each package contains one genuine X-Change pill drawn at random from the pharmacy's full catalogue, and not even the pharmacist knows which. Sold at a steep discount for the adventurous. No refunds, no exchanges, no telling. If you simply must know what you took, ask about our identification kits."
+  ))
+  (unless:$pill_shop_inventory contains "Mystery")[
+    (set:$pill_shop_inventory to it + (dm:
+      "Mystery", (dm: "price", 299, "discount", 0, "stock", 1)
+    ))
+  ]
+  (if:(datatype:$pill_inventory) is datamap)[
+    (unless:$pill_inventory contains "Mystery")[
+      (set:$pill_inventory to it + (dm:"Mystery",0))
+    ]
+  ]
+  (if:$mystery_pill_pending is not defined)[(set:$mystery_pill_pending to false)]
+  (if:$mystery_pill_spiked_was is not defined)[(set:$mystery_pill_spiked_was to "unset")]
+  (unless:$mystery_pill_reveal is a string)[
+    (set:$mystery_pill_reveal to (get_storage:"local","mystery_pill_reveal","Mystery Pill: Unknown Until Tested"))
+  ]
+}
+
+:: mystery pill options [mod_options]
+{
+  (unless:$mystery_pill_reveal is a string)[
+    (set:$mystery_pill_reveal to (get_storage:"local","mystery_pill_reveal","Mystery Pill: Unknown Until Tested"))
+  ]
+  (css:"color: #ff69b4; font-weight: bold; padding: 2px;")[MYSTERY PILL] Settings:(nl:1)
+  (_setting_button:"$mystery_pill_reveal",(a:
+      "Mystery Pill: Unknown Until Tested",
+      "Mystery Pill: Revealed On Swallow"
+    ), "Controls whether taking a Mystery pill tells you which X-Change formulation you were dosed with. Unknown keeps it a mystery - the status sidebar shows an unknown pill and the pharmacy's $25 test kit can identify it. Revealed names the pill right after you swallow it."
+  )
+}
+
+:: mystery pill purchase safety [purchase_pills]
+{
+  (if:$select is "Mystery")[
+    (unless:$pill_inventory contains "Mystery")[
+      (set:$pill_inventory to it + (dm:"Mystery",0))
+    ]
+  ]
+}
+
+:: mystery pill roll
+{
+  (set:_mystery_pool to (a:))
+  (for: each _mystery_name, ...(dm-names:$pill_shop_inventory))[
+    (unless:_mystery_name is "Mystery")[
+      (if:$pills_db contains _mystery_name)[
+        (set:_mystery_entry to $pills_db's _mystery_name)
+        (set:_mystery_ok to true)
+        (if:_mystery_entry contains "min_length")[
+          (if:_mystery_entry's "min_length" < 0)[(set:_mystery_ok to false)]
+        ]
+        (if:_mystery_ok)[(set:_mystery_pool to it + (a:_mystery_name))]
+      ]
+    ]
+  ]
+  (if:(length of _mystery_pool) > 0)[
+    (set:$select to (twirl:..._mystery_pool))
+  ](else:)[
+    (set:$select to "Basic")
+  ]
+  (set:$mystery_pill_pending to true)
+  <!-- In Unknown mode, mark the dose as unknowing through the base register,
+       exactly like a spike: the only take-path reader of this flag is the
+       X-Tend anti-pill grant, whose notification would name the pill.
+       "mystery pill taken" restores the flag; the sentinel-guarded save
+       self-heals if an aborted flow ever left it set. -->
+  (if:$mystery_pill_spiked_was is "unset")[(set:$mystery_pill_spiked_was to $is_spiked)]
+  (unless:$mystery_pill_reveal is "Mystery Pill: Revealed On Swallow")[
+    (set:$is_spiked to "true")
+  ]
+}
+
+:: take pill [around]
+{
+  (if:$select is "Mystery")[
+    (display:"mystery pill roll")
+  ]
+  (display:_around)
+}
+
+:: take another pill [around]
+{
+  (if:$select is "Mystery")[
+    (set:$global_events to it - (a:"take pill"))
+    (display:"remove current pill")
+    (set:$global_events to it + (a:"take pill"))
+    (set:$pill_known to "true")
+    (display:"mystery pill roll")
+    You (twirl:"swallow the","quickly gulp down your","quickly swallow your","take your") Mystery pill, wondering which X-Change formulation was sealed inside.
+    (display:"take pill register and advance time")
+  ](else:)[
+    (display:_around)
+  ]
+}
+
+<!-- The status readout is repainted by side effects of the register itself
+     (the Bimbo branch sets intellect, which refreshes the stat panel) BEFORE
+     ($passage_tags:"take_pill") fires. Base "spike transform" avoids this by
+     setting $pill_known to "false" ahead of "take pill register", so do the
+     same here. Wrapping register core covers both the normal take and the
+     pill-expiry retake, since both route through it. -->
+:: take pill register core [around]
+{
+  (if:$mystery_pill_pending is true)[
+    (unless:$mystery_pill_reveal is "Mystery Pill: Revealed On Swallow")[
+      (set:$pill_known to "false")
+    ]
+  ]
+  (display:_around)
+}
+
+:: mystery pill no discount [pills_shop_inventory]
+{
+  <!-- Base gives Plus a weight of 0 so the permanent pill never goes on sale;
+       a discounted Mystery would undercut Basic and cheapen the gamble. -->
+  (if:$discount_chance_weights is a datamap)[
+    (if:$discount_chance_weights contains "Mystery")[
+      (set:$discount_chance_weights's "Mystery" to 0)
+    ]
+  ]
+}
+
+<!-- Bruce's match-the-bet menu lists any $pill_inventory entry that has a
+     $pills_db row, but his scene takes the pill through its own passages,
+     which never route through the reroll. He would swallow the literal
+     placeholder (4 days, no side effects). Hide it for the duration of the
+     render only: zeroing the count keeps the key and its ordering intact. -->
+:: bar play cards bruce [around]
+{
+  (set:_mp_bruce_saved to 0)
+  (if:$pill_inventory contains "Mystery")[
+    (set:_mp_bruce_saved to $pill_inventory's "Mystery")
+    (set:$pill_inventory's "Mystery" to 0)
+  ]
+  (display:_around)
+  (if:$pill_inventory contains "Mystery")[
+    (set:$pill_inventory's "Mystery" to _mp_bruce_saved)
+  ]
+}
+
+:: mystery pill taken [take_pill]
+{
+  (if:$mystery_pill_pending is true)[
+    (set:$mystery_pill_pending to false)
+    (unless:$mystery_pill_spiked_was is "unset")[
+      (set:$is_spiked to $mystery_pill_spiked_was)
+      (set:$mystery_pill_spiked_was to "unset")
+    ]
+    (if:$mystery_pill_reveal is "Mystery Pill: Revealed On Swallow")[
+      (nl:1)
+      *(twirl:"The label was blank, but the effects are unmistakable","Your body works out the answer faster than any test kit could","No leaflet needed, you can feel exactly what this is"): <b>(print:$pill_taken)</b>.*
+      (nl:1)
+    ](else:)[
+      (set:$pill_known to "false")
+      (nl:1)
+      *(twirl:"Whatever was sealed in that package, it's definitely working. Which formulation, though? Your body will let you know soon enough.","No label, no leaflet, no clue. The mystery pill hits like any other X-Change, and you'll find out which one the hard way.","One pill out of the whole X-Change lineup, and you have no idea which one is rewriting your body right now.")*
+      (nl:1)
+    ]
+  ]
+}

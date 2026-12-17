@@ -1,0 +1,323 @@
+<!--
+Bar Girls on X Change - asking her to be on something else
+
+Once she trusts you enough to name her pill, you can ask her to be on a different one, and pay for
+it. She takes it there and then: `bgxc pill apply` rewrites her record, so a bought pill goes
+through exactly the same revoke, grant and ledger as a rolled one and there is no second way for
+$bgxc_pills to be written.
+
+Two places ask, because they are the two places the subject already comes up:
+
+    bgxc chat.twee      the X-Change conversation, right after she names what she is on
+    bgxc clubbing.twee  the refill call, where she is already asking you for a hundred dollars
+
+WHICH STAT DOES WHAT. Each one means something different rather than being one relationship bar
+wearing three hats:
+
+    friendship   whether she will talk about it with you at all, and how far past Basic she will go
+    dom          whether she will take one she would not have picked herself
+    respect      whether she trusts your judgement with the expensive, consequential one
+
+> [!warning] `dom` is HER dominance, not yours
+> The game prints "she becomes more dominant" when `$gain_dom` is positive, so a girl who defers to
+> you has a LOW or negative dom. Every gate below is a `<=` and reads downward. Writing these as
+> `>=` would hand the Compliant pill to exactly the women who would tell you where to go.
+
+Prices come from her own dialogue, which already priced two of them: the clubbing refill has been a
+hundred dollars since 1.0.2, and she calls a Breeder "five hundred dollars and worth every cent".
+-->
+
+
+<!-- ============================ the gate ============================ -->
+
+<!--
+Reads _bgxc_req_id (whose gate this is). Writes _bgxc_req_fr, _bgxc_req_rs, _bgxc_req_dom and
+_bgxc_req_traits.
+
+Both entry points have already loaded her into $relationship: the conversation because base loaded
+her to talk to, and the clubbing call because `bgxc club pill ask` does its own `load relationship`.
+Traits come off $npcs by id rather than the loaded $npc, because at the clubbing call $npc is not
+her. Every read is type-guarded; a bar girl and a generated NPC do not have the same record shape
+and an unguarded read throws and takes the whole screen with it.
+-->
+:: bgxc request stats
+{
+(set:_bgxc_req_fr to 0)
+(set:_bgxc_req_rs to 0)
+(set:_bgxc_req_dom to 0)
+(set:_bgxc_req_traits to (a:))
+(if:(datatype:$relationship) is datamap)[
+    (if:(datanames:$relationship) contains "friendship")[
+        (if:(datatype:$relationship's "friendship") is num)[(set:_bgxc_req_fr to $relationship's "friendship")]
+    ]
+    (if:(datanames:$relationship) contains "respect")[
+        (if:(datatype:$relationship's "respect") is num)[(set:_bgxc_req_rs to $relationship's "respect")]
+    ]
+    (if:(datanames:$relationship) contains "dom")[
+        (if:(datatype:$relationship's "dom") is num)[(set:_bgxc_req_dom to $relationship's "dom")]
+    ]
+]
+(if:(datatype:$npcs) is datamap)[
+    (if:(datanames:$npcs) contains _bgxc_req_id)[
+        (if:(datanames:$npcs's _bgxc_req_id) contains "traits")[
+            (if:(datatype:$npcs's _bgxc_req_id's "traits") is array)[
+                (set:_bgxc_req_traits to $npcs's _bgxc_req_id's "traits")
+            ]
+        ]
+    ]
+]
+}
+
+
+<!--
+Reads _bgxc_req_pill. Writes _bgxc_req_cost.
+
+Basic is the hundred she already asks for. The three middle pills are a night out. The Breeder is
+what she says it is. #balance
+-->
+:: bgxc request price
+{
+(set:_bgxc_req_cost to (cond:
+    _bgxc_req_pill is "Basic",100,
+    _bgxc_req_pill is "Breeder",500,
+    250
+))
+}
+
+
+<!--
+Reads _bgxc_req_pill and the stats above. Writes _bgxc_req_ok and _bgxc_req_why, which is the
+short reason shown to the player when she will not. Telling them WHICH stat is short is the whole
+way the system is discoverable, so the reasons name it rather than saying "she refuses". #balance
+-->
+:: bgxc request gate
+{
+(set:_bgxc_need_fr to (cond:
+    _bgxc_req_pill is "Basic",10,
+    _bgxc_req_pill is "Show-Off",10,
+    12
+))
+<!-- 99 is "no gate at all": Basic is what she would have picked anyway. -->
+(set:_bgxc_need_dom to (cond:
+    _bgxc_req_pill is "Basic",99,
+    _bgxc_req_pill is "Show-Off",0,
+    _bgxc_req_pill is "Bimbo",-3,
+    _bgxc_req_pill is "Compliant",-6,
+    -3
+))
+(set:_bgxc_need_rs to (cond:
+    _bgxc_req_pill is "Breeder",8,
+    0
+))
+
+<!-- Traits bend it. A bitch defers later than anyone; a slut is already relaxed about the two that
+     are really about appetite; a kind girl wants to be sure about the consequential one. -->
+(if:_bgxc_req_traits contains "bitch")[
+    (unless:_bgxc_req_pill is "Basic")[(set:_bgxc_need_dom to it - 3)]
+]
+(if:_bgxc_req_traits contains "slut")[
+    (if:_bgxc_req_pill is "Bimbo" or _bgxc_req_pill is "Breeder")[(set:_bgxc_need_dom to it + 3)]
+]
+(if:_bgxc_req_traits contains "kind")[
+    (if:_bgxc_req_pill is "Breeder")[(set:_bgxc_need_rs to it + 4)]
+]
+
+(set:_bgxc_req_ok to false)
+(set:_bgxc_req_why to "")
+(if:_bgxc_req_fr < _bgxc_need_fr)[
+    (set:_bgxc_req_why to "She does not know you well enough to be asked that.")
+](else-if:_bgxc_req_rs < _bgxc_need_rs)[
+    (set:_bgxc_req_why to "She would have to think a lot more of your judgement first.")
+](else-if:_bgxc_req_dom > _bgxc_need_dom)[
+    (set:_bgxc_req_why to "She does not defer to you like that. Not yet.")
+](else:)[
+    (set:_bgxc_req_ok to true)
+]
+}
+
+
+<!-- ============================ the menu ============================ -->
+
+<!--
+The whole ask, as one replaceable block. Reads _bgxc_req_id, and _bgxc_pill for what she is already
+on. The caller owns the hook name, so this passage is used from both entry points unchanged.
+
+> [!warning] The links are baked with (print:) on purpose
+> A temp `(set:)` inside a `(for:)` body reads its LAST value when a click hook finally runs, so a
+> looped menu would buy whichever pill happened to be last in the list no matter which link was
+> clicked. Printing the link as source text bakes the pill name into the click hook literally, and
+> the loop variable is never read at click time. Do not "simplify" this back into a plain (link:).
+-->
+:: bgxc request menu
+{
+(display:"bgxc request stats")
+(unless:_bgxc_req_after is a string)[(set:_bgxc_req_after to "")]
+(set:_bgxc_req_shown to 0)
+<!-- Declared BEFORE the loop on purpose. A temp created inside a (for:) body dies with the
+     iteration; one created outside it survives and can be accumulated into. -->
+(set:_bgxc_req_no to (a:))
+(set:_bgxc_req_all to (a:"Basic","Show-Off","Bimbo","Compliant","Breeder"))
+}<div class='options'>{
+(for: each _bgxc_req_p, ..._bgxc_req_all)[
+    (unless:_bgxc_req_p is _bgxc_pill)[
+        (set:_bgxc_req_pill to _bgxc_req_p)
+        (display:"bgxc request price")
+        (display:"bgxc request gate")
+        (set:_bgxc_req_label to _bgxc_req_p + " ($" + (text:_bgxc_req_cost) + ")")
+        (if:_bgxc_req_ok and (money:) >= _bgxc_req_cost)[
+            (set:_bgxc_req_shown to it + 1)
+            (print:'(link:"' + _bgxc_req_label + '")[(set:_bgxc_req_pill to "' + _bgxc_req_p + '")(set:_bgxc_req_id to "' + _bgxc_req_id + '")(set:_bgxc_req_after to "' + _bgxc_req_after + '")(replace:?bgxc_req_gate)[(display:"bgxc request buy")(display:"bgxc request after")]]')
+        ](else:)[
+            <!-- Held back rather than printed here. Inside the option block these are inline and
+                 run together into one unreadable line, and they are not options anyway. -->
+            (set:_bgxc_req_stop to (cond:
+                _bgxc_req_ok is false,_bgxc_req_why,
+                "You cannot cover that tonight."
+            ))
+            (set:_bgxc_req_no to it + (a:_bgxc_req_label + " - " + _bgxc_req_stop))
+        ]
+    ]
+]
+}</div>{
+(for: each _bgxc_req_line, ..._bgxc_req_no)[
+    (nl:1)(print:"<span style='opacity:0.55'>" + _bgxc_req_line + "</span>")
+]
+(if:_bgxc_req_shown is 0)[(nl:1)//There is nothing here she would say yes to right now.//]
+}
+
+
+<!-- ============================ she takes it ============================ -->
+
+<!--
+Reads _bgxc_req_pill and _bgxc_req_id. Charges, applies, and says so.
+
+_bgxc_pg is what `bgxc pill apply` reads, and it is set here rather than by the caller so that
+neither entry point has to know the internals of the registry.
+-->
+:: bgxc request buy
+{
+(display:"bgxc request price")
+($pay_money:_bgxc_req_cost)
+(set:_bgxc_pg to _bgxc_req_id)
+(set:_bgxc_pick to _bgxc_req_pill)
+(display:"bgxc pill apply")
+
+<!-- Paying for her body's next few days is a friendship act, and agreeing to be what you asked for
+     is a small step further into deferring to you. Both are capped so this can never become the
+     cheapest route to a maxed relationship. #balance -->
+(set:$gain_friendship to 2)(set:$max_friendship to 18)
+(unless:_bgxc_req_pill is "Basic")[(set:$gain_dom to -1)(set:$min_dom to -12)]
+(display:"change relationship")
+}
+(if:_bgxc_req_pill is "Basic")[(twirl:
+    "She takes the money without making it strange, which is somehow the nicest thing she does all evening.",
+    "\"Boring. Reliable. Exactly what I would have bought.\" She pockets the cash.",
+    "\"An ordinary one. Alright.\" She sounds almost relieved about it."
+)(nl:2)"(twirl:
+    "Same me tomorrow, then. You might come to regret that.",
+    "One pink pill, no surprises. I can live with no surprises.",
+    "Consider me handled. Thank you, genuinely."
+)"](else-if:_bgxc_req_pill is "Show-Off")[(twirl:
+    "She raises an eyebrow, then decides she likes being asked.",
+    "\"You want me looking like that.\" It is not a question, and she is not annoyed.",
+    "She takes the money and something in her posture changes before she has even swallowed it."
+)(nl:2)"(twirl:
+    "Fine. But if you are paying for the version of me that gets looked at, you had better keep up.",
+    "You are going to have to stand next to that all night, you know.",
+    "Bold it is. Do not blame me for what the room does."
+)"](else-if:_bgxc_req_pill is "Bimbo")[(twirl:
+    "She laughs, delighted and a little scandalised, and takes the money anyway.",
+    "\"You want the stupid one.\" She says it like an accusation she is enjoying.",
+    "She looks at you for a long moment, then shrugs and takes it."
+)(nl:2)"(twirl:
+    "Two days off from having opinions. You are lucky I like a holiday.",
+    "Do not let me sign anything. I mean that as an actual instruction.",
+    "Okay. But you are in charge of remembering things for both of us."
+)"](else-if:_bgxc_req_pill is "Compliant")[(twirl:
+    "She goes quiet. Then she holds her hand out for the money without looking at you.",
+    "There is a pause where she works out exactly what you have asked for, and then she agrees anyway.",
+    "She does not make a joke about it, which from her is enormous."
+)(nl:2)"(twirl:
+    "You know what that one does. You are asking on purpose. Alright.",
+    "I am going to be very easy to talk into things. I assume that is the point.",
+    "Yes. That is going to be my answer to a lot of things, actually."
+)"](else:)[(twirl:
+    "She takes the five hundred slowly, like she wants you to watch her decide.",
+    "She does not laugh this time. She counts it, and then she looks at you.",
+    "Something goes out of the conversation and something else comes into it."
+)(nl:2)"(twirl:
+    "You understand what that pill is for. Say it out loud so I know you do.",
+    "Then you had better be very sure about how you want the next week to go.",
+    "Five hundred dollars, and I will be counting on you to make it worth it."
+)"]
+
+
+<!--
+What happens once she has taken it, for callers that have somewhere to be.
+
+The conversation has nowhere to go: she is standing in front of you and the chat screen carries on,
+so _bgxc_req_after is empty and this does nothing. The clubbing call is mid-hand-back, holding
+base's advice in $bgxc_club_around, and it has to finish the evening it interrupted.
+-->
+:: bgxc request after
+{
+(if:_bgxc_req_after is "club")[(display:"bgxc club pill custom done")]
+}
+
+<!-- ==================== the standing option ==================== -->
+
+<!--
+Base retires a conversation topic permanently once it has been used: `bar girl chat personality`
+builds its pool as `(npc:"traits") - (npc:"personality topics")` and appends to that list every
+time. So the X-Change topic fires for a girl exactly ONCE, for the life of the save, and the ask
+that hangs off it would be a one-shot.
+
+This makes it standing instead. `bar chat girl options` has no `($passage_tags:)` anywhere in its
+option list, so there is no hook to insert into and no named hook to (append:) to; the advice can
+only render AFTER base's whole option block. `placeChatAsk` in `bgxc-hooks.js` moves the marker
+into the block, the same way `liftCumDemand` moves her demand out of one.
+
+The advice hands back first and prints second, so base owns the screen and this only ever adds.
+-->
+:: bar chat girl options [around]
+{
+(display:_around)
+(display:"bgxc pill of")
+(set:_bgxc_ask_show to false)
+(if:(npc:"traits") contains "xchange")[
+    (unless:_bgxc_pill is "none")[
+        (if:$approachable is "true" and $uninterested is "false")[
+            (set:_bgxc_ask_fr to 0)
+            (if:(datatype:$relationship) is datamap)[
+                (if:(datanames:$relationship) contains "friendship")[
+                    (if:(datatype:$relationship's "friendship") is num)[
+                        (set:_bgxc_ask_fr to $relationship's "friendship")
+                    ]
+                ]
+            ]
+            <!-- The same trust threshold at which she will name her pill unprompted. -->
+            (if:_bgxc_ask_fr > 9)[(set:_bgxc_ask_show to true)]
+        ]
+    ]
+]
+(if:_bgxc_ask_show)[
+    <div class="bgxc-chat-ask">(link:"Ask about her pill")[(cs:"bgxc ask screen")]</div>
+]
+}
+
+
+<!--
+The standing ask, as its own conversation beat. Ends in `bar chat girl options` exactly as base's
+own beats do, so the conversation continues underneath it and the player is never navigated away.
+-->
+:: bgxc ask screen
+{
+(display:"bgxc pill of")
+(set:_bgxc_req_id to (npc:"id"))
+(set:_bgxc_req_after to "")
+}(display:"bgxc pill she names it")(nl:2)|bgxc_req_gate>[{
+//You could ask her to be on something else, and pay for it.//
+(display:"bgxc request menu")
+}]{
+(nl:1)
+}(display:"bar chat girl options")

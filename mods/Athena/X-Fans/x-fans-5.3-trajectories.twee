@@ -1,0 +1,116 @@
+:: x-fans trajectories weekly [advance_day_pre]
+{
+  <!-- §5.3 RIVAL TRAJECTORIES. Until now "trajectory" was written on every rival at seed time and read
+       absolutely nowhere: a dead field. This is the machine that gives it meaning.
+
+       WHAT IT CHANGES. A rival's nightly pull comes from its "appeal", so a trajectory drifts appeal and
+       everything downstream follows on its own: their share of each pool, how hard they poach the player,
+       and how they read on the board. No separate poaching code is needed, because poaching in this
+       economy is just a rival whose target share grew.
+
+       WEEKLY, not nightly. A rival that flipped between rising and declining every night would be noise
+       rather than a story, and the point of the feature is that the player can look at the board, see
+       someone sliding, and go after their audience. That only works if a state lasts long enough to act
+       on.
+
+       ONE WRITER PER FIELD. Alexia is deliberately exempt from the drift below: her appeal is owned by
+       her §5.2 arc, which ramps her toward a ceiling on its own schedule. Two systems writing the same
+       number would fight, and the arc would lose in a way that was very hard to see. She still gets a
+       trajectory, but it is DERIVED from what her arc is doing rather than rolled, so the feed and the
+       board describe her consistently with everyone else. -->
+  (set:_xt_on to false)
+  (if:$x_fans_init is true)[(if:$x_fans is a datamap)[
+    <!-- No account, no simulation: the board only starts moving once the player is actually on the
+         platform. Matches the gate on the whole nightly pass in "x-fans daily update". -->
+    (if:(datanames:$x_fans) contains "username" and $x_fans's "username" is not "")[
+      (if:(datanames:$x_fans) contains "rivals")[(if:$x_fans's "rivals"'s length > 0)[(set:_xt_on to true)]]
+    ]
+  ]]
+  (if:_xt_on)[
+    (if:$day >= ($x_fans's "traj_day" + $xfans_traj_days))[
+      (set:$x_fans's "traj_day" to $day)
+
+      (for: each _ri, ...(range:1, $x_fans's "rivals"'s length))[
+        (set:_r to $x_fans's "rivals"'s (_ri))
+
+        <!-- BASELINE, captured once. Each rival's drift is clamped relative to the appeal it was created
+             with, rather than to one global number: a niche creator and a generalist should not both be
+             allowed to climb to the same place. Captured lazily here so rivals that already exist on a
+             save (and mod-registered rivals, which never pass through our seeding) all get one. -->
+        (unless:(datanames:_r) contains "appeal_base")[(set:_r's "appeal_base" to _r's "appeal")]
+
+        <!-- Normalise before rolling. The seeded records use "steady", which is not one of the four
+             states, and a mod-registered rival may carry anything at all or nothing. Anything
+             unrecognised is treated as plateaued, which is the state that does nothing. -->
+        (set:_t to "plateaued")
+        (if:(datanames:_r) contains "trajectory")[
+          (if:(a:"rising","plateaued","declining","comeback") contains (_r's "trajectory"))[(set:_t to _r's "trajectory")]
+        ]
+
+        (if:_r's "id" is "alexia")[
+          <!-- DERIVED, not rolled. She is climbing while her arc still has room, and plateaued once it
+               has taken her as far as it goes. No appeal is written here: that is the arc's job. -->
+          (set:_room to false)
+          (for: each _pk, ...(a:"female","gooners","fetishists"))[
+            (if:(_r's "capability"'s _pk) is true)[
+              (if:(_r's "appeal"'s _pk) < ($xfans_alexia_ceiling's _pk))[(set:_room to true)]
+            ]
+          ]
+          <!-- §3.5g Her NAME is on an arc of its own now, and it runs longer than the appeal one. Reading
+               only appeal would flip her to plateaued while she is still visibly climbing the board,
+               and the trajectory feeds the fame nudge - so she would stop getting the tailwind of the
+               climb she is in the middle of. -->
+          (if:(datanames:_r) contains "fame_base")[
+            (if:(_r's "fame_base") < $xfans_alexia_fame_ceiling)[(set:_room to true)]
+          ]
+          (set:_r's "trajectory" to (cond: _room, "rising", "plateaued"))
+        ](else:)[
+          <!-- THE STATE MACHINE. Deliberately cheap: one roll per rival per week. The shape matters more
+               than the numbers, which are PROVISIONAL. Rising tends to level off rather than run away.
+               Declining is the only state that can lead to a comeback, so a comeback always reads as a
+               recovery from somewhere rather than arriving out of nowhere. -->
+          (set:_roll to (random:1,100))
+          (if:_t is "rising")[
+            (set:_t to (cond: _roll <= 45, "rising", _roll <= 85, "plateaued", "declining"))
+          ](else-if:_t is "plateaued")[
+            (set:_t to (cond: _roll <= 30, "rising", _roll <= 75, "plateaued", "declining"))
+          ](else-if:_t is "declining")[
+            (set:_t to (cond: _roll <= 35, "declining", _roll <= 70, "plateaued", "comeback"))
+          ](else:)[
+            <!-- comeback is a spell, never a resting state: it always resolves the following week -->
+            (set:_t to (cond: _roll <= 60, "rising", "plateaued"))
+          ]
+          (set:_r's "trajectory" to _t)
+
+          <!-- Apply the drift. Only to pools this rival can actually serve, and clamped to a band around
+               their own baseline so nobody drifts to nothing or to dominance over a long run. -->
+          (set:_step to $xfans_traj_step's _t)
+          <!-- §6.4 Relaxed slows how fast rivals climb or slide. Applied to the DRIFT, not to the state
+               machine, so a rival still goes rising or declining and still reads that way on the board; it
+               just takes them longer to get anywhere with it. -->
+          (if:($xfans_relaxed_on:))[
+            (set:_step to _step * (cond:$xfans_cfg is a datamap and (datanames:$xfans_cfg) contains "relaxed_rival_growth", $xfans_cfg's "relaxed_rival_growth", 0.5))
+          ]
+          (unless:_step is 0)[
+            (set:_ap to _r's "appeal")
+            (for: each _pk, ...(a:"male","female","gooners","fetishists"))[
+              (if:(_r's "capability"'s _pk) is true)[
+                (set:_base to _r's "appeal_base"'s _pk)
+                (if:_base > 0)[
+                  (set:_ap's _pk to (min: _base * $xfans_traj_ceiling,
+                                    (max: _base * $xfans_traj_floor, (_ap's _pk) + _step)))
+                ]
+              ]
+            ]
+            (set:_r's "appeal" to _ap)
+          ]
+        ]
+
+        <!-- Write the record back by index. A rival pulled out of the array is a value copy, so editing
+             the loop variable alone would persist nothing - the same trap PASS 3 of the nightly economy
+             documents. -->
+        (set:$x_fans's "rivals"'s (_ri) to _r)
+      ]
+    ]
+  ]
+}

@@ -1,0 +1,146 @@
+:: hce notes
+{
+<!-- Home Computer Expanded (AphOS). Phase 2: the desktop, boot screen and Aphrodite.
+
+     THE ONE IDEA: the base computer menu is rendered exactly as before, but into a HIDDEN tray, and
+     the desktop chrome (hce-frame.js) is a skin over those live controls. A start-menu entry, a
+     desktop icon or a bookmark fires the native .click() of the base link it stands for, which is
+     the sanctioned way to activate an already-rendered control (docs/js-to-xlowe-execution.md).
+     So the morning-minutes ledger, the money checks, the per-option gates, X-Fans's "at computer"
+     stamp, every legacy [computer_options] button and even the Back link keep running unmodified.
+
+     The chrome lives OUTSIDE tw-passage. (cs:) only ever does (replace:?screen), so a minigame or
+     X-Fans taking the centre pane leaves the frame standing and renders inside the window.
+
+     Mods register apps declaratively: a passage tagged [hce_apps] prints one
+       <span class="hce-app" data-id=".." data-kind="site|program" data-label=".." data-icon=".."
+             data-url=".." data-open="passage name" data-inline="0|1" data-minutes="5"
+             data-desktop="0|1" data-tooltip=".."></span>
+     per entry. The tray renders that tag on every desktop open, so nothing about the registry is
+     save state and a gate is just an (if:) around the span. -->
+}
+
+:: use computer [around]
+{
+  (set:_hce_on to true)
+  (if:$hce_enabled is "AphOS desktop: Disabled")[(set:_hce_on to false)]
+  (if:_hce_on)[
+    (display:"hce ensure")
+    <!-- A cold boot is an entry from Night or the morning hub; a return from an app finds the flag
+         already true. The frame shows the boot screen and plays her greeting only when cold. -->
+    (set:$hce_cold to ($hce_open is not true))
+    (if:$hce_cold)[(newtrack:"hce hello mortal","aud/se/npc/aphrodite/voice lines/hello mortal.mp3","se")]
+    (set:$hce_open to true)
+    <!-- The visible page area. It owns the ?options and ?computer_msgs hooks that base bodies
+         (watch porn, the "I need $100" refusals) (replace:) into, plus ?hce_inline, the target
+         for a registered inline page. -->
+    <div id="hce-page">|hce_page>[(display:"hce home")]</div>
+    <!-- The hidden tray: the base menu verbatim (every legacy mod button and the Back link
+         included), plus the [hce_apps] declarations. xcl-hotkey-exempt keeps the base number-key
+         hotkeys from counting these hidden links. -->
+    <div id="hce-tray" class="xcl-hotkey-exempt" hidden>|hce_tray>[(display:_around)]<div id="hce-apps">($passage_tags:"hce_apps")</div></div>
+    <script after>try { if (window.HCE) { window.HCE.mount(); } } catch (e) {}</script>
+  ](else:)[(display:_around)]
+}
+
+:: hce home
+{
+  <!-- ?options sits in a base .options div so a body that (replace:)s it (the Media Player disk
+       list) lays out exactly as it does on the base screen. -->
+  <div class="hce-home"><div class="options">|options>[]</div><div class="hce-msgs">|computer_msgs>[]</div>|hce_inline>[]</div>
+}
+
+:: hce ensure
+{
+  <!-- Display settings live in the save. Guarded on "is not a datamap", never "is not defined":
+       a New Game reset can leave the variable as the number 0, which is defined. The device
+       mirror (localStorage) seeds a fresh datamap from JS on mount, see HCE.seedFromDevice. -->
+  (if:$hce_display is not a datamap)[
+    (set:$hce_display to (dm:
+      "style","bars",
+      "theme","aphrodite",
+      "custom",(dm:"ground","#12081f","ink","#f6ecff","trim","#e9c46a","glow","#ff4fd8","link","#5ee7ff"),
+      "scan",true,
+      "wallpaper","goddess",
+      "custom url","",
+      "assistant",true,
+      "boot",true,
+      "seeded",false
+    ))
+  ]
+}
+
+:: hce advance time close [advance_time_pre]
+{
+  <!-- Any real departure from the computer advances the clock (a date, going to sleep, the morning
+       hub's Back applying minutes). Base fires this tag on every advance. -->
+  (set:$hce_open to false)
+  <script>try { if (window.HCE) { window.HCE.refresh(); } } catch (e) {}</script>
+}
+
+:: hce daily close [daily]
+{
+  (set:$hce_open to false)
+  <script>try { if (window.HCE) { window.HCE.refresh(); } } catch (e) {}</script>
+}
+
+:: night screen [around]
+{
+  <!-- $computer_return_passage is "Night" (which is (screen:[],"night screen")) or the morning hub
+       below. Both are explicit closes; the time nets above catch everything else. -->
+  (set:$hce_open to false)
+  (display:_around)
+}
+
+:: house chores location post change [around]
+{
+  (set:$hce_open to false)
+  (display:_around)
+}
+
+:: night options [around]
+{
+  <!-- The porn masturbation scene (and other in-place returns) end by displaying the night menu
+       into the current screen without passing through night screen, so the desktop would stay up
+       over the Night options inside a "Media Player" window. -->
+  (set:$hce_open to false)
+  <script>try { if (window.HCE) { window.HCE.refresh(); } } catch (e) {}</script>
+  (display:_around)
+}
+
+:: quicktime initialize [around]
+{
+  <!-- "Watch it" then "Masturbate." hands the clip to the base masturbation minigame, which takes
+       the whole screen with the clip as its backdrop. That is not a program in the window, so the
+       desktop shuts as the minigame starts. Guarded: these machines run all over the game. -->
+  (if:$hce_open is true)[
+    (set:$hce_open to false)
+    <script>try { if (window.HCE) { window.HCE.refresh(); } } catch (e) {}</script>
+  ]
+  (display:_around)
+}
+
+:: dont cum initialize [around]
+{
+  (if:$hce_open is true)[
+    (set:$hce_open to false)
+    <script>try { if (window.HCE) { window.HCE.refresh(); } } catch (e) {}</script>
+  ]
+  (display:_around)
+}
+
+:: morning masturbation finish [around]
+{
+  (set:$hce_open to false)
+  <script>try { if (window.HCE) { window.HCE.refresh(); } } catch (e) {}</script>
+  (display:_around)
+}
+
+:: hce options [mod_options]
+{
+  (_setting_button:
+    "$hce_enabled",
+    (a:"AphOS desktop: Enabled","AphOS desktop: Disabled"),
+    "Home Computer Expanded. Whether the bedroom computer opens as the AphOS desktop. Disabling this shows the plain base computer menu."
+  )
+}

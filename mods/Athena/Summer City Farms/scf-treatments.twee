@@ -1,0 +1,322 @@
+<!-- ═══════════════════ SUMMER CITY FARMS — the clinic ═══════════════════
+     Udderly™ and Stud Muffin™ are MOD-MANAGED TREATMENTS, not entries in $pills_db.
+
+     Why not $pills_db: every base entry there is an X-Change *transformation* pill, keyed on
+     min_length/max_length (days spent female) and preg_chance. Udderly™ is taken while you are
+     ALREADY female, so registering it as a base pill would make the pill system try to transform
+     the player and would fight the duration model. The `init_pills` hook is still the right answer
+     for anything that genuinely is a transformation pill; this is not one.
+
+     So the treatment lives in $scf ("treatment" / "treatment_days") and ticks down in
+     `scf day tick` below.
+
+     Udderly™ drives the BASE lactation engine (navigation/time.twee:412-419) by setting $milk_timer.
+     It deliberately does NOT grant the "milky" side effect: "milky" tops the timer back up every
+     day, which would make lactation self-sustaining and permanent. Temporary and re-dosed is the
+     locked design, so we set a fixed timer and let base decrement it. -->
+
+:: scf clinic
+{
+  (set:$current_location to "Summer City Farms")
+  (display:"scf reconcile")
+  (display:"scf audio farm")
+  (set:_days to $scf's "treatment_days")
+  (pic:"img/scf/clinic.jpg","center")(nl:1)
+  The clinic is the cool end of the farmhouse: a scrubbed table, a fridge with a padlock nobody
+  uses, and a poster about hand washing that has been there long enough to curl at the corners.(nl:2)
+  (if:$scf's "treatment" is "cow")[
+    June looks you over with the mild interest of a woman checking a kettle.(nl:2)
+    "You're still running. (print:_days) (cond:_days is 1,"day","days") left on that
+    (print:(cond:(checkdm:$scf,"moother","is",true),"Moother™","Udderly™"))."(nl:2)
+    <!-- A running course must never HIDE something the player has earned (1.2.2). The Moother™
+         offer used to live only in the idle branch below, so a player who dosed Udderly™ and then
+         worked her five shifts walked in expecting the reward and was told to come back in nine
+         days, with no sign the thing existed. June swaps people over on the spot instead, which is
+         also what her own "you can still say no tomorrow" line has always promised. -->
+    (if:(checkdm:$scf,"moother","is",true))[
+      She tilts her head at you, not unkindly. "Warm with it, aren't you. That's the Moother™
+      doing its job. Work it off in the parlour, or enjoy it. Either's allowed."(nl:2)
+      "And if you've had your fill of it, say the word and I'll put you back on the plain stuff.
+      No lecture, no fuss. Your body, your say-so."(nl:2)
+    ](else-if:$scf's "sessions" >= 5)[
+      (display:"scf moother pitch")
+    ](else:)[
+      "Come back when it wears off and we'll top you up."(nl:2)
+    ]
+  ](else-if:$scf's "treatment" is "bull")[
+    June looks you over the way she'd look over a tractor she trusts.(nl:2)
+    "You're still running. (print:_days) (cond:_days is 1,"day","days") left on that Stud Muffin™. Come
+    back when it wears off and we'll sort you out again."(nl:2)
+  ](else:)[
+    "Right then," June says, washing her hands. "Two things in that fridge. Udderly™ if you want to
+    milk, Stud Muffin™ if you want to work the pen. Daft names, the fella who brands them thinks he's
+    a wit, but they do exactly what's on the label. Both a fortnight, both free to anyone doing the
+    shifts, both wear off on their own."(nl:2)
+    She dries her hands and looks at you properly.(nl:2)
+    "Say no and nobody minds. Say yes and you can still say no tomorrow. It runs out by itself
+    either way, that's the whole point of it."(nl:2)
+    <!-- She notices a visitor who turned up already in milk (childbirth, or anything else that set
+         the base timer). Gated off the milky milestone, which the farm gave her itself and June
+         already comments on elsewhere. Tone rule: she is unbothered, unpitying and does not pry. -->
+    (if:$milk_timer > 0)[
+      (unless:$character's "side effects" contains "milky")[
+        She glances at you with no more curiosity than she'd give a kettle coming to the boil.(nl:2)
+        "You're in milk already, I see. None of my business how, and I'll not pry. Worth saying
+        though, since folk do worry about it: the Udderly™ won't cut across what you've got. It tops
+        you up for the fortnight and then leaves you exactly as it found you."(nl:2)
+      ]
+    ]
+    (if:$scf's "sessions" >= 5)[(display:"scf moother pitch")]
+  ]
+  <!-- The milestone offers surface here once you have put in the shifts. Each is self-gated to the
+       matching treatment, so only the relevant one ever shows. -->
+  (display:"scf milky offer")
+  (display:"scf prize offer")
+  <div class='options'>
+  (if:$scf's "treatment" is "none")[
+    <!-- All three links show when idle; each dose passage refuses in fiction if you are the wrong
+         sex for it (Udderly™ needs a woman, Stud Muffin™ needs a man), the same way the cow gate already does.
+         Moother™ is earned: June only offers the stronger mix once you have put in five shifts. -->
+    (link:"Take the Udderly™ treatment 🥛")[(cs:"scf dose cow")]
+    (if:$scf's "sessions" >= 5)[
+      (link:"Take the Moother™ treatment 🍼")[(cs:"scf dose moother")]
+    ]
+    (link:"Take the Stud Muffin™ treatment 🐂")[(cs:"scf dose bull")]
+  ]
+  <!-- Mid-course swapping, COW FAMILY ONLY (1.2.2). Either cow treatment can be exchanged for the
+       other on the spot, which is what makes the earned Moother™ reachable without a fortnight of
+       waiting and gives a Moother™ player an honest way back down. Stud Muffin™ is deliberately
+       left alone: it snapshots and restores the pre-dose body, so a mid-course re-dose would
+       capture the already-maxed stats and hand them back permanently. -->
+  (if:$scf's "treatment" is "cow")[
+    (if:(checkdm:$scf,"moother","is",true))[
+      (link:"Switch back to plain Udderly™ 🥛")[(cs:"scf dose cow")]
+    ](else:)[
+      (if:$scf's "sessions" >= 5)[
+        (link:"Switch to Moother™ 🍼")[(cs:"scf dose moother")]
+      ]
+    ]
+  ]
+  (link:"Back to the yard")[(cs:"scf yard")]
+  </div>
+}
+
+<!-- June's description of Moother™, in one place because two screens show it: the idle clinic (a
+     fresh course) and a running cow course (a swap). The closing line adapts to which. -->
+:: scf moother pitch
+{
+  She taps the fridge with one knuckle.(nl:2)
+  "And there's a third one, for folk who've put the shifts in, which you have. Moother™. He
+  outdid himself with that name, I know. Same as the Udderly™ except it runs hot: you'll milk
+  the same, and you'll be fertile as a spring field the whole time it lasts, never mind what
+  pill you're on. It sinks in a bit deeper with every course, too. Plenty out here take it
+  because a calf of their own is exactly the idea. Go in clear-eyed and it's yours."(nl:2)
+  (if:$scf's "treatment" is "cow")[
+    "And no need to wait for that one to run down. Say the word and I'll swap you straight over,
+    fresh fortnight and all."(nl:2)
+  ]
+}
+
+:: scf dose bull
+{
+  (set:$current_location to "Summer City Farms")
+  (display:"scf audio farm")
+  <!-- Mirror of the Udderly™ gate. Stud Muffin™ needs a male body to remake; gate on the honest gender string,
+       NOT (is_male:)/(is_fem:), which fall through determineGender to the masculinity fallback (the
+       is-fem-masculinity-fallback trap) and would wrongly refuse a low-masculinity man. -->
+  (if:$character's "gender" is "female")[
+    June shakes her head, kind but firm.(nl:2)
+    "Stud Muffin™ is for the lads, love. Come back as one and we'll sort you out."
+  ](else:)[
+    <!-- Snapshot the body we are about to override, BEFORE maxing it, so it comes back when the dose
+         does. Same park-and-restore discipline as the $disable_caught fix. `scf bull restore` reads
+         these on wear-off. -->
+    (set:$scf's "bull_prev" to (dm:
+      "cocklength", (safeget:$character,"cocklength","num",5),
+      "ballsize", (safeget:$character,"ballsize","num",5),
+      "cockrating", (safeget:$character,"cockrating","num",5),
+      "cockfatness", (safeget:$character,"cockfatness","num",5)))
+    (set:$character's "cocklength" to 10)
+    (set:$character's "ballsize" to 10)
+    (set:$character's "cockrating" to 10)
+    (set:$character's "cockfatness" to 10)
+    <!-- Himbo shift: a bull runs on body, not books. Dumber and fitter for the fortnight. This is
+         CLAMP-SAFE: record the ACTUAL level change (which may be smaller near a stat bound), so
+         `scf bull restore` reverses exactly what took and never corrupts talent XP or fights the
+         bounds. `int_drop` / `fit_gain` ride along in the same bull_prev snapshot as the cock stats. -->
+    (set:_i0 to (get_intellect:"level"))(gain_intellect:-2)
+    (set:$scf's "bull_prev"'s "int_drop" to (max:0, _i0 - (get_intellect:"level")))
+    (set:_f0 to (get_fitness:"level"))(gain_fitness:2)
+    (set:$scf's "bull_prev"'s "fit_gain" to (max:0, (get_fitness:"level") - _f0))
+    (set:$scf's "treatment" to "bull")
+    (set:$scf's "treatment_days" to 14)
+    (set:$scf's "ballfullness" to 0)
+    (display:"refresh stats")
+    Same small cold press the leaflet promised, high on the hip this time. By the time June has
+    written your name on the board you can already feel it working: a heavy, insistent fullness that
+    was not there four seconds ago, and a body that suddenly takes up more room.(nl:2)
+    "Give it the night," she says. "You'll be wanting the pen by morning."
+    ($notification_still:"Stud Muffin™: 14 days. You will fill up overnight.")
+  ]
+  <div class='options'>
+  (link:"Back to the yard")[(cs:"scf yard")]
+  </div>
+}
+
+:: scf dose cow
+{
+  (set:$current_location to "Summer City Farms")
+  (display:"scf audio farm")
+  <!-- Two gates before anything is applied. The lactation setting is a PLAYER setting: if they have
+       turned lactation off we decline in fiction rather than silently doing nothing. -->
+  (if:$lactation is "Lactation Enabled: False")[
+    June starts to reach for the fridge, then stops and shakes her head.(nl:2)
+    "No. Not for you, and don't ask me twice. Some bodies don't take it and yours is one of them."(nl:2)
+    She softens it with a shrug. "Shift's still yours if you want one. Plenty here that isn't milking."
+  ](else-if:(not (is_fem:)))[
+    June gives you a look that is kind but entirely unmoved.(nl:2)
+    "Udderly™ needs somewhere to go, love. Come back on a pill and we'll talk."
+  ](else:)[
+    <!-- 14 days on both counters. Base decrements $milk_timer daily in time.twee; `scf day tick`
+         decrements ours. They stay in step without either owning the other. Plain Udderly™ is
+         never the Moother™ variant, so the flag is asserted false here.
+
+         NEVER OVERWRITE $milk_timer (1.2.2, from a field report). It is SHARED state: childbirth
+         grants 180 days and the cheat menu grants the same, so a hard `to 14` silently deleted
+         months of a player's own lactation the moment she dosed. Take the max, so the treatment
+         guarantees its fortnight without ever shortening something longer, and record what was
+         there so the wear-off knows whether the lactation is ours to end. -->
+    <!-- Was this a swap down from Moother™ rather than a fresh course? Read BEFORE the sets below
+         overwrite the flags. -->
+    (set:_swap_down to false)
+    (if:$scf's "treatment" is "cow")[
+      (if:(checkdm:$scf,"moother","is",true))[(set:_swap_down to true)]
+    ]
+    <!-- Capture the prior timer ONLY on a fresh course. Mid-swap the running timer is largely our
+         own grant, and re-capturing it would make the wear-off believe a pre-existing source was
+         there and skip its cleanup. -->
+    (unless:$scf's "treatment" is "cow")[(set:$scf's "milk_prior" to $milk_timer)]
+    (set:$milk_timer to (max:14, $milk_timer))
+    (set:$scf's "treatment" to "cow")
+    (set:$scf's "treatment_days" to 14)
+    (set:$scf's "moother" to false)
+    (display:"refresh stats")
+    (if:_swap_down)[
+      June swaps one small cold press for another and holds it against your arm without any
+      ceremony at all, then writes the change on the whiteboard beside your name.(nl:2)
+      "There. Plain Udderly™ from here. You'll milk the same as ever, and the rest of it will ease
+      off over the day."
+      ($notification_still:"Udderly™: 14 days. The heat will fade.")
+    ](else:)[
+      It is not a pill. It is a small cold thing pressed against the inside of your arm for four
+      seconds, and then June is writing your name on the whiteboard and asking how you take your tea.(nl:2)
+      "Give it till the morning," she says. "You'll know."
+      ($notification_still:"Udderly™: 14 days. You will begin to lactate overnight.")
+    ]
+  ]
+  <div class='options'>
+  (link:"Back to the yard")[(cs:"scf yard")]
+  </div>
+}
+
+<!-- Morning delivery for anything the overnight tick wants the player to actually read. [daily]
+     passages render on the day-planner screen itself (per the base tag catalog), which is the
+     first thing the player sees after (gt:"day") - unlike [advance_day_post] output, which is
+     torn down unseen. Print-and-clear, so a re-rendered planner cannot repeat it. -->
+:: scf morning notes [daily]
+{
+  (if:$scf is a datamap)[
+    (if:(datanames:$scf) contains "wearoff_note")[
+      (unless:$scf's "wearoff_note" is "")[
+        ($notification_still: $scf's "wearoff_note")
+        (set:$scf's "wearoff_note" to "")
+      ]
+    ]
+  ]
+}
+
+<!-- Daily countdown. Runs after the base day advance, so $milk_timer has already ticked. -->
+:: scf day tick [advance_day_post]
+{
+  <!-- If the player reverted to male during the day, the treatment is already meaningless: clear it
+       before counting down, so a Udderly™ never lingers on a male body between farm visits. -->
+  (display:"scf reconcile")
+  (if:$scf is a datamap)[
+    <!-- Bull fill: the cow's fullness ($milk) accrues in base time.twee, but nothing in base fills a
+         bull, so we do it here. Mirror of the +2..5/night, cap 50, and gated on presenting male. A
+         prize bull (the `stud` milestone) keeps filling with no dose, mirroring how the milky
+         milestone keeps a cow's lactation going. -->
+    (if:$scf's "treatment" is "bull" or $scf's "stud" is true)[
+      (if:$character's "gender" is not "female")[
+        (set:$scf's "ballfullness" to (min:50, $scf's "ballfullness" + (random:2,5)))
+      ]
+    ]
+    <!-- COW FILL. Base time.twee accrues only +2..5 a night and clamps at 50, so a maxed milky cow
+         refilled exactly as slowly as her first day: roughly ten to twenty nights to fill, and nothing
+         the player earned changed it. capacity and the milky milestone raised what a session PAID but
+         never how often she could work one, which is the half of progression that was missing.
+         This tops up on top of base, so the curve is:
+           beginner (capacity 0)          ~10-13/night  -> a worthwhile session every ~4 nights
+           mid (capacity 25)              ~25-28/night  -> every other night
+           maxed + milky (capacity 50)    ~52-55/night  -> wakes up full, can work a shift daily
+         Gated on OUR flag and the gender string rather than (is_fem:), for the reason reconcile
+         documents. Capped at the same 50 base uses, because fullness is a 0..50 gauge by design and the
+         yield is derived from it (see scf-progression.twee). #balance -->
+    (if:$scf's "treatment" is "cow" or ($character's "side effects" contains "milky"))[
+      (if:$character's "gender" is "female")[
+        (set:_fill to 8 + (round: $scf's "capacity" * 0.6))
+        (if:$character's "side effects" contains "milky")[(set:_fill to _fill + 12)]
+        (set:$milk to (min:50, $milk + _fill))
+        (updatemilk:)
+      ]
+    ]
+    (if:$scf's "treatment" is not "none")[
+      (set:$scf's "treatment_days" to (max:0, $scf's "treatment_days" - 1))
+      (if:$scf's "treatment_days" <= 0)[
+        (set:_was to $scf's "treatment")
+        (set:_was_moother to false)
+        (if:(datanames:$scf) contains "moother")[
+          (if:$scf's "moother" is true)[(set:_was_moother to true)]
+        ]
+        (set:$scf's "treatment" to "none")
+        (set:$scf's "moother" to false)
+        <!-- WEAR-OFF NOTES ARE DEFERRED, NOT PRINTED (1.2.1). Base `advance day` fires
+             [advance_day_post] mid-render and then ends in (gt:"day"), which tears the render down
+             before the player sees a single line - so a ($notification_still:) here has NEVER been
+             visible, in any version since 1.0. The tick now stores the message in $scf and the
+             [daily]-tagged `scf morning notes` (which renders ON the day screen) prints and clears
+             it next morning. The messages branch on milky, because a milky player keeps lactating
+             when a cow treatment ends and must not be told otherwise. -->
+        (if:_was is "cow")[
+          <!-- WE NO LONGER TOUCH $milk_timer HERE (1.2.2). By the time treatment_days reaches 0,
+               fourteen nights have passed, so base's own daily decrement has already run our
+               fourteen-day grant down to nothing on its own. Anything still on the clock therefore
+               came from somewhere else (childbirth's 180 days, the milky top-up, another mod) and is
+               not ours to cancel. The old unconditional zero is exactly what deleted a player's
+               post-birth lactation, and dropping it also covers giving birth mid-course. -->
+          (set:_still_lactating to false)
+          (if:$milk_timer > 0)[(set:_still_lactating to true)]
+          (if:$character's "side effects" contains "milky")[(set:_still_lactating to true)]
+          (if:_was_moother)[
+            (if:_still_lactating)[
+              (set:$scf's "wearoff_note" to "Your Moother™ has worn off. The heat has lifted, and your own supply keeps right on going.")
+            ](else:)[
+              (set:$scf's "wearoff_note" to "Your Moother™ has worn off. The heat has lifted, and you are no longer lactating.")
+            ]
+          ](else:)[
+            (if:_still_lactating)[
+              (set:$scf's "wearoff_note" to "Your Udderly™ has worn off. Your own supply keeps right on going.")
+            ](else:)[
+              (set:$scf's "wearoff_note" to "Your Udderly™ has worn off. You are no longer lactating.")
+            ]
+          ]
+        ]
+        (if:_was is "bull")[
+          (display:"scf bull restore")
+          (set:$scf's "wearoff_note" to "Your Stud Muffin™ has worn off. Your body is your own again.")
+        ]
+        (display:"refresh stats")
+      ]
+    ]
+  ]
+}

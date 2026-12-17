@@ -1,0 +1,210 @@
+:: xnyx night info
+<!--
+Nyx's Tarot - the night draw.
+
+[night_options] (NOT [nightly], which fires once per night behind base's
+"nightly tags" flag and would vanish when the player leaves the night screen
+and comes back) contributes one link to the night options list:
+  "Draw a card"            owns a deck, has not drawn tonight
+  "Look through your decks" owns a deck, has already drawn tonight
+The sub-screens are reached with (cs:) from the night screen, so they render
+straight into ?screen with the night sidebar left alone (the same shape as
+base's "pregnancy mirror"); each clears ?right_options so the Sleep and status
+buttons do not sit beside a card. The way back is (cs:"night screen").
+
+A "deck" here is a deck OPTION: "custom" (the player's own 22 slots, only
+when all are filled) or "theme:<slug>" (a theme they hold all 22 of); see
+xnyx-collection.js. Flow: night option -> [xnyx pick, if more than one deck]
+-> xnyx draw (the back, face down, live) -> "Turn it over" resolves the
+arcana, then the physical card (theme and finish) comes from the option ->
+xnyx reveal. "Look through it" -> xnyx browse (22 thumbs, holos marked, click
+for the 3D viewer). "Your tarot cards" -> xnyx cards, the builder.
+-->
+
+:: xnyx night option [night_options]
+{
+  (display:"xnyx ensure")
+  (set:_xnyx_options to (xnyx_deck_options:))
+  (if:_xnyx_options's length > 0)[
+    (if:$xnyx_last_draw is $day)[
+      (show_tooltip:[{
+        (link:"Look through your decks")[
+          (set:$xnyx_browse_back to "night screen")
+          (cs:"xnyx pick")
+        ]
+      }],[{
+        You have already turned a card tonight. Tomorrow is spoken for.
+      }])
+    ](else:)[
+      (show_tooltip:[{
+        (link:"Draw a card")[
+          (set:$xnyx_browse_back to "xnyx draw")
+          (if:_xnyx_options's length is 1)[
+            (set:$xnyx_deck to _xnyx_options's 1st)
+            (cs:"xnyx draw")
+          ](else:)[
+            (cs:"xnyx pick")
+          ]
+        ]
+      }],[{
+        Nyx's tarot. One card, one day.
+      }])
+    ]
+  ]
+  (if:(xnyx_total_owned:) > 0)[
+    (show_tooltip:[{
+      (link:"Your tarot cards")[
+        (set:$xnyx_cards_back to "night screen")
+        (cs:"xnyx cards")
+      ]
+    }],[{
+      (if:_xnyx_options's length is 0)[Build a deck of your own: one card of each arcana, any mix, and it can be drawn from. ](else:)[Your deck and your collection. ]Sort through them before you sleep.
+    }])
+  ]
+}
+
+:: xnyx pick
+{
+  (replace:?right_options)[]
+  (set:_xnyx_drawn to ($xnyx_last_draw is $day))
+  (if:_xnyx_drawn)[
+    (twirl:
+      "The decks sit in a row on the nightstand. Tonight's card is already turned; you can still look.",
+      "You line the decks up on the bed. Tomorrow is spoken for, but there is no harm in looking.")
+  ](else:)[
+    (twirl:
+      "The decks sit in a row on the nightstand, each back a different colour. Which one is telling you about tomorrow?",
+      "You line the decks up on the bed and let your hand hover. One of them has something to say about tomorrow.")
+  ]
+  (nl:2)
+  <div class='options'>
+    (for: each _xnyx_key, ...(xnyx_deck_options:))[
+      <div class='xnyx-deck-row'>
+        (print:(xnyx_back_img:(xnyx_deck_back:_xnyx_key)))
+        <div>
+          <div class='xnyx-deck-name'>(print:(xnyx_deck_label:_xnyx_key))</div>
+          <div class='xnyx-deck-note'>(if:_xnyx_key is "custom")[Your own twenty-two, ](print:(xnyx_deck_holos:_xnyx_key)) of 22 holographic</div>
+          (unless:_xnyx_drawn)[
+            (link:"Draw from this deck")[
+              (set:$xnyx_deck to _xnyx_key)
+              (set:$xnyx_browse_back to "xnyx draw")
+              (cs:"xnyx draw")
+            ]
+          ]
+          (link:"Look through it")[
+            (set:$xnyx_deck to _xnyx_key)
+            (set:$xnyx_browse_back to "xnyx pick")
+            (cs:"xnyx browse")
+          ]
+        </div>
+      </div>
+    ]
+    (link:"Back")[(cs:"night screen")]
+  </div>
+}
+
+:: xnyx draw
+{
+  (replace:?right_options)[]
+  (if:$xnyx_last_draw is $day)[
+    You have already turned a card tonight. Tomorrow is spoken for.
+    <div class='options'>(link:"Back")[(cs:"night screen")]</div>
+  ](else:)[
+    <div class='xnyx-center'>(print:(xnyx_stage:(xnyx_deck_back:$xnyx_deck),"back",false,false,"back"))</div>
+    (twirl:
+      "You shuffle the way Nyx showed you, cut once, and slide the top card off the deck without looking at it. It sits face down on the sheet, waiting.",
+      "The cards are cool and a little too smooth, as if they had been handled by someone who does not sweat. You cut the deck, take the top card, and lay it face down.",
+      "Shuffle, cut, draw. The card lies face down on your knee. Whatever it says, it is already true.")
+  (nl:2)
+    <div class='options'>
+      (link:"Turn it over")[
+        (display:"xnyx resolve draw")
+        (cs:"xnyx reveal")
+      ]
+      (link:"Look through the deck")[
+        (set:$xnyx_browse_back to "xnyx draw")
+        (cs:"xnyx browse")
+      ]
+      (if:(xnyx_deck_options:)'s length > 1)[
+        (link:"Another deck")[(cs:"xnyx pick")]
+      ]
+      (link:"Back")[(cs:"night screen")]
+    </div>
+  ]
+}
+
+:: xnyx resolve draw
+<!--
+Rolls reversed, then the card, then resolves the effects against the BASE
+levels (not the effective ones, which already carry today's buffs) and stores
+everything the buff replay and the reveal need. Prints nothing.
+-->
+{
+  (display:"xnyx reversed chance")
+  (set:_xnyx_rev to (twist:1,100) <= _xnyx_chance)
+  (set:_xnyx_n to (xnyx_random_card:))
+  (set:_xnyx_effects to (xnyx_resolve:_xnyx_n,_xnyx_rev,(get_charm:"level"),(get_fitness:"level"),(get_intellect:"level")))
+  (set:_xnyx_card to (split:"|",(xnyx_draw_card:$xnyx_deck,_xnyx_n)))
+  (set:$xnyx_active to (dm:
+    "day", $day + 1,
+    "deck", _xnyx_card's 1st,
+    "from", $xnyx_deck,
+    "card", _xnyx_n,
+    "reversed", _xnyx_rev,
+    "holo", (_xnyx_card's 2nd is "1"),
+    "title", (xnyx_card:_xnyx_n,"name"),
+    "effects", _xnyx_effects,
+    "effect text", (xnyx_effect_text:_xnyx_effects)
+  ))
+  (set:$xnyx_last_draw to $day)
+  (display:"xnyx record draw")
+}
+
+:: xnyx reveal
+{
+  (replace:?right_options)[]
+  (if:$xnyx_active is not a datamap)[
+    The card slipped back into the deck before you could read it.
+    <div class='options'>(link:"Back")[(cs:"night screen")]</div>
+  ](else:)[
+    (set:_xnyx_n to $xnyx_active's "card")
+    (set:_xnyx_rev to $xnyx_active's "reversed")
+    (set:_xnyx_holo to $xnyx_active's "holo")
+    (set:_xnyx_deck to $xnyx_active's "deck")
+    (set:_xnyx_effect to $xnyx_active's "effect text")
+    (play:"sound","card")
+    <div class='xnyx-center'>(print:(xnyx_stage:_xnyx_deck,_xnyx_n,_xnyx_rev,_xnyx_holo,"front",_xnyx_effect,"Tomorrow"))</div>
+    <div class='options shadow'>(print:(xnyx_card:_xnyx_n,"title"))(if:_xnyx_rev)[, reversed]</div>
+    <div class='xnyx-slip'>
+      <b>On the slip that came with the deck, in Nyx's hand:</b>(nl:1)
+      "(print:(xnyx_line:_xnyx_n,_xnyx_rev))"
+      (if:_xnyx_holo)[(nl:1)(print:(xnyx_holo_line:))]
+    </div>
+    (if:_xnyx_effect is "Nothing moves.")[
+      (twirl:
+        "You wait for the card to mean something. It declines. Tomorrow will be entirely your own doing.",
+        "Nothing shifts. Some cards are a mirror, and you already knew what was in it.")
+    ](else:)[
+      Tomorrow, until you sleep: **_xnyx_effect**.(nl:1)
+      (twirl:
+        "You feel it settle somewhere behind your sternum, the way a decision does.",
+        "You put the card back on top of the deck, face up. It can watch you sleep.",
+        "It is only a card. You tell yourself that twice.")
+    ]
+    (nl:2)
+    <div class='options'>
+      (link:"Back")[(cs:"night screen")]
+    </div>
+  ]
+}
+
+:: xnyx browse
+{
+  (replace:?right_options)[]
+  <div class='options shadow'>(print:(xnyx_deck_label:$xnyx_deck)): (print:(xnyx_deck_holos:$xnyx_deck)) of 22 holographic</div>
+  (print:(xnyx_deck_thumbs:$xnyx_deck))
+  <div class='xnyx-hint'>Click a card to hold it.</div>
+  <div class='options'>
+    (link:"Back")[(cs:$xnyx_browse_back)]
+  </div>
+}

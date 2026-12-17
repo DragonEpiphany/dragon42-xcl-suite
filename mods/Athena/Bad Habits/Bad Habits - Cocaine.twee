@@ -1,0 +1,730 @@
+<!--
+  ═══════════════════════════════════ COCAINE ═══════════════════════════════════
+
+  Weed's mirror. Where weed slows you down, removes shame and makes action points
+  expensive, cocaine speeds you up, gives you confidence rather than disinhibition, and
+  makes action points CHEAP. The high is short and the crash is the point: three sharp
+  tiers that decay fast, then a trough that costs you the rest of the day.
+
+  Sold by any dealer whose registry record lists "cocaine" in its "stock". No new dealer
+  and no new NPC art; see "Bad Habits Modders Guide.md".
+
+  ART: every image slot here is guarded, so a missing file renders NOTHING rather than a
+  broken image. Paths follow "ART REQUEST - Cocaine.md". Drop the art in and it lights up
+  with no code change.
+-->
+
+:: bad habits cocaine init [initialize init_new]
+{
+    (display:"bad habits cocaine state init")
+}
+
+:: bad habits cocaine state init
+{
+    <!-- Idempotent. Called from init and re-callable, so an existing save repairs on load. -->
+    <!--
+      EXTENSION API (1.1.0): $coke is an open registry; add grades with an idempotent
+      (unless:(datanames:$coke) contains "<id>") ensure. Record shape:
+        id (= key), name, img, purity 1-3, price, lines,
+        gram lines - lines granted per purchase (default 5),
+        desc       - optional tooltip line (overrides the generic purity text),
+        seller     - dealer id (default "cash").
+    -->
+    (if:$coke is 0)[
+        (set:$coke to (dm:
+            "bash", (dm:
+                "id","bash",
+                "name","Bash",
+                "img","ui/items/coke/bash.png",
+                "purity",1,
+                "price",60,
+                "lines",0,
+                "gram lines",5,
+                "seller","cash"),
+            "street", (dm:
+                "id","street",
+                "name","Street",
+                "img","ui/items/coke/street.png",
+                "purity",2,
+                "price",120,
+                "lines",0,
+                "gram lines",5,
+                "seller","cash"),
+            "fish scale", (dm:
+                "id","fish scale",
+                "name","Fish Scale",
+                "img","ui/items/coke/fish scale.png",
+                "purity",3,
+                "price",220,
+                "lines",0,
+                "gram lines",5,
+                "seller","cash")
+        ))
+    ]
+    (if:$coke is a datamap)[
+        <!-- Backfill the 1.1.0 fields onto base records in pre-1.1.0 saves. -->
+        (if:(datanames:$coke) contains "bash")[
+            (unless:(datanames:$coke's "bash") contains "seller")[
+                (set:$coke's "bash" to it + (dm:"gram lines",5,"seller","cash"))
+                (if:(datanames:$coke) contains "street")[(set:$coke's "street" to it + (dm:"gram lines",5,"seller","cash"))]
+                (if:(datanames:$coke) contains "fish scale")[(set:$coke's "fish scale" to it + (dm:"gram lines",5,"seller","cash"))]
+            ]
+        ]
+    ]
+    (unless:$character contains "coke status")[(set:$character's "coke status" to 0)]
+    (unless:$character contains "coke taken")[(set:$character's "coke taken" to 0)]
+    (unless:$stats contains "lines done")[(set:$stats to it + (dm:"lines done",0))]
+    (if:$lines_today is not defined)[(set:$lines_today to 0)]
+    (if:$coke_crash_pending is 0)[(set:$coke_crash_pending to "false")]
+    <!-- QUITTING (1.2.0): same offset pattern as nicotine. -->
+    (if:$bh_coke_offset is 0)[(set:$bh_coke_offset to 0)]
+    (if:$bh_coke_clean_days is 0)[(set:$bh_coke_clean_days to 0)]
+    (if:$bh_coke_peak_eff is 0)[(set:$bh_coke_peak_eff to 0)]
+
+    <!--
+      ══ ART SWITCHES ══
+      Twee cannot probe the filesystem, so these gate the image slots by asset family.
+      All three families have shipped: portraits 2026-08-17 (20 files, landmark
+      compositing), the scene still and the icon set 2026-08-18. The switches stay split
+      so a future asset family can ship dark, and so any one family can be pulled without
+      touching the others.
+    -->
+    (set:$bh_coke_portraits to "true")
+    <!--
+      TWO switches per drug now, one per asset family, because they ship at different
+      times: _art gates the scene still (shipped 2026-08-18), _icons gates the stat glyph
+      and the item icons in the buy tooltips. While they shared one switch, flipping it
+      for the still would have rendered broken <img> tags in the sidebar.
+    -->
+    (set:$bh_coke_art to "true")
+    (set:$bh_coke_icons to "true")
+}
+
+:: character coke picture check
+{
+    <!--
+      Which PCs have a wired portrait. Base PCs only, both genders; the modded characters
+      (alexa, casey, kayley, lauren, littleblonde) are being sourced separately, and there
+      are deliberately NO generics: an uncovered PC keeps their own portrait rather than
+      wearing a stranger's face, which is the fallback the stoned set already uses.
+      Add an id here when its art lands.
+    -->
+    (set:$character_coke_portrait to 0)
+    (set:_bhc_pool to (a:"alina","cassidy","ella","jade","jia","lana","liya","mia","rae","scarlit"))
+    (if:_bhc_pool contains (safeget:$character,"id","string",""))[
+        (set:$character_coke_portrait to $character's "id")
+    ]
+}
+
+<!-- ─────────────────────────────── SUPPLY ─────────────────────────────── -->
+
+:: bad habits coke total
+{
+    <!-- out: _bhc_total, _bhc_grades (array of ids the player holds) -->
+    (set:_bhc_total to 0)
+    (set:_bhc_grades to (a:))
+    (if:$coke is a datamap)[
+        (for: each _bhc_g, ...(datanames:$coke))[
+            (set:_bhc_n to (safeget:$coke's _bhc_g,"lines","num",0))
+            (if:_bhc_n > 0)[
+                (set:_bhc_total to it + _bhc_n)
+                (set:_bhc_grades to it + (a:_bhc_g))
+            ]
+        ]
+    ]
+}
+
+:: buy coke
+{
+    <!--
+      Was "bar buy coke". Cocaine moved off Callum and onto Cash when the club dealer arrived,
+      so this is no longer a bar screen and the name would have lied. The body never was
+      dealer-specific; only the prose and the Back target were, and both are derived now.
+
+      $bh_dealer_chat is resolved from the registry rather than hardcoded, so the Back button
+      returns to whichever dealer is actually selling.
+    -->
+    (display:"bad habits dealer chat passage")
+    [[(pic:"npc/guys/" + (text:"id" of $npc) + "/bar_normal.jpg")]<center_picture|
+    "(twirl:"How much are you looking for?","What are you after?","Tell me what you want.")" (print:$npc's "name") says. He does not lower his voice. Back here he does not have to.
+    (nl:2)
+    He lays out three little wraps on the table, side by side, and turns them so they face you.
+    (nl:2)
+    <div class='options'>[]<coke_options|(display:"purchase coke")</div>]<text|
+}
+
+:: bad habits dealer chat passage
+{
+    <!--
+      Public helper. Sets $bh_dealer_chat to the current NPC's registered chat passage so a buy
+      screen can send the player back without knowing which dealer opened it.
+    -->
+    (set:$bh_dealer_chat to "Hit the bar")
+    (if:$registered_dealers is an array)[
+        (for: each _bhd_r, ...$registered_dealers)[
+            (if:(safeget:_bhd_r,"id","string","") is (safeget:$npc,"id","string",""))[
+                (set:$bh_dealer_chat to (safeget:_bhd_r,"chat passage","string","Hit the bar"))
+            ]
+        ]
+    ]
+}
+
+:: purchase coke
+{
+    (display:"bad habits cocaine state init")
+    <!-- Price line and list are seller-filtered registry loops (default seller cash). -->
+    (set:_bhc_dealer to (safeget:$npc,"id","string","cash"))
+    (set:_bhc_prices to "")
+    (for: each _bhc_g, ...(datanames:$coke))[
+        (set:_bhc_rec to $coke's _bhc_g)
+        (if:(safeget:_bhc_rec,"seller","string","cash") is _bhc_dealer)[
+            (set:_bhc_line to "$" + (text:(safeget:_bhc_rec,"price","num",0)) + " for the " + (lowercase:(safeget:_bhc_rec,"name","string","gram")))
+            (if:_bhc_prices is "")[(set:_bhc_prices to _bhc_line)](else:)[(set:_bhc_prices to it + ", " + _bhc_line)]
+        ]
+    ]
+    (replace:?coke_options)[<mark>A gram runs (print:_bhc_prices). Lines per gram are in the tooltips.[]<coke_options_display|</mark>(nl:1)
+    (for: each _bhc_g, ...(datanames:$coke))[
+        (set:_bhc_rec to $coke's _bhc_g)
+        <!-- No (continue:) in this engine: the seller filter wraps the whole body. -->
+        (if:(safeget:_bhc_rec,"seller","string","cash") is _bhc_dealer)[
+        (set:_bhc_price to (safeget:_bhc_rec,"price","num",0))
+        (set:_bhc_name to (safeget:_bhc_rec,"name","string","?"))
+        (if:(money:) >= _bhc_price)[
+            ($show_tooltip:[{
+                (link-repeat:(uppercase:_bhc_name))[{
+                    (set:$coke_select to _bhc_g)
+                    (display:"purchase coke process")
+                }]
+            }],[(display:"coke info")])
+        ](else:)[
+            <!--
+              THE BROKE GATE. An unaffordable wrap is still clickable when the dealer takes
+              payment in kind, and clicking it is what opens the offer. That is the whole
+              reason the price of a session is "exactly what she could not afford": the debt
+              is not a number the scene invents, it is the wrap she just reached for.
+
+              _bhk_ prefixed because a displayed passage shares this loop's temps and the
+              offer reads them back.
+            -->
+            (set:_bhk_offer to false)
+            (if:(safeget:$npc,"id","string","") is "cash")[
+                (unless:$bh_cash is "Club Dealer: Disabled")[(set:_bhk_offer to true)]
+            ]
+            (if:_bhk_offer)[
+                (link-repeat:(uppercase:_bhc_name) + " (can't afford)")[
+                    (set:$bh_cash_debt to _bhc_price)
+                    (set:$bh_cash_want to _bhc_g)
+                    (set:$bh_cash_want_name to _bhc_name)
+                    (set:$bh_cash_want_kind to "coke")
+                    (set:$next to "cash offer")
+                    (display:"change screen")
+                ](nl:1)
+            ](else:)[
+                <mark>(print:_bhc_name): can't afford it.</mark>(nl:1)
+            ]
+        ]
+        ]
+    ]
+    (link:"Back")[(set:$next to $bh_dealer_chat)(display:"change screen")]]
+}
+
+:: coke info
+{
+    <!-- Tooltip body. _bhc_rec comes from the caller's loop; a displayed passage shares its temps. -->
+    <div class='options'>
+        (set:_bhc_img to (safeget:_bhc_rec,"img","string",""))
+        <!--
+          Gated on the icons switch. This slot rendered UNGATED from 0.2.0, which was a
+          broken image in every coke buy tooltip: the item PNGs did not exist, and the
+          static media checker cannot see a (pic:) whose path is built from a variable.
+        -->
+        (if:$bh_coke_icons is "true")[
+            (unless:_bhc_img is "")[(pic:_bhc_img,(dm:"class","noborder","width","128px","aspect-ratio","1/1"))(nl:1)]
+        ]
+        <span class='shadow'>(css:"font-size:1.2em")[(print:(safeget:_bhc_rec,"name","string","?"))]
+        (nl:1)
+        <!-- Registered grades may carry their own "desc"; the purity text is the fallback. -->
+        (set:_bhc_desc to (safeget:_bhc_rec,"desc","string",""))
+        (if:_bhc_desc is not "")[(print:_bhc_desc)]
+        (else:)[
+            (set:_bhc_p to (safeget:_bhc_rec,"purity","num",1))
+            (if:_bhc_p is 1)[Cut to hell with whatever was nearest. Hits thin and drops you hard.]
+            (if:_bhc_p is 2)[Ordinary. Does what it says, and the comedown is the usual price.]
+            (if:_bhc_p is 3)[Pearly flakes that catch the light. Goes much further, and takes more with it.]
+        ]
+        (nl:1)
+        (print:(safeget:_bhc_rec,"gram lines","num",5)) lines a gram. (print:(safeget:_bhc_rec,"lines","num",0)) left.
+    </div>
+}
+
+:: purchase coke process
+{
+    (replace:?coke_options)[
+        (set:$se to "kaching")(display:"play sound")
+        <mark>(set:$coke's $coke_select's "lines" to it + (safeget:$coke's $coke_select,"gram lines","num",5))(display:"refresh item inventory")Wrap pocketed.</mark>(nl:1)
+        (set:$today_events to it + (a:"bought coke"))
+        <!-- Tried-every-grade is not derivable from stock on hand, so record it as it happens. -->
+        (set:_bhc_seen to "bh tried " + $coke_select)
+        (unless:$global_events contains _bhc_seen)[(set:$global_events to it + (a:_bhc_seen))]
+        (if:$global_events contains "bh tried bash" and $global_events contains "bh tried street" and $global_events contains "bh tried fish scale")[
+            (unless:$global_events contains "bh all grades")[(set:$global_events to it + (a:"bh all grades"))]
+        ]
+        (link:"Buy more")[(display:"purchase coke")]
+        (link:"Back")[(set:$next to $bh_dealer_chat)(display:"change screen")]
+    ]($pay_money:(safeget:$coke's $coke_select,"price","num",0))
+}
+
+<!-- ─────────────────────────────── USING IT ─────────────────────────────── -->
+
+:: coke inventory
+{
+    (display:"bad habits cocaine state init")
+    (replace:?item_inventory)[
+        (for: each _bhc_g, ...(datanames:$coke))[
+            (set:_bhc_rec to $coke's _bhc_g)
+            (set:_bhc_n to (safeget:_bhc_rec,"lines","num",0))
+            (if:_bhc_n > 0)[
+                <!--
+                  The label is a STRING expression. The first version wrapped it in
+                  (print:), and (link:) with a command argument renders dead: the grade
+                  list appeared but nothing was clickable. The cigarette list has always
+                  passed plain strings, which is why it worked and these did not.
+                -->
+                (set:_bhc_label to (safeget:_bhc_rec,"name","string","?") + " (x" + (text:_bhc_n) + ")")
+                ($show_tooltip:[
+                    (link:_bhc_label)[
+                        (set:$coke_select to _bhc_g)
+                        (display:"location and time and inventory pick coke")
+                    ]
+                ],[(display:"coke info")])
+            ]
+        ]
+    ]
+}
+
+:: add coke to inventory [inventory_items]
+{
+    (display:"bad habits coke total")
+    (if:_bhc_total > 0)[(link:"Coke")[(display:"coke inventory")]]
+}
+
+:: location and time and inventory pick coke
+{
+    (display:"bad habits location refresh")
+    (replace:?right_pre_options)[<mark>You've picked out the (print:(safeget:$coke's $coke_select,"name","string","?")).</mark>(live:2s)[(display:"bad habits location refresh")(stop:)]]
+}
+
+:: coke options
+{
+    [(link:(twirl:"Do a line","Rack one up","Go and do a line","Sort yourself out","Have a bump"))[
+        (if:$bh_coke is "Cocaine: Disabled")[
+            (replace:?coke_scene_options)[Not tonight.]
+        ](else:)[
+            <!-- Clears the sticky night return before a location scene (1.1.3); the
+                 line exits through "go for a smoke back" like every drug scene. -->
+            (display:"bad habits smoke return target")
+            (set:$next to "do a line")
+            (display:"change screen")
+        ]
+    ]]<coke_scene_options|
+}
+
+:: bad habits coke option available
+{
+    <!-- out: _bhc_can. Shared gate for every location contribution. -->
+    (set:_bhc_can to false)
+    (unless:$bh_coke is "Cocaine: Disabled")[
+        (unless:$coke_select is 0)[
+            (if:(safeget:$coke's $coke_select,"lines","num",0) > 0)[(set:_bhc_can to true)]
+        ]
+    ]
+}
+
+:: bar do a line [bar_options]
+{(display:"bad habits coke option available")(if:_bhc_can)[(display:"coke options")]}
+
+:: club do a line [club_options]
+{(display:"bad habits coke option available")(if:_bhc_can)[(display:"coke options")]}
+
+:: mall do a line [mall_options]
+{(display:"bad habits coke option available")(if:_bhc_can)[(display:"coke options")]}
+
+:: work do a line [work_break_options]
+{(display:"bad habits coke option available")(if:_bhc_can)[(display:"coke options")]}
+
+:: night do a line [night_options]
+{(set:$bh_smoke_back to "night screen")(display:"bad habits coke option available")(if:_bhc_can)[(display:"coke options")]}
+
+:: gym do a line [gym_options]
+{(display:"bad habits coke option available")(if:_bhc_can)[(display:"coke options")]}
+
+:: beach do a line [beach_options]
+{(display:"bad habits coke option available")(if:_bhc_can)[(display:"coke options")]}
+
+:: do a line
+{
+    (masteraudio:"stopall", "ambience")
+    <!--
+      Art is optional. "generic smoker image choice" already resolves $smoke_pics to a
+      "<gender> <race>" token, so the per-race coke scenes reuse that naming with no new
+      logic. If neither file exists nothing renders and the prose carries the scene.
+    -->
+    (display:"generic smoker image choice")
+    (display:"bad habits coke scene art")
+
+    (set:$coke's $coke_select's "lines" to it - 1)
+    (set:$stats's "lines done" to it + 1)
+    (set:$lines_today to it + 1)
+    (set:$time_events to it + (a:"coke"))
+    <!--
+      QUITTING (1.2.0): a line resets the clean streak; after a full quit the ladder
+      restarts at half the old peak. No achievement for the coke relapse: It Never Left
+      is the cigarette story.
+    -->
+    (set:$bh_coke_clean_days to 0)
+    (if:$global_events is an array)[
+        (if:$global_events contains "bh stopped coke")[
+            (set:$global_events to it - (a:"bh stopped coke"))
+            (set:$bh_coke_offset to (max:0, (round:(safeget:$stats,"lines done","num",0) - ($bh_coke_peak_eff / 2))))
+        ]
+    ]
+
+    <div class='options'>(display:"take a line")</div>
+
+    (set:_bhc_pure to (safeget:$coke's $coke_select,"purity","num",1))
+    You (twirl:"chop it out","rack it up","tip a little out and chop it") (twirl:"on the back of your phone","on the nearest flat thing","on the cistern lid","on a key"), (twirl:"and take it in one","and go at it","and get it done quickly").
+    (if:_bhc_pure is 1)[ It burns going in and tastes of the chemist. Barely worth the trouble.]
+    (if:_bhc_pure is 2)[ There's the freeze, then the drip, then the lift.]
+    (if:_bhc_pure is 3)[ Clean and immediate. Your whole face goes numb and the room gets brighter.]
+    (nl:2)
+    (twirl:
+        "Everything you were worried about ten seconds ago has been filed somewhere else.",
+        "You have never had a better idea than the one you are about to say out loud.",
+        "The tiredness goes. It does not go far, and it is clearly waiting.",
+        "You feel enormously capable, which is not the same as being capable.")
+    (nl:2)
+    (display:"bad habits coke supply note")
+    ($passage_tags:"drug_coke")
+    <div class='options'>(display:"go for a smoke back")</div>
+}
+
+:: bad habits coke scene art
+{
+    <!--
+      ONE still for everyone. The art went through many rounds as a per-gender, per-race
+      person shot (via $smoke_pics, like the smoking set) and every version put hands in
+      the powder or a face in a frame that stands in for any player. The shipped image is
+      a still life of the line itself, and a table has neither a gender nor a race, so the
+      eight per-token slots collapsed into this single file.
+    -->
+    (if:$bh_coke_art is "true")[
+        (pic:"scenes/generic/coke/line 1.jpg",(dm:"class","greyborder"))
+    ]
+}
+
+:: bad habits coke supply note
+{
+    (display:"bad habits coke total")
+    (if:(safeget:$coke's $coke_select,"lines","num",0) is 0)[
+        That was the last of the (print:(safeget:$coke's $coke_select,"name","string","?")).
+        (if:_bhc_total is 0)[ And the last of any of it.]
+        (nl:2)
+    ]
+}
+
+<!-- ─────────────────────────────── THE HIGH ─────────────────────────────── -->
+
+:: take a line
+{
+    (set:_bhc_pure to (safeget:$coke's $coke_select,"purity","num",1))
+    (set:$character's "coke taken" to it + _bhc_pure)
+    (display:"calculate coke tolerance")
+    (set:_bhc_i to 1)(set:_bhc_level to 0)
+    (for: each _bhc_step, ...$character's "coke tolerance")[
+        (if:$character's "coke taken" >= _bhc_step)[(set:_bhc_level to _bhc_i)]
+        (set:_bhc_i to it + 1)
+    ]
+    (if:$character's "coke status" < _bhc_level)[(set:$character's "coke status" to _bhc_level)]
+    <mark>(display:"apply coke effects")</mark>
+    (display:"check coke addiction")
+    (display:"check coke craving relief")
+    (live:1s)[(display:$stats_refresh)(stop:)]
+}
+
+:: calculate coke tolerance
+{
+    <!--
+      Three tiers, so three thresholds. Purity is what accumulates, not lines, which is why
+      a gram of Fish Scale reaches Wired in two lines and Bash never quite gets there.
+      #balance
+    -->
+    (set:$character's "coke tolerance" to (a:1,3,6))
+}
+
+:: apply coke effects
+{
+    (if:$character's "coke status" is 1)[
+        ($show_tooltip:[You're up. (display:"coke emoji")],[+1 charm, +1 fitness.
+        Sharp, chatty, and certain you are making sense.])
+    ]
+    (if:$character's "coke status" is 2)[
+        ($show_tooltip:[You're flying. (display:"coke emoji")(display:"coke emoji")],[+2 charm, +2 fitness, -1 intellect.
+        Action points cost HALF.
+        You are quick, loud, and much worse at noticing how you are being received.])
+    ]
+    (if:$character's "coke status" is 3)[
+        ($show_tooltip:[You're wired. (display:"coke emoji")(display:"coke emoji")(display:"coke emoji")],[+2 charm, +1 fitness, -3 intellect.
+        Action points cost HALF.
+        Your jaw aches, you cannot stop talking, and every idea feels urgent.])
+    ]
+}
+
+:: coke buffs [check_buffs]
+{
+    (if:(checkdm:$character,"coke status","is",1))[
+        ($buff: "charm", +1, "+1 from the line.")
+        ($buff: "fitness", +1, "+1 from the line.")
+    ](else-if:(checkdm:$character,"coke status","is",2))[
+        ($buff: "charm", +2, "+2 from flying.")
+        ($buff: "fitness", +2, "+2 from flying.")
+        ($buff: "intellect", -1, "-1 from flying.")
+    ](else-if:(checkdm:$character,"coke status","is",3))[
+        ($buff: "charm", +2, "+2 from being wired.")
+        ($buff: "fitness", +1, "+1 from being wired.")
+        ($buff: "intellect", -3, "-3 from being wired.")
+    ]
+}
+
+:: coke status [mod_status]
+{
+    (if:(checkdm:$character,"coke status",">",0))[
+        (print:" ")
+        (set:_bhc_lvl to (safeget:$character,"coke status","num",0))
+        (if:_bhc_lvl is 1)[($show_tooltip:[(display:"coke emoji")],[You're up. +1 charm, +1 fitness.])]
+        (if:_bhc_lvl is 2)[($show_tooltip:[(display:"coke emoji")(display:"coke emoji")],[You're flying. +2 charm, +2 fitness, -1 intellect. Action points cost half.])]
+        (if:_bhc_lvl is 3)[($show_tooltip:[(display:"coke emoji")(display:"coke emoji")(display:"coke emoji")],[You're wired. +2 charm, +1 fitness, -3 intellect. Action points cost half.])]
+    ]
+}
+
+:: coke emoji
+{
+    <!-- Guarded like every other art slot; falls back to a text glyph. -->
+    (if:$bh_coke_icons is "true")[<img src="img/ui/stats/128Coke.png" style="width:1.3em; height:1.3em;">](else:)[❄️]
+}
+
+<!-- ─────────────────────────────── THE CRASH ─────────────────────────────── -->
+
+:: coke decay [advance_time_post]
+{
+    <!--
+      FAST decay: two tiers a block against weed's one, so a high rarely survives a whole
+      time block and almost never two. Dropping to zero arms the crash, which is the point
+      of the drug. #balance
+    -->
+    (if:(checkdm:$character,"coke status",">",0))[
+        (set:$character's "coke status" to (max:0,$character's "coke status" - 2))
+        (set:$character's "coke taken" to (max:0,$character's "coke taken" - 3))
+        (if:$character's "coke status" is 0)[
+            (set:$coke_crash_pending to "true")
+            (display:"coke crash")
+        ]
+    ]
+    (display:"coke withdrawal check")
+}
+
+:: coke crash
+{
+    <!-- The same-day trough. Deliberately stronger than any weed status so it dominates. -->
+    (set:$new_status to (dm:
+        "status","crashing",
+        "emoji","🥶",
+        "strength",12,
+        "length",1,
+        "cause","because it wore off and took everything with it.",
+        "charm buff",-3,
+        "intellect buff",-2,
+        "fitness buff",-3,
+        "arousal buff",-2
+    ))
+    (display:"new status")(display:"refresh stats")
+    (set:$coke_crash_pending to "false")
+}
+
+:: check sleep status [around]
+{
+    (display:_around)
+    (display:"coke morning after")
+}
+
+:: coke morning after
+{
+    <!-- Yesterday's binge is charged to this morning. -->
+    (if:$lines_today >= 3)[
+        (set:$new_status to (dm:
+            "status","hollowed out",
+            "emoji","💀",
+            "strength",8,
+            "length",1,
+            "cause","because you did far too much of it yesterday and slept about an hour.",
+            "charm buff",-2,
+            "intellect buff",-2,
+            "fitness buff",-3
+        ))
+        (display:"new status")(display:"refresh stats")
+    ](else-if:$lines_today > 0)[
+        (set:$new_status to (dm:
+            "status","scraped out",
+            "emoji","😖",
+            "strength",5,
+            "length",1,
+            "cause","after last night.",
+            "charm buff",-1,
+            "intellect buff",-1,
+            "fitness buff",-2
+        ))
+        (display:"new status")(display:"refresh stats")
+    ]
+}
+
+:: next day [around]
+{
+    (display:_around)
+    <!-- QUITTING (1.2.0): judge yesterday BEFORE the counter resets. -->
+    (display:"bad habits coke quit tick")
+    (set:$lines_today to 0)
+    (set:$character's "coke status" to 0)
+    (set:$character's "coke taken" to 0)
+}
+
+<!-- ─────────────────────────────── ADDICTION ─────────────────────────────── -->
+
+:: check coke addiction
+{
+    <!--
+      Three stages against nicotine's six, reached far faster. Cocaine should get its hooks
+      in quickly and cost more when it does. #balance
+
+      QUITTING (1.2.0): same effective-count pattern as nicotine, so clean days can walk
+      the ladder down without falsifying the lifetime "lines done" stat.
+    -->
+    (set:_bhc_done to (max:0, (safeget:$stats,"lines done","num",0) - $bh_coke_offset))
+    (if:_bhc_done > $bh_coke_peak_eff)[(set:$bh_coke_peak_eff to _bhc_done)]
+    (set:$coke_addiction to "stage 0")
+    (unless:$bh_coke is "Cocaine: Disabled")[
+        (if:_bhc_done >= 5)[(set:$coke_addiction to "stage 1")]
+        (if:_bhc_done >= 15)[(set:$coke_addiction to "stage 2")]
+        (if:_bhc_done >= 40)[(set:$coke_addiction to "stage 3")]
+    ]
+}
+
+:: bad habits coke quit tick
+{
+    <!--
+      Once per day change, BEFORE $lines_today resets. Four clean days per stage-down
+      (Athena's locked pace; the ladder is shorter than nicotine's). The stage-2+ money
+      bite keeps firing until the stage actually drops, which is exactly the fiction:
+      quitting cocaine costs money right up until it stops being a habit.
+    -->
+    (display:"check coke addiction")
+    (if:$coke_addiction is "stage 0")[
+        (set:$bh_coke_clean_days to 0)
+    ](else-if:$lines_today > 0)[
+        (set:$bh_coke_clean_days to 0)
+    ](else:)[
+        (set:$bh_coke_clean_days to it + 1)
+        (if:$bh_coke_clean_days % 4 is 0)[
+            (set:_bhc_eff to (max:0, (safeget:$stats,"lines done","num",0) - $bh_coke_offset))
+            (set:_bhc_thr to 0)
+            (if:_bhc_eff >= 40)[(set:_bhc_thr to 40)](else-if:_bhc_eff >= 15)[(set:_bhc_thr to 15)](else-if:_bhc_eff >= 5)[(set:_bhc_thr to 5)]
+            (if:_bhc_thr > 0)[
+                (set:$bh_coke_offset to (safeget:$stats,"lines done","num",0) - _bhc_thr + 1)
+                (display:"check coke addiction")
+                (if:$coke_addiction is "stage 0")[
+                    (unless:$global_events contains "bh stopped coke")[(set:$global_events to it + (a:"bh stopped coke"))]
+                    (if:$bh_coke_peak_eff >= 15)[
+                        (unless:$global_events contains "bh clean hands")[(set:$global_events to it + (a:"bh clean hands"))]
+                    ]
+                    ($notification_still:"You did not think about it once yesterday, and your wallet noticed too. Clean.")
+                ](else:)[
+                    ($notification_still:"The grey days are getting less grey. It is losing its grip.")
+                ]
+            ]
+        ]
+    ]
+}
+
+:: coke withdrawal check
+{
+    (display:"check coke addiction")
+    (if:$coke_addiction is "stage 0")[(display:"bad habits coke no craving")]
+    (else:)[
+        (if:$lines_today is 0)[(display:"coke craving")]
+    ]
+}
+
+:: bad habits coke no craving
+{
+    <!-- Deliberately empty. Exists so the guard above has a branch and never orphans. -->
+}
+
+:: coke craving
+{
+    <!-- QUITTING (1.2.0): the streak shows inside the craving text. -->
+    (set:_bhc_clean_note to "")
+    (if:$bh_coke_clean_days > 0)[(set:_bhc_clean_note to " " + (text:$bh_coke_clean_days) + (cond:$bh_coke_clean_days is 1," day"," days") + " clean and counting.")]
+    (if:$coke_addiction is "stage 1")[
+        (set:$new_mood to (dm:
+            "mood","restless","emoji","😑","strength",4,"length",4,
+            "cause","and nothing is quite interesting enough today." + _bhc_clean_note,
+            "charm buff",-1,"intellect buff",-1,"fitness buff",0,"coke craving",1
+        ))(display:"new mood")(display:"refresh stats")
+    ]
+    (if:$coke_addiction is "stage 2")[
+        (set:$new_mood to (dm:
+            "mood","strung out","emoji","😫","strength",7,"length",5,
+            "cause","because everything is grey without it." + _bhc_clean_note,
+            "charm buff",-2,"intellect buff",-2,"fitness buff",-1,"coke craving",1
+        ))(display:"new mood")(display:"refresh stats")
+        (display:"coke money bite")
+    ]
+    (if:$coke_addiction is "stage 3")[
+        (set:$new_mood to (dm:
+            "mood","clawing","emoji","😩","strength",10,"length",6,
+            "cause","because you need some and there is none." + _bhc_clean_note,
+            "charm buff",-3,"intellect buff",-3,"fitness buff",-2,"coke craving",1
+        ))(display:"new mood")(display:"refresh stats")
+        (display:"coke money bite")
+    ]
+}
+
+:: coke money bite
+{
+    <!--
+      What makes this habit different from cigarettes: it takes money whether or not you
+      score. Once a day, at stage 2+, with no supply, you spend anyway. #balance
+    -->
+    (unless:$today_events contains "coke money bite")[
+        (set:$today_events to it + (a:"coke money bite"))
+        (display:"bad habits coke total")
+        (if:_bhc_total is 0)[
+            (set:_bhc_cost to (cond:$coke_addiction is "stage 3", 80, 40))
+            (if:(money:) >= _bhc_cost)[
+                ($pay_money:_bhc_cost)
+                ($notification_still:"You spent $" + (text:_bhc_cost) + " today without really deciding to.")
+                <!-- Leaves no persistent trace otherwise; the achievement trigger reads this. -->
+                (unless:$global_events contains "bh coke money")[(set:$global_events to it + (a:"bh coke money"))]
+            ]
+        ]
+    ]
+}
+
+:: check coke craving relief
+{
+    (if:(checkdm:$mood,"coke craving","is",1))[
+        (set:$new_mood to (dm:
+            "mood","levelled out","emoji","😌","strength",11,"length",1,
+            "cause","now that you've had some.",
+            "charm buff",0,"intellect buff",0,"fitness buff",0
+        ))(display:"new mood")(display:"refresh stats")
+    ]
+}

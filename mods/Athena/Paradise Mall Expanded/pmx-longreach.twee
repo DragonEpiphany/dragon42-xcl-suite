@@ -1,0 +1,200 @@
+<!-- Paradise Mall Expanded - "The Long Reach": the theft skill check.
+
+     Stealing used to be a flat 4% chance of being spotted, which meant a patient player simply
+     never lost. Now every attempt is played: the minigame decides whether you get the item, and
+     the item's VALUE decides how hard it is.
+
+     Difficulty is computed here, in Twee, and handed to the JS module as $pmx_game_params, so
+     all the tuning lives in one readable place.
+
+     Accessibility parity is the price of hand-rolling a minigame instead of driving a base one:
+     the "Real Time Minigames: Disabled" setting resolves the attempt as a straight skill roll
+     without ever mounting the game, and a skip link offering the same roll is always present.
+-->
+
+<!-- ===== The Sleight of Hand skill =====
+     Mod-owned rather than registered into the base skill list, which is a hardcoded array with
+     no registration API. XP lives in $pmx_crime so it saves and migrates with everything else. -->
+
+:: pmx skill level
+{
+  (set:_pmx_xp to (safeget:$pmx_crime,"skill xp","num",0))
+  (set:$pmx_skill to 1 + (floor:_pmx_xp / 25))
+  (if:$pmx_skill > 10)[(set:$pmx_skill to 10)]
+}
+
+:: pmx skill gain
+{
+  (display:"pmx skill level")
+  (set:_pmx_before to $pmx_skill)
+  (set:$pmx_crime's "skill xp" to (safeget:$pmx_crime,"skill xp","num",0) + $pmx_skill_gain)
+  (display:"pmx skill level")
+  <div class='options'><mark>🤞 Sleight of Hand +(print:$pmx_skill_gain) XP(if:$pmx_skill > _pmx_before)[ - level (print:$pmx_skill)!]</mark></div>
+  (if:$pmx_skill >= 10)[(achievement:"pmx_master_thief")]
+}
+
+<!-- ===== Difficulty ===== -->
+
+:: pmx game difficulty
+{
+  (display:"pmx skill level")
+  (set:_pmx_v to $pmx_loot_value)
+  (if:_pmx_v < 0)[(set:_pmx_v to 0)]
+
+  <!-- Value drives the work AND the precision required; skill relieves both.
+
+       The first cut of this scaled only the amount of work, so a $15,000 watch was the same
+       465ms reaction test as a $12 dress, just repeated more often, and the safe play at every
+       value was to nibble in short bursts you could not fail. Two things fix that:
+
+       - the TELL shrinks as value rises, so the reaction test itself gets harder
+       - DECAY bleeds concealment back while you are not holding, so nibbling stops working
+         and you have to commit to holds that run right up to the tell
+
+       Cheap items get zero decay and the longest tell, so the shallow end stays forgiving. -->
+  (set:_pmx_target to 100 + (min:200,(round:_pmx_v / 15)))
+  (set:_pmx_fill to 46 + ($pmx_skill * 2))
+  (set:_pmx_gap to 3000 - (min:1800,(round:_pmx_v / 3)))
+  (set:_pmx_tell to (520 - (min:220,(round:_pmx_v / 45))) + ($pmx_skill * 45))
+  (set:_pmx_look to 780 + (min:520,(round:_pmx_v / 8)))
+  (set:_pmx_decay to (min:30,(round:_pmx_v / 350)))
+  (set:_pmx_nerve to 13000 + (_pmx_target * 45))
+
+  (set:$pmx_game_params to (dm:
+    "target",_pmx_target,
+    "fill",_pmx_fill,
+    "lookMin",(max:900,_pmx_gap),
+    "lookMax",(max:1400,_pmx_gap + 900),
+    "tell",_pmx_tell,
+    "look",_pmx_look,
+    "nerve",_pmx_nerve,
+    "decay",_pmx_decay,
+    "label",$pmx_loot_label
+  ))
+
+  <!-- The same numbers, folded into one percentage for the no-real-time path.
+       The value penalty is CAPPED at 45 so this plateaus exactly where the live game does:
+       target, glance gap and stare length all stop scaling once an item is expensive enough,
+       so an uncapped penalty here made the accessibility path far harsher than playing. A
+       $15,000 watch was a winnable minigame but a 10% roll, which punished the very players
+       who cannot use the real-time version. -->
+  (set:$pmx_game_odds to (clamp:78 - (min:45,(round:_pmx_v / 120)) + ($pmx_skill * 3),10,95))
+
+  (set:$pmx_game_tier to (cond:
+    _pmx_v < 60,"barely worth locking up",
+    _pmx_v < 400,"worth someone noticing",
+    _pmx_v < 2000,"the kind of thing they count",
+    "the kind of thing they have a camera on"
+  ))
+}
+
+<!-- ===== The attempt ===== -->
+
+:: pmx steal minigame [fullscreen]
+{
+  (display:"pmx game difficulty")
+  (set:$pmx_game_result to "")
+  (screen:"location and time",[{
+    (pic:"places/mall/" + (text:(twist:1,31)) + ".jpg")
+    You let your hand drift toward (print:$pmx_loot_label), and the whole shop narrows down to one question: how long can you keep it there?
+    (nl:2)
+    <div class='options'><mark>🎯 (print:(upperfirst:$pmx_game_tier)). Sleight of Hand level (print:$pmx_skill).</mark></div>
+    (if:(safeget:$pmx_game_params,"decay","num",0) > 0)[
+      <div class='options'><mark>⏳ Awkward to hide. Every time you let go, you lose ground on it.</mark></div>
+    ]
+    (if:$mobile_mode is "Real Time Minigames: Disabled")[
+      (display:"pmx game roll")
+    ](else:)[
+      <div id="pmx-longreach"></div>
+      <script after>
+        window.GE && window.GE.PMXLongReach && window.GE.PMXLongReach.mount('#pmx-longreach');
+      </script>
+      <div class='options'>
+        (link:"Do not risk it")[(cs:$pmx_steal_back)]
+        (link:"Skip the minigame (roll instead)")[(display:"pmx game roll go")]
+      </div>
+    ]
+  }])
+}
+
+<!-- The no-real-time path: one roll against the same odds the live game is tuned to. -->
+:: pmx game roll
+{
+  <div class='options'><mark>🎲 Chance of getting away with it: (print:$pmx_game_odds)%</mark></div>
+  <div class='options'>
+    (link:"Reach for it")[(display:"pmx game roll go")]
+    (link:"Do not risk it")[(cs:$pmx_steal_back)]
+  </div>
+}
+
+:: pmx game roll go
+{
+  (if:(twist:1,100) <= $pmx_game_odds)[
+    (set:$pmx_game_result to "pass")
+  ](else:)[
+    (set:$pmx_game_result to "fail")
+  ]
+  (cs:"pmx steal outcome")
+}
+
+<!-- ===== Outcome =====
+     A win grants the goods and the heat, exactly as before. A loss costs you the attempt: the
+     FIRST fumble of a trip is a near miss that only spikes suspicion, and every one after that
+     is a real bust. One twitch should not end an entire trip, but a careless one should. -->
+
+:: pmx steal outcome
+{
+  (display:"pmx skill level")
+  (if:$pmx_game_result is "pass")[
+    (set:$pmx_skill_gain to 4 + (min:6,(round:$pmx_loot_value / 400)))
+    (display:"pmx loot grant")
+    (display:"pmx loot record")
+    (set:_pmx_heat to 8 + (round:$pmx_loot_value / 120))
+    (if:_pmx_heat > 30)[(set:_pmx_heat to 30)]
+    (set:$pmx_crime's "heat" to (safeget:$pmx_crime,"heat","num",0) + _pmx_heat)
+    (set:$pmx_crime's "thefts" to (safeget:$pmx_crime,"thefts","num",0) + 1)
+    (cs:"pmx steal success")
+  ](else:)[
+    (set:$pmx_skill_gain to 2)
+    (if:(safeget:$pmx_crime,"nearmiss","num",0) is 0)[
+      (set:$pmx_crime's "nearmiss" to 1)
+      (cs:"pmx steal near miss")
+    ](else:)[
+      <!-- You never got this one, so it must be recorded as NOT granted. $pmx_loot_granted is
+           only ever written by "pmx loot grant", which does not run on a failed reach, so it
+           still held true from the last theft that DID succeed. The failed item was going into
+           the record as granted, which meant a good settlement handed the player an item they
+           had been caught reaching for and never actually took. -->
+      (set:$pmx_loot_granted to false)
+      (display:"pmx loot record")
+      (cs:"pmx security intake")
+    ]
+  ]
+}
+
+:: pmx steal near miss
+{
+  (set:$pmx_crime's "heat" to (safeget:$pmx_crime,"heat","num",0) + 22)
+  (screen:"location and time",[{
+    (pic:"places/mall/" + (text:(twist:1,31)) + ".jpg")
+    (twirl:
+      "Your hand is still where it should not be when they look up, and you turn the reach into a stretch, badly.",
+      "You freeze half a second too late, and the look you get back is not suspicion yet, but it is the thing that comes just before it.",
+      "They catch the movement. Not the theft, just the movement, and you put your hand in your pocket like that was always the plan."
+    )
+    (nl:2)
+    (twirl:
+      "Nobody says anything. You put it back and walk away with your ears burning.",
+      "You leave it on the shelf, because taking it now would be the stupidest thing you have ever done.",
+      "It stays where it is. You are not going to get a second look this generous."
+    )
+    <div class='options'><mark>😬 A near miss. You leave empty handed, and they are watching you now.</mark></div>
+    (display:"pmx skill gain")
+    (display:"pmx heat readout")
+    <div class='options'><mark>⚠️ Next fumble this trip and they will not let it go.</mark></div>
+    <div class='options'>
+      (link:"Back to the shop")[(cs:$pmx_steal_back)]
+      (link:"Get out while you're ahead")[(display:"pmx leave the mall")]
+    </div>
+  }])
+}

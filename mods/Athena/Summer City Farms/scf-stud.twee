@@ -1,0 +1,162 @@
+<!-- ═══════════════════ SUMMER CITY FARMS — the breeding pen ═══════════════════
+     The bull loop. Structural mirror of the parlour (scf-milking.twee): gate on OUR treatment flag,
+     resolve a session, then pay by volume bred out.
+
+     The cow's "work" is the base Milktris minigame. The bull's is a stamina/skill check with a pacing
+     choice, resolved here rather than in a minigame canvas. That is a deliberate, testable placeholder
+     for the loop: swapping the resolution for a full base sex scene (a Hucow partner via the base sex
+     engine, the way Backpage's acts do) is a Phase 6 polish item, exactly like the cow loop leaving
+     room for the milkgasm scene. The bookkeeping below is the finished part. -->
+
+:: scf stud pen
+{
+  (set:$current_location to "Summer City Farms")
+  (display:"scf reconcile")
+  (pic:"img/scf/pen.jpg","center")(nl:1)
+  <!-- Gate on OUR flag (treatment "bull", or the permanent prize-bull milestone), never (is_male:):
+       the masculinity fallback would read a low-masculinity man wrong. -->
+  (if:$scf's "treatment" is not "bull" and $scf's "stud" is not true)[
+    (display:"scf audio farm")
+    The pen is a run of deep-strawed bays at the warm end of the yard, and it is plainly not set up
+    for you. The work here is for the bulls, and you are not one.(nl:2)
+    A big soft-eyed man carrying a water bucket tips his head at the farmhouse. "Clinic's inside, if
+    you fancy it."
+    <div class='options'>
+    (link:"Go to the clinic 🩺")[(cs:"scf clinic")]
+    (link:"Back to the yard")[(cs:"scf yard")]
+    </div>
+  ](else-if:$scf's "ballfullness" < 5)[
+    (display:"scf audio farm")
+    You have a bay with your name taped to it, but there is not enough in you yet to be worth the
+    trouble. It builds overnight. That is simply how it goes.(nl:2)
+    "Come back tomorrow," says the woman with the whiteboard marker, not unkindly. "You'll be glad
+    of it by then."
+    <div class='options'>
+    (link:"Back to the yard")[(cs:"scf yard")]
+    </div>
+  ](else:)[
+    (display:"scf audio pen")
+    (twirl:
+      "The pen is warm and close and smells of clean straw, and somebody two bays down is talking to
+       a Hucow in the low steady voice you'd use on a horse.",
+      "Down the run the bays are mostly full, unhurried, the ordinary business of a working farm on
+       a warm afternoon.",
+      "Your bay has your name on a strip of tape, in June's handwriting, slightly crooked.")(nl:2)
+    (if:$scf's "ballfullness" >= 40)[You are aching with it, and glad to be here. ]
+    (else-if:$scf's "ballfullness" >= 20)[You have been aware of it since you woke up. ]
+    A Hucow is brought round, easy and willing and entirely unbothered, and somebody who has done
+    this ten thousand times gets the two of you settled.
+    <div class='options'>
+    (link:"Start the session 🐂")[(cs:"scf stud start")]
+    (link:"Not today")[(cs:"scf yard")]
+    </div>
+  ]
+}
+
+:: scf stud start
+{
+  (set:$current_location to "Summer City Farms")
+  (display:"scf audio kiss")
+  (pic:"img/scf/scene/pen-hucow.jpg","right")
+  She settles onto the padded bench with the ease of someone who has done this a hundred times and
+  liked it every time, cow-print and all, and looks back at you over her shoulder, patient and
+  entirely willing. Everyone else here is just as unhurried.(nl:2)
+  The only real question is how you want to work.
+  <div class='options'>
+  <!-- The pacing choice IS the skill element (mirror of playing the Milktris board well vs badly):
+       steady is a near-sure smaller take, hard is a bigger take you have to be fit enough to land. -->
+  (link:"Take it steady")[(set:$scf_stud_mode to "steady")(cs:"scf stud scene")]
+  (link:"Give her everything")[(set:$scf_stud_mode to "hard")(cs:"scf stud scene")]
+  </div>
+}
+
+<!-- The middle beat: media + mode-flavoured prose, ending at the brink so `scf stud result` still
+     owns the pass/fail flavour and payout. Kept to one screen so the loop stays quick. -->
+:: scf stud scene
+{
+  (set:$current_location to "Summer City Farms")
+  (display:"scf audio cum")
+  (pic:"img/scf/scene/stud-act.jpg","right")
+  (if:$scf_stud_mode is "hard")[
+    You do not hold back. She braces against the bench and takes it, and after the first minute she is
+    the one setting the pace, meeting you, the pair of you working at it like the honest job it is and
+    plainly enjoying the job all the same.
+  ](else:)[
+    You take it slow and steady, the way Bram is forever telling everyone to, and it turns out he is
+    right. There is no rush and nobody watching a clock, just the long warm roll of it, until neither
+    of you could say how long it has been.
+  ](nl:2)
+  It builds and keeps building, and when you are nearly there the whole shed seems to narrow down to
+  the two of you and the work.
+  <div class='options'>
+  (link:"Finish 🐂")[(cs:"scf stud go")]
+  </div>
+}
+
+:: scf stud go
+{
+  <!-- Skill check on fitness, the stat a bull leans on. "hard" is a bigger ask; virility (experience)
+       makes both easier over time, mirroring how a higher milking level eases the Milktris board. -->
+  (set:_lvl to (get_fitness:"level"))
+  (set:_diff to (cond:$scf_stud_mode is "hard", 9, 5))
+  (set:_diff to (max:2, _diff - (floor:$scf's "virility" / 12)))
+  (set:_roll to _lvl + (random:1,6))
+  (set:$result to (cond:_roll >= _diff, "pass", "fail"))
+  (cs:"scf stud result")
+}
+
+:: scf stud result
+{
+  (set:_passed to $result is "pass")
+  <!-- Binary drain, exactly like the parlour: the session empties you either way; how WELL it goes
+       decides the pay, not whether you finish. PASS empties you; FAIL leaves you not quite done. -->
+  (set:_frac to (cond:_passed, 1, 0.6))
+  (set:_readiness to (max:1, (round:$scf's "ballfullness" * _frac)))
+
+  <!-- Derive the yield from readiness (see scf-progression.twee `scf bred yield`), via a global
+       because temps do not cross the (display:) boundary. -->
+  (set:$scf_readiness to _readiness)
+  (display:"scf bred yield")
+  (set:_ml to $scf_bred_ml)
+  (set:_pay to $scf_bred_pay)
+  (if:_passed and $scf_stud_mode is "hard")[(set:_pay to _pay + 25)]
+  (else-if:_passed)[(set:_pay to _pay + 10)]
+  (gain_money:_pay)
+
+  <!-- Drain the fill gauge directly (mirror of the parlour draining $milk). -->
+  (set:$scf's "ballfullness" to (max:0, $scf's "ballfullness" - _readiness))
+  (set:$scf's "total_bred" to $scf's "total_bred" + _ml)
+  (set:$scf's "stud_sessions" to $scf's "stud_sessions" + 1)
+  <!-- Achievements (idempotent). -->
+  (if:$scf's "stud_sessions" is 1)[(achievement:"first-mount-scf")]
+  (if:$scf's "sessions" + $scf's "stud_sessions" >= 25)[(achievement:"seasoned-hand-scf")]
+  (if:$scf's "total_milked" > 0 and $scf's "total_bred" > 0)[(achievement:"best-of-both-scf")]
+  <!-- virility is the money lever: +1 a session, +2 once you are a prize bull and truly in the life. -->
+  (set:$scf's "virility" to (min:50, $scf's "virility" +
+    (cond:$scf's "stud" is true, 2, 1)))
+  (set:$scf's "standing" to (min:100, $scf's "standing" + 1))
+  (display:"refresh stats")
+  <!-- Sustained work grows you, one-way and capped. Checked after stud_sessions increments. -->
+  (display:"scf stud check")
+
+  (set:$current_location to "Summer City Farms")
+  (display:"scf audio farm")
+  (if:_passed)[
+    (twirl:
+      "You come out of it wrung out and easy and faintly pleased with yourself.",
+      "The Hucow is led off, unbothered and well handled. You sit for a second longer than you need
+       to, because it is nice here.",
+      "Somebody two bays down says \"good lad\" without looking up, which from him is a lot.")
+  ](else:)[
+    (twirl:
+      "You do not quite finish the job, and you will feel that later, but nobody makes anything of it.",
+      "It comes up short. June's rule is that a bad session is still a session, and she says it out
+       loud to anyone who looks embarrassed.",
+      "Not your best. The woman with the whiteboard writes the number down without comment.")
+  ](nl:2)
+  You bred out <b>(print:_ml) mL</b>. (print:(currency:_pay)) goes in your pocket at the end of the
+  shift, cash, the way it always does out here.
+  <div class='options'>
+  (link:"Back to the yard")[(cs:"scf yard")]
+  </div>
+}

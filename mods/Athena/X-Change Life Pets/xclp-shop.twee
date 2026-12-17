@@ -1,0 +1,705 @@
+<!--
+  X-Change Life Pets - the two shop counters.
+
+  Both are registered storefronts with no place of their own. A storefront does
+  not need a [register_places] entry: the shelter hub reaches each one by setting
+  $registry_store_id and calling (cs:"registered store"), which is exactly what
+  "registered place visit" does for a kind:store place. That keeps the mall menu
+  to a single Animal Shelter entry while still buying the whole generic store UI,
+  money checks, quantity dropdowns and purchase feedback for free.
+
+  Two counters rather than one because the generic store renders a single flat
+  list, and a dog bed next to a neon tetra reads as a bug.
+
+  Every registration passage calls "xclp data ensure" itself. "initialize mod
+  registries" fires [register_store_items] from its own [initialize init_new] tag
+  and tag dispatch is ALPHABETICAL, so a data build hiding behind a separate
+  [initialize] passage would not exist yet when this runs.
+-->
+
+:: xclp storefronts [register_storefronts]
+{
+  (set:$registered_storefronts to it + (dm:
+    "xclp_shelter_shop",(dm:
+      "name","Shelter Front Desk",
+      "image","xclp/shelter/front desk.jpg",
+      "back","xclp shelter",
+      "back label","Back to the shelter",
+      "greeting passage","xclp shop greeting"
+    ),
+    "xclp_aquarium",(dm:
+      "name","Shelter Aquarium",
+      "image","xclp/shelter/aquarium.jpg",
+      "back","xclp shelter aquarium",
+      "back label","Back to the tanks",
+      "greeting passage","xclp aquarium greeting"
+    )
+  ))
+}
+
+
+:: xclp vera sidebar
+{
+  <!-- Her headshot in the right sidebar, the same slot base gives an NPC.
+
+       Base gets it there by setting $npc and using the "npc screen update location"
+       sidebar, but the mod registry hardcodes its storefront sidebar to "location and
+       time", and setting $npc for a shopkeeper would leave her sitting in the variable
+       every base scene reads next. "location and time" lays down |right_pre_options>,
+       which is exactly where the NPC portrait would have gone, so the picture is
+       appended into that instead. Nothing else is touched.
+
+       Square 540x540 with the "squared" format, which is what base passes for a sidebar
+       portrait. -->
+  <!-- Deferred by one tick. The greeting renders as part of the storefront's centre
+       pane, and ?right_pre_options does not exist yet at that moment: appending into a
+       hook that is not there yet is a silent no-op, which is what happened first time
+       and looked exactly like the picture being wrong. Base uses this same one-shot
+       (live:) to reach the sidebar from inside a screen. -->
+  (live:0.1s)[
+    (append:?right_pre_options)[
+      (pic:"xclp/shelter/volunteer portrait.jpg","squared")
+      <div class='options'><mark>Vera</mark></div>
+    ]
+    (stop:)
+  ]
+}
+
+
+:: xclp shop greeting
+{
+  (display:"xclp vera sidebar")
+  <!-- The desk has a person on it now. She is the same volunteer the shelter prose has
+       been referring to since the first visit ("a volunteer in a fleece with a bandaged
+       thumb"), so she gets a picture and a name rather than staying an anonymous noun.
+
+       NAME: Vera. Picked to fit the look and easily changed in this one place. -->
+  (media:"xclp/shelter/volunteer.jpg","left")
+  (twirl:
+    "Vera moves a stack of vaccination cards aside to make room on the counter, pushes her glasses back up, and waits.",
+    "Vera is behind the desk with a clipboard she does not appear to need, and she brightens considerably when somebody actually comes to the counter.",
+    "Vera looks up from a laminated care sheet she has clearly read a hundred times, and puts it face down as though caught."
+  )
+  (nl:2)
+  (twirl:
+    "Everything here is secondhand except the food, and the prices are written on masking tape.",
+    "Everything on the shelf came in a bin bag from somebody who gave up, which she tells you cheerfully, and the prices are on masking tape.",
+    "Nothing on this counter is new except the food. She says that like it is a selling point, and she is not entirely wrong."
+  )
+}
+
+
+:: xclp aquarium greeting
+{
+  (display:"xclp vera sidebar")
+  A laminated sheet taped to the end of the racking explains, in handwriting that gets smaller as it goes, which of these fish can live with which. The short version is that the goldfish live on their own.
+  (nl:2)
+  (twirl:
+    "Vera wrote the sheet. She will tell you so if you look at it for more than about four seconds.",
+    "Vera appears at your shoulder to say that the sheet is hers, and that the handwriting gets smaller because she ran out of room, not because she ran out of interest.",
+    "Vera hovers. She has opinions about stocking levels and is visibly deciding whether you want to hear them."
+  )
+}
+
+
+<!--
+  ===================================================================
+  Front desk: the kit, and the food.
+  Every kit item writes a count into $xclp_kit under the same key the
+  kit table in xclp-data.twee requires, so the two cannot drift apart
+  without the adoption gate noticing.
+  ===================================================================
+-->
+
+:: xclp shop kit [register_store_items]
+{
+  (display:"xclp data ensure")
+  (set:$registered_store_items to it + (a:
+    (dm:
+      "id","xclp_bed",
+      "store","xclp_shelter_shop",
+      "label","Pet bed",
+      "description","A padded oval in a colour nobody chose. Comes in one size, which is wrong for almost every animal, and they all sleep in it anyway.",
+      "price",45,
+      "quantities",(a:1,2),
+      "inventory var","$xclp_kit",
+      "inventory key","bed",
+      "inventory mode","datamap",
+      "sort",10
+    ),
+    (dm:
+      "id","xclp_bowl",
+      "store","xclp_shelter_shop",
+      "label","Food bowl",
+      "description","Stainless steel, weighted at the base so it cannot be pushed across the kitchen floor. It will be pushed across the kitchen floor.",
+      "price",12,
+      "quantities",(a:1,2),
+      "inventory var","$xclp_kit",
+      "inventory key","bowl",
+      "inventory mode","datamap",
+      "sort",20
+    ),
+    (dm:
+      "id","xclp_leash",
+      "store","xclp_shelter_shop",
+      "label","Lead and collar",
+      "description","Nylon, adjustable, with a tag you are supposed to get engraved and will not get engraved for at least a month.",
+      "price",25,
+      "quantities",(a:1),
+      "inventory var","$xclp_kit",
+      "inventory key","leash",
+      "inventory mode","datamap",
+      "sort",30
+    ),
+    (dm:
+      "id","xclp_autofeeder_dog",
+      "store","xclp_shelter_shop",
+      "label","Automatic dog feeder",
+      "description","A hopper on a timer with a stainless bowl under it, secondhand from a breeder who gave up. It holds a fortnight, drops a portion morning and night, and makes a noise at six every morning that you will learn to sleep through. It does not fill itself.",
+      "price",2500,
+      "quantities",(a:1),
+      "precheck passage","xclp autofeeder precheck",
+      "apply passage","xclp autofeeder apply",
+      "result passage","xclp autofeeder result",
+      "sort",300
+    ),
+    (dm:
+      "id","xclp_autofeeder_cat",
+      "store","xclp_shelter_shop",
+      "label","Automatic cat feeder",
+      "description","The same hopper with a smaller bowl and a lid your cat will spend a fortnight trying to defeat. Drops a portion morning and night. You still have to keep it filled.",
+      "price",2500,
+      "quantities",(a:1),
+      "precheck passage","xclp autofeeder precheck",
+      "apply passage","xclp autofeeder apply",
+      "result passage","xclp autofeeder result",
+      "sort",310
+    ),
+    (dm:
+      "id","xclp_autofeeder_reptile",
+      "store","xclp_shelter_shop",
+      "label","Vivarium feeding unit",
+      "description","A timed hatch that drops into the vivarium on whatever schedule the animal actually wants, which for a snake is not often. Keeps the tub sealed the rest of the time, which is the real selling point.",
+      "price",2500,
+      "quantities",(a:1),
+      "precheck passage","xclp autofeeder precheck",
+      "apply passage","xclp autofeeder apply",
+      "result passage","xclp autofeeder result",
+      "sort",320
+    ),
+    (dm:
+      "id","xclp_autofeeder_fish",
+      "store","xclp_shelter_shop",
+      "label","Aquarium feeding block",
+      "description","A weighted dispenser that clips inside the hood and releases the right amount twice a day, which is considerably less than you would give them by hand. Overfeeding is how most tanks die, so this one is arguably an upgrade.",
+      "price",2500,
+      "quantities",(a:1),
+      "precheck passage","xclp autofeeder precheck",
+      "apply passage","xclp autofeeder apply",
+      "result passage","xclp autofeeder result",
+      "sort",330
+    ),
+    (dm:
+      "id","xclp_litter_tray",
+      "store","xclp_shelter_shop",
+      "label","Litter tray",
+      "description","A covered tray with a swinging flap, which the volunteer says gives them privacy and which you suspect is mostly for you.",
+      "price",20,
+      "quantities",(a:1),
+      "inventory var","$xclp_kit",
+      "inventory key","litter tray",
+      "inventory mode","datamap",
+      "sort",40
+    ),
+    (dm:
+      "id","xclp_vivarium",
+      "store","xclp_shelter_shop",
+      "label","Vivarium",
+      "description","A long glass box with sliding doors, a clip for the lid and a thermometer stuck to the inside of the back wall. Heavy enough that you will only carry it upstairs once.",
+      "price",130,
+      "quantities",(a:1),
+      "inventory var","$xclp_kit",
+      "inventory key","vivarium",
+      "inventory mode","datamap",
+      "sort",50
+    ),
+    (dm:
+      "id","xclp_heat_lamp",
+      "store","xclp_shelter_shop",
+      "label","Heat lamp",
+      "description","A ceramic bulb in a wire cage, on a clamp arm. It gives out no light at all, which is unnerving until you put your hand near it.",
+      "price",40,
+      "quantities",(a:1,2),
+      "inventory var","$xclp_kit",
+      "inventory key","heat lamp",
+      "inventory mode","datamap",
+      "sort",60
+    ),
+    (dm:
+      "id","xclp_cat_tree",
+      "store","xclp_shelter_shop",
+      "label","Cat tree",
+      "description","Carpeted platforms on a sisal post, taller than it looks in the shop. Not required by anyone, and the difference it makes to a cat who has nowhere high to sit is not small.",
+      "price",60,
+      "quantities",(a:1),
+      "inventory var","$xclp_kit",
+      "inventory key","cat tree",
+      "inventory mode","datamap",
+      "sort",70
+    ),
+    (dm:
+      "id","xclp_chew_toy",
+      "store","xclp_shelter_shop",
+      "label","Chew toy",
+      "description","Knotted rope, thick rubber, and a rubber thing shaped like a bone that squeaks. The squeak lasts about a day and a half.",
+      "price",14,
+      "quantities",(a:1,2,3),
+      "inventory var","$xclp_kit",
+      "inventory key","chew toy",
+      "inventory mode","datamap",
+      "sort",80
+    )
+  ))
+}
+
+
+:: xclp shop food [register_store_items]
+{
+  <!-- Food is a consumable measured in FEEDS, not bags, so every one of these has
+       an apply passage rather than the default. A bag is deliberately cheap and
+       large: running out should be a thing you notice and fix, not a trap. -->
+  (display:"xclp data ensure")
+  (set:$registered_store_items to it + (a:
+    (dm:
+      "id","xclp_dog_food",
+      "store","xclp_shelter_shop",
+      "label","Dog food, large bag",
+      "description","Thirty meals of something brown that smells like a rendering plant through the bag. Dogs consider it the finest thing ever made.",
+      "price",22,
+      "quantities",(a:1,2,3),
+      "apply passage","xclp shop food apply",
+      "result passage","xclp shop food result",
+      "sort",110
+    ),
+    (dm:
+      "id","xclp_cat_food",
+      "store","xclp_shelter_shop",
+      "label","Cat food, large bag",
+      "description","Thirty meals in small foil trays, in four flavours that a cat will rank permanently within a week.",
+      "price",20,
+      "quantities",(a:1,2,3),
+      "apply passage","xclp shop food apply",
+      "result passage","xclp shop food result",
+      "sort",120
+    ),
+    (dm:
+      "id","xclp_reptile_food",
+      "store","xclp_shelter_shop",
+      "label","Reptile food",
+      "description","A tub of live crickets and a box of frozen mice, kept in a chest freezer with a handwritten sign on it that says NOT ICE CREAM.",
+      "price",18,
+      "quantities",(a:1,2),
+      "apply passage","xclp shop food apply",
+      "result passage","xclp shop food result",
+      "sort",130
+    ),
+    (dm:
+      "id","xclp_treats",
+      "store","xclp_shelter_shop",
+      "label","Treats",
+      "description","A resealable bag that will not stay sealed. Worth roughly ten small betrayals of your own rules about begging at the table.",
+      "price",9,
+      "quantities",(a:1,2,3),
+      "apply passage","xclp shop food apply",
+      "result passage","xclp shop food result",
+      "sort",140
+    )
+  ))
+}
+
+
+:: xclp shop food apply
+{
+  <!-- Feeds per unit, keyed by item id. Kept here rather than in the item datamap
+       so the two food counters cannot be edited out of step. #balance -->
+  (display:"xclp ensure")
+  (set:_xclp_food_key to (cond:
+    $registry_item_id is "xclp_dog_food","dog food",
+    $registry_item_id is "xclp_cat_food","cat food",
+    $registry_item_id is "xclp_reptile_food","reptile food",
+    $registry_item_id is "xclp_fish_food","fish food",
+    $registry_item_id is "xclp_treats","treats",
+    "treats"
+  ))
+  (set:_xclp_food_per_unit to (cond:
+    $registry_item_id is "xclp_dog_food",30,
+    $registry_item_id is "xclp_cat_food",30,
+    $registry_item_id is "xclp_reptile_food",20,
+    $registry_item_id is "xclp_fish_food",40,
+    $registry_item_id is "xclp_treats",10,
+    10
+  ))
+  (set:_xclp_food_gain to _xclp_food_per_unit * $registry_quantity)
+  (registry-inventory-add:"$xclp_kit",_xclp_food_key,_xclp_food_gain,"datamap")
+}
+
+
+:: xclp shop food result
+{
+  <!-- Recomputed rather than carried in a temp: a purchase result renders after
+       the apply, and every installed mod's sidebar has had a turn at the shared
+       temp namespace in between. -->
+  (display:"xclp ensure")
+  (set:_xclp_res_key to (cond:
+    $registry_item_id is "xclp_dog_food","dog food",
+    $registry_item_id is "xclp_cat_food","cat food",
+    $registry_item_id is "xclp_reptile_food","reptile food",
+    $registry_item_id is "xclp_fish_food","fish food",
+    $registry_item_id is "xclp_treats","treats",
+    "treats"
+  ))
+  (set:_xclp_res_have to (safeget:$xclp_kit,_xclp_res_key,"num",0))
+  ($notification_still:"You have " + (text:_xclp_res_have) + " " + _xclp_res_key + " feeds in the cupboard.")
+}
+
+
+<!--
+  ===================================================================
+  Aquarium: the two tanks, their food, and the stock.
+  Buying a tank is how a fish keeper adopts. The tank becomes the pet
+  record and the fish inside it are its stock, so one tank is one bond
+  and one feeding, however many fish are in it.
+  ===================================================================
+-->
+
+:: xclp aquarium tanks [register_store_items]
+{
+  (display:"xclp data ensure")
+  (set:$registered_store_items to it + (a:
+    (dm:
+      "id","xclp_tank_coldwater",
+      "store","xclp_aquarium",
+      "xclp art","xclp/pets/fish/coldwater tank/normal",
+      "label","Coldwater tank",
+      "description","Glass, a hood with a strip light, and a filter that hums. No heater, because goldfish do not want one. Holds three of them and no more, whatever the man in the aquarium shop tells you.",
+      "price",85,
+      "quantities",(a:1),
+      "precheck passage","xclp tank precheck",
+      "apply passage","xclp tank apply",
+      "result passage","xclp tank result",
+      "sort",10
+    ),
+    (dm:
+      "id","xclp_tank_tropical",
+      "store","xclp_aquarium",
+      "xclp art","xclp/pets/fish/tropical tank/normal",
+      "label","Tropical tank",
+      "description","The same glass box with a heater clipped inside it and a thermostat that holds twenty-five degrees. Everything in the rack to the right of this one can live in it together.",
+      "price",140,
+      "quantities",(a:1),
+      "precheck passage","xclp tank precheck",
+      "apply passage","xclp tank apply",
+      "result passage","xclp tank result",
+      "sort",20
+    ),
+    (dm:
+      "id","xclp_fish_food",
+      "store","xclp_aquarium",
+      "label","Fish food",
+      "description","A tub of flakes with a shaker lid. Forty feeds, and the whole art of it is using far less than you think you should.",
+      "price",10,
+      "quantities",(a:1,2),
+      "apply passage","xclp shop food apply",
+      "result passage","xclp shop food result",
+      "sort",30
+    )
+  ))
+}
+
+
+:: xclp aquarium stock [register_store_items]
+{
+  <!-- Generated from the fish table so the shop and the tank contents cannot
+       disagree about what exists. -->
+  (display:"xclp data ensure")
+  (set:_xclp_sort to 100)
+  (for: each _xclp_fid, ...(datanames:$xclp_fish))[
+    (set:_xclp_frec to $xclp_fish's (_xclp_fid))
+    (set:$registered_store_items to it + (a:(dm:
+      "id","xclp_fish_" + _xclp_fid,
+      "store","xclp_aquarium",
+      "label",_xclp_frec's "label",
+      "xclp art",_xclp_frec's "art",
+      "description",_xclp_frec's "blurb" + " " + (cond:
+        _xclp_frec's "tank" is "coldwater",
+        "Coldwater. Goes in the goldfish tank, and nowhere else.",
+        "Tropical. Happy in the heated tank with any of the others on this rack."
+      ),
+      "price",_xclp_frec's "price",
+      "quantities",(a:1,2,3),
+      "precheck passage","xclp fish precheck",
+      "apply passage","xclp fish apply",
+      "result passage","xclp fish result",
+      "sort",_xclp_sort
+    )))
+    (set:_xclp_sort to it + 10)
+  ]
+}
+
+
+:: xclp tank precheck
+{
+  (display:"xclp ensure")
+  (set:_xclp_tank_type to (cond:$registry_item_id is "xclp_tank_coldwater","coldwater","tropical"))
+  (display:"xclp tank index")
+  (if:_xclp_tank_idx > 0)[
+    (set:$registry_purchase_allowed to false)
+    (set:$registry_purchase_block_reason to "You already have one of those set up at home, and there is nowhere to put a second.")
+  ]
+}
+
+
+:: xclp tank apply
+{
+  (display:"xclp ensure")
+  (display:"xclp data ensure")
+  (set:_xclp_tank_type to (cond:$registry_item_id is "xclp_tank_coldwater","coldwater","tropical"))
+  (set:_xclp_tank_def to $xclp_tanks's (_xclp_tank_type))
+  (set:_xclp_new_tank to (dm:
+    "id","xclp" + (text:$xclp_state's "next id"),
+    "species","fish",
+    "breed",_xclp_tank_type,
+    "tank",_xclp_tank_type,
+    "label",_xclp_tank_def's "label",
+    "name",_xclp_tank_def's "label",
+    "sex","none",
+    "art",_xclp_tank_def's "art",
+    "temperament","steady",
+    "stock",(a:),
+    "bond",50,
+    "adopted day",$day,
+    "room","Living Room",
+    "fed today",0,
+    "fed slot","",
+    <!-- Present from the start. The migration adds it to older records, but a record
+         built here has not been through the migration yet, and the interval branch of
+         "xclp feed plan" reads it: a missing key throws, the caller keeps whatever
+         _xclp_req held from a previous call, and every snake arrived pre-fed. -->
+    "last fed",0,
+    "autofeeder",false,
+    "petted today",0,
+    "missed days",0,
+    "walked",0,
+    "gift day",0,
+    "warned",0
+  ))
+  <!-- Same as an adoption: the tank arrives in the daytime slot, so its morning feed has
+       already gone by. See "xclp adopt commit". -->
+  (set:_xclp_plan_rec to _xclp_new_tank)
+  (display:"xclp feed plan")
+  (if:_xclp_req >= 2)[
+    (set:_xclp_new_tank's "fed today" to 1)
+    (set:_xclp_new_tank's "fed slot" to "morning")
+    (set:_xclp_new_tank's "last fed" to $day)
+  ]
+  (set:$xclp_state's "next id" to it + 1)
+  (set:$xclp_state's "pets" to it + (a:_xclp_new_tank))
+  (set:$xclp_state's "adopted" to it + 1)
+  (set:$xclp_last_pet to _xclp_new_tank's "id")
+  (display:"xclp achievement adopted")
+}
+
+
+:: xclp tank result
+{
+  ($notification_still:"The tank goes home in the back of a taxi with a towel over it.")
+  (nl:1)
+  It takes most of an afternoon to get level, filled and running, and then it sits there in the corner of the living room, lit up and completely empty, humming to itself.
+  (nl:2)
+  <div class='options'>
+    (link:"Name it")[
+      (set:$xclp_rename_target to $xclp_last_pet)
+      (set:$xclp_rename_return to "xclp aquarium store")
+      (cs:"xclp name pet")
+    ]
+  </div>
+}
+
+
+:: xclp fish precheck
+{
+  (display:"xclp ensure")
+  (display:"xclp data ensure")
+  (set:_xclp_fish_id to (str-replaced:"xclp_fish_","",$registry_item_id))
+  (set:_xclp_fish_def to $xclp_fish's (_xclp_fish_id))
+  (set:_xclp_tank_type to _xclp_fish_def's "tank")
+  (display:"xclp tank index")
+  (if:_xclp_tank_idx is 0)[
+    (set:$registry_purchase_allowed to false)
+    (set:$registry_purchase_block_reason to (cond:
+      _xclp_tank_type is "coldwater",
+      "You have nowhere to put it. The coldwater tank is the one on the left of the rack.",
+      "You have nowhere to put it. Tropical fish need the heated tank, not the coldwater one."
+    ))
+  ](else:)[
+    (set:_xclp_tank_rec to $xclp_state's "pets"'s (_xclp_tank_idx))
+    (set:_xclp_room_left to ($xclp_tanks's (_xclp_tank_type))'s "capacity" - _xclp_tank_rec's "stock"'s length)
+    (if:_xclp_room_left < $registry_quantity)[
+      (set:$registry_purchase_allowed to false)
+      (set:$registry_purchase_block_reason to (cond:
+        _xclp_room_left < 1,
+        "The tank is full. Any more and you will be doing water changes twice a week for the rest of your life.",
+        "There is only room for " + (text:_xclp_room_left) + " more in that tank."
+      ))
+    ]
+  ]
+}
+
+
+:: xclp fish apply
+{
+  (display:"xclp ensure")
+  (display:"xclp data ensure")
+  (set:_xclp_fish_id to (str-replaced:"xclp_fish_","",$registry_item_id))
+  (set:_xclp_tank_type to ($xclp_fish's (_xclp_fish_id))'s "tank")
+  (display:"xclp tank index")
+  (if:_xclp_tank_idx > 0)[
+    <!-- Datamaps are VALUE COPIES, so the record has to be pulled out, changed,
+         and written back by index. Mutating the loop or lookup copy does nothing. -->
+    (set:_xclp_tank_rec to $xclp_state's "pets"'s (_xclp_tank_idx))
+    (for: each _xclp_n, ...(range:1,$registry_quantity))[
+      (set:_xclp_tank_rec's "stock" to it + (a:_xclp_fish_id))
+    ]
+    (set:$xclp_state's "pets"'s (_xclp_tank_idx) to _xclp_tank_rec)
+  ]
+}
+
+
+:: xclp fish result
+{
+  (display:"xclp ensure")
+  (display:"xclp data ensure")
+  (set:_xclp_fish_id to (str-replaced:"xclp_fish_","",$registry_item_id))
+  (set:_xclp_tank_type to ($xclp_fish's (_xclp_fish_id))'s "tank")
+  (display:"xclp tank index")
+  (if:_xclp_tank_idx > 0)[
+    (set:_xclp_tank_rec to $xclp_state's "pets"'s (_xclp_tank_idx))
+    ($notification_still:"They travel home in a knotted bag of water inside a paper bag, because the light bothers them.")
+    (nl:1)
+    (set:_xclp_total to _xclp_tank_rec's "stock"'s length)
+    You float the bag on the surface for twenty minutes before you let them out, which the sheet says matters and which feels like the longest twenty minutes of the week. (if:_xclp_total is 1)[Then there is one fish in the tank, and the tank is a completely different object.](else:)[(print:(text:_xclp_total)) of them now, and the whole corner of the room has changed colour.]
+  ]
+}
+
+
+<!--
+  The autofeeders.
+
+  One per animal TYPE rather than per animal: buying the dog unit fits every dog in the
+  house, because owning two dogs and being asked for five thousand pounds is a worse joke
+  than the machine is worth. Reptiles share one unit across snakes and lizards, since they
+  share a food tub.
+
+  A machine only ever removes the CHORE. It still eats the same food out of the same
+  cupboard, on the same schedule, through the same "xclp feed all due" as everything else,
+  so a player who buys one and stops shopping still loses the animal. The morning notice
+  warns when the cupboard is within two days of empty, and again on any morning a unit
+  could not run.
+-->
+
+:: xclp autofeeder species
+{
+  <!-- Caller has $registry_item_id. Returns _xclp_af_species, the species this unit fits,
+       as an array because the reptile unit covers two. -->
+  (set:_xclp_af_species to (cond:
+    $registry_item_id is "xclp_autofeeder_dog",(a:"dog"),
+    $registry_item_id is "xclp_autofeeder_cat",(a:"cat"),
+    $registry_item_id is "xclp_autofeeder_fish",(a:"fish"),
+    (a:"snake","lizard")
+  ))
+  (set:_xclp_af_label to (cond:
+    $registry_item_id is "xclp_autofeeder_dog","dog",
+    $registry_item_id is "xclp_autofeeder_cat","cat",
+    $registry_item_id is "xclp_autofeeder_fish","tank",
+    "vivarium"
+  ))
+}
+
+
+:: xclp autofeeder precheck
+{
+  (display:"xclp ensure")
+  (display:"xclp autofeeder species")
+  (set:_xclp_af_owned to 0)
+  (set:_xclp_af_needs to 0)
+  (if:$xclp_state's "pets"'s length > 0)[
+    (for: each _xclp_afp, ...$xclp_state's "pets")[
+      (if:_xclp_af_species contains _xclp_afp's "species")[
+        (set:_xclp_af_owned to it + 1)
+        (unless:_xclp_afp's "autofeeder" is true)[(set:_xclp_af_needs to it + 1)]
+      ]
+    ]
+  ]
+  (if:_xclp_af_owned is 0)[
+    (set:$registry_purchase_allowed to false)
+    (set:$registry_purchase_block_reason to "You have nothing at home that would use it.")
+  ](else-if:_xclp_af_needs is 0)[
+    (set:$registry_purchase_allowed to false)
+    (set:$registry_purchase_block_reason to "Everything of yours that could use one already has one.")
+  ]
+}
+
+
+:: xclp autofeeder apply
+{
+  (display:"xclp ensure")
+  (display:"xclp autofeeder species")
+  (set:_xclp_af_fitted to 0)
+  (if:$xclp_state's "pets"'s length > 0)[
+    (for: each _xclp_afi, ...(range:1,$xclp_state's "pets"'s length))[
+      (set:_xclp_afr to $xclp_state's "pets"'s (_xclp_afi))
+      (if:_xclp_af_species contains _xclp_afr's "species")[
+        (unless:_xclp_afr's "autofeeder" is true)[
+          (set:_xclp_afr's "autofeeder" to true)
+          (set:$xclp_state's "pets"'s (_xclp_afi) to _xclp_afr)
+          (set:_xclp_af_fitted to it + 1)
+        ]
+      ]
+    ]
+  ]
+  (set:$xclp_af_fitted to _xclp_af_fitted)
+}
+
+
+:: xclp autofeeder result
+{
+  ($notification_still:(cond:
+    $xclp_af_fitted > 1,"It takes most of an evening to get them levelled and timed.",
+    "It takes most of an evening to get it levelled and timed."
+  ))
+  (nl:1)
+  (twirl:
+    "The first cycle runs while you are stood there watching it, which is how you find out how loud it is.",
+    "You set it going once to check, and get looked at as though you have done something unforgivable.",
+    "It works. You stand in the kitchen at eleven at night feeling oddly redundant about it."
+  )
+  (nl:2)
+  <mark>From tomorrow morning they are fed whether you are up or not, for as long as there is food in the cupboard.</mark>
+}
+
+
+:: registered store item [around]
+{
+  <!-- Buying a fish with nothing to look at is a strange way to sell a fish. The base
+       store registry renders a label and a description and has no picture field at all,
+       so the mod puts an "xclp art" key on its own items and draws it here, above
+       whatever base was going to render.
+
+       Guarded on the key existing, so every other mod's items on every other storefront
+       pass straight through untouched. -->
+  (set:_xclp_shop_art to (safeget:$registry_item,"xclp art","string",""))
+  (if:_xclp_shop_art is not "")[
+    (media:_xclp_shop_art + ".jpg","left")
+  ]
+  (display:_around)
+}

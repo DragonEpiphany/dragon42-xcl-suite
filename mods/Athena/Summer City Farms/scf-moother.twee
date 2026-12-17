@@ -1,0 +1,138 @@
+<!-- ═══════════════════ SUMMER CITY FARMS — Moother™ (1.2.0) ═══════════════════
+     The stronger Udderly™. Everything Udderly™ does (base lactation via $milk_timer, 14 days,
+     re-dosed at the clinic), plus two things of its own:
+
+     FERTILITY. While it runs, the player's pregnancy chance has a FLOOR no pill can lower:
+       floor = min(60, 20 + 5 * lifetime doses)          #balance
+     Applied as an [around] on `calculate pregnancy chance` rather than through the documented
+     [preg_chance]/[fertility_perc] tags, because those tags never fire for a player on a Plus
+     pill (the (pill:"Plus") branch returns a flat 10 before either tag), and "regardless of
+     pill" includes permanent girls. The wrap runs the base passage first and only ever RAISES
+     the result, re-checking the base's own eligibility gates so pregnancy-disabled, birth
+     control, male and temp-pill players stay exactly where base put them (zero).
+
+     HEAT. The more fertile you are, the harder arousal hits: every messaged arousal gain is
+     scaled by (1 + $pregnancy_chance / 100), so a 2 becomes a 3 at 50%. Implemented as [around]
+     advice on the two base passages that apply a positive $gain (`gain arousal` and
+     `gain arousal and lubrication`), the exact shape Spike Fun's "easily aroused" boost and
+     Get Caged's cage dulling already use, so all three mods chain and compose. The 13 direct
+     silent (gain_arousal:) call sites in base are deliberately untouched: they are internal
+     adjustments, not the on-screen "you gain arousal" beats this mechanic is about. Heat is
+     suspended while pregnant, and self-heals on a male body because base recomputes the chance
+     to 0 there.
+
+     THE VARIANT RIDES THE COW TREATMENT: $scf's "treatment" stays "cow" (so the parlour, the
+     day tick, reconcile and the milky offer all keep working untouched) and $scf's "moother"
+     marks the variant. $scf's "moother_doses" is the PERMANENT ratchet: every dose ever taken
+     counts, so each course runs hotter than the last. The flag clears wherever the cow
+     treatment ends (wear-off, male revert, the milky milestone); the dose count never does.
+
+     TONE: same rule as everything on the farm. Fertility is the point, plainly stated, and
+     nobody is tricked into it. June says exactly what it does before she doses anyone. -->
+
+:: scf dose moother
+{
+  (set:$current_location to "Summer City Farms")
+  (display:"scf audio farm")
+  <!-- Same two gates as the Udderly™ dose, for the same reasons: the lactation setting is a
+       player setting we refuse in fiction, and the body gate uses (is_fem:) exactly as the
+       plain dose does. -->
+  (if:$lactation is "Lactation Enabled: False")[
+    June starts to reach for the fridge, then stops and shakes her head.(nl:2)
+    "No. Not for you, and don't ask me twice. Some bodies don't take it and yours is one of them."(nl:2)
+    She softens it with a shrug. "Shift's still yours if you want one. Plenty here that isn't milking."
+  ](else-if:(not (is_fem:)))[
+    June gives you a look that is kind but entirely unmoved.(nl:2)
+    "Moother™ needs somewhere to go, love. Come back on a pill and we'll talk."
+  ](else:)[
+    <!-- Max, never overwrite, and record the prior timer: $milk_timer is shared state and the farm
+         does not own it. See the note on `scf dose cow` (1.2.2). The (unless:) is the swap guard:
+         on an Udderly™ to Moother™ switch the running timer is our own grant, not a prior source. -->
+    (unless:$scf's "treatment" is "cow")[(set:$scf's "milk_prior" to $milk_timer)]
+    (set:$milk_timer to (max:14, $milk_timer))
+    (set:$scf's "treatment" to "cow")
+    (set:$scf's "treatment_days" to 14)
+    (set:$scf's "moother" to true)
+    (set:$scf's "moother_doses" to it + 1)
+    (display:"refresh stats")
+    It is the same small cold press as the Udderly™, but June holds it there a moment longer, and
+    you feel the difference straight away: the warmth does not stop at your chest. It settles low
+    in your belly and stays, patient, like a banked fire.(nl:2)
+    (if:$scf's "moother_doses" is 1)[
+      "There you are," June says, writing your name on the board with a small flourish. "You'll
+      milk the same as ever. The rest of it you'll notice by yourself, I expect. It runs out on
+      its own, same as everything here."
+    ](else:)[
+      "Back for more. Thought so." June says it warmly, with no teasing in it at all. "Your body
+      knows the way now, so it'll sink in deeper and run hotter than last time. That's just how
+      the stuff works. Enjoy it, love."
+    ]
+    ($notification_still:"Moother™: 14 days. You will lactate overnight, and you will run hot.")
+  ]
+  <div class='options'>
+  (link:"Back to the yard")[(cs:"scf yard")]
+  </div>
+}
+
+<!-- The fertility floor. Runs the base calculation first, then raises $pregnancy_chance to the
+     ratchet floor while Moother™ is active. The eligibility re-checks mirror the base passage's
+     own gates line for line (including its use of (is_male:), so this wrap can never disagree
+     with base about who is eligible). Outputs nothing: the tag catalog warns this passage is
+     displayed from many formatting-sensitive places. Temps are _scf-prefixed because (display:)
+     shares the caller's temp scope. -->
+:: calculate pregnancy chance [around]
+{
+  (display:_around)
+  (set:_scf_mo to false)
+  (if:$scf is a datamap)[
+    (if:(datanames:$scf) contains "moother")[
+      (if:$scf's "moother" is true and $scf's "treatment" is "cow")[(set:_scf_mo to true)]
+    ]
+  ]
+  (if:_scf_mo)[
+    (unless:$pregnancy_enabled is "Pregnancy Enabled: False" or $character's "birth control" is "true")[
+      (unless:(is_male:) or $character's "temp pill" is "true")[
+        (set:_scf_floor to (min:60, 20 + 5 * (safeget:$scf,"moother_doses","num",1)))
+        (if:$pregnancy_chance < _scf_floor)[(set:$pregnancy_chance to _scf_floor)]
+      ]
+    ]
+  ]
+}
+
+<!-- The heat. Both wraps share one adjuster so the two paths cannot drift; each then falls
+     through to the original (and to any other mod's advice deeper in the chain). -->
+:: gain arousal [around]
+{
+  (display:"scf moother heat adjust")
+  (display:_around)
+}
+
+:: gain arousal and lubrication [around]
+{
+  (display:"scf moother heat adjust")
+  (display:_around)
+}
+
+:: scf moother heat adjust
+{
+  <!-- Raises a positive $gain by the live pregnancy chance while Moother™ runs. Reads the SAME
+       $pregnancy_chance the conception roll uses (base recomputes it on every time advance, with
+       the floor above already applied through the wrap chain). Nested guards throughout; never
+       lowers a gain; silent (the bigger number shows in the base message itself, the same way
+       Spike Fun's and Get Caged's adjustments do), with the mechanic explained on the status
+       icon and at the clinic. The pregnancy check is the base's own literal-string convention. -->
+  (if:$scf is a datamap)[
+    (if:(datanames:$scf) contains "moother")[
+      (if:$scf's "moother" is true and $scf's "treatment" is "cow")[
+        (if:$gain is a number and $gain > 0)[
+          (if:$character's "pregnant" is "false")[
+            (if:$pregnancy_chance is a number and $pregnancy_chance > 0)[
+              (set:_scf_heat to (round:$gain * (1 + (min:100, $pregnancy_chance) / 100)))
+              (if:_scf_heat > $gain)[(set:$gain to _scf_heat)]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]
+}

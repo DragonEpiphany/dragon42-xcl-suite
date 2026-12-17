@@ -1,0 +1,33 @@
+<!--
+  Harley is the one base bar girl PEGGED backfills the "pegging" trait onto;
+  img/npc/girls/harley/ in this mod is the media half of that.
+
+  Until 2.1.0 this copied her record into a temp, appended the trait, and wrote
+  back with (set:$npc's harley to _harley) - $npc, the current scene NPC, not
+  $npcs. At init time $npc is 0, so that was a write into a number. The trait
+  itself still landed, because the temp was a reference to the same datamap,
+  which is why nothing ever looked broken. Writing $npcs directly removes both
+  halves of the accident.
+
+  0.25.x moved leah/harley/kendra/gabbie out of Twee into registerBarWoman() in
+  src/scripts/40-data/npcs/35-authored.js, but they still land in $npcs through
+  (npc_create_collection:), and XCLNPCs.backfill() preserves fields it does not
+  own - so appending here is still the supported route. The guards keep it
+  idempotent and safe if she has not been created yet.
+-->
+:: initialize pegging bar girls [initialize init_new]
+{
+  (if:(datanames:$npcs) contains "harley")[
+    (if:(datanames:$npcs's "harley") contains "traits")[
+      (set:_traits to $npcs's "harley"'s "traits")
+      (unless:_traits contains "pegging")[
+        <!--
+          Merged with (dm:), the one-level form base "initialize npcs" itself
+          uses for body tags and hair colour. Base never writes two levels of
+          's in a single (set:), so this does not either.
+        -->
+        (set:$npcs's "harley" to it + (dm:"traits", _traits + (a:"pegging")))
+      ]
+    ]
+  ]
+}

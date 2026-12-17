@@ -1,0 +1,252 @@
+:: xgoth mod info
+<!--
+X-Change Goth v1.0.2 - by Athena
+
+The goth counterpart to the Bimbo pill. Full design record: DESIGN.md.
+
+Seven pills sold by Nyx at Mutatio (dollars, base price + about a quarter;
+the counter reuses the base generic shop flow via $sublocation_params).
+Every variant grants its base pill's side effect plus "goth temp"
+("Creature of the Night"), and the goth state installs a hard Trad Goth
+face: pinned as $current_look, portrait combo art, survives nights, ruin,
+facials and Makeup Remover wipes, with the makeup room locked out in
+flavor. A craving for black builds daily and interrupts mornings,
+alternating between black-clothes shopping and Nyx's shop; Nyx has a
+five-beat conversation arc. Black or goth-tagged purchases at Bonwit
+Teller pay an action point through both store paths. Goth is spikeable
+and New-U buildable. Charm reacts to dressing with or against the dark.
+The goth voice (theatrical romantic, $goth / $goth_dialogue) covers
+catcall, stat changes, afterglow, transactional sex, and the in-scene
+description farm through a load-time source patcher whose anchors are
+fingerprint-verified against base on every build (tools/verify-patches.js).
+
+File map: xgoth-core (registries, spike, take hook), xgoth-face (the
+installed face + choke points + buffs), xgoth-voice (wrapper macros +
+first banks), xgoth-parity (Phase 3 banks + catcall insult around),
+xgoth-mutatio (Nyx's counter), xgoth-craving, xgoth-nyx (the arc),
+xgoth-prefs (shopping rewards + filters), xgoth-settings [mod_options],
+xgoth-achievements(.js), xgoth-macros.js ((is_goth:) + CSS),
+xgoth-patch-table.js + xgoth-patcher.js (the parity engine),
+xgoth-shop.js (JS storefront purchase observer).
+-->
+
+:: xgoth new game reset [initialize]
+{
+  <!-- Mod story variables SURVIVE a New Game while base rebuilds its own
+       state around them, so a stale migration stamp silently skips the
+       spike-list migration and Nyx arc progress leaks into the new run.
+       [initialize] fires on new games only; alphabetical dispatch puts
+       this after base's spike defaults rebuild and before our
+       "xgoth spike payload" migration, which is exactly the order the
+       stamp needs. -->
+  (set:$xgoth_registry_version to 0)
+  (set:$xgoth_timer to 0)
+  (set:$xgoth_black_bought to 0)
+  (set:$xgoth_nyx_beat to 0)
+  (set:$xgoth_nyx_topics to (a:))
+  (set:$xgoth_craving_kind_next to "black")
+  (set:$xgoth_taken_once to false)
+  (set:$xgoth_pre_face to 0)
+}
+
+:: xgoth ensure [initialize init_new]
+{
+  (set:$xgoth_installed to true)
+  (if:$xgoth_registry_version is not defined)[(set:$xgoth_registry_version to 0)]
+  (if:$xgoth_timer is not defined)[(set:$xgoth_timer to 0)]
+  (if:$xgoth_black_bought is not defined)[(set:$xgoth_black_bought to 0)]
+  (if:$xgoth_nyx_beat is not defined)[(set:$xgoth_nyx_beat to 0)]
+  (if:$xgoth_craving_kind_next is not defined)[(set:$xgoth_craving_kind_next to "black")]
+  (if:(datatype:$xgoth_nyx_topics) is not array)[(set:$xgoth_nyx_topics to (a:))]
+  (unless:$xgoth_craving_setting is a string)[
+    (set:$xgoth_craving_setting to (get_storage:"local","xgoth_craving_setting","Goth Craving: Enabled"))
+  ]
+}
+
+:: xgoth spike payload [initialize init_new]
+{
+  <!-- Base rebuilds the spike default arrays every init ("dynamic spike
+       payload defaults"); this passage sorts after it alphabetically, so
+       these appends land on the fresh arrays each load. The ENABLED list
+       and live weights are save state a player may have customized, so
+       Goth reaches existing saves once, behind the registry stamp. -->
+  (if:(datatype:$spike_payload_available) is array)[
+    (unless:$spike_payload_available contains "Goth")[
+      (set:$spike_payload_available to it + (a:"Goth"))
+    ]
+  ]
+  (if:(datatype:$spike_payload_default) is array)[
+    (unless:$spike_payload_default contains "Goth")[
+      (set:$spike_payload_default to it + (a:"Goth"))
+    ]
+  ]
+  (if:(datatype:$spike_payload_default_weights) is datamap)[
+    (unless:$spike_payload_default_weights contains "Goth")[
+      (set:$spike_payload_default_weights to it + (dm:"Goth",8))
+    ]
+  ]
+  (if:$xgoth_registry_version < 1)[
+    (set:$xgoth_registry_version to 1)
+    (if:(datatype:$spike_payload_enabled) is array)[
+      (unless:$spike_payload_enabled contains "Goth")[
+        (set:$spike_payload_enabled to it + (a:"Goth"))
+      ]
+    ]
+    (if:(datatype:$spike_payload_weights) is datamap)[
+      (unless:$spike_payload_weights contains "Goth")[
+        (set:$spike_payload_weights to it + (dm:"Goth",8))
+      ]
+    ]
+  ]
+}
+
+:: xgoth pill registry [init_pills]
+{
+  <!-- The whole line registers in $pills_db and $pill_descriptions so the
+       shared take/expiry pipeline handles every variant from data, but NO
+       $pill_shop_inventory rows: the goth line is not on the pharmacy
+       shelf. Nyx sells it at Mutatio (xgoth-mutatio.twee), priced at the
+       base pill + about a quarter. $xgoth_shop_inventory is the counter's
+       shelf, shaped exactly like $pill_shop_inventory so the base game's
+       generic shop flow can render it via $sublocation_params. -->
+  (set:$xgoth_shop_inventory to (dm:
+    "Goth",            (dm:"price",580,"discount",0,"stock",1),
+    "Goth Basic",      (dm:"price",125,"discount",0,"stock",1),
+    "Goth Resistance", (dm:"price",370,"discount",0,"stock",1),
+    "Goth Breeder",    (dm:"price",625,"discount",0,"stock",1),
+    "Goth Compliant",  (dm:"price",705,"discount",0,"stock",1),
+    "Goth Cum-Cure",   (dm:"price",780,"discount",0,"stock",1),
+    "Goth X-Tend",     (dm:"price",870,"discount",0,"stock",1)
+  ))
+  (set:$pills_db to it + (dm:
+    "Goth", (dm:
+      "vendor", "X-Change", "min_length", 56, "max_length", 64, "preg_chance", 20,
+      "side_effects", (a:(dm: "name", (a:"goth temp"), "chance", 100))
+    ),
+    "Goth Basic", (dm:
+      "vendor", "X-Change", "min_length", 5, "max_length", 5, "preg_chance", 0,
+      "side_effects", (a:(dm: "name", (a:"goth temp"), "chance", 100))
+    ),
+    "Goth Resistance", (dm:
+      "vendor", "X-Change", "min_length", 28, "max_length", 40, "preg_chance", 20,
+      "side_effects", (a:
+        (dm: "name", (a:"resistance temp"), "chance", 100),
+        (dm: "name", (a:"goth temp"), "chance", 100)
+      )
+    ),
+    "Goth Breeder", (dm:
+      "vendor", "X-Change", "min_length", 28, "max_length", 40, "preg_chance", 65,
+      "side_effects", (a:
+        (dm: "name", (a:"breeder temp"), "chance", 100),
+        (dm: "name", (a:"goth temp"), "chance", 100)
+      )
+    ),
+    "Goth Compliant", (dm:
+      "vendor", "X-Change", "min_length", 56, "max_length", 64, "preg_chance", 20,
+      "side_effects", (a:
+        (dm: "name", (a:"people pleaser temp"), "chance", 100),
+        (dm: "name", (a:"goth temp"), "chance", 100)
+      )
+    ),
+    "Goth Cum-Cure", (dm:
+      "vendor", "X-Change", "min_length", 120, "max_length", 128, "preg_chance", 15,
+      "side_effects", (a:
+        (dm: "name", (a:"cumcure temp"), "chance", 100),
+        (dm: "name", (a:"goth temp"), "chance", 100)
+      )
+    ),
+    "Goth X-Tend", (dm:
+      "vendor", "X-Change", "min_length", 28, "max_length", 28, "preg_chance", 20,
+      "side_effects", (a:
+        (dm: "name", (a:"xtend temp"), "chance", 100),
+        (dm: "name", (a:"goth temp"), "chance", 100)
+      )
+    )
+  ))
+  (set:$pill_descriptions to it + (dm:
+    "Goth", "Two weeks in velvet darkness. The makeup is not included. It is installed.",
+    "Goth Basic", "One night as a creature of the night. A taster. The dark does day passes now.",
+    "Goth Resistance", "A month of shadow that fights being enjoyed. Your releases are tracked, and unsafe ones can extend the stay.",
+    "Goth Breeder", "A month of night with a tide in it. The dark wants descendants, and it is not subtle about it.",
+    "Goth Compliant", "Two weeks obedient to the dark, and to everyone else. Refusal will feel like a foreign language.",
+    "Goth Cum-Cure", "A long winter with one exit. Each swallowed load melts a week or two from the sentence.",
+    "Goth X-Tend", "A month in the dark that leaves a mark. Earn it properly and some of what grows stays grown."
+  ))
+  (display:"xgoth line inventory backfill")
+}
+
+:: xgoth line inventory backfill
+{
+  <!-- Literal names, not (dm-names:$xgoth_line): this must work even in a
+       state that predates the catalog (staged restores, auto-resume). -->
+  (if:(datatype:$pill_inventory) is datamap)[
+    (for: each _xgoth_name, ...(a:"Goth","Goth Basic","Goth Resistance","Goth Breeder","Goth Compliant","Goth Cum-Cure","Goth X-Tend"))[
+      (unless:$pill_inventory contains _xgoth_name)[
+        (set:$pill_inventory to it + (dm:_xgoth_name,0))
+      ]
+    ]
+  ]
+}
+
+:: xgoth purchase safety [purchase_pills]
+{
+  (if:(a:"Goth","Goth Basic","Goth Resistance","Goth Breeder","Goth Compliant","Goth Cum-Cure","Goth X-Tend") contains $select)[
+    (display:"xgoth line inventory backfill")
+  ]
+}
+
+:: xgoth side effects [init_side_effects]
+{
+  (set:$side_effect_names to it + (dm:
+    "goth","Creature of the Night",
+    "goth temp","Creature of the Night"
+  ))
+  (set:$side_effect_descriptions to it + (dm:
+    "goth","Black is not a phase. Black is a calling.",
+    "goth temp","Black is not a phase. Black is a calling."
+  ))
+  (unless:$temp_side_effects contains "goth temp")[
+    (set:$temp_side_effects to it + (a:"goth temp"))
+  ]
+  (unless:$newu_side_effects contains "goth temp")[
+    (set:$newu_side_effects to it + (dm:
+      "goth temp","You'll wake as a creature of the night. The face comes pre-lined."
+    ))
+  ]
+}
+
+:: xgoth pill taken [take_pill]
+{
+  <!-- Gate on a literal name list, NOT $xgoth_line: a staged restore or
+       auto-resume can carry state that predates the catalog, and this
+       hook must fire regardless of what init has or has not run. -->
+  (if:(a:"Goth","Goth Basic","Goth Resistance","Goth Breeder","Goth Compliant","Goth Cum-Cure","Goth X-Tend") contains $select)[
+    <!-- Base's take-time initializers are keyed on exact $select values
+         ("Resistance", "X-Tend", "Breeder"), so each goth variant mirrors
+         its base pill's init here. The X-Tend and Breeder blocks are
+         verbatim mirrors of take pill register core lines 162-168; check
+         them on every base bump (they are the mod's only copied base
+         logic). Teardown needs no mirror: expiry keys on side effects. -->
+    (if:$select is "Goth Resistance")[(display:"resistance initialize")]
+    (if:$select is "Goth X-Tend")[(display:"xtend initialize")(unless:$items contains "X-Tend Anti-Pill" or $is_spiked is "true")[($notification_still:"The X-Tend Anti-Pill has been added to your inventory. It can make the transformation wear off early, though you won't get the X-Tend benefits.")(set:$items to $items + (a:"X-Tend Anti-Pill"))](display:"action point mods add")(if:($has_ap_mod:"cock anxiety mod"))[(display:"action point mod trigger")]]
+    (if:$select is "Goth Breeder")[
+      (set:$stats's "last breeder creampie day" to $day)
+      (display:"action point mods add")
+      (if:($has_ap_mod:"breeder creampie mod"))[(display:"action point mod trigger")]
+    ]
+    (set:$xgoth_look_learned to false)
+    (display:"xgoth register goth face")
+    (nl:1)
+    *(twirl:
+      "The change settles over you like dusk. Somewhere beneath your skin, eyeliner is being drawn by a very steady, very patient hand.",
+      "Color drains from the world and you find that you do not miss it. Your reflection will be along shortly to explain the new arrangement.",
+      "It arrives not as a jolt but as a candle being lit in a dark room. The dark room is you. The candle is also you.")*
+    (nl:1)
+    (if:$xgoth_look_learned is true)[
+      ($notification_still:"Makeup look unlocked: Trad Goth. Not that you will be needing the brushes.")
+      (set:$xgoth_look_learned to false)
+    ]
+    (achievement:"xgoth_first_pill")
+    (set:$xgoth_taken_once to true)
+  ]
+}

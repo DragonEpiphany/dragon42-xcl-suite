@@ -1,0 +1,240 @@
+<!--
+Bar Girls on X Change - the Breeder body
+
+A Breeder girl does not come during sex. She comes when you finish inside her, and only then.
+
+Base gates her orgasm on one line in `girl fuck options` and `girl cum options`:
+
+    (if:(get_npc_pleasure:) >= (get_npc_pleasure:"max"))[
+        (link:"She cums!")[(cs:"girl she cums")]
+        (set:_show_regular_girl_fuck_options to "false")
+    ]
+
+When she maxes out that link is the ONLY option on screen; every other action is hidden until she
+comes. So the link cannot simply be suppressed, or the scene has nowhere to go. She has to be
+pushed back off the edge each time she reaches it, which is the mechanic rather than a workaround:
+her body gets all the way there and will not finish without the one thing the pill was bought for.
+
+Four [around] hooks carry it, none of them overwriting anything:
+
+    girl she cums              she reaches the edge and stalls. Escalating begging, pleasure
+                               halved, arousal up, then straight back into `girl fuck options`
+    girl cum                   a creampie, and only a creampie, gives her the orgasm
+    girl cum together          shuts the one back door that can hand her a non-creampie orgasm
+    girl sex aftermath image   scores the night she actually had
+
+Base's own `girl cum together` is all but unreachable for her, because it is gated on the same
+max-pleasure check she is held below, which is why the finish has to be granted explicitly. The
+"all but" is the edge minigame, and that is what the third hook is for.
+
+`girl sex aftermath image` is the seam where satisfaction is corrected. Base scores satisfaction
+purely by orgasm count, so her single hard-won orgasm would read 5/10 and give her a neutral
+portrait while she is saying the best thing anyone has said to you all week. The hook fires after
+base has chosen $select and before the image and portrait are drawn, so the corrected value reaches
+the picture, the portrait, the mood, the notification and this mod's own gift and spike odds
+without a single base number being computed twice. #balance
+-->
+
+
+<!-- ============================ the edge ============================ -->
+
+<!--
+Replaces her orgasm. Anyone who is not a Breeder hands straight back.
+
+The knockdown mirrors base's own post-orgasm reset in `girl she cums`, which drops her to a half or
+a third of maximum. Arousal goes UP rather than down, which is the inversion: base spends arousal on
+the orgasm, and she has nothing to spend it on. Above 7 arousal base adds a point to every pleasure
+gain, so each denial brings the next one round faster. #balance
+-->
+:: girl she cums [around]
+{
+(display:"bgxc pill of")
+(set:_bgxc_edge_now to false)
+(if:_bgxc_pill is "Breeder")[(set:_bgxc_edge_now to true)]
+(if:_bgxc_edge_now)[(display:"bgxc breeder edge")]
+(unless:_bgxc_edge_now)[(display:_around)]
+}
+
+
+<!--
+Reads nothing, writes $events. _bgxc_edge is how many times this has already happened tonight, so
+the first denial is 0.
+
+Ends in `girl fuck options` exactly as base's `girl she cums` does. If the player is at their own
+maximum, `girl fuck options` routes to `girl cum options` on its own, so the cum links come back
+without this passage needing to know about them.
+-->
+:: bgxc breeder edge
+{
+(set:_bgxc_edge to (count:$events,"bgxc breeder edge"))
+(set:$events to it + (a:"bgxc breeder edge"))
+(set:_bgxc_oral to $position is "lick")
+
+<!-- Keep the loop running. Base stops it for an orgasm; there is no orgasm. -->
+(set:$sex_loop to (text:$position) + " loop " + (npc:"id") + " " + (text:$img))
+(display:"play sex loop")
+
+(set_npc_pleasure:(floor:(get_npc_pleasure:"max") / 2))
+(gain_npc_arousal:1)
+(if:(get_npc_arousal:) > (get_npc_lubrication:))[(set_npc_lubrication:(get_npc_arousal:))]
+}
+<!-- TIER 1: her body stalls and she does not understand why. -->
+(if:_bgxc_edge is 0)[{
+    (if:_bgxc_oral)[(twirl:
+        "She arches up hard against your mouth, everything in her winding tight, and then the whole thing just stops. Her thighs go loose either side of your head.",
+        "Her hips chase your tongue, once, twice, and then stall. She lets out a small confused breath.",
+        "She gets right to the top of it and hangs there. Nothing tips. Her hand goes slack in your hair."
+    )](unless:_bgxc_oral)[(twirl:
+        "Her back arches, her cunt clamps down around you, and then nothing. It just holds. Her whole body waits for something that does not arrive.",
+        "She gets right to the edge of it. Her hips lock, her breath catches, and then it simply lets go of her again.",
+        "Everything in her winds up tight and then unwinds without ever going off. She makes a small baffled noise into your shoulder.",
+        "Her thighs lock around you, her cunt flutters once, and then the whole thing slides back down out of reach."
+    )](nl:2)
+    "(twirl:
+        "What. No. It was right there.",
+        "Hh. Why did that not... hold on, that was right there.",
+        "That was about to happen. That was definitely about to happen.",
+        "Do not stop. It is there. It is right there, it just will not."
+    )"
+}]
+<!-- TIER 2: she works out what her own body is holding out for. -->
+(if:_bgxc_edge is 1)[{
+    (twirl:
+        "She hangs at the top of it again, shaking, and again it will not come. This time you watch her face change as she understands why.",
+        "Twice now. She goes rigid, then loose, then lets her head fall back with a noise that is half laugh and half despair.",
+        "Her whole body strains up towards it and stops dead in the same place. She swears at the ceiling."
+    )(nl:2)
+    "(twirl:
+        "Oh. Oh, you have to be kidding me. It is the pill. It is the pill, it is not going to let me until you finish in me.",
+        "It is waiting for you. That is what this is. My body is holding out for you and it is not going to budge.",
+        "This is the Breeder. It will not let go until you do. Please tell me you understand what I am saying.",
+        "I know what this is now. I cannot get there on my own. You have to give it to me."
+    )"
+}]
+<!-- TIER 3: asking properly, and no longer pretending she is not. -->
+(if:_bgxc_edge is 2)[{
+    (twirl:
+        "She grabs your face with both hands and holds you where she can see you, still shaking with it, still nowhere near over.",
+        "She is right at the edge again and this time she does not even try to ride it out. She just looks at you.",
+        "Her nails go into your back and stay there. She is past being polite about this."
+    )(nl:2)
+    "(twirl:
+        "Please. I am asking you properly. Come inside me and let me have it.",
+        "I need you to finish in me. I am not being cute, I physically need it, please.",
+        "Do not do this to me. Just come in me. That is all it wants.",
+        "Please, please, inside, I am begging you, I will be so good, just do it inside me."
+    )"
+}]
+<!-- TIER 4+: she has stopped bargaining. -->
+(if:_bgxc_edge > 2)[{
+    (twirl:
+        "She is soaked through and shaking and absolutely nowhere. Her voice has gone somewhere raw.",
+        "There is nothing composed left in her. She is at the edge again and she cannot get off it.",
+        "She has stopped trying to make it happen. Now she is just trying to make YOU make it happen."
+    )(nl:2)
+    "(twirl:
+        "I will do anything. Anything. Just come inside me, I cannot take this.",
+        "Fill me up. Please. Please. I am not going to stop asking.",
+        "You are killing me. You are actually killing me. Inside. INSIDE.",
+        "I do not care about anything else. Give me it. Give me it and let me finish.",
+        "Breed me. There. I said it. Is that what you were waiting for? Now do it."
+    )"
+}]
+(nl:1)
+(display:"girl fuck options")
+
+
+<!-- ============================ the finish ============================ -->
+
+<!--
+A creampie, and only a creampie. Runs before base's `girl cum`, in the same order base's own
+`girl cum together` uses: her orgasm, then the still, then the passage.
+
+The orgasm count guard covers the one path that can still reach `girl cum together` on its own. If
+she has already come, this adds nothing.
+-->
+:: girl cum [around]
+{
+(display:"bgxc pill of")
+(set:_bgxc_breeder_finish to false)
+(if:_bgxc_pill is "Breeder")[
+    (if:$type is "creampie")[
+        (if:(count:$events,"orgasm") is 0)[(set:_bgxc_breeder_finish to true)]
+    ]
+]
+(if:_bgxc_breeder_finish)[(display:"bgxc breeder finish")]
+}(display:_around)
+
+
+:: bgxc breeder finish
+{
+(set:_bgxc_edged to (count:$events,"bgxc breeder edge") > 0)
+(set:$events to it + (a:"orgasm"))
+(set:$se to "orgasm " + (npc:"id") + " " + (text:(twist:1,2)))
+(display:"play sound")
+(display:"girl she cums image")
+}
+(if:_bgxc_edged)[(twirl:
+    "The moment the first of it goes into her she breaks. Everything she has been held back from all night arrives at once and folds her in half around you.",
+    "You feel her let go the instant you do. Not a second before. Her cunt seizes around you and finally takes her with it.",
+    "She feels it hit and comes apart on the spot, a whole night of denied orgasm cashing in at once, shaking so hard she cannot get a sound out.",
+    "It goes off in her like a switch being thrown. Her whole body convulses around you and she sobs with pure relief."
+)](unless:_bgxc_edged)[(twirl:
+    "She goes off the moment she feels you spill inside her, her cunt clamping down to keep every drop of it.",
+    "You finish inside her and she comes with you, her hips locking yours in place so you cannot pull back.",
+    "The heat of it sets her off. She holds you deep and shudders through it."
+)](nl:2)
+"(twirl:
+    "There. THERE. Oh god, that is what it wanted.",
+    "Yes. Yes, all of it, do not you dare move.",
+    "That is it, that is it, stay in me, stay in me.",
+    "Hhhh... that is what I have been asking for all night."
+)"(nl:2)
+
+
+<!--
+The one remaining door. `girl cum edge result` gains her pleasure BEFORE it decides where to send
+you, so losing the minigame can find her freshly at maximum and route to base's `girl cum together`,
+which grants an orgasm outright without ever passing through `girl she cums`. On a penetrative
+position that is fine, because the same passage has already set $type to "creampie" and she has
+earned it. On a blowjob it sets "facial" instead, and she would come for something that is not a
+creampie.
+
+So: a Breeder finishing on anything other than a creampie goes straight to `girl cum`, which is
+where base's own passage ends up anyway. She loses the shared-orgasm bookkeeping because there was
+no shared orgasm.
+-->
+:: girl cum together [around]
+{
+(display:"bgxc pill of")
+(set:_bgxc_deny_together to false)
+(if:_bgxc_pill is "Breeder")[
+    (unless:$type is "creampie")[(set:_bgxc_deny_together to true)]
+]
+(if:_bgxc_deny_together)[(display:"girl cum")]
+(unless:_bgxc_deny_together)[(display:_around)]
+}
+
+
+<!-- ============================ the score ============================ -->
+
+<!--
+Fires after base has chosen $select and before the picture, the portrait, the mood and the
+notification. A Breeder who got what she paid for reads 10/10 rather than the 5/10 a single orgasm
+scores, which is the difference between her ending the night super confident and ending it neutral.
+
+A Breeder who was refused falls through to base untouched, and base has already scored her 0 or 4
+for coming zero times. That is the correct answer and it is not this mod's to improve.
+-->
+:: girl sex aftermath image [around]
+{
+(display:"bgxc pill of")
+(if:_bgxc_pill is "Breeder")[
+    (if:$type is "creampie")[
+        (if:(count:$events,"orgasm") > 0)[
+            (set:$satisfaction to 10)
+            (set:$select to "happy")
+        ]
+    ]
+]
+}(display:_around)

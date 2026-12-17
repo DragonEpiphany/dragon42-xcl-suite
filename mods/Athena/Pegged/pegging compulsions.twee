@@ -1,0 +1,98 @@
+<!-- Compulsions -->
+:: pegging addiction [compulsion]
+{
+  (set:_pegged_criteria to (cond:(is_pegging_addict:),true,false))
+  (if:_pegged_criteria)[
+    (unless:($has_ap_mod:"pegging addict mod"))[
+      (set:$action_point_mods to it + (a:(dm:
+        "name","pegging addict mod",
+        "title","Pegging Addict",
+        "description","You are becoming obsessed with pegging. Getting fucked by a girl with a strapon will reward you with an action point slot.",
+        "good message","You feel great after letting $her_name fuck you with her strapon! Your action point maximum will be increased for a while.",
+        "addiction message","You are fully addicted to pegging. If you don't get it often enough, your max action points will receive a penalty.",
+        "bad message","You've been neglecting your pegging compulsion... your max AP has decreased until you hop up on a pegged.",
+        "normal wear off","It seems you've cured your pegging addiction... for now.",
+        "type","max",
+        "removal criteria","Remove your Pegging Addiction side effect to remove this compulsion.",
+        "addiction threshold",15,
+        "times triggered",0,
+        "cooldown",5,
+        "lower cooldown",8,
+        "cooldown floor",3,
+        "last day",-1
+        )))
+      ]
+    ](else:)[
+      (set:$action_point_mods to it - (find:_mod where _mod's name is "pegged addict mod",...$action_point_mods))
+  ]
+}
+
+<!--
+  Every branch here is an explicit (if:)/(unless:) pair on a pre-computed temp.
+  Through 2.0.3 this passage used four (else:) blocks separated from their (if:)
+  by a newline, which X-Lowe does not associate: it raised "The (else:) changer
+  should be stored in a variable or attached to a hook" on EVERY curiosity roll,
+  and the negative branches never ran, so a trigger once added was never removed
+  again. One of them was written ((else:)) with doubled parentheses.
+  See the (else:) orphan note in the vault.
+-->
+:: generate curiosity [around]
+{
+  (set:_pegged_compatible to $pegged_compatible is 1 or ($pegged_characters is "PEGGED Main Characters: All Main Characters"))
+  (if:_pegged_compatible)[
+    (set:$curiosity_triggers to it + (ds:"pegged compatible"))
+  ]
+  (unless:_pegged_compatible)[
+    (set:$curiosity_triggers to it - (ds:"pegged compatible"))
+  ]
+
+  <!-- reset first: this is re-evaluated every roll, and a stale true would stick -->
+  (set:$cock_is_caged to false)
+  (if:(mod:"Get Caged: Redux") and ((safeget:$character,"xcaged") is "true"))[
+    (set:$cock_is_caged to true)
+  ](else-if:(mod:"Neon Desires") and ((safeget:$accessories,"cock") is "chastity cage"))[
+    (set:$cock_is_caged to true)
+  ]
+  (if:$cock_is_caged)[
+    (set:$curiosity_triggers to it + (ds:"cock caged"))
+  ]
+  (unless:$cock_is_caged)[
+    (set:$curiosity_triggers to it - (ds:"cock caged"))
+  ]
+
+  (set:$owns_strapon to (mod:"Neon Desires") and (intersection:$items,(a:"strapon","black strapon","small strapon","ejaculating strapon"))'s length > 0)
+  (if:$owns_strapon)[
+    (set:$curiosity_triggers to it + (ds:"owns strapon"))
+  ]
+  (unless:$owns_strapon)[
+    (set:$curiosity_triggers to it - (ds:"owns strapon"))
+  ]
+
+  (set:_pegging_count to (cond:(is_fem:), $pegged_stats's "sex as girl", $pegged_stats's "sex as guy"))
+  (if:_pegging_count > 0 and _pegging_count <= 5)[
+    (set:$curiosity_triggers to it - (ds:"pegging virgin"))
+    (set:$curiosity_triggers to it + (ds:"pegging amateur"))
+  ]
+  (if:_pegging_count >= 6 and _pegging_count <= 10)[
+    (set:$curiosity_triggers to it + (ds:"pegging mid"))
+  ]
+  (display:_around)
+}
+
+:: pegging curiosity init [init_curiosity_quests]
+{
+  (set:$curiosity_quest_set to it + (a:
+  (dm:
+		"description","fucking a guy with a strapon.",
+		"objective","Have sex with a guy while wearing a strapon!",
+		"triggers",(ds:"female","pegged compatible","pegging virgin","owns strapon"),
+		"duration",15,
+		"solution","pegging guy fuck"),
+  (dm:
+    "description","finding out the truth about anal orgasms. Is it true what they say? Is it really as good or better than normal cumming?",
+    "objective","Discover the truth about pegging...",
+    "triggers",(ds:"high reluctance","pegging virgin","owns strapon"),
+    "duration",5,
+    "solution","got pegged")
+  ))
+}

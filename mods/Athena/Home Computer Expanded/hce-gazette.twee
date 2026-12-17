@@ -1,0 +1,202 @@
+:: hce gazette notes
+<!--
+The Summer City Gazette (gazette.sc), always on: a local paper written from the player's own
+state, so the city looks like it noticed.
+
+STORIES are records in a registry rebuilt on every render: (dm: "head", "body", "section", "prio",
+"kicker"?). Sections: City, Business, Sport, Society, Health, Classifieds. Highest prio becomes the
+splash; the rest go under their section heads. HCE's own reporters cover base (the Foam, the office
+board, the pill you are on, rent, the household, achievements) and the mods it knows (X-Change
+Battles, Farms, the shelter, Silent Partner). A mod adds its own stories from a passage tagged
+[hce_gazette]:
+
+  :: my mod gazette [hce_gazette]
+  {(set:_hce_gz_stories to it + (a:(dm:"head","Arcade opens on the wharf","body","Two paragraphs.","section","City","prio",40)))}
+
+Filler columns keep the paper full on a quiet day; they twirl, so no two editions read the same.
+State: $hce_gz_section ("front" or a section).
+-->
+
+:: hce gazette app [hce_apps]
+{
+  <span class="hce-app" data-id="gazette" data-kind="site" data-label="Summer City Gazette" data-icon="📰"
+        data-url="gazette.sc" data-open="hce gazette" data-minutes="3" data-desktop="1"
+        data-tooltip="The local paper: the Foam, the office, the tournaments, and whatever you did yesterday"></span>
+}
+
+:: hce gazette
+{
+  (if:$hce_gz_section is 0)[(set:$hce_gz_section to "front")]
+  <div class="hce-rx hce-gz">
+    <div class="hce-rx-appbar">
+      <span class="hce-rx-logo"><i>G</i>The Summer City Gazette<small>est. 1926 · the paper of record, mostly</small></span>
+      <span class="hce-rx-nav">|hcegznav>[(display:"hce gazette nav")]</span>
+    </div>
+    <div class="hce-rx-main">|hcegz>[(display:"hce gazette page")]</div>
+    <div class="hce-rx-foot">Letters to the editor are read and, where necessary, forwarded to the pharmacist. Classifieds close at noon. The Gazette does not print retractions; it prints follow-ups.</div>
+  </div>
+}
+
+:: hce gazette nav
+{
+  (for: each _hce_gz_s, "front", "City", "Business", "Sport", "Society", "Health", "Classifieds")[
+    (set:_hce_gz_l to (cond:_hce_gz_s is "front", "Front page", _hce_gz_s))
+    (if:_hce_gz_s is $hce_gz_section)[<span class="hce-rx-tab-on">(print:_hce_gz_l)</span>]
+    (else:)[(print:'(link-repeat:"' + _hce_gz_l + '")[(set:$hce_gz_section to "' + _hce_gz_s + '")(replace:?hcegz)[(display:"hce gazette page")]]')]
+  ]
+}
+
+:: hce gazette add
+{
+  <!-- _hce_gz_head, _hce_gz_body, _hce_gz_sec, _hce_gz_prio in -->
+  (set:_hce_gz_stories to it + (a:(dm:"head", _hce_gz_head, "body", _hce_gz_body, "section", _hce_gz_sec, "prio", _hce_gz_prio)))
+}
+
+:: hce gazette stories
+{
+  <!-- _hce_gz_stories out: today's edition, HCE's reporters first, then every [hce_gazette] passage -->
+  (set:_hce_gz_stories to (a:))
+  (set:_hce_gz_you to (cond:(datatype:$your_name) is string and $your_name is not "", $your_name, "a local resident"))
+  <!-- Business: the Foam -->
+  (set:_hce_gz_mv to (hce_foam_movers:))
+  (if:(length of _hce_gz_mv) > 0)[
+    (set:_hce_gz_q to 1st of _hce_gz_mv)
+    (set:_hce_gz_pct to _hce_gz_q's "pct")
+    (set:_hce_gz_head to (cond:_hce_gz_pct >= 5, _hce_gz_q's "name" + " surges on the Foam", _hce_gz_pct <= -5, _hce_gz_q's "name" + " slides on the Foam", _hce_gz_pct >= 0, "Quiet day on the Foam, " + _hce_gz_q's "name" + " edges up", "Quiet day on the Foam, " + _hce_gz_q's "name" + " drifts lower"))
+    (set:_hce_gz_body to "F:" + _hce_gz_q's "ticker" + " closed at " + (currency:_hce_gz_q's "price") + ", " + (cond:_hce_gz_pct >= 0, "up ", "down ") + (text:(abs:_hce_gz_pct)) + " percent on the session" + (cond:_hce_gz_q's "owned" > 0, ". You hold " + (text:_hce_gz_q's "owned") + " shares, which the Gazette mentions only because you keep telling people.", ". Pelican Trust's private placements desk declined to comment, then commented at length."))
+    (set:_hce_gz_sec to "Business")(set:_hce_gz_prio to (cond:(abs:_hce_gz_pct) >= 8, 70, (abs:_hce_gz_pct) >= 4, 45, 20))(display:"hce gazette add")
+    (if:(length of _hce_gz_mv) > 1)[
+      (set:_hce_gz_q2 to last of _hce_gz_mv)
+      (set:_hce_gz_head to "Market table")
+      (set:_hce_gz_body to "")
+      (for: each _hce_gz_qq, ..._hce_gz_mv)[(set:_hce_gz_body to it + "F:" + _hce_gz_qq's "ticker" + " " + (currency:_hce_gz_qq's "price") + " (" + (cond:_hce_gz_qq's "pct" >= 0, "+", "") + (text:_hce_gz_qq's "pct") + "%) · ")]
+      (set:_hce_gz_sec to "Business")(set:_hce_gz_prio to 5)(display:"hce gazette add")
+    ]
+  ]
+  <!-- Business: the office board -->
+  (set:_hce_gz_lb to (hce_leaderboard:))
+  (if:(length of _hce_gz_lb) > 0)[
+    (set:_hce_gz_top to 1st of _hce_gz_lb)
+    (set:_hce_gz_me to (find: _r where _r's "you", ..._hce_gz_lb))
+    (set:_hce_gz_head to (cond:(length of _hce_gz_me) > 0 and (1st of _hce_gz_me)'s "rank" is 1, _hce_gz_you + " tops the X-Change sales board", _hce_gz_top's "name" + " leads the X-Change sales board"))
+    (set:_hce_gz_body to "The weekly board at X-Change's sales floor has " + _hce_gz_top's "name" + " on top with " + (currency:_hce_gz_top's "credit") + " in review credit" + (cond:(length of _hce_gz_me) > 0, (cond:(1st of _hce_gz_me)'s "rank" is 1, ". Colleagues describe the mood as supportive, in the way a crowd at a bear pit is supportive.", ", with " + _hce_gz_you + " at number " + (text:(1st of _hce_gz_me)'s "rank") + (cond:(1st of _hce_gz_me)'s "pip", ", and a manager's note on the file.", ".")), ". The Gazette's business desk was not invited to the floor and did not ask twice."))
+    (set:_hce_gz_sec to "Business")(set:_hce_gz_prio to (cond:(length of _hce_gz_me) > 0 and (1st of _hce_gz_me)'s "rank" is 1, 65, 30))(display:"hce gazette add")
+  ]
+  <!-- Health: the pill -->
+  (if:(datatype:$pill_taken) is string and $pill_taken is not "none")[
+    (set:_hce_gz_head to (cond:(is_pill_known:), "Resident on " + $pill_taken + ", city carries on", "Resident on something, declines to say what"))
+    (set:_hce_gz_body to (cond:(is_pill_known:), _hce_gz_you + " is " + (cond:$pill_timer >= 800, "on a permanent course", $pill_timer >= 24, "about " + (text:(ceil:$pill_timer / 4)) + " days from the end of the course", "a day or two from the end of the course") + ". The pharmacist reminds readers that the leaflet is in the box for a reason, and that the Gazette's health column is not the leaflet.", "Sources close to the resident say the dose was taken on purpose. The Gazette reminds readers that Mystery is a product, not a lifestyle, and that the counter will not say which it was either."))
+    (set:_hce_gz_sec to "Health")(set:_hce_gz_prio to 35)(display:"hce gazette add")
+  ]
+  (if:(datatype:$character) is datamap and (datatype:$character's "side effects") is array and (length of $character's "side effects") > 0)[
+    (set:_hce_gz_head to "Side effects: " + (text:(length of $character's "side effects")) + " on the books")
+    (set:_hce_gz_body to "The pharmacy's register lists " + (joined:", ", ...$character's "side effects") + " against one local resident this morning. The wiki has a page on each; Mutatio has a price.")
+    (set:_hce_gz_sec to "Health")(set:_hce_gz_prio to 25)(display:"hce gazette add")
+  ]
+  <!-- City: rent and the household -->
+  (set:_hce_gz_rent to (max:0, $rent_this_week - $bonus_rent))
+  (set:_hce_gz_head to (cond:_hce_gz_rent >= 100, "Household contributions at record high, stepdad pleased", _hce_gz_rent >= 50, "Rent paid, chores waived, peace holds", "Rent unpaid this week, chores loom"))
+  (set:_hce_gz_body to (cond:_hce_gz_rent > 0, _hce_gz_you + " has put " + (currency:_hce_gz_rent) + " toward the household this week. A family spokesman described relations as \"fine\" and asked when dinner was.", "No contribution toward rent has been recorded this week. The Gazette understands the dishes are being discussed."))
+  (set:_hce_gz_sec to "City")(set:_hce_gz_prio to 15)(display:"hce gazette add")
+  (if:(datatype:$loan) is datamap)[
+    (set:_hce_gz_head to (cond:$loan's "free_use" is "true", "Compliance Program enrolment confirmed by Pelican Trust", "Pelican Trust loan due day " + (text:$loan's "due_day")))
+    (set:_hce_gz_body to (cond:$loan's "free_use" is "true", "The bank confirmed that a Summer City resident has been enrolled under section 4(b) of a Personal Compliance Loan. Approved Payback Participants are asked to be courteous. The resident was unavailable, then available.", "A Pelican Personal Compliance Loan of " + (currency:$loan's "amount") + " falls due in " + (text:(max:0, $loan's "due_day" - $day)) + " days. The bank's statement reads, in full: \"Section 4(b).\""))
+    (set:_hce_gz_sec to "Business")(set:_hce_gz_prio to (cond:$loan's "free_use" is "true", 75, 50))(display:"hce gazette add")
+  ]
+  <!-- Sport: X-Change Battles -->
+  (if:(passages: where its name is "battles notice board")'s length > 0)[
+    (if:(datatype:$Battles_Monthly_time) is number and (datatype:$Battles_Season) is string)[
+      (set:_hce_gz_head to (cond:$Battles_Monthly_time is 0, "Monthly X-Change Battles tournament today at Serendipity", $Battles_Regional_time is 0, "Regional X-Change Battles tournament today", $Battles_Worlds_time is 0, "World Championships today on Nerdvana", "X-Change Battles: monthly in " + (text:$Battles_Monthly_time) + " days"))
+      (set:_hce_gz_body to "Season " + (text:$Battles_Season) + " continues. The regional is " + (text:$Battles_Regional_time) + " days out and the Worlds " + (text:$Battles_Worlds_time) + ". " + (cond:(datatype:$battles_you) is datamap, "Local player " + _hce_gz_you + " holds a " + (text:(safeget:$battles_you,"lifewin","num",0)) + " and " + (text:(safeget:$battles_you,"lifeloss","num",0)) + " lifetime record on a " + (text:$battles_you's "deck") + " deck.", "Entry is at the basement notice board."))
+      (set:_hce_gz_sec to "Sport")(set:_hce_gz_prio to (cond:$Battles_Monthly_time is 0 or $Battles_Regional_time is 0 or $Battles_Worlds_time is 0, 60, 20))(display:"hce gazette add")
+    ]
+    (if:(datatype:$Battles_Worlds_Winners) is array and (length of $Battles_Worlds_Winners) > 0)[
+      (set:_hce_gz_head to "World champion: " + (cond:(text:last of $Battles_Worlds_Winners) is "YOU", _hce_gz_you, (text:last of $Battles_Worlds_Winners)))
+      (set:_hce_gz_body to "The most recent X-Change Battles World Championship on Nerdvana was taken by " + (cond:(text:last of $Battles_Worlds_Winners) is "YOU", _hce_gz_you + ", of this parish. The Gazette's sports desk was there and has photographs it will not print.", (text:last of $Battles_Worlds_Winners) + ". The trophy is a card in a frame. It is a very nice frame."))
+      (set:_hce_gz_sec to "Sport")(set:_hce_gz_prio to 30)(display:"hce gazette add")
+    ]
+  ]
+  <!-- Society: the shelter and the farm -->
+  (if:(passages: where its name is "xclp roster ensure")'s length > 0 and (datatype:$xclp_state) is datamap)[
+    (if:(safeget:$xclp_state,"pets","array",(a:))'s length > 0)[
+      (set:_hce_gz_head to "Local home now runs " + (text:(safeget:$xclp_state,"pets","array",(a:))'s length) + " animal" + (cond:(safeget:$xclp_state,"pets","array",(a:))'s length is 1, "", "s"))
+      (set:_hce_gz_body to "The SC Animal Shelter confirms another successful placement at " + _hce_gz_you + "'s address. Neighbours report the bowl is heard at six. Greenbank Park has been informed.")
+      (set:_hce_gz_sec to "Society")(set:_hce_gz_prio to 25)(display:"hce gazette add")
+    ]
+  ]
+  (if:(passages: where its name is "scf init")'s length > 0 and (datatype:$scf) is datamap)[
+    (set:_hce_gz_head to "Summer City Farms: warm milk and warmer people")
+    (set:_hce_gz_body to "Udderly reports a full parlour this week. June's clinic reminds staff that the headband is part of the uniform and that the shuttle leaves on the hour. The Gazette's rural correspondent has not returned.")
+    (set:_hce_gz_sec to "Society")(set:_hce_gz_prio to 12)(display:"hce gazette add")
+  ]
+  (if:(passages: where its name is "svp refresh")'s length > 0)[
+    (display:"hce bank svp summary")
+    (if:_hce_pt_svp_n > 0)[
+      (set:_hce_gz_head to "Quiet money: " + (text:_hce_pt_svp_n) + " venue" + (cond:_hce_pt_svp_n is 1, "", "s") + " now part-owned by a resident")
+      (set:_hce_gz_body to "Filings at Pelican Trust show private placements paying about " + (currency:_hce_pt_svp_weekly) + " a week to one address. Sterling Vance, private placements, said the board is always moving and that he does not do interviews, during an interview.")
+      (set:_hce_gz_sec to "Business")(set:_hce_gz_prio to 40)(display:"hce gazette add")
+    ]
+  ]
+  <!-- Society: achievements, the newest three -->
+  (set:_hce_gz_ach to (find: _a where _a's "unlocked", ...(hce_achievements:)))
+  (if:(length of _hce_gz_ach) > 0)[
+    (set:_hce_gz_a to 1st of _hce_gz_ach)
+    (set:_hce_gz_head to "Milestone: " + _hce_gz_a's "name")
+    (set:_hce_gz_body to (cond:_hce_gz_a's "flavor" is not "", _hce_gz_a's "flavor", "The Gazette's society page notes a personal milestone for " + _hce_gz_you + " and wishes it had more detail.") + (cond:(length of _hce_gz_ach) > 1, " Also recently: " + (joined:", ", ...(altered: _b via _b's "name", ...(subarray:_hce_gz_ach, 2, (min:4, (length of _hce_gz_ach))))) + ".", ""))
+    (set:_hce_gz_sec to "Society")(set:_hce_gz_prio to 28)(display:"hce gazette add")
+  ]
+  <!-- the mods' own reporters -->
+  ($passage_tags:"hce_gazette")
+  <!-- filler, so the paper is never thin -->
+  (set:_hce_gz_head to (twirl:"Jitters raises the price of a flat white, again","Escalator at Paradise Mall stops; shoppers stand on it anyway","Mall fountain coins to fund a second fountain","Radio Shack clerk asks customers to stop asking about the SC-30","Council debates a second bench for Greenbank Park"))
+  (set:_hce_gz_body to (twirl:"The Gazette asked for a comment and received a loyalty card.","A spokesman said the matter was under review, which is where matters go.","Residents are advised to carry on exactly as they were.","No one was hurt, though several were inconvenienced and one was photographed.","The city's position is that it has no position."))
+  (set:_hce_gz_sec to "City")(set:_hce_gz_prio to 8)(display:"hce gazette add")
+  (set:_hce_gz_head to (twirl:"Bonwit Teller extends the changing room hours","Blockbuster late fees waived for the week, once","Serendipity Comics binder found intact after basement flood","Nano Nano restocks; the machine in the back says something new"))
+  (set:_hce_gz_body to (twirl:"Staff described the decision as a gesture. Customers described it as a Tuesday.","The Gazette's mall correspondent filed this from Jitters and would like that noted on expenses.","Details are thin. The Gazette printed them anyway.","A queue formed. In Summer City a queue is news."))
+  (set:_hce_gz_sec to "City")(set:_hce_gz_prio to 6)(display:"hce gazette add")
+  (set:_hce_gz_head to "Classifieds")
+  (set:_hce_gz_body to (twirl:"FOR SALE: one X-Change trading card, rare, never played. Sentimental price.","WANTED: someone who remembers what the Wharf used to be. Coffee on me.","LOST: confidence, Friday, near the Electric Pickle. Reward.","FOUND: a hair bow on the shuttle road. Owner may collect from the Gazette office; must describe the day.","ROOM TO LET: quiet house, chores expected, stepsister included at no extra charge.") + " · " + (twirl:"PERSONALS: M seeks whoever he was last week.","PERSONALS: F, recently, seeks someone patient with the paperwork.","SERVICES: dog walking, Greenbank Park, references from the dogs.","SERVICES: tarot, Mutatio, back room, by appointment, no refunds."))
+  (set:_hce_gz_sec to "Classifieds")(set:_hce_gz_prio to 3)(display:"hce gazette add")
+  <!-- newest first within priority: stable sort by a zero-padded key -->
+  (set:_hce_gz_keys to (a:))(set:_hce_gz_n to 0)
+  (for: each _hce_gz_st, ..._hce_gz_stories)[(set:_hce_gz_n to it + 1)(set:_hce_gz_keys to it + (a:(str:(2000 - (min:999, (max:0, _hce_gz_st's "prio")))) + (str:(100 + _hce_gz_n))))]
+  (set:_hce_gz_sorted to (a:))
+  (for: each _hce_gz_k, ...(sorted:..._hce_gz_keys))[
+    (set:_hce_gz_i to (num:(substring:_hce_gz_k, 5, 7)) - 100)
+    (set:_hce_gz_sorted to it + (a:_hce_gz_stories's (_hce_gz_i)))
+  ]
+  (set:_hce_gz_stories to _hce_gz_sorted)
+}
+
+:: hce gazette page
+{
+  (if:$hce_gz_section is 0)[(set:$hce_gz_section to "front")]
+  (display:"hce gazette stories")
+  <div class="hce-gz-mast"><span>(print:$day_of_week), day (print:$day) · Summer City · (print:(cond:(money:) >= 1000, "Fair", "Overcast")), light onshore breeze</span><span>Price: one look</span></div>
+  (if:$hce_gz_section is "front")[
+    (set:_hce_gz_lead to 1st of _hce_gz_stories)
+    <div class="hce-gz-splash">
+      <span class="hce-gz-kicker">(print:_hce_gz_lead's "section")</span>
+      <h1>(print:_hce_gz_lead's "head")</h1>
+      <p class="hce-gz-lede">(print:_hce_gz_lead's "body")</p>
+    </div>
+    <div class="hce-gz-cols">
+    (set:_hce_gz_n to 0)
+    (for: each _hce_gz_st, ...(subarray:_hce_gz_stories, 2, (length of _hce_gz_stories)))[
+      (set:_hce_gz_n to it + 1)
+      (if:_hce_gz_n <= 9)[
+        <div class="hce-gz-story"><span class="hce-gz-kicker">(print:_hce_gz_st's "section")</span><h3>(print:_hce_gz_st's "head")</h3><p>(print:_hce_gz_st's "body")</p></div>
+      ]
+    ]
+    </div>
+  ](else:)[
+    (set:_hce_gz_sec_stories to (find: _s where _s's "section" is $hce_gz_section, ..._hce_gz_stories))
+    <h2 class="hce-gz-section">(print:$hce_gz_section)</h2>
+    (if:(length of _hce_gz_sec_stories) is 0)[<p class="hce-gz-lede">Nothing filed under (print:$hce_gz_section) today. The desk went to Jitters.</p>]
+    <div class="hce-gz-cols">
+    (for: each _hce_gz_st, ..._hce_gz_sec_stories)[
+      <div class="hce-gz-story"><h3>(print:_hce_gz_st's "head")</h3><p>(print:_hce_gz_st's "body")</p></div>
+    ]
+    </div>
+  ]
+}

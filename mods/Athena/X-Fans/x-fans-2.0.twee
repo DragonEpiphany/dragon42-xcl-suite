@@ -1,0 +1,116 @@
+:: x-fans seed roster
+{
+  <!-- Seeds the FIXED starter rivals (§11.5): Alexia (story) + the male creators/collab NPCs (Bruce, Jax,
+       Dante, Titan). The FEMALE bar-girl creators are picked dynamically per new game in "x-fans pick
+       bargirls" (§1.4c) and appended after this. Called once from "x-fans init" when $x_fans's "rivals" is
+       empty. PROVISIONAL appeal/subs/fame values for the balance pass. -->
+  (set:$x_fans's "rivals" to (a:
+    <!-- ALEXIA IS NOT SEEDED. She used to sit here from day one at fame 80, which made the whole point of
+         her §5.2 arc impossible: the morning notification would announce a creator who had been on the
+         player's Creators tab since the first day. She now reaches the board through the arc instead, via
+         "x-fans alexia join", starting weak and climbing. See x-fans-5.2-alexia.twee. -->
+  <!-- §6.6 AUDIENCE-SIDE POOLS. A pool is an audience of VIEWERS, not a content type: the tag table
+       scores het-female-creator as male:3 and gay as female:2/male:0, the UI labels the male pool
+       "Mass audience / Straight men". The roster was seeded the other way round - every creator sat in
+       their OWN gender's pool - so straight men subscribed only to the male creators and not one of them
+       subscribed to a woman. It made Alexia's arc cosmetic (she held zero subs in the pool a female PC
+       earns nearly all of hers in) and left the 7200-strong Women pool unreachable. Men now serve Women
+       + Gooners; women serve Men + Gooners + Fetishists. -->
+    (dm:
+      "id","bruce", "handle","@bruce", "name","Bruce", "niche","Male niche",
+      "appeal",     (dm:"male",0, "female",0.7,  "gooners",0.2,"fetishists",0),
+      "capability", (dm:"male",false,"female",true,"gooners",true,"fetishists",false),
+      "subs_by_pool",(dm:"male",0,"female",1400, "gooners",300,"fetishists",0),
+      "fame",64, "activity",2, "trajectory","steady", "npc","", "avatar","npc/guys/bruce/bar_normal.jpg", "bargirl",false, "traits",(a:), "ext",(dm:)
+    ),
+    (dm:
+      "id","jax", "handle","@jax", "name","Jax", "niche","Gym rat ego",
+      "appeal",     (dm:"male",0, "female",0.5,  "gooners",0.2,"fetishists",0),
+      "capability", (dm:"male",false,"female",true,"gooners",true,"fetishists",false),
+      "subs_by_pool",(dm:"male",0,"female",600,  "gooners",150,"fetishists",0),
+      "fame",15, "activity",2, "trajectory","rising", "npc","jax", "avatar","npc/guys/jax/portrait_normal.png", "bargirl",false, "traits",(a:), "ext",(dm:)
+    ),
+    (dm:
+      "id","dante", "handle","@dante", "name","Dante", "niche","Smooth talker",
+      "appeal",     (dm:"male",0,"female",0.55,  "gooners",0.3,"fetishists",0),
+      "capability", (dm:"male",false,"female",true,"gooners",true,"fetishists",false),
+      "subs_by_pool",(dm:"male",0,"female",900,  "gooners",300,"fetishists",0),
+      "fame",35, "activity",2, "trajectory","steady", "npc","dante", "avatar","npc/guys/dante/portrait_normal.png", "bargirl",false, "traits",(a:), "ext",(dm:)
+    ),
+    (dm:
+      "id","titan", "handle","@titan", "name","Titan", "niche","King of the scene",
+      "appeal",     (dm:"male",0, "female",0.6,  "gooners",0.4,"fetishists",0.3),
+      "capability", (dm:"male",false,"female",true,"gooners",true,"fetishists",true),
+      "subs_by_pool",(dm:"male",0,"female",1600, "gooners",600,"fetishists",250),
+      "fame",65, "activity",3, "trajectory","rising", "npc","titan", "avatar","npc/guys/titan/portrait_normal.png", "bargirl",false, "traits",(a:), "ext",(dm:)
+    )
+  ))
+}
+
+
+:: x-fans pick bargirls
+{
+  <!-- §1.4c: pick max(2, ceil(SHARE x N)) random bar girls as X-Fans creators and append them to the
+       rival roster, appeal/niche derived from their traits (female-form: F/G/Ft). SHARE is the
+       "Bar Girl Creators" mod option (default 15%). TOP-UP SEMANTICS rather than run-once: every init
+       recomputes the target against the full eligible pool and picks only the shortfall, so the
+       default behaves exactly as before (first run picks, later runs add nothing), raising the option
+       mid-save adds new creators to the board, and girls installed mid-save can join if the target
+       allows. Lowering the option never removes anyone - a creator who exists stays. -->
+  (if:$npcs is a datamap)[
+    (set:_share to 0.15)
+    (if:$xfans_bargirl_share is a string)[
+      (if:$xfans_bargirl_share contains "25%")[(set:_share to 0.25)]
+      (else-if:$xfans_bargirl_share contains "50%")[(set:_share to 0.5)]
+      (else-if:$xfans_bargirl_share contains "75%")[(set:_share to 0.75)]
+      (else-if:$xfans_bargirl_share contains "100%")[(set:_share to 1)]
+    ]
+    (set:_excl to (a:))
+    (if:$excluded_npcs_from_bar is an array)[(set:_excl to $excluded_npcs_from_bar)]
+    (set:_pool to (datanames:$npcs) - _excl)
+    (for: each _r, ...$x_fans's "rivals")[(set:_pool to _pool - (a:_r's "id"))]
+    <!-- THE PLAYER-CONFLICT RULE: a preset-backed girl (PCs-as-NPCs) whose preset the player is
+         currently wearing must not join the platform - her content would be the player's own body.
+         $xfans_pc_presets is derived by x-fans-clips.js; if it is not published yet this filter is a
+         no-op and the nightly content layer still suppresses her posts dynamically. -->
+    (if:$xfans_pc_presets is a datamap and $character is a datamap)[
+      (if:(datanames:$character) contains "id")[
+        (set:_pcpid to (text:$character's "id"))
+        (for: each _pk, ...(datanames:$xfans_pc_presets))[
+          (if:($xfans_pc_presets's _pk) is _pcpid)[(set:_pool to _pool - (a:_pk))]
+        ]
+      ]
+    ]
+    <!-- Target = share of the FULL eligible universe (girls still in the pool + creators already
+         picked), so the percentage stays stable as picks accumulate instead of compounding on a
+         shrinking pool. -->
+    (set:_have to $x_fans's "bargirl_creators"'s length)
+    (set:_count to (max:2, (ceil: (_pool's length + _have) * _share)) - _have)
+    (if:_count > _pool's length)[(set:_count to _pool's length)]
+    (if:_pool's length > 0 and _count > 0)[
+      (set:_shuf to (twisted:..._pool))
+      (set:_picked to (a:))
+      (for: each _idx, ...(range:1, _count))[(set:_picked to it + (a:_shuf's (_idx)))]
+      (for: each _id, ..._picked)[
+        (set:_npc to $npcs's _id)
+        (set:_tr to (a:))(if:(datanames:_npc) contains "traits" and _npc's "traits" is an array)[(set:_tr to _npc's "traits")]
+        (set:_prof to ($xfans_bargirl_profile: _tr))
+        (set:_ap to _prof's "appeal")
+        (set:_subs to (dm:"male",(round:(_ap's "male")*800),"female",0,"gooners",(round:(_ap's "gooners")*800),"fetishists",(round:(_ap's "fetishists")*800)))
+        (set:_fame to (round: 20 + ((_ap's "male") + (_ap's "gooners") + (_ap's "fetishists")) * 20))
+        (set:_img to "")(if:(datanames:_npc) contains "img")[(set:_img to (str-replaced:"img/","",_npc's "img"))]
+        (set:_nm to _id)(if:(datanames:_npc) contains "name")[(set:_nm to _npc's "name")]
+        (set:$x_fans's "rivals" to it + (a:(dm:
+          "id",_id, "handle","@" + (lowercase:_nm), "name",_nm, "niche",_prof's "niche",
+          "appeal",_ap,
+          "capability",(dm:"male",true,"female",false,"gooners",true,"fetishists",true),
+          "subs_by_pool",_subs,
+          "fame",_fame, "activity",(either:2,3), "trajectory","steady", "npc",_id,
+          "avatar",_img, "bargirl",true, "traits",_tr, "ext",(dm:)
+        )))
+      ]
+      <!-- APPEND, never overwrite: top-up runs must keep the girls already on the board. -->
+      (set:$x_fans's "bargirl_creators" to it + _picked)
+    ]
+  ]
+}

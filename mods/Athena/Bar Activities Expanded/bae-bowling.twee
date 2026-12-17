@@ -1,0 +1,1176 @@
+:: bae bowling start
+{
+    (display:"bar blackjack clear meters")
+
+    (set:_bae_girl to (npc:"gender") is "female")
+    (set:_bae_friendly to (_bae_girl and (is_fem:)))
+    (set:_bae_id to (npc:"id"))
+
+    (set:$blackjack_params to (dm:
+        "challenge", (cond:
+            _bae_friendly, "Outbowl your bar buddy!",
+            _bae_girl, "Win the friendly game of bowling!",
+            "Win the game!"
+        ),
+        "near victory", "dynamic",
+        "near defeat", "dynamic",
+        "difficulty", (cond:_bae_girl, "easy", "medium"),
+        "npc", "enabled",
+        "type", "bowling",
+        "victory", (cond:
+            _bae_friendly, "Bragging rights, secured!",
+            _bae_girl, "Nice sheet!",
+            "Good bowling!"
+        ),
+        "defeat", (cond:
+            _bae_friendly, "She takes this one.",
+            _bae_girl, "She got you this time.",
+            "Shit..."
+        ),
+        "good icon", (cond:_bae_friendly, "🤝", _bae_girl, "💘", "🎳"),
+        "bad icon", (cond:_bae_girl, "🍸", "🎳"),
+        "good action", (cond:_bae_friendly, "outbowl her", _bae_girl, "impress her", "win the game"),
+        "bad action", (cond:_bae_girl, "let her win", "lose the game"),
+
+        "skill check", "fitness",
+        "skill check difficulty", (cond:
+            _bae_id is "dredd", 110,
+            _bae_id is "bruce", 100,
+            _bae_girl, 90,
+            95
+        ),
+
+        "result passage", "bae bowling result",
+        "backdrop", "places/bar/wide vignette.jpg"
+    ))
+
+    (if:_bae_id is "dredd")[
+        (set:$xchange_bet to "false")
+    ]
+
+    (cs:"bae bowling initialize")
+}
+
+
+:: bae bowling initialize
+{
+(set:$bae_bowl_state to "loading")
+(set:$bae_bowl_strikes to 0)
+(set:$bae_bowl_score to 0)
+(set:$style to "bae bowling")
+
+(set:_bae_id to (npc:"id"))
+(set:_bae_girl to (npc:"gender") is "female")
+(set:_bae_traits to (cond:_bae_girl, (npc:"traits"), (a:)))
+
+(set:_bae_opp_sigma to 30)
+(set:_bae_opp_power to 0.72)
+(set:_bae_opp_lucky to 0)
+
+(if:_bae_id is "bruce")[
+    (set:_bae_opp_sigma to 34)
+    (set:_bae_opp_power to 0.95)
+](else-if:_bae_id is "dredd")[
+    (set:_bae_opp_sigma to 19)
+    (set:_bae_opp_power to 0.74)
+](else-if:_bae_traits contains "bimbo")[
+    (set:_bae_opp_sigma to 52)
+    (set:_bae_opp_power to 0.58)
+    (set:_bae_opp_lucky to 8)
+](else-if:_bae_traits contains "sporty")[
+    (set:_bae_opp_sigma to 22)
+    (set:_bae_opp_power to 0.8)
+](else-if:_bae_traits contains "bitch")[
+    (set:_bae_opp_sigma to 29)
+](else-if:_bae_traits contains "nerdy")[
+    (set:_bae_opp_sigma to 27)
+](else-if:_bae_traits contains "feminist")[
+    (set:_bae_opp_sigma to 29)
+](else-if:_bae_traits contains "slut")[
+    (set:_bae_opp_sigma to 33)
+](else-if:_bae_traits contains "rich")[
+    (set:_bae_opp_sigma to 36)
+](else-if:_bae_traits contains "religious")[
+    (set:_bae_opp_sigma to 38)
+](else-if:_bae_traits contains "kind")[
+    (set:_bae_opp_sigma to 38)
+]
+
+(set:$bae_bowl_config to (dm:
+    "fitness", (get_fitness:),
+    "drink", (safeget:$character,"alcohol status","number",0),
+    "opp name", (cond:_bae_girl, (npc:"name"), _bae_id is "bruce", "Bruce", _bae_id is "dredd", "Dredd", (npc:"name")),
+    "opp sigma", _bae_opp_sigma,
+    "opp power", _bae_opp_power,
+    "opp lucky", _bae_opp_lucky
+))
+
+<style id="bae-bowling-inline-style">
+  #baebowlheader {
+    width: 100%;
+    text-align: center;
+    padding: 0.3em 0 0.5em 0;
+    position: relative;
+    z-index: 3;
+    font-size: 1.1em;
+  }
+  #baebowlscreen {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    max-height: 70vh;
+    min-height: 30vh;
+    overflow: hidden;
+    border: 0 !important;
+    border-radius: var(--border-radius-xcl-sm);
+    background:
+      radial-gradient(circle at 50% 30%, rgba(34, 26, 18, 0.95) 0%, rgba(16, 12, 9, 0.98) 70%, rgba(10, 8, 6, 1) 100%);
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  /* tw-hook containing-block trap: see the darts screen and the vault gotcha. */
+  #baebowlscreen > tw-hook {
+    position: static;
+  }
+  #baebowlgame {
+    position: absolute;
+    inset: 0;
+  }
+  #baebowlscreen canvas.bae-bowl-canvas {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+    background: transparent !important;
+    touch-action: none;
+  }
+
+  /* The sheet: a real bowling scoresheet under the lane, in the DOM rather
+     than squeezed into the canvas (Athena's 1.1.1 note). */
+  #baebowlboard {
+    width: 100%;
+    margin: 0.5em 0 0.2em 0;
+    font-family: sans-serif;
+    line-height: 1.15;
+  }
+  #baebowlboard .bae-bowl-row {
+    display: flex;
+    align-items: stretch;
+    gap: 3px;
+    margin-bottom: 4px;
+  }
+  #baebowlboard .bae-bowl-name {
+    flex: 0 0 auto;
+    min-width: 6em;
+    padding: 0.15em 0.5em;
+    display: flex;
+    align-items: center;
+    font-weight: 700;
+    font-size: 0.95em;
+    background: rgba(0, 0, 0, 0.45);
+    border-radius: 0.3em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #baebowlboard .bae-bowl-frames { display: flex; flex: 1 1 auto; gap: 3px; min-width: 0; }
+  #baebowlboard .bae-bowl-frame {
+    flex: 1 1 0;
+    min-width: 0;
+    background: rgba(0, 0, 0, 0.42);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 0.25em;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #baebowlboard .bae-bowl-live {
+    border-color: rgba(255, 213, 74, 0.85);
+    box-shadow: 0 0 0.4em rgba(255, 213, 74, 0.35);
+  }
+  #baebowlboard .bae-bowl-marks {
+    display: flex;
+    justify-content: flex-end;
+    min-height: 1.15em;
+  }
+  #baebowlboard .bae-bowl-mark {
+    width: 1.15em;
+    text-align: center;
+    font-size: 0.78em;
+    border-left: 1px solid rgba(255, 255, 255, 0.16);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+    color: rgba(245, 240, 225, 0.95);
+  }
+  #baebowlboard .bae-bowl-cum {
+    text-align: center;
+    font-weight: 700;
+    font-size: 0.95em;
+    padding: 0.05em 0 0.1em 0;
+    min-height: 1.1em;
+  }
+  #baebowlboard .bae-bowl-total {
+    flex: 0 0 auto;
+    min-width: 3.2em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 1.05em;
+    background: rgba(0, 0, 0, 0.5);
+    border-radius: 0.3em;
+  }
+  #baebowlboard .bae-bowl-you .bae-bowl-name,
+  #baebowlboard .bae-bowl-you .bae-bowl-total,
+  #baebowlboard .bae-bowl-you .bae-bowl-cum { color: #ffd54a; }
+  #baebowlboard .bae-bowl-opp .bae-bowl-name,
+  #baebowlboard .bae-bowl-opp .bae-bowl-total,
+  #baebowlboard .bae-bowl-opp .bae-bowl-cum { color: #7fd4ff; }
+</style>
+
+<div id="baebowlheader">
+    <mark>|challenge_text>[(print:$blackjack_params's "challenge")]</mark>
+</div>
+
+<div id="baebowlscreen">[]<game_screen|</div>
+
+<div id="baebowlboard"></div>
+
+<div class="xp-display-slot">|xp_display>[]</div>
+
+<div class='options'>[]<score|</div>
+
+(replace:?right_options)[{
+    <div id="bae-bowl-instructions" class='shadow'>(if:$mobile_mode is "Real Time Minigames: Disabled")[(Real Time Minigames are Disabled.)](else:)[Five frames each on the bar machine. Drag to set your line and let go to lock it, then pull the power slider and release to slide the puck(if:(safeget:$character,"alcohol status","number",0) > 0)[, though the drink has opinions about your wrist]. The pocket beats the head pin every time, and the gutters are always open.]</div>
+
+    (if:_bae_id is "bruce" and (is_male:) and ($xchange_bet is "true" or $xchange_bet is "match"))[
+        <div class='shadow'>(display:"bae bruce bowling stakes line")</div>
+    ]
+
+    <div id='baebeginbowl'>|enter>[
+        (unless:$mobile_mode is "Real Time Minigames: Disabled")[
+            (display:"bae bowling setup")
+            (link:"Play bowling")[(display:"bae bowling begin")]
+        ]
+    ]</div>
+
+    (display:"blackjack skill check link")
+
+    (if:$minigame_skip is "Skippable Minigames: On")[
+        (link:"Skip (win)")[
+            (replace:?right_options)[]
+            (set:$result to "pass")
+            (cs:$blackjack_params's "result passage")
+        ]
+        (link:"Skip (lose)")[
+            (replace:?right_options)[]
+            (set:$result to "fail")
+            (cs:$blackjack_params's "result passage")
+        ]
+    ]
+}]
+}
+
+
+:: bae bruce bowling stakes line
+{
+    (twirl:
+        "\"Ten pins, five frames, and one pill with your name on it. Roll.\"",
+        "\"I've been bowling this machine since before you could grow a beard. Which, granted, is still.\"",
+        "\"Gutter one and I'm buying the dress myself.\"",
+        "\"Strike me out, tough guy. Otherwise you're strikingly feminine by closing time.\"",
+        "\"Nice and slow off the wrist. Like you'll be walking later.\""
+    )
+}
+
+
+:: bae bowling setup
+{
+    (live:0.5s)[
+        (replace:?game_screen)[
+            <div id="baebowlgame"></div>
+        ]
+        {
+            (display:"bae bowling javascript")
+        }
+        (stop:)
+    ]
+}
+
+
+:: bae bowling javascript
+{<script after>
+(function () {
+  'use strict';
+  try {
+
+  var H = window.XLowe || window.Harlowe;
+  if (!H || typeof H.variable !== 'function') { return; }
+
+  function cfgGet(key, dflt) {
+    try {
+      var m = H.variable('$bae_bowl_config');
+      if (m && typeof m.get === 'function' && m.has(key)) { return m.get(key); }
+    } catch (e) {}
+    return dflt;
+  }
+
+  var FITNESS = Math.max(1, Math.min(10, Number(cfgGet('fitness', 5)) || 5));
+  var DRINK = Math.max(0, Math.min(5, Number(cfgGet('drink', 0)) || 0));
+  var OPP = {
+    name: String(cfgGet('opp name', 'Your opponent')),
+    sigma: Number(cfgGet('opp sigma', 30)) || 30,
+    power: Number(cfgGet('opp power', 0.72)) || 0.72,
+    lucky: Number(cfgGet('opp lucky', 0)) || 0
+  };
+
+  var FRAMES = 5;
+
+  // ------- lane geometry (uniform scale; see the vault gotcha) --------------
+  var LANE_HW = 0.30;          // half width of the playable lane
+  var GUTTER = 0.075;          // gutter channel either side
+  var HALF_W = LANE_HW + GUTTER;
+  var FOUL_Y = 0.62;           // where the puck is released
+  var DECK_Y = -0.78;          // head pin
+  var BACK_Y = -1.02;          // back of the pin deck
+  var PIN_R = 0.026;
+  // 1.1.1 tuning pass: the first cut struck 64% of the time at Fitness 9
+  // because a big heavy puck simply plowed the rack. Measured by simulating
+  // 4000 rolls per candidate; these give ~28% strikes and 8.4 average pinfall
+  // at Fitness 9, ~17% and 6.8 at Fitness 5. #balance
+  var PUCK_R = 0.038;
+  var PIN_DX = 0.075;          // centre spacing across
+  var PIN_DY = 0.065;          // row spacing (equilateral)
+  var PUCK_M = 2.6, PIN_M = 1;
+  var RESTITUTION = 0.85;
+  var DOWN_SHIFT = PIN_R * 1.2;   // how far a pin must move to count as down
+
+  function gauss() {
+    var u = 0, v = 0;
+    while (u === 0) { u = Math.random(); }
+    while (v === 0) { v = Math.random(); }
+    return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+  }
+
+  var AIM_SIGMA = 0.016 + 0.0075 * (10 - FITNESS) + 0.009 * DRINK;  // radians
+
+  // ------- state -------------------------------------------------------------
+  var mount = document.getElementById('baebowlgame');
+  if (!mount) { return; }
+  var screenEl = document.getElementById('baebowlscreen') || mount.parentNode;
+
+  var canvas = document.createElement('canvas');
+  canvas.className = 'bae-bowl-canvas';
+  mount.appendChild(canvas);
+  var ctx = canvas.getContext('2d');
+
+  var view = { w: 0, h: 0, dpr: 1, scale: 100, ox: 0, oy: 0 };
+  var rafId = 0, destroyed = false, timeouts = [], lastMs = 0;
+
+  var pins = [];               // {x, y, sx, sy, vx, vy, standing}
+  var puck = null;             // {x, y, vx, vy, live}
+  var phase = 'idle';          // idle | aim | power | rolling | npc | over
+  var bowler = 'you';
+  var rolls = { you: [], opp: [] };      // flat pinfall list
+  var frameNo = { you: 1, opp: 1 };
+  var ballInFrame = { you: 1, opp: 1 };
+  var lockedAim = null, powerVal = 0.6, grabbingSlider = false;
+  var pointer = { x: 0, y: 0, down: false };
+  var toast = null, verdict = null;
+  var timeScale = 1;
+  var strikeCount = { you: 0, opp: 0 };
+
+  function later(fn, ms) {
+    var id = setTimeout(function () { if (!destroyed) { try { fn(); } catch (e) {} } }, ms);
+    timeouts.push(id);
+  }
+
+  // ------- sound --------------------------------------------------------------
+  function synth(p) {
+    try {
+      var mgr = window.xclAudioManager;
+      if (!mgr || typeof mgr.playSynth !== 'function') { return; }
+      p.id = 'bae-bowl-' + Math.floor(Math.random() * 100000);
+      mgr.playSynth(p);
+    } catch (e) {}
+  }
+  var sfxLast = {};
+  function sfx(kind, vol) {
+    var now = performance.now();
+    if (sfxLast[kind] && now - sfxLast[kind] < 55) { return; }
+    sfxLast[kind] = now;
+    vol = Math.max(0.2, Math.min(1, vol || 1));
+    if (kind === 'clatter') {
+      synth({ oscillators: [{ wave: 'triangle', frequency: 520, frequencyEnd: 300, sweepTime: 0.05, gain: 0.45 * vol, attack: 0.001, peak: 0.2 * vol, sustain: 0.008, decay: 0.03, release: 0.06, duration: 0.1 }],
+        noiseLayers: [{ gain: 0.16 * vol, attack: 0.001, peak: 0.12 * vol, sustain: 0.01, duration: 0.05, release: 0.04, filterType: 'bandpass', filterFrequency: 1800, filterQ: 0.7 }],
+        attack: 0.001, peak: 0.26 * vol, sustain: 0.01, decay: 0.03, release: 0.06, duration: 0.12, filterType: 'lowpass', filterFrequency: 3800, filterQ: 0.4 });
+    } else if (kind === 'slide') {
+      synth({ noiseLayers: [{ gain: 0.14, attack: 0.02, peak: 0.1, sustain: 0.12, duration: 0.3, release: 0.1, filterType: 'bandpass', filterFrequency: 520, filterQ: 0.5 }],
+        attack: 0.02, peak: 0.14, sustain: 0.12, decay: 0.06, release: 0.12, duration: 0.34, filterType: 'lowpass', filterFrequency: 900, filterQ: 0.4 });
+    } else if (kind === 'gutter') {
+      synth({ oscillators: [{ wave: 'sine', frequency: 150, frequencyEnd: 90, sweepTime: 0.25, gain: 0.4, attack: 0.01, peak: 0.16, sustain: 0.1, decay: 0.06, release: 0.14, duration: 0.4 }],
+        attack: 0.01, peak: 0.18, sustain: 0.1, decay: 0.06, release: 0.14, duration: 0.42, filterType: 'lowpass', filterFrequency: 700, filterQ: 0.5 });
+    } else if (kind === 'strike') {
+      synth({ oscillators: [
+        { wave: 'triangle', frequency: 660, frequencyEnd: 1180, sweepTime: 0.12, gain: 0.5, attack: 0.003, peak: 0.32, sustain: 0.09, decay: 0.05, release: 0.16, duration: 0.34 },
+        { wave: 'sine', frequency: 1320, frequencyEnd: 1980, sweepTime: 0.12, gain: 0.22, attack: 0.003, peak: 0.18, sustain: 0.06, decay: 0.04, release: 0.14, duration: 0.3, startDelay: 0.05 }],
+        attack: 0.003, peak: 0.42, sustain: 0.1, decay: 0.05, release: 0.16, duration: 0.38, filterType: 'lowpass', filterFrequency: 5000, filterQ: 0.32 });
+    } else if (kind === 'win') {
+      synth({ oscillators: [{ wave: 'triangle', frequency: 700, frequencyEnd: 1050, sweepTime: 0.1, gain: 0.5, attack: 0.003, peak: 0.3, sustain: 0.08, decay: 0.05, release: 0.14, duration: 0.3 }],
+        attack: 0.003, peak: 0.38, sustain: 0.1, decay: 0.05, release: 0.14, duration: 0.32, filterType: 'lowpass', filterFrequency: 4400, filterQ: 0.35 });
+    } else if (kind === 'lose') {
+      synth({ oscillators: [{ wave: 'sawtooth', frequency: 210, frequencyEnd: 150, sweepTime: 0.16, gain: 0.45, attack: 0.004, peak: 0.2, sustain: 0.08, decay: 0.05, release: 0.14, duration: 0.3 }],
+        attack: 0.004, peak: 0.26, sustain: 0.08, decay: 0.05, release: 0.14, duration: 0.32, filterType: 'lowpass', filterFrequency: 1400, filterQ: 0.5 });
+    }
+  }
+
+  // ------- rack ---------------------------------------------------------------
+  function rackPins() {
+    pins = [];
+    // Standard triangle: head pin nearest the bowler, rows of 1-2-3-4 behind.
+    for (var row = 0; row < 4; row++) {
+      var n = row + 1;
+      for (var j = 0; j < n; j++) {
+        var x = (j - (n - 1) / 2) * PIN_DX;
+        var y = DECK_Y - row * PIN_DY;
+        pins.push({ x: x, y: y, sx: x, sy: y, vx: 0, vy: 0, standing: true });
+      }
+    }
+  }
+
+  function standingPins() {
+    var n = 0;
+    for (var i = 0; i < pins.length; i++) { if (pins[i].standing) { n++; } }
+    return n;
+  }
+
+  function clearFallen() {
+    var keep = [];
+    for (var i = 0; i < pins.length; i++) {
+      if (pins[i].standing) {
+        // reset any nudge that did not topple it
+        pins[i].x = pins[i].sx; pins[i].y = pins[i].sy;
+        pins[i].vx = 0; pins[i].vy = 0;
+        keep.push(pins[i]);
+      }
+    }
+    pins = keep;
+  }
+
+  // ------- physics ------------------------------------------------------------
+  var FRICTION = 0.85, PIN_FRICTION = 3.0, STOP_EPS = 0.02;
+
+  function anyMoving() {
+    if (puck && puck.live && (puck.vx !== 0 || puck.vy !== 0)) { return true; }
+    for (var i = 0; i < pins.length; i++) {
+      if (pins[i].vx !== 0 || pins[i].vy !== 0) { return true; }
+    }
+    return false;
+  }
+
+  function collide(a, ra, ma, b, rb, mb) {
+    var dx = b.x - a.x, dy = b.y - a.y;
+    var d2 = dx * dx + dy * dy;
+    var min = ra + rb;
+    if (d2 <= 0 || d2 >= min * min) { return 0; }
+    var d = Math.sqrt(d2);
+    var nx = dx / d, ny = dy / d;
+    var overlap = (min - d);
+    var totalM = ma + mb;
+    a.x -= nx * overlap * (mb / totalM); a.y -= ny * overlap * (mb / totalM);
+    b.x += nx * overlap * (ma / totalM); b.y += ny * overlap * (ma / totalM);
+    var rel = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+    if (rel <= 0) { return 0; }
+    var imp = (1 + RESTITUTION) * rel / (1 / ma + 1 / mb);
+    a.vx -= (imp / ma) * nx; a.vy -= (imp / ma) * ny;
+    b.vx += (imp / mb) * nx; b.vy += (imp / mb) * ny;
+    return rel;
+  }
+
+  function stepPhysics(dt) {
+    var i, j;
+    if (puck && puck.live) {
+      puck.x += puck.vx * dt; puck.y += puck.vy * dt;
+      var damp = Math.exp(-FRICTION * dt);
+      puck.vx *= damp; puck.vy *= damp;
+      if (Math.abs(puck.vx) < STOP_EPS && Math.abs(puck.vy) < STOP_EPS) { puck.vx = 0; puck.vy = 0; }
+      // gutter: outside the lane the puck drops into the channel and dies
+      if (!puck.guttered && Math.abs(puck.x) > LANE_HW - PUCK_R * 0.4) {
+        puck.guttered = true;
+        puck.vx *= 0.15;
+        puck.vy *= 0.55;
+        sfx('gutter');
+      }
+      if (puck.y < BACK_Y - 0.12) { puck.vx = 0; puck.vy = 0; }
+    }
+    for (i = 0; i < pins.length; i++) {
+      var p = pins[i];
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      var pd = Math.exp(-PIN_FRICTION * dt);
+      p.vx *= pd; p.vy *= pd;
+      if (Math.abs(p.vx) < STOP_EPS && Math.abs(p.vy) < STOP_EPS) { p.vx = 0; p.vy = 0; }
+    }
+    // puck vs pins
+    if (puck && puck.live && !puck.guttered) {
+      for (i = 0; i < pins.length; i++) {
+        var hit = collide(puck, PUCK_R, PUCK_M, pins[i], PIN_R, PIN_M);
+        if (hit > 0.25) { sfx('clatter', Math.min(1, hit / 2)); }
+      }
+    }
+    // pin vs pin
+    for (i = 0; i < pins.length; i++) {
+      for (j = i + 1; j < pins.length; j++) {
+        var h2 = collide(pins[i], PIN_R, PIN_M, pins[j], PIN_R, PIN_M);
+        if (h2 > 0.25) { sfx('clatter', Math.min(1, h2 / 2)); }
+      }
+    }
+  }
+
+  // A pin counts as down once it has been shifted off its spot.
+  function tallyPins() {
+    var downed = 0;
+    for (var i = 0; i < pins.length; i++) {
+      var p = pins[i];
+      if (!p.standing) { continue; }
+      var dx = p.x - p.sx, dy = p.y - p.sy;
+      if (Math.sqrt(dx * dx + dy * dy) > DOWN_SHIFT) { p.standing = false; downed++; }
+    }
+    return downed;
+  }
+
+  // ------- scoring ------------------------------------------------------------
+  function scoreOf(list) {
+    var score = 0, i = 0;
+    for (var f = 0; f < FRAMES; f++) {
+      var a = list[i], b = list[i + 1], c = list[i + 2];
+      if (a === undefined) { break; }
+      if (a === 10) { score += 10 + (b || 0) + (c || 0); i += 1; }
+      else if ((a || 0) + (b || 0) === 10) { score += 10 + (c || 0); i += 2; }
+      else { score += (a || 0) + (b || 0); i += 2; }
+    }
+    return score;
+  }
+
+  function gameOverFor(who) {
+    // Finished when 5 frames are complete (bonus balls in frame 5 included).
+    return frameNo[who] > FRAMES;
+  }
+
+  // ------- turn flow ----------------------------------------------------------
+  function showToast(t, cls, ms) { toast = { text: t, cls: cls || '', until: performance.now() + (ms || 1500) }; }
+
+  function beginRoll(who, angle, power) {
+    bowler = who;
+    puck = { x: 0, y: FOUL_Y, vx: Math.sin(angle) * (1.9 + power * 1.9), vy: -Math.cos(angle) * (1.9 + power * 1.9), live: true, guttered: false };
+    sfx('slide');
+    phase = 'rolling';
+  }
+
+  function finishRoll() {
+    var who = bowler;
+    var downed = tallyPins();
+    var wasFirst = ballInFrame[who] === 1;
+    var isFinalFrame = frameNo[who] === FRAMES;
+
+    rolls[who].push(downed);
+    if (downed === 10 && wasFirst) { strikeCount[who]++; }
+
+    var standing = standingPins();
+    var frameDone = false;
+    var rerack = false;
+
+    if (wasFirst) {
+      if (downed === 10) {
+        showToast(who === 'you' ? 'STRIKE!' : OPP.name + ' strikes.', who === 'you' ? 'win' : 'lose', 1800);
+        sfx('strike');
+        if (isFinalFrame) { rerack = true; ballInFrame[who] = 2; }
+        else { frameDone = true; }
+      } else {
+        showToast((who === 'you' ? 'You knock down ' : OPP.name + ' knocks down ') + downed + '.', '', 1300);
+        ballInFrame[who] = 2;
+      }
+    } else if (ballInFrame[who] === 2) {
+      var frameTotal = rolls[who][rolls[who].length - 2] + downed;
+      if (isFinalFrame) {
+        var firstWasStrike = rolls[who][rolls[who].length - 2] === 10;
+        if (firstWasStrike) {
+          // strike in frame 5: one more bonus ball
+          if (downed === 10) { rerack = true; }
+          ballInFrame[who] = 3;
+        } else if (frameTotal === 10) {
+          showToast(who === 'you' ? 'Spare!' : OPP.name + ' spares it.', '', 1500);
+          rerack = true;
+          ballInFrame[who] = 3;
+        } else {
+          frameDone = true;
+        }
+      } else {
+        if (frameTotal === 10) { showToast(who === 'you' ? 'Spare!' : OPP.name + ' spares it.', '', 1500); }
+        frameDone = true;
+      }
+    } else {
+      frameDone = true;   // third ball of the final frame
+    }
+
+    if (frameDone) {
+      frameNo[who] += 1;
+      ballInFrame[who] = 1;
+      rerack = true;
+    }
+
+    if (rerack) { rackPins(); } else { clearFallen(); }
+    puck = null;
+    renderSheet();
+
+    later(function () { nextTurn(frameDone, who); }, 900);
+  }
+
+  function nextTurn(frameChanged, who) {
+    if (gameOverFor('you') && gameOverFor('opp')) {
+      var mine = scoreOf(rolls.you), theirs = scoreOf(rolls.opp);
+      endGame(mine >= theirs, mine, theirs);
+      return;
+    }
+    // Alternate on completed frames; keep bowling within a frame.
+    var next = who;
+    if (frameChanged) {
+      next = who === 'you' ? 'opp' : 'you';
+      if (gameOverFor(next)) { next = who; }
+    }
+    bowler = next;
+    renderSheet();
+    if (next === 'you') {
+      phase = 'aim';
+      lockedAim = null;
+      showToast('Frame ' + Math.min(frameNo.you, FRAMES) + '. Your roll.', '', 1200);
+    } else {
+      queueNpc();
+    }
+  }
+
+  function endGame(won, mine, theirs) {
+    phase = 'over';
+    renderSheet();
+    showToast(won ? 'Game! ' + mine + ' to ' + theirs + '.' : 'Game over. ' + mine + ' to ' + theirs + '.', won ? 'win' : 'lose', 3000);
+    sfx(won ? 'win' : 'lose');
+    try {
+      H.variable('$bae_bowl_strikes', strikeCount.you);
+      H.variable('$bae_bowl_score', mine);
+      H.variable('$bae_bowl_state', won ? 'won' : 'lost');
+    } catch (e) {}
+  }
+
+  function queueNpc() {
+    phase = 'npc';
+    showToast(OPP.name + ' steps up. Tap to hurry.', '', 1400);
+    later(npcRoll, 1100);
+  }
+
+  function npcRoll() {
+    if (destroyed || phase === 'over') { return; }
+    // Aim at the pocket, slightly off the head pin, or at whatever is left.
+    var target = null;
+    if (pins.length === 10) {
+      target = { x: -PIN_DX * 0.42, y: DECK_Y };
+    } else {
+      var best = null;
+      for (var i = 0; i < pins.length; i++) {
+        if (!pins[i].standing) { continue; }
+        if (!best || pins[i].y > best.y) { best = pins[i]; }
+      }
+      target = best || { x: 0, y: DECK_Y };
+    }
+    var dx = target.x - 0, dy = target.y - FOUL_Y;
+    var baseAngle = Math.atan2(dx, -dy);
+    var sig = (OPP.lucky > 0 && Math.random() * 100 < OPP.lucky) ? OPP.sigma * 0.2 : OPP.sigma;
+    var angle = baseAngle + gauss() * (sig / 1000) * 1.6;
+    var power = Math.max(0.3, Math.min(1, OPP.power + gauss() * 0.08));
+    beginRoll('opp', angle, power);
+  }
+
+  // ------- input ---------------------------------------------------------------
+  function sliderRect() {
+    var w = view.w * 0.46, h = Math.max(22, view.h * 0.045);
+    return { x: view.ox - w / 2, y: view.h - h * 1.9, w: w, h: h };
+  }
+  function inSlider(px, py) {
+    var s = sliderRect(), pad = s.h * 0.9;
+    return px >= s.x - pad && px <= s.x + s.w + pad && py >= s.y - pad && py <= s.y + s.h + pad;
+  }
+  function clientPos(ev) {
+    var rect = canvas.getBoundingClientRect();
+    return {
+      px: (ev.clientX - rect.left) * (view.w / Math.max(1, rect.width)),
+      py: (ev.clientY - rect.top) * (view.h / Math.max(1, rect.height))
+    };
+  }
+  function toTable(px, py) { return { x: (px - view.ox) / view.scale, y: (py - view.oy) / view.scale }; }
+
+  function currentAim() {
+    var t = toTable(pointer.px, pointer.py);
+    var dx = t.x - 0, dy = t.y - FOUL_Y;
+    if (dy > -0.05) { dy = -0.05; }
+    var a = Math.atan2(dx, -dy);
+    return Math.max(-0.42, Math.min(0.42, a));
+  }
+
+  function onPointerDown(ev) {
+    var p = clientPos(ev);
+    pointer.px = p.px; pointer.py = p.py; pointer.down = true;
+    if (phase === 'npc' || (phase === 'rolling' && bowler === 'opp')) {
+      timeScale = timeScale > 1 ? 1 : 4;
+      showToast(timeScale > 1 ? 'Hurrying up.' : 'Back to real time.', '', 900);
+    } else if (phase === 'power') {
+      if (inSlider(p.px, p.py)) { grabbingSlider = true; powerVal = Math.max(0, Math.min(1, (p.px - sliderRect().x) / sliderRect().w)); }
+      else { phase = 'aim'; lockedAim = null; }
+    }
+    ev.preventDefault();
+  }
+  function onPointerMove(ev) {
+    var p = clientPos(ev);
+    pointer.px = p.px; pointer.py = p.py;
+    if (grabbingSlider) { powerVal = Math.max(0, Math.min(1, (p.px - sliderRect().x) / sliderRect().w)); }
+  }
+  function onPointerUp(ev) {
+    if (!pointer.down) { return; }
+    pointer.down = false;
+    if (phase === 'aim') {
+      lockedAim = currentAim();
+      phase = 'power';
+      grabbingSlider = false;
+      showToast('Line locked. Set your power.', '', 1200);
+    } else if (phase === 'power' && grabbingSlider) {
+      grabbingSlider = false;
+      if (powerVal >= 0.05) {
+        var err = gauss() * AIM_SIGMA * (0.75 + 0.6 * powerVal);
+        var q = Math.abs(err) / (AIM_SIGMA * (0.75 + 0.6 * powerVal));
+        verdict = { text: q < 0.5 ? 'Clean release.' : (q < 1.2 ? 'Slight pull off the wrist.' : 'That slipped out of your hand.'), until: performance.now() + 1600 };
+        beginRoll('you', lockedAim + err, powerVal);
+        lockedAim = null;
+      }
+    }
+    ev.preventDefault();
+  }
+
+  // ------- drawing --------------------------------------------------------------
+  function fit_canvas() {
+    var rect = screenEl.getBoundingClientRect();
+    var dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+    view.w = Math.max(240, rect.width);
+    view.h = Math.max(200, rect.height);
+    view.dpr = dpr;
+    canvas.width = Math.round(view.w * dpr);
+    canvas.height = Math.round(view.h * dpr);
+    // The sheet lives in the DOM under the canvas now, so the lane gets it all.
+    var spaceW = 2 * (HALF_W + 0.04);
+    var spaceH = (FOUL_Y + 0.16) - (BACK_Y - 0.1);
+    view.scale = Math.min(view.w / spaceW, view.h / spaceH);
+    view.ox = view.w / 2;
+    view.oy = view.h * 0.5 - view.scale * ((FOUL_Y + 0.16) + (BACK_Y - 0.1)) / 2;
+  }
+  function tp(x, y) { return { x: view.ox + x * view.scale, y: view.oy + y * view.scale }; }
+
+  function drawLane() {
+    var tl = tp(-HALF_W, BACK_Y - 0.1), br = tp(HALF_W, FOUL_Y + 0.14);
+    // gutters
+    ctx.fillStyle = '#241a12';
+    ctx.fillRect(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+    // lane boards
+    var ll = tp(-LANE_HW, BACK_Y - 0.1), lr = tp(LANE_HW, FOUL_Y + 0.14);
+    var g = ctx.createLinearGradient(ll.x, 0, lr.x, 0);
+    g.addColorStop(0, '#8a5f31');
+    g.addColorStop(0.5, '#b3833f');
+    g.addColorStop(1, '#8a5f31');
+    ctx.fillStyle = g;
+    ctx.fillRect(ll.x, ll.y, lr.x - ll.x, lr.y - ll.y);
+    // boards
+    ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+    ctx.lineWidth = 1;
+    for (var b = 1; b < 10; b++) {
+      var bx = ll.x + (lr.x - ll.x) * (b / 10);
+      ctx.beginPath(); ctx.moveTo(bx, ll.y); ctx.lineTo(bx, lr.y); ctx.stroke();
+    }
+    // pin deck shading
+    var dtl = tp(-LANE_HW, BACK_Y - 0.1), dbr = tp(LANE_HW, DECK_Y + 0.06);
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.fillRect(dtl.x, dtl.y, dbr.x - dtl.x, dbr.y - dtl.y);
+    // foul line
+    var f1 = tp(-LANE_HW, FOUL_Y + 0.08), f2 = tp(LANE_HW, FOUL_Y + 0.08);
+    ctx.strokeStyle = 'rgba(255,90,60,0.65)';
+    ctx.lineWidth = Math.max(2, view.scale * 0.012);
+    ctx.beginPath(); ctx.moveTo(f1.x, f1.y); ctx.lineTo(f2.x, f2.y); ctx.stroke();
+    // aiming arrows
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    for (var a = -2; a <= 2; a++) {
+      var ap = tp(a * 0.06, 0.16);
+      ctx.beginPath();
+      ctx.moveTo(ap.x, ap.y - view.scale * 0.022);
+      ctx.lineTo(ap.x - view.scale * 0.012, ap.y + view.scale * 0.012);
+      ctx.lineTo(ap.x + view.scale * 0.012, ap.y + view.scale * 0.012);
+      ctx.closePath(); ctx.fill();
+    }
+  }
+
+  function drawPins() {
+    for (var i = 0; i < pins.length; i++) {
+      var p = pins[i];
+      var pp = tp(p.x, p.y);
+      var r = PIN_R * view.scale;
+      ctx.save();
+      if (!p.standing) { ctx.globalAlpha = 0.28; }
+      ctx.beginPath();
+      ctx.arc(pp.x, pp.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = '#f3efe6';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      // red collar
+      ctx.beginPath();
+      ctx.arc(pp.x, pp.y, r * 0.55, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(190,40,40,0.85)';
+      ctx.lineWidth = Math.max(1.5, r * 0.28);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawPuck() {
+    if (!puck) { return; }
+    var pp = tp(puck.x, puck.y);
+    var r = PUCK_R * view.scale;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(pp.x, pp.y, r, 0, Math.PI * 2);
+    var g = ctx.createRadialGradient(pp.x - r * 0.3, pp.y - r * 0.3, r * 0.1, pp.x, pp.y, r);
+    g.addColorStop(0, '#5b6f8f');
+    g.addColorStop(1, '#243247');
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawGuide() {
+    if (phase !== 'aim' && phase !== 'power') { return; }
+    var a = phase === 'power' ? lockedAim : currentAim();
+    if (a === null || a === undefined) { return; }
+    var dx = Math.sin(a), dy = -Math.cos(a);
+    // march until a pin, the gutter, or the deck
+    var t = 0, step = 0.01, hitPin = null, gutter = false;
+    var x = 0, y = FOUL_Y;
+    while (t < 2.2) {
+      x += dx * step; y += dy * step; t += step;
+      if (Math.abs(x) > LANE_HW - PUCK_R * 0.4) { gutter = true; break; }
+      var stop = false;
+      for (var i = 0; i < pins.length; i++) {
+        if (!pins[i].standing) { continue; }
+        var ddx = pins[i].x - x, ddy = pins[i].y - y;
+        if (ddx * ddx + ddy * ddy < (PUCK_R + PIN_R) * (PUCK_R + PIN_R)) { hitPin = pins[i]; stop = true; break; }
+      }
+      if (stop || y < BACK_Y) { break; }
+    }
+    var s = tp(0, FOUL_Y), e = tp(x, y);
+    ctx.save();
+    ctx.setLineDash([6, 7]);
+    ctx.strokeStyle = gutter ? 'rgba(224, 91, 75, 0.9)' : 'rgba(255, 240, 200, 0.85)';
+    ctx.lineWidth = Math.max(1.2, view.scale * 0.008);
+    ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(e.x, e.y); ctx.stroke();
+    ctx.setLineDash([]);
+
+    // accuracy fan: the real release cone
+    var pw = phase === 'power' ? powerVal : 0.6;
+    var cone = AIM_SIGMA * (0.75 + 0.6 * pw) * 1.5;
+    var len = 0.85;
+    var l = tp(Math.sin(a - cone) * len, FOUL_Y - Math.cos(a - cone) * len);
+    var r2 = tp(Math.sin(a + cone) * len, FOUL_Y - Math.cos(a + cone) * len);
+    ctx.beginPath();
+    ctx.moveTo(s.x, s.y); ctx.lineTo(l.x, l.y); ctx.lineTo(r2.x, r2.y); ctx.closePath();
+    ctx.fillStyle = 'rgba(255, 240, 200, 0.07)';
+    ctx.fill();
+
+    if (hitPin) {
+      var hp = tp(hitPin.x, hitPin.y);
+      ctx.strokeStyle = 'rgba(140, 220, 255, 0.9)';
+      ctx.lineWidth = Math.max(1.2, view.scale * 0.006);
+      ctx.beginPath(); ctx.arc(hp.x, hp.y, PIN_R * view.scale * 1.5, 0, Math.PI * 2); ctx.stroke();
+    }
+
+    if (phase === 'power') {
+      var sr = sliderRect();
+      ctx.fillStyle = 'rgba(0,0,0,0.62)';
+      ctx.fillRect(sr.x - sr.h * 0.6, sr.y - sr.h * 0.25, sr.w + sr.h * 1.2, sr.h * 1.5);
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      ctx.fillRect(sr.x, sr.y + sr.h * 0.35, sr.w, sr.h * 0.3);
+      ctx.fillStyle = powerVal > 0.85 ? '#e05b4b' : '#ffd54a';
+      ctx.fillRect(sr.x, sr.y + sr.h * 0.35, sr.w * powerVal, sr.h * 0.3);
+      var hx = sr.x + sr.w * powerVal;
+      ctx.beginPath(); ctx.arc(hx, sr.y + sr.h * 0.5, sr.h * 0.55, 0, Math.PI * 2);
+      ctx.fillStyle = '#f2ede4'; ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = 'rgba(240, 232, 210, 0.9)';
+      ctx.font = '600 ' + Math.max(10, Math.round(sr.h * 0.5)) + 'px sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+      ctx.fillText('Power ' + Math.round(powerVal * 100) + '%. Release to roll, tap the lane to re-aim.', view.ox, sr.y - sr.h * 0.35);
+    }
+    ctx.restore();
+  }
+
+  // ------- the sheet (real DOM, under the canvas) -----------------------------
+  function digit(v) { return v === 0 ? '-' : String(v); }
+
+  // Per-frame marks plus the running total, exactly like a paper sheet: a
+  // frame's total only appears once its bonus balls are known.
+  function breakdown(list) {
+    var out = [], i = 0, cum = 0;
+    for (var f = 0; f < FRAMES; f++) {
+      var a = list[i], b = list[i + 1], c = list[i + 2];
+      var isFinal = f === FRAMES - 1;
+      var marks = [], score = null, adv = 0;
+      if (a === undefined) { out.push({ marks: [], cum: null }); continue; }
+      if (!isFinal) {
+        if (a === 10) {
+          marks = ['', 'X']; adv = 1;
+          if (b !== undefined && c !== undefined) { score = 10 + b + c; }
+        } else if (b === undefined) {
+          marks = [digit(a)]; adv = 2;
+        } else if (a + b === 10) {
+          marks = [digit(a), '/']; adv = 2;
+          if (c !== undefined) { score = 10 + c; }
+        } else {
+          marks = [digit(a), digit(b)]; adv = 2; score = a + b;
+        }
+      } else {
+        marks.push(a === 10 ? 'X' : digit(a));
+        if (b !== undefined) {
+          if (a === 10) { marks.push(b === 10 ? 'X' : digit(b)); }
+          else { marks.push(a + b === 10 ? '/' : digit(b)); }
+        }
+        // A third ball exists only after a strike or spare in the final frame.
+        if (c !== undefined && (a === 10 || (b !== undefined && a + b === 10))) {
+          if (a === 10 && b !== 10 && b + c === 10) { marks.push('/'); }
+          else { marks.push(c === 10 ? 'X' : digit(c)); }
+        }
+        adv = marks.length;
+        if (a === 10) { if (b !== undefined && c !== undefined) { score = 10 + b + c; } }
+        else if (b !== undefined && a + b === 10) { if (c !== undefined) { score = 10 + c; } }
+        else if (b !== undefined) { score = a + b; }
+      }
+      if (score !== null) { cum += score; out.push({ marks: marks, cum: cum }); }
+      else { out.push({ marks: marks, cum: null }); }
+      i += adv;
+    }
+    return out;
+  }
+
+  function renderSheet() {
+    var el = document.getElementById('baebowlboard');
+    if (!el) { return; }
+    var sides = [
+      { who: 'you', label: 'You', cls: 'bae-bowl-you' },
+      { who: 'opp', label: OPP.name, cls: 'bae-bowl-opp' }
+    ];
+    var html = '';
+    for (var s = 0; s < sides.length; s++) {
+      var side = sides[s];
+      var rows = breakdown(rolls[side.who]);
+      var cells = '';
+      for (var f = 0; f < FRAMES; f++) {
+        var fr = rows[f] || { marks: [], cum: null };
+        var live = (bowler === side.who && frameNo[side.who] === f + 1 && phase !== 'over');
+        var marks = '';
+        var slots = (f === FRAMES - 1) ? 3 : 2;
+        for (var m = 0; m < slots; m++) {
+          marks += '<span class="bae-bowl-mark">' + (fr.marks[m] !== undefined ? fr.marks[m] : '') + '</span>';
+        }
+        cells += '<div class="bae-bowl-frame' + (live ? ' bae-bowl-live' : '') + '">' +
+                   '<div class="bae-bowl-marks">' + marks + '</div>' +
+                   '<div class="bae-bowl-cum">' + (fr.cum === null ? '' : fr.cum) + '</div>' +
+                 '</div>';
+      }
+      html += '<div class="bae-bowl-row ' + side.cls + '">' +
+                '<div class="bae-bowl-name">' + String(side.label).slice(0, 12) + '</div>' +
+                '<div class="bae-bowl-frames">' + cells + '</div>' +
+                '<div class="bae-bowl-total">' + scoreOf(rolls[side.who]) + '</div>' +
+              '</div>';
+    }
+    el.innerHTML = html;
+  }
+
+  function drawHud() {
+    ctx.save();
+    ctx.textBaseline = 'top';
+    var pad = Math.max(5, view.w * 0.012);
+    var fs = Math.max(10, Math.round(view.w * 0.026));
+    ctx.font = '600 ' + Math.max(10, Math.round(fs * 0.92)) + 'px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(230, 220, 190, 0.82)';
+    var sub = '';
+    if (phase === 'idle') { sub = 'Press Play to step up'; }
+    else if (phase === 'aim') { sub = 'Frame ' + Math.min(frameNo.you, FRAMES) + ' of ' + FRAMES + ', ball ' + ballInFrame.you + '. Drag to aim, release to lock.'; }
+    else if (phase === 'power') { sub = 'Drag the slider. Let go to roll.'; }
+    else if (phase === 'npc') { sub = OPP.name + ' is up. Tap to hurry.'; }
+    else if (phase === 'rolling' && timeScale > 1) { sub = 'Fast forward.'; }
+    ctx.fillText(sub, view.ox, pad);
+
+    var now = performance.now();
+    if (toast && now < toast.until) {
+      ctx.fillStyle = toast.cls === 'win' ? '#ffd54a' : (toast.cls === 'lose' ? '#ff9d8a' : '#e8ddc4');
+      ctx.font = '800 ' + Math.max(13, Math.round(view.w * 0.035)) + 'px sans-serif';
+      ctx.fillText(toast.text, view.ox, pad + fs * 1.5);
+    }
+    if (verdict && now < verdict.until) {
+      ctx.fillStyle = '#c9ecff';
+      ctx.font = '600 ' + Math.max(10, Math.round(view.w * 0.02)) + 'px sans-serif';
+      ctx.fillText(verdict.text, view.ox, view.h - Math.max(16, view.h * 0.055));
+    }
+    ctx.restore();
+  }
+
+  function frame(ms) {
+    if (destroyed) { return; }
+    if (!canvas.isConnected) { destroy(); return; }
+    var dtMs = Math.min(50, ms - (lastMs || ms));
+    lastMs = ms;
+    if (phase === 'rolling') {
+      var dt = (dtMs / 1000) * timeScale;
+      var sub = Math.max(2, Math.ceil(dt / 0.004));
+      for (var i = 0; i < sub; i++) { stepPhysics(dt / sub); }
+      if (!anyMoving()) { timeScale = 1; phase = 'settling'; finishRoll(); }
+    }
+    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    ctx.clearRect(0, 0, view.w, view.h);
+    drawLane();
+    drawPins();
+    drawPuck();
+    drawGuide();
+    drawHud();
+    rafId = requestAnimationFrame(frame);
+  }
+
+  // ------- lifecycle -------------------------------------------------------------
+  function onResize() { fit_canvas(); }
+
+  function destroy() {
+    if (destroyed) { return; }
+    destroyed = true;
+    try { canvas.removeEventListener('pointerdown', onPointerDown); } catch (e) {}
+    try { canvas.removeEventListener('pointermove', onPointerMove); } catch (e) {}
+    try { canvas.removeEventListener('pointerup', onPointerUp); } catch (e) {}
+    try { canvas.removeEventListener('pointercancel', onPointerUp); } catch (e) {}
+    try { window.removeEventListener('resize', onResize); } catch (e) {}
+    for (var t = 0; t < timeouts.length; t++) { try { clearTimeout(timeouts[t]); } catch (e) {} }
+    timeouts = [];
+    if (rafId) { try { cancelAnimationFrame(rafId); } catch (e) {} }
+    rafId = 0;
+    if (canvas && canvas.parentNode) { try { canvas.parentNode.removeChild(canvas); } catch (e) {} }
+    canvas = null; ctx = null;
+  }
+
+  function start() {
+    if (destroyed || phase !== 'idle') { return; }
+    phase = 'aim';
+    showToast('Frame 1. Your roll.', '', 1400);
+  }
+
+  canvas.style.pointerEvents = 'auto';
+  canvas.addEventListener('pointerdown', onPointerDown);
+  canvas.addEventListener('pointermove', onPointerMove);
+  canvas.addEventListener('pointerup', onPointerUp);
+  canvas.addEventListener('pointercancel', onPointerUp);
+  window.addEventListener('resize', onResize);
+
+  window.GE = window.GE || {};
+  window.GE.baeBowl = { start: start, destroy: destroy };
+
+  rackPins();
+  fit_canvas();
+  renderSheet();
+  try { H.variable('$bae_bowl_state', 'ready'); } catch (e) {}
+  rafId = requestAnimationFrame(frame);
+
+  } catch (e) {
+    try { console.error('bae bowling failed to initialize', e); } catch (e2) {}
+  }
+})();
+</script>}
+
+
+:: bae bowling begin
+{
+    (replace:?right_options)[]
+    {
+        <script after>
+        try { window.GE && window.GE.baeBowl && window.GE.baeBowl.start && window.GE.baeBowl.start(); } catch (e) {}
+        </script>
+    }
+    (live:0.5s)[
+        (if:$bae_bowl_state is "won" or $bae_bowl_state is "lost")[
+            (replace:?right_options)[(display:"bae bowling finish")]
+            (stop:)
+        ]
+    ]
+}
+
+
+:: bae bowling finish
+{
+    (if:$bae_bowl_state is "won")[(display:"bae bowling win")]
+    (if:$bae_bowl_state is "lost")[(display:"bae bowling lose")]
+}
+
+
+:: bae bowling win
+{
+    (set:$result to "pass")
+    (replace:?score)[($highlight:[(font-size:1.6)[<span class='shadow'>You (print:$blackjack_params's "good action").</span>]])]
+    (replace:?xp_display)[(display:"blackjack gain xp")]
+    (replace:?right_options)[
+        (link:"Next")[{
+            <script after>
+            try { window.GE && window.GE.baeBowl && window.GE.baeBowl.destroy && window.GE.baeBowl.destroy(); } catch (e) {}
+            </script>
+            (set:$result to "pass")
+            (cs:$blackjack_params's "result passage")
+            (replace:?right_options)[]
+        }]
+    ]
+}
+
+
+:: bae bowling lose
+{
+    (set:$result to "fail")
+    (replace:?score)[(font-size:1.6)[<span class='shadow'>You (print:$blackjack_params's "bad action").</span>]]
+    (replace:?xp_display)[(display:"blackjack gain xp")]
+    (replace:?right_options)[
+        (link:"Next")[{
+            <script after>
+            try { window.GE && window.GE.baeBowl && window.GE.baeBowl.destroy && window.GE.baeBowl.destroy(); } catch (e) {}
+            </script>
+            (set:$result to "fail")
+            (cs:$blackjack_params's "result passage")
+            (replace:?right_options)[]
+        }]
+        (if:$action_points > 0)[
+            (link:"Use Action Point")[
+                (set:$action_params to (dm:"cost",1,"result",$blackjack_params's "result passage","type","minigame"))
+                (display:"use action point")
+            ]
+        ]
+    ]
+}
+
+
+:: bae bowling clean vars
+{
+    (del:
+    "bae_bowl_state",
+    "bae_bowl_config",
+    "bae_bowl_strikes",
+    "bae_bowl_score"
+    )
+}

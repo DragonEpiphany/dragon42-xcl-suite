@@ -1,0 +1,300 @@
+:: xnyx counter info
+<!--
+Nyx's Tarot - the counter at Mutatio.
+
+One link injected into the potion shop's options through the potion_shop_options
+tag (Goth Pill and Scentsibility add their counters the same way). The counter is
+this mod's own screen rather than the generic registered store: boosters roll
+cards, the sealed-deck list wants the pack sections and the thumbnails, and the
+registry arrays are save state. Money goes through base (money:) / (pay_money:).
+
+Screens: xnyx counter (tiers, links) -> xnyx open booster (the pulls) /
+xnyx sealed decks (pack-sectioned list) -> xnyx buy deck / xnyx sell
+(duplicates) / xnyx cards (the builder and collection, shared with the night).
+
+Reached with (cs:) from "Potion Shop options", so each screen refreshes the
+sidebar first and renders straight into ?screen (never (screen:) from a (cs:)
+target).
+-->
+
+:: xnyx counter option [potion_shop_options]
+{
+  (display:"xnyx ensure")
+  (show_tooltip:[{
+    (link:"Nyx's Tarot Counter")[
+      (cs:"xnyx counter")
+    ]
+  }],[{
+    A velvet tray of foil-wrapped booster packs beside the till, sealed decks stacked behind them, and a glass case of cards that catch the light wrong.
+  }])
+}
+
+:: xnyx counter
+{
+  (display:"xnyx ensure")
+  (display:"location and time")
+  (pic:"places/mall/potion shop/shopkeeper_wide.jpg")
+  (set:_xnyx_first to not ($global_events contains "xnyx counter seen"))
+  (if:_xnyx_first)[
+    (set:$global_events to it + (a:"xnyx counter seen"))
+    Nyx slides the velvet tray across the counter without being asked. "Tarot, darling. The real kind, not the sort that promises you a tall stranger." She fans a booster pack between two fingers; the foil throws light up her wrist. "The cards come in packs. Collect all twenty-two, in whatever mix of decks you like, and you've a deck of your own. Draw one card from it before you sleep, and the card decides how tomorrow finds you. Sharper, prettier, stronger, or the opposite. One card, one day, pet." Her smile does not reach her eyes, which is how you know she means it.
+  ](else:)[
+    (twirl:
+      "Nyx nudges the velvet tray an inch toward you and goes back to her ledger. \"One card a night. Try not to argue with it.\"",
+      "\"Packs are on the tray,\" Nyx says, not looking up. \"You know how they work by now.\"",
+      "Nyx taps the glass case with one black nail. \"The shining ones come out of the packs. I don't choose which, pet. Neither do you.\"",
+      "Nyx runs a nail along the row of packs without looking at them. \"Every one of them is somebody's tomorrow, darling.\"",
+      "\"Choose,\" Nyx says, and the way she says it, you are not sure she means the packs.")
+  ]
+  (nl:1)
+  <div class='xnyx-deck-note'>You hold (print:(xnyx_total_owned:)) different cards(if:(xnyx_complete_themes:)'s length > 0)[, (print:(xnyx_complete_themes:)'s length) complete (print:(cond:(xnyx_complete_themes:)'s length is 1,"deck","decks"))](if:(xnyx_deck_filled:) is 22)[, and your own deck is complete](else:)[, and your own deck has (print:(xnyx_deck_filled:)) of 22 slots filled].</div>
+  (nl:1)
+  <div class='options'>
+    (for: each _xnyx_tier, ...(xnyx_tiers:))[
+      (set:_xnyx_price to (xnyx_tier:_xnyx_tier,"price"))
+      <div class='xnyx-tier-row'>
+        <div class='xnyx-tier-icon'>(print:(cond:_xnyx_tier is "bronze","🥉",_xnyx_tier is "silver","🥈","🥇"))</div>
+        <div>
+          <div class='xnyx-deck-name'>(print:(xnyx_tier:_xnyx_tier,"label"))</div>
+          <div class='xnyx-deck-note'>(print:(xnyx_tier:_xnyx_tier,"blurb")) (print:(xnyx_tier:_xnyx_tier,"cards")) cards, (print:(xnyx_tier:_xnyx_tier,"holo"))% holographic each.</div>
+          (link:"Buy for " + (currency:_xnyx_price))[
+            (set:$xnyx_buy to _xnyx_tier)
+            (cs:"xnyx open booster")
+          ]
+        </div>
+      </div>
+    ]
+    <div class='xnyx-tier-row'>
+      <div class='xnyx-tier-icon'>🃏</div>
+      <div>
+        <div class='xnyx-deck-name'>Sealed decks</div>
+        <div class='xnyx-deck-note'>All twenty-two cards of one deck, standard print, for (print:(currency:(xnyx_deck_price:))). For those who would rather pay than wait.</div>
+        (link:"Look at the sealed decks")[(cs:"xnyx sealed decks")]
+      </div>
+    </div>
+    (nl:1)
+    (if:(xnyx_duplicates:)'s length > 0)[
+      (link:"Sell duplicates")[(cs:"xnyx sell")]
+    ]
+    (link:"Your cards")[
+      (set:$xnyx_cards_back to "xnyx counter")
+      (cs:"xnyx cards")
+    ]
+    (link:"Back")[(cs:"Potion Shop options")]
+  </div>
+}
+
+:: xnyx open booster
+{
+  (display:"location and time")
+  (set:_xnyx_tier to $xnyx_buy)
+  (set:_xnyx_price to (xnyx_tier:_xnyx_tier,"price"))
+  (set:_xnyx_label to (xnyx_tier:_xnyx_tier,"label"))
+  (if:_xnyx_label is "")[
+    (pic:"places/mall/potion shop/shopkeeper_wide.jpg")
+    Nyx raises one eyebrow. "There's no such pack, pet."
+  ](else-if:(money:) < _xnyx_price)[
+    (pic:"places/mall/potion shop/shopkeeper_wide.jpg")
+    (twirl:
+      "Nyx looks at the money in your hand, then at you. \"The cards are not a charity, little moth.\"",
+      "\"Come back when your purse matches your curiosity,\" Nyx says, and slides the tray out of reach.")
+  ](else:)[
+    (pay_money:_xnyx_price)
+    (set:$se to "kaching")
+    (display:"play sound")
+    (display:"refresh stats")
+    (set:$xnyx_pulls to (xnyx_open_booster:_xnyx_tier))
+    (set:$xnyx_stats's "packs" to (safeget:$xnyx_stats,"packs","number",0) + 1)
+    (achievement:"xnyx_first_pull")
+    (play:"sound","open pack")
+    (set:_xnyx_holos to (find:_p where (split:"|",_p)'s 3rd is "1", ...$xnyx_pulls))
+    (if:_xnyx_holos's length > 0)[
+      (set:$xnyx_stats's "holos" to (safeget:$xnyx_stats,"holos","number",0) + _xnyx_holos's length)
+      (achievement:"xnyx_first_holo")
+    ]
+    (display:"xnyx check sets")
+    Nyx slides the pack across the velvet toward you. "Yours to open."
+    (print:(xnyx_booster_html:_xnyx_tier,$xnyx_pulls))
+    <div class='xnyx-after' style='display:none'>
+    (if:_xnyx_holos's length > 0)[
+      (twirl:
+        "One of them throws a rainbow across the counter as it lands. Nyx does not comment, which is its own comment.",
+        "\"That one,\" Nyx says, tilting a card so the light runs across it, \"is the reason people keep buying packs.\"",
+        "Something in the spread catches the light wrong. Nyx slides it toward you with one nail. \"Holographic, darling. Don't bend it.\"")
+    ](else:)[
+      (twirl:
+        "Standard prints, every one. \"The shining ones are in there somewhere,\" Nyx says. \"Just not in that one.\"",
+        "Nyx glances over the spread and back to her ledger. \"Nothing shiny. Next time, perhaps.\"",
+        "\"Honest cards,\" Nyx says. \"They'll do what they say. Nothing in this pack sparkles.\"")
+    ]
+    </div>
+  ]
+  (nl:2)
+  <div class='options'>
+    (unless:_xnyx_label is "" or (money:) < _xnyx_price)[(link:"Another " + (lowerfirst:_xnyx_label))[(cs:"xnyx open booster")]]
+    (link:"Back to the counter")[(cs:"xnyx counter")]
+    (link:"Your cards")[
+      (set:$xnyx_cards_back to "xnyx counter")
+      (cs:"xnyx cards")
+    ]
+  </div>
+}
+
+:: xnyx sealed decks
+{
+  (display:"location and time")
+  (pic:"places/mall/potion shop/shopkeeper_wide.jpg")
+  (twirl:
+    "The sealed decks are stacked behind the tray, each band a different colour. \"Twenty-two cards, one look, no surprises,\" Nyx says.",
+    "\"A whole deck at once,\" Nyx says, laying a hand on the stack. \"For people who don't like to wait. I don't judge. Much.\"")
+  (nl:2)
+  <div class='options'>
+    (for: each _xnyx_pack, ...(xnyx_packs:))[
+      <div class='xnyx-pack-head'><span class='xnyx-pack-name'>(print:(xnyx_pack:_xnyx_pack,"label"))</span> <span class='xnyx-pack-line'>(print:(xnyx_pack:_xnyx_pack,"line"))</span></div>
+      (for: each _xnyx_slug, ...(xnyx_pack_decks:_xnyx_pack))[
+        (set:_xnyx_have to (xnyx_theme_count:_xnyx_slug))
+        <div class='xnyx-deck-row'>
+          (print:(xnyx_back_img:_xnyx_slug))
+          <div>
+            <div class='xnyx-deck-name'>(print:(xnyx_deck:_xnyx_slug,"label")) deck(if:_xnyx_have is 22)[<span class='xnyx-owned'>complete</span>](else-if:_xnyx_have > 0)[<span class='xnyx-owned'>(print:_xnyx_have) of 22</span>]</div>
+            <div class='xnyx-deck-note'>(print:(xnyx_deck:_xnyx_slug,"blurb"))</div>
+            (unless:_xnyx_have is 22)[
+              (link:"Buy for " + (currency:(xnyx_deck_price:)))[
+                (set:$xnyx_buy to _xnyx_slug)
+                (cs:"xnyx buy deck")
+              ]
+            ]
+          </div>
+        </div>
+      ]
+    ]
+    (link:"Back to the counter")[(cs:"xnyx counter")]
+  </div>
+}
+
+:: xnyx buy deck
+{
+  (display:"location and time")
+  (set:_xnyx_slug to $xnyx_buy)
+  (set:_xnyx_price to (xnyx_deck_price:))
+  (set:_xnyx_label to (xnyx_deck:_xnyx_slug,"label"))
+  (if:_xnyx_label is "" or (xnyx_theme_complete:_xnyx_slug))[
+    (pic:"places/mall/potion shop/shopkeeper_wide.jpg")
+    Nyx raises one eyebrow. "You already have every card of that one, darling."
+  ](else-if:(money:) < _xnyx_price)[
+    (pic:"places/mall/potion shop/shopkeeper_wide.jpg")
+    (twirl:
+      "Nyx looks at the money in your hand, then at you. \"The cards are not a charity, little moth.\"",
+      "\"Come back when your purse matches your curiosity,\" Nyx says, and slides the stack out of reach.")
+  ](else:)[
+    (pay_money:_xnyx_price)
+    (set:$se to "kaching")
+    (display:"play sound")
+    (display:"refresh stats")
+    (xnyx_add_theme:_xnyx_slug)
+    (display:"xnyx check sets")
+    <div class='xnyx-center'>(print:(xnyx_stage:_xnyx_slug,"back",false,false,"back"))</div>
+    Nyx breaks the seal with a thumbnail and hands you the (print:_xnyx_label) deck, a folded slip tucked under the band. "Every card has its reading on the slip, in my hand. Read the card, then read the slip, then go to sleep. Don't draw twice, pet; the second card is always a lie."
+    (nl:1)
+    (twirl:
+      "The cards are heavier than they look.",
+      "The back of the deck is warm, as if it had been in someone's pocket.",
+      "You can feel the edges of the cards through the band, like teeth.")
+  ]
+  (nl:2)
+  <div class='options'>
+    (link:"Back to the sealed decks")[(cs:"xnyx sealed decks")]
+    (link:"Back to the counter")[(cs:"xnyx counter")]
+  </div>
+}
+
+:: xnyx sell
+{
+  (display:"location and time")
+  (pic:"places/mall/potion shop/shopkeeper_wide.jpg")
+  (set:_xnyx_dupes to (xnyx_duplicates:))
+  (set:_xnyx_std to (currency:(xnyx_sell_price:false)))
+  (set:_xnyx_shiny to (currency:(xnyx_sell_price:true)))
+  (if:_xnyx_dupes's length is 0)[
+    Nyx glances at your hands. "Nothing doubled. Nothing to buy."
+  ](else:)[
+    (twirl:
+      "\"Doubles,\" Nyx says, laying a hand flat on the counter. \"" + _xnyx_std + " for a standard print, " + _xnyx_shiny + " for one that shines. I never take your last copy.\"",
+      "Nyx opens the ledger to a fresh page. \"Standard prints " + _xnyx_std + ", holographic " + _xnyx_shiny + ". The last copy of anything stays with you; I'm not a pawnbroker, darling.\"")
+    (nl:2)
+    <div class='options'>
+      (for: each _xnyx_d, ..._xnyx_dupes)[
+        (set:_xnyx_parts to (split:"|",_xnyx_d))
+        <div class='xnyx-deck-row'>
+          <div>(print:(xnyx_thumb:_xnyx_parts's 1st,(num:_xnyx_parts's 2nd)))</div>
+          <div>
+            <div class='xnyx-deck-name'>(print:(xnyx_card:(num:_xnyx_parts's 2nd),"name")), (print:(xnyx_deck:_xnyx_parts's 1st,"label"))(if:_xnyx_parts's 3rd is "1")[, holographic]</div>
+            <div class='xnyx-deck-note'>You hold (print:_xnyx_parts's 4th).</div>
+            (link:"Sell one for " + (currency:(xnyx_sell_price:_xnyx_parts's 3rd is "1")))[
+              (set:$xnyx_sell to _xnyx_d)
+              (display:"xnyx sell one")
+              (cs:"xnyx sell")
+            ]
+          </div>
+        </div>
+      ]
+      (link:"Sell every duplicate")[
+        (set:_xnyx_result to (xnyx_sell_all:))
+        (if:_xnyx_result's 1st > 0)[(gain_money:_xnyx_result's 1st)(set:$se to "kaching")(display:"play sound")(display:"refresh stats")]
+        (cs:"xnyx sell")
+      ]
+    </div>
+  ]
+  (nl:1)
+  <div class='options'>
+    (link:"Back to the counter")[(cs:"xnyx counter")]
+  </div>
+}
+
+:: xnyx sell one
+<!-- $xnyx_sell holds "deck|nn|holo|count". Prints nothing. -->
+{
+  (set:_xnyx_p to (split:"|",$xnyx_sell))
+  (set:_xnyx_paid to (xnyx_sell_one:_xnyx_p's 1st,(num:_xnyx_p's 2nd),_xnyx_p's 3rd is "1"))
+  (if:_xnyx_paid > 0)[
+    (gain_money:_xnyx_paid)
+    (set:$se to "kaching")
+    (display:"play sound")
+    (display:"refresh stats")
+  ]
+}
+
+:: xnyx check sets
+<!-- After cards arrive: The Full Set for a complete theme, Nyx's Whole Tray for every theme on sale. Prints nothing. -->
+{
+  (if:(xnyx_complete_themes:)'s length > 0)[(achievement:"xnyx_full_set")]
+  (if:(xnyx_complete_themes:)'s length >= (xnyx_decks:"available")'s length and (xnyx_decks:"available")'s length > 0)[(achievement:"xnyx_whole_tray")]
+}
+
+:: xnyx cards
+<!-- "Your cards": the deck builder and the collection, rendered by xnyx-collection.js. Reached from the counter and the night screen; $xnyx_cards_back says which. -->
+{
+  (if:$xnyx_cards_back is "night screen")[
+    (replace:?right_options)[]
+  ](else:)[
+    (display:"location and time")
+  ]
+  <div class='options shadow'>Your cards</div>
+  (print:(xnyx_builder:))
+  (nl:1)
+  <div class='options'>
+    (link:"Done")[
+      (display:"xnyx check deck")
+      (cs:$xnyx_cards_back)
+    ]
+  </div>
+}
+
+:: xnyx check deck
+<!-- Leaving the builder: Your Own Deck when all 22 slots are filled, Every Card Shines when they all shine. Prints nothing. -->
+{
+  (if:(xnyx_deck_filled:) is 22)[
+    (achievement:"xnyx_own_deck")
+    (if:(xnyx_deck_all_holo:))[(achievement:"xnyx_every_card_shines")]
+  ]
+}

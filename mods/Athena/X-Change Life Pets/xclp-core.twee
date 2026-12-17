@@ -1,0 +1,407 @@
+<!--
+  X-Change Life Pets - core state, migration, settings, the New Game reset,
+  and the sidebar badge.
+
+  Namespace: $xclp_* variables, ":: xclp *" passages, "xclp-*.twee" files, and
+  "_xclp_*" for every temp. The temp prefix is not optional: (display:) shares the
+  caller's temp namespace, and every installed mod's [mod_status] passage runs on
+  every screen refresh into that same namespace.
+
+  Art and audio ship in the companion mod X-Change Life Pets-Media, declared in
+  requiredMods. Nothing in this repository is allowed to carry a media file.
+
+  The design, the grounded hook table and the locked decisions live in the vault at
+  mods/obsidian/xcl/X-Change Life Pets scope.md. Read that before changing mechanics.
+-->
+
+:: xclp init [initialize init_new]
+{
+  <!-- The tagged entry point. [initialize] is new-game only and [init_new] fires only
+       from the save-screen load path, so a player who refreshes the page and
+       auto-resumes runs neither. Every entry point in this mod therefore calls
+       "xclp ensure" itself rather than trusting this tag. -->
+  (display:"xclp ensure")
+}
+
+
+:: xclp ensure
+{
+  <!-- Idempotent and cheap. Safe to call from any entry point on every refresh. -->
+
+  <!-- Whole-datamap guard, on TYPE rather than on definedness.
+
+       `is not defined` is wrong here and shipped as a real bug: the New Game reset in
+       this same file sets $xclp_state to 0, which makes the variable DEFINED, so the
+       guard never fired, the datamap was never built, and all twelve backfills below
+       threw against the number 0. Measured live: 88 error boxes on the day-one planner.
+       A definedness guard cannot heal a wrong TYPE, only a missing variable, which is
+       the same shape as a backfill being unable to heal a wrong value.
+
+       A type guard covers every case at once: never written (reads as the number 0),
+       reset to 0, or corrupted to something else entirely. -->
+  (if:$xclp_state is not a datamap)[
+    (set:$xclp_state to (dm:
+      "pets",(a:),
+      "next id",1,
+      "adopted",0,
+      "seized",(a:),
+      "fines paid",0,
+      "shelter seen",false,
+      "auto fed",false,
+      "notice","",
+      "roster",(a:),
+      "roster day",-1,
+      "roster stamp","",
+      "freeze until",0,
+      "walks",0,
+      "streak",0,
+      "machine short",0
+    ))
+  ]
+
+  <!-- Field-level backfills. A whole-map guard is skipped on any save that already has
+       the map, so a key added in a version bump reaches nobody without a line here. -->
+  (unless:(datanames:$xclp_state) contains "pets")[(set:$xclp_state's "pets" to (a:))]
+  (unless:(datanames:$xclp_state) contains "next id")[(set:$xclp_state's "next id" to 1)]
+  (unless:(datanames:$xclp_state) contains "adopted")[(set:$xclp_state's "adopted" to 0)]
+  (unless:(datanames:$xclp_state) contains "seized")[(set:$xclp_state's "seized" to (a:))]
+  (unless:(datanames:$xclp_state) contains "fines paid")[(set:$xclp_state's "fines paid" to 0)]
+  (unless:(datanames:$xclp_state) contains "shelter seen")[(set:$xclp_state's "shelter seen" to false)]
+  (unless:(datanames:$xclp_state) contains "auto fed")[(set:$xclp_state's "auto fed" to false)]
+  (unless:(datanames:$xclp_state) contains "notice")[(set:$xclp_state's "notice" to "")]
+  (unless:(datanames:$xclp_state) contains "roster")[(set:$xclp_state's "roster" to (a:))]
+  (unless:(datanames:$xclp_state) contains "roster day")[(set:$xclp_state's "roster day" to -1)]
+  (unless:(datanames:$xclp_state) contains "freeze until")[(set:$xclp_state's "freeze until" to 0)]
+  <!-- Deliberately seeded EMPTY rather than to the current stamp, so an existing save with
+       a roster built under an older data version rebuilds it on the next shelter visit. -->
+  (unless:(datanames:$xclp_state) contains "roster stamp")[(set:$xclp_state's "roster stamp" to "")]
+  (unless:(datanames:$xclp_state) contains "walks")[(set:$xclp_state's "walks" to 0)]
+  (unless:(datanames:$xclp_state) contains "streak")[(set:$xclp_state's "streak" to 0)]
+  (unless:(datanames:$xclp_state) contains "machine short")[(set:$xclp_state's "machine short" to 0)]
+  <!-- Not part of the saved schema: a per-walk flag that both park entry points set. -->
+  (unless:$xclp_park_night is true)[(set:$xclp_park_night to false)]
+  <!-- Not saved state: the gym hook parks one line here for its deferred append. -->
+  (unless:(datatype:$xclp_gym_line) is string)[(set:$xclp_gym_line to "")]
+
+  <!-- Per-record backfill. A key added to the PET record in a version bump is invisible
+       to the state-level guards above, because the datamap already exists and so does
+       every animal in it. Walk them. -->
+  (if:$xclp_state's "pets"'s length > 0)[
+    (for: each _xclp_i, ...(range:1,$xclp_state's "pets"'s length))[
+      (set:_xclp_rec0 to $xclp_state's "pets"'s (_xclp_i))
+      <!-- Which time slot the last feed went in. Empty means nothing today. This is what
+           makes a feed once per slot rather than twice into the same bowl. -->
+      (unless:(datanames:_xclp_rec0) contains "fed slot")[
+        (set:_xclp_rec0's "fed slot" to "")
+      ]
+      (unless:(datanames:_xclp_rec0) contains "autofeeder")[
+        (set:_xclp_rec0's "autofeeder" to false)
+      ]
+      (unless:(datanames:_xclp_rec0) contains "last fed")[
+        (set:_xclp_rec0's "last fed" to 0)
+        (set:$xclp_state's "pets"'s (_xclp_i) to _xclp_rec0)
+      ]
+    ]
+  ]
+
+  <!-- Supplies live in their own top-level datamap because the generic store's
+       default apply writes through (registry-inventory-add:) to a NAMED variable,
+       and it cannot reach a key nested inside $xclp_state. It counts feeds as well
+       as kit, so a key here is always a number. -->
+  (if:$xclp_kit is not a datamap)[(set:$xclp_kit to (dm:))]
+
+  <!-- Transient bridges. Not saved state in any meaningful sense, but an unset
+       global reads as the NUMBER 0, and a 0 falling through a (cond:) chain picks
+       the default arm silently rather than erroring. Seed them as strings. -->
+  (unless:$xclp_room is a string)[(set:$xclp_room to "dog")]
+  (unless:$xclp_view_rid is a string)[(set:$xclp_view_rid to "")]
+  (unless:$xclp_last_pet is a string)[(set:$xclp_last_pet to "")]
+  (unless:$xclp_rename_target is a string)[(set:$xclp_rename_target to "")]
+  (unless:$xclp_rename_return is a string)[(set:$xclp_rename_return to "xclp shelter")]
+  (unless:$xclp_surrender_target is a string)[(set:$xclp_surrender_target to "")]
+  (unless:$xclp_name_entry is a string)[(set:$xclp_name_entry to "")]
+  (unless:$xclp_care_when is a string)[(set:$xclp_care_when to "morning")]
+  (unless:$xclp_action is a string)[(set:$xclp_action to "feed")]
+  (unless:$xclp_action_id is a string)[(set:$xclp_action_id to "")]
+  (unless:$xclp_care_kind is a string)[(set:$xclp_care_kind to "feed")]
+  (unless:$xclp_walking is a string)[(set:$xclp_walking to "")]
+  (unless:$xclp_park_turns is a number)[(set:$xclp_park_turns to 0)]
+  (unless:$xclp_comfort_id is a string)[(set:$xclp_comfort_id to "")]
+  (unless:$xclp_gift_id is a string)[(set:$xclp_gift_id to "")]
+
+  (display:"xclp settings init")
+}
+
+
+:: xclp settings init
+{
+  <!-- Restore each toggle from its own storage key rather than hard-setting a default.
+       (_setting_button:) persists the choice under the variable name, but its restore
+       only fires while the variable is still 0, so an init that hard-sets a default
+       string silently defeats it and every setting reverts on load. -->
+  (unless:$xclp_enabled is a string)[
+    (set:$xclp_enabled to (get_storage:"local","xclp_enabled","X-Change Life Pets: Enabled"))
+  ]
+  (unless:$xclp_neglect is a string)[
+    (set:$xclp_neglect to (get_storage:"local","xclp_neglect","Pet Neglect Consequences: On"))
+  ]
+  (unless:$xclp_morning_notice is a string)[
+    (set:$xclp_morning_notice to (get_storage:"local","xclp_morning_notice","Morning Pet Notice: On"))
+  ]
+}
+
+
+:: xclp options [mod_options]
+{
+  <!-- The settings screen can be opened before any game has run its own initialize. -->
+  (display:"xclp settings init")
+
+  (css:"color: #d2a24c; font-weight: bold; padding: 2px;")[X-CHANGE LIFE PETS] Settings:(nl:1)
+
+  (_setting_button:
+    "$xclp_enabled",(a:
+      "X-Change Life Pets: Enabled",
+      "X-Change Life Pets: Disabled"
+    ), "Turns the whole mod off. The shelter and the park stop appearing and your animals stop asking for anything. Nothing is lost, so turn it back on and they are exactly where you left them, with the same bond, and no neglect is counted for the days it was off."
+  )
+  (nl:1)
+  (_setting_button:
+    "$xclp_neglect",(a:
+      "Pet Neglect Consequences: On",
+      "Pet Neglect Consequences: Off"
+    ), "Whether forgetting to feed an animal costs you anything. Off means the bond still rises when you look after them and simply never falls, and nobody is ever taken away."
+  )
+  (nl:1)
+  (_setting_button:
+    "$xclp_morning_notice",(a:
+      "Morning Pet Notice: On",
+      "Morning Pet Notice: Off"
+    ), "Whether the morning planner tells you how the animals did overnight, and whether anyone is waiting on you. Off if you would rather go and look for yourself."
+  )
+}
+
+
+<!--
+  ===================================================================
+  Shared helpers. Every one of these is pure logic and prints nothing,
+  so they are safe to call from a hook that runs with no current hook.
+  ===================================================================
+-->
+
+:: xclp active
+{
+  <!-- The one gate every entry point asks. It also reconciles, so no caller has to
+       remember to, and a save that auto-resumed still gets its backfills. -->
+  (display:"xclp ensure")
+  (set:_xclp_on to $xclp_enabled is "X-Change Life Pets: Enabled")
+}
+
+
+:: xclp has pets
+{
+  (display:"xclp active")
+  (set:_xclp_any to false)
+  (if:_xclp_on)[
+    (if:$xclp_state's "pets"'s length > 0)[(set:_xclp_any to true)]
+  ]
+}
+
+
+:: xclp walkable
+{
+  <!-- Dogs always. Cats only once the bond is high enough that a harness is not a fight.
+       Snakes, lizards and fish are never walked. -->
+  (display:"xclp has pets")
+  (set:_xclp_walkable to (a:))
+  (if:_xclp_any)[
+    (for: each _xclp_p, ...$xclp_state's "pets")[
+      (if:_xclp_p's "species" is "dog")[
+        (set:_xclp_walkable to it + (a:_xclp_p))
+      ](else-if:_xclp_p's "species" is "cat" and _xclp_p's "bond" >= 60)[
+        (set:_xclp_walkable to it + (a:_xclp_p))
+      ]
+    ]
+  ]
+}
+
+
+:: xclp safe name
+{
+  <!-- Caller sets _xclp_raw. Returns _xclp_safe, fit to be concatenated into markup
+       or handed to a macro as a label.
+
+       Pet names are PLAYER TYPED, and a leading underscore in rendered text is read
+       as a temp variable: a dog called Rex_the_Dog renders "There isn't a temp
+       variable named _the_Dog in this place" instead of a name. Escaping to the HTML
+       entity keeps the stored value intact and displays identically.
+
+       For plain prose with nothing concatenated onto it, (verbatim-print:) is the
+       better tool and this mod uses it there. This one exists for the cases
+       (verbatim-print:) cannot reach, which is every (link:) label. -->
+  (set:_xclp_safe to (str-replaced:"_","&#95;",_xclp_raw))
+}
+
+
+:: xclp pet index
+{
+  <!-- Caller sets _xclp_q_id. Returns _xclp_pet_idx, the 1-based position in the
+       "pets" array, or 0 for not found.
+
+       Position rather than the record itself, because datamaps are VALUE COPIES:
+       anything that changes a pet has to pull the record out, change it, and write
+       it back by index. Handing callers a copy would silently lose the write.
+
+       The length guard is load bearing. (range:1,0) counts DOWN and yields (a:1,0),
+       so an unguarded loop would read index 1 of an empty array and throw. -->
+  (display:"xclp ensure")
+  (set:_xclp_pet_idx to 0)
+  (if:$xclp_state's "pets"'s length > 0)[
+    (for: each _xclp_i, ...(range:1,$xclp_state's "pets"'s length))[
+      (if:($xclp_state's "pets"'s (_xclp_i))'s "id" is _xclp_q_id)[
+        (set:_xclp_pet_idx to _xclp_i)
+      ]
+    ]
+  ]
+}
+
+
+:: xclp tank index
+{
+  <!-- Caller sets _xclp_tank_type ("coldwater" or "tropical"). Returns
+       _xclp_tank_idx, the position of that tank in the "pets" array, or 0. -->
+  (display:"xclp ensure")
+  (set:_xclp_tank_idx to 0)
+  (if:$xclp_state's "pets"'s length > 0)[
+    (for: each _xclp_i, ...(range:1,$xclp_state's "pets"'s length))[
+      (set:_xclp_trec to $xclp_state's "pets"'s (_xclp_i))
+      (if:_xclp_trec's "species" is "fish")[
+        (if:_xclp_trec's "tank" is _xclp_tank_type)[
+          (set:_xclp_tank_idx to _xclp_i)
+        ]
+      ]
+    ]
+  ]
+}
+
+
+:: xclp pet remove
+{
+  <!-- Caller sets _xclp_q_id. Rebuilds the array without that record.
+       An ARRAY subtraction would also work here, but rebuilding is the same shape
+       as removing a datamap key, which is the case that has no operator at all,
+       so both removals in this mod read the same way. -->
+  (display:"xclp ensure")
+  (set:_xclp_keep to (a:))
+  (if:$xclp_state's "pets"'s length > 0)[
+    (for: each _xclp_p2, ...$xclp_state's "pets")[
+      (unless:_xclp_p2's "id" is _xclp_q_id)[
+        (set:_xclp_keep to it + (a:_xclp_p2))
+      ]
+    ]
+  ]
+  (set:$xclp_state's "pets" to _xclp_keep)
+}
+
+
+:: xclp status [mod_status]
+{
+  (display:"xclp has pets")
+  (if:_xclp_any)[
+    <!-- One badge for the whole household, not one per animal. The sidebar strip is
+         narrow and shared with every other installed mod's badge, so everything except
+         the emoji goes in the tooltip. -->
+    (set:_xclp_hungry to 0)
+    (set:_xclp_low to 0)
+    <!-- Declared before the loops that assign it: a temp CREATED inside a (for:) body
+         does not outlive the body, and this one is read by a (display:) in two separate
+         loops. -->
+    (set:_xclp_plan_rec to 0)
+    (set:_xclp_req to 0)
+    (set:_xclp_fed_now to 0)
+    (set:_xclp_due to false)
+    (for: each _xclp_p, ...$xclp_state's "pets")[
+      (set:_xclp_plan_rec to _xclp_p)
+      (display:"xclp feed plan")
+      (if:_xclp_fed_now < _xclp_req)[(set:_xclp_hungry to it + 1)]
+      (if:_xclp_p's "bond" < 25)[(set:_xclp_low to it + 1)]
+    ]
+    (set:_xclp_icon to (cond:
+      _xclp_low > 0,"💔",
+      _xclp_hungry > 0,"🐾",
+      "🦴"
+    ))
+    (print:" ")
+    (show_tooltip:[(print:_xclp_icon)],[
+      (for: each _xclp_p, ...$xclp_state's "pets")[
+        <!-- The name is player typed, so it goes through (verbatim-print:) rather
+             than (print:). "label" rather than "breed" because a fish tank's breed
+             is its water temperature, which is not a useful thing to read back. -->
+        (verbatim-print:_xclp_p's "name")(print:", ")(print:_xclp_p's "label")(print:". ")
+        (print:(cond:
+          _xclp_p's "bond" >= 80,"Devoted to you.",
+          _xclp_p's "bond" >= 60,"Happy with you.",
+          _xclp_p's "bond" >= 40,"Settled, more or less.",
+          _xclp_p's "bond" >= 25,"Wary of you.",
+          "Frightened of you, and it shows."
+        ))
+        (set:_xclp_plan_rec to _xclp_p)
+        (display:"xclp feed plan")
+        (print:(cond:
+          _xclp_req is 0," Not due to eat yet.",
+          _xclp_fed_now >= _xclp_req and _xclp_req >= 2," Fed twice today.",
+          _xclp_fed_now >= _xclp_req," Fed today.",
+          _xclp_fed_now is 1," Fed once today, and wants one more.",
+          " Not fed today."
+        ))
+        (nl:1)
+      ]
+    ])
+  ]
+}
+
+
+:: start new game from title [around]
+{
+  <!-- Base's "clear variables" clears BASE variables only, and it also runs nightly and
+       on save load, so it can never be a mod's reset hook. Without this, a player who
+       loads a save and then starts a New Game in the same session keeps the previous
+       character's animals, because the guarded init above sees a datamap and skips.
+
+       "start new game from title" runs exactly once per New Game click, covers both the
+       creator and the surprise-start routes, and never fires on load or nightly. It also
+       runs BEFORE the new character's init, so anything this mod wrote onto a base record
+       must be handed back here, while those records still exist. -->
+  (display:"xclp hand back npc writes")
+  (set:$xclp_state to 0)
+  (set:$xclp_kit to 0)
+  <!-- The transient bridges too. None of them are saved state, but a stale id
+       pointing into the previous character's household is exactly the sort of
+       thing that resolves to the wrong record rather than to nothing. -->
+  (set:$xclp_last_pet to "")
+  (set:$xclp_view_rid to "")
+  (set:$xclp_rename_target to "")
+  (set:$xclp_rename_return to "xclp shelter")
+  (set:$xclp_surrender_target to "")
+  (set:$xclp_name_entry to "")
+  (set:$xclp_room to "dog")
+  (set:$xclp_care_when to "morning")
+  (set:$xclp_action to "feed")
+  (set:$xclp_action_id to "")
+  (set:$xclp_care_kind to "feed")
+  (set:$xclp_walking to "")
+  (set:$xclp_park_turns to 0)
+  (set:$xclp_comfort_id to "")
+  (set:$xclp_gift_id to "")
+  (display:"xclp ensure")
+  (display:_around)
+}
+
+
+:: xclp hand back npc writes
+{
+  <!-- This mod deliberately adds no NPCs and stores no state on base NPC records: the
+       animals live entirely in $xclp_state. A mod-added NPC survives a New Game, and
+       anything written onto one is stranded permanently with no ledger left to undo it,
+       so the rule here is to have nothing to hand back. If that ever changes, the
+       revocation goes in this passage and nowhere else. -->
+}

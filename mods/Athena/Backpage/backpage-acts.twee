@@ -1,0 +1,248 @@
+:: backpage acts notes
+{
+<!-- Launches the two Phase-1 acts by cloning the base mechanics, then routes their end
+     to our shared payout (backpage award). Contracts:
+       • Blowjob → base `blowjob transactional initialize`; reroute via $blowjob's
+         "result passage"; satisfaction = $satisfaction (range -2..+3).
+       • Sex → base bedroom position mechanic; reroute via $minigame's "afterwards";
+         satisfaction = (get_npc_satisfaction:) (range 0..10).
+     Both set $reward to "none" to disable the base pay logic (we pay via the booking). -->
+}
+
+<!-- ═══════════════════════════════ BLOWJOB ═══════════════════════════════ -->
+
+:: backpage bj start
+{
+  <!-- Clear any relationship pointer a prior scene left behind (a rejected booty-call regular, or a
+       morning encounter with a named NPC like Alexia). The base post-coitus aftermath keys its
+       dominance/attraction screen off $npc_select and KEEPS it while it's still a valid relationship,
+       so without this the booked client's results would be credited to the wrong person. Resetting to
+       0 makes the aftermath fall back to this client ($npc). -->
+  (set:$npc_select to 0)
+  (set:$load to "normal")
+  (set:$reward to "none")
+  (set:$blowjob to (dm:
+    "result passage", "backpage bj payout",
+    "interrupt chance", 0,
+    "interrupt roll", (twist:1,100),
+    "interrupt passage", "backpage bj payout"
+  ))
+  <!-- Same story as the sex act: "interrupt chance" 0 above is a starting value the engine can raise
+       again. `blowjob transactional` gates the actual interrupt on $disable_caught too, so that is
+       what we park. Restored in `backpage award`. -->
+  (set:$bp_saved_disable_caught to (cond:$disable_caught is a string, $disable_caught, "Getting Caught Disabled: False"))
+  (set:$disable_caught to "Getting Caught Disabled: True")
+  <!-- The base scene logs what happened during it in $events and later branches on
+       `$events contains "..."`. Every base scene-entry passage opens by resetting it to an
+       empty array; `blowjob transactional initialize` does NOT, it assumes its caller did.
+       Enter it without that and $events is an unset global, which reads as the NUMBER 0, and
+       `contains` on a number throws mid-scene (seen on a maid-shift guest). Reset it here for
+       the same reason base does: a new scene starts with a clean event log. -->
+  (set:$events to (a:))
+  (cs:"blowjob transactional initialize")
+}
+
+:: backpage bj payout
+{
+  <!-- Reached from `blowjob transactional finish` via $blowjob's "result passage",
+       after the base finish bookkeeping (satisfaction is already stored). -->
+  (set:_bpv_sat to $satisfaction)   <!-- -2 .. +3 -->
+  (set:$backpage_stars to (cond: _bpv_sat <= -1, 1, _bpv_sat is 0, 2, _bpv_sat is 1, 3, _bpv_sat is 2, 4, 5))
+  (display:"backpage award")
+  <!-- X-Fans: film the take if the player is set up for it. After the award so $backpage_stars is final. -->
+  (set:$bp_xfans_type to "Blowjob")(display:"backpage xfans capture")
+  <!-- Route the tail: street gig settles here; a maid-shift guest gig returns to the floor; anything
+       else heads home. BOTH flags captured first: `backpage night settle` clears $bp_street_gig
+       mid-passage, so re-reading the global in the later branches leaked a stray "Head home" link
+       onto street settles. -->
+  (display:"backpage redress")
+  (set:_bpv_wasmaid to $bp_maid_gig)
+  (set:_bpv_wasstreet to $bp_street_gig is true)
+  (if:_bpv_wasstreet)[(display:"backpage night settle")]
+  (if:not _bpv_wasstreet and _bpv_wasmaid is true)[(set:$bp_maid_gig to false)<div class='options'>(link:"Back to the rooms 🧹")[(cs:"backpage maid resolve")]</div>]
+  (if:not _bpv_wasstreet and _bpv_wasmaid is false)[<div class='options'>(link:"Head home")[(cs:"advance time")]</div>]
+}
+
+<!-- ═════════════════════════════════ SEX ═════════════════════════════════ -->
+
+:: backpage sex start
+{
+  <!-- Clear a stale relationship pointer from an earlier scene (a rejected booty-call regular, or a
+       morning Alexia encounter) so the post-coitus dominance/attraction screen credits THIS client,
+       not whoever $npc_select last pointed at. The base aftermath keeps $npc_select while it's still a
+       valid relationship; resetting to 0 makes it fall back to this client ($npc). GFE routes here too. -->
+  (set:$npc_select to 0)
+  <!-- Mirrors the base `invite guy sex room`: the bedroom scene renders into the
+       <image|/<text|/<options| screen scaffold, and the menu is `sex transactional
+       option links` (the base foreplay/sex menu). `sex bedroom initialize` does all the
+       meter/scene setup itself; we just override its "afterwards" to our payout and turn
+       off the getting-caught chance (this is a hotel, not the family home). -->
+  <!-- Coming from a GFE date, the right column holds our date rightbar (client portrait +
+       chemistry meter). Reset it to the standard day/location display before the bedroom loop. -->
+  (display:"location and time")
+  (display:"npc screen update")
+  [(vid:"places/home/bedroom/bedroom 1.mp4")]<image|
+
+  [{
+    <!-- Same as `backpage bj start`: the base sex scene branches on `$events contains "..."`
+         but never initialises $events, so entering it cold leaves an unset global (the number 0)
+         and `contains` throws mid-scene. Reset it the way base scene-entry passages do. -->
+    (set:$events to (a:))
+    (display:"sex bedroom location initialize")
+    (display:"sex bedroom initialize")
+    <!-- This is a client's place / hotel room, NOT the family home. Re-label the location: X-Fans gates
+         its bedroom scene-recording AND the Alexia/stepdad walk-in on $current_location being exactly
+         "Your Bedroom", so this stops a booking being mistaken for a night at home. -->
+    (set:$current_location to "His Bedroom")(if:$location_params is a datamap)[(set:$location_params's "name" to "His Bedroom")]
+    (set:$minigame's "afterwards" to "backpage sex payout")
+    (set:$room to "bedroom")
+    <!-- GFE handoff: a great date means he's already warmed up when you get to his place —
+         seed his STARTING satisfaction from the date's chemistry (chem 80 → starts at 8, vs
+         the base 5). A cold date starts him low and makes the tip much harder to earn. -->
+    (if:$backpage_active is a datamap)[(if:(datanames:$backpage_active) contains "act")[(if:$backpage_active's "act" is "gfe")[
+      (if:$backpage_gfe_chem is a number)[(set_npc_satisfaction: (max:0, (min:10, (round:$backpage_gfe_chem / 10))))]
+    ]]]
+    (set:$reward to "none")
+    (if:$scene is a datamap)[(set:$scene's "interrupt chance" to 0)]
+    (set:$caught_chance to 0)
+    <!-- Zeroing those two ONCE does not hold. The sex engine re-raises both as the scene runs
+         (`interrupt chance increase` and `noise caught bump`), so a booking at his place could still
+         get walked in on partway through. The lever that actually sticks is $disable_caught, which
+         both of those honour, and which `sex transactional` re-checks every pass. Park it on for the
+         scene; `backpage award` restores whatever the player had. -->
+    (set:$bp_saved_disable_caught to (cond:$disable_caught is a string, $disable_caught, "Getting Caught Disabled: False"))
+    (set:$disable_caught to "Getting Caught Disabled: True")
+    <!-- Booked venue — there's no one to hide from, so drop the "We need to be quiet" option.
+         The base menu hides it when "request quieter" is already in the scene's events. -->
+    (if:$scene is a datamap)[
+      (unless:(datanames:$scene) contains "events")[(set:$scene's "events" to (a:))]
+      (set:$scene's "events" to $scene's "events" + (a:"request quieter"))
+    ]
+    (display:"display outfit")
+  }]<text|
+
+  ($passage_tags:"interrupt_chance")
+
+  [
+    <div class='options'>
+      (display:"sex transactional option links")
+    </div>
+  ]<options|
+}
+
+:: backpage sex payout
+{
+  <!-- Reached via $minigame's "afterwards" at the end of the bedroom loop. Read
+       satisfaction, pay out, then hand off to the base terminal `sex transactional finish`,
+       which removes the meters, refreshes the portrait, and returns home. -->
+  (set:_bpv_sat to (get_npc_satisfaction:))   <!-- 0 .. 10 -->
+  (set:$backpage_stars to (max:1, (ceil:_bpv_sat / 2)))
+  <!-- GFE needs no star fix-up here: the date's chemistry already seeded his starting
+       satisfaction in `backpage sex start`, so a great date shows up organically as a higher
+       final satisfaction (and tip). The signature-moment cash bonus is applied in `backpage award`. -->
+  (display:"backpage award")
+  <!-- X-Fans: film the take if the player is set up for it. Covers a booked meetup and a street gig
+       alike, because both resolve through here. -->
+  (set:$bp_xfans_type to "Sex with a guy")(display:"backpage xfans capture")
+  <!-- Route the tail: street/gloryhole settles; a maid-shift guest gig tears the scene down and drops
+       back onto the floor; anything else is the normal head-off. Captured before clearing the flag. -->
+  (display:"backpage redress")
+  <!-- BOTH flags captured before branching: settle clears $bp_street_gig mid-passage, so re-reading
+       the global below leaked the booked-path "Get dressed" link onto street settles. -->
+  (set:_bpv_wasmaid to $bp_maid_gig)
+  (set:_bpv_wasstreet to $bp_street_gig is true)
+  (if:_bpv_wasstreet)[
+    <!-- Street walk-in: tear the base sex scene down ourselves (as `sex transactional finish` would)
+         then loop back to the hub instead of heading home. -->
+    (remove_meters:"your","pleasure","stamina","control","lubrication")
+    (remove_meters:"npc")
+    (set:$character's "status" to ($core_female_status:))(display:"refresh portrait")
+    (display:"backpage night settle")
+  ]
+  (if:not _bpv_wasstreet and _bpv_wasmaid is true)[
+    (remove_meters:"your","pleasure","stamina","control","lubrication")
+    (remove_meters:"npc")
+    (set:$character's "status" to ($core_female_status:))(display:"refresh portrait")
+    (set:$bp_maid_gig to false)
+    <div class='options'>(link:"Back to the rooms 🧹")[(cs:"backpage maid resolve")]</div>
+  ]
+  (if:not _bpv_wasstreet and _bpv_wasmaid is false)[<div class='options'>(link:"Get dressed and head off 💸")[(cs:"sex transactional finish")]</div>]
+}
+
+<!-- ═══════════════════════════ SHARED REDRESS ═══════════════════════════
+     The base restores the pre-strip outfit in `sex transactional end links` (propositions), but the
+     bedroom terminal `sex transactional finish` that our booked acts exit through never does, and our
+     street/maid teardowns are manual, so a client act could send the player back onto the strip naked.
+     Mirror the base restore: put the saved $sex_outfit back on, or fall back to mens clothes exactly
+     like the base fallback. Safe to call from any tail; it only acts when the scene left us nude. -->
+:: backpage redress
+{
+  (if:(checkdm:$outfit,"tags","contains","nude"))[
+    (set:_bpv_restorable to false)
+    (if:$sex_outfit is a string)[(unless:$sex_outfit is any of (a:"none","torn","cum-stained"))[(if:(outfit-id-exists:$sex_outfit))[(set:_bpv_restorable to true)]]]
+    (if:_bpv_restorable)[
+      (set:$outside_outfit to $sex_outfit)(display:"load specific outfit")
+    ](else:)[
+      (display:"apply mens clothes")
+    ]
+    (display:"refresh portrait")
+  ]
+}
+
+
+<!-- ═══════════════════════════ SHARED PAYOUT ═══════════════════════════ -->
+
+:: backpage award
+{
+  <!-- Every act ends here (both payouts and the condom path), so this is the one place that has to
+       hand $disable_caught back. Guarded on the saved value being a string so it is armed-once: an
+       act that never parked it (or a second pass through here) leaves the player's setting alone. -->
+  (if:$bp_saved_disable_caught is a string)[
+    (set:$disable_caught to $bp_saved_disable_caught)
+    (set:$bp_saved_disable_caught to false)
+  ]
+  <!-- Fee (your set rate) + tip scaled by satisfaction, escort skill, client generosity.
+       Reads $backpage_active (the booking) + $backpage_stars (1..5). -->
+  (set:_bk to $backpage_active)
+  (set:_stars to (max:1, (min:5, $backpage_stars)))
+  (set:_fee to (cond: _bk is not "" and (datanames:_bk) contains "fee", _bk's "fee", 0))
+  (set:_gen to (cond: _bk is not "" and (datanames:_bk) contains "generosity", _bk's "generosity", 1))
+  (set:_tiprate to (cond: _stars >= 5, 0.6, _stars is 4, 0.35, _stars is 3, 0.15, _stars is 2, 0.05, 0))
+  (set:_escortlvl to (cond: (backpage_has_escort:), (get_escort:), 1))
+  (set:_escortbonus to 1 + _escortlvl / 20)
+  (set:_tip to (round: _fee * _tiprate * _gen * _escortbonus))
+  <!-- Signature-moment payoff (GFE only): a gift he insisted on buying, or an extra cash tip,
+       banked during the date. Zero for non-GFE acts and dates with no signature win. -->
+  (set:_bonus to (cond: $backpage_gfe_bonus is a number, (max:0, $backpage_gfe_bonus), 0))
+  (set:_total to _fee + _tip + _bonus)
+  ($gain_money: _total)
+  (set:$backpage_gfe_bonus to 0)
+
+  <!-- Progress + reputation -->
+  (if:$backpage is a datamap)[
+    (set:$backpage's "gigs_done" to it + 1)
+    (set:$backpage's "earnings_total" to it + _total)
+    (set:$backpage's "rating" to (cond: $backpage's "gigs_done" <= 1, _stars, ($backpage's "rating" * 4 + _stars) / 5))
+    (set:$backpage's "rep" to (max:0, (min:100, $backpage's "rep" + (_stars * 2 - 4))))
+    (set:$backpage's "active" to "")
+  ]
+
+  <!-- Escort skill XP (base 0.25 path; handles level-up + shows the XP widget) -->
+  (if:(backpage_has_escort:))[(gainxp:"escort", _stars * 6)]
+
+  <div class='bp-card bp-card--req'>
+    <span class='bp-card-h'>💵 Paid</span>
+    <span>Fee (currency:_fee)(if:_tip > 0)[ &nbsp;+&nbsp; tip (currency:_tip)](if:_bonus > 0)[ &nbsp;+&nbsp; 💝 bonus (currency:_bonus)] &nbsp;=&nbsp; <b>(currency:_total)</b></span>
+    <span class='bp-card-x'>
+      (str-repeated:_stars,"★")(str-repeated:(max:0, 5 - _stars),"☆") satisfaction(if:(backpage_has_escort:))[ &nbsp;·&nbsp; escort XP +(print:_stars * 6)]
+    </span>
+  </div>
+  (if:$backpage_gfe_regular_won is true)[
+    <div class='bp-card bp-card--req'>
+      <span class='bp-card-h'>💌 A regular</span>
+      <span>He asked to see you again. He'll be back on Backpage looking for you.</span>
+    </div>
+    (set:$backpage_gfe_regular_won to false)
+  ]
+  (set:$backpage_active to "")
+}

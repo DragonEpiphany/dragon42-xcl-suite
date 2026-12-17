@@ -1,0 +1,228 @@
+<!--
+  X-Change Life Pets - things that happen in Greenbank Park.
+
+  Registered through [register_location_encounters] with "parent","xclp_park", so the
+  mod's own events go through the same door it opened for everyone else.
+
+  > An encounter passage is dispatched with (cs:), NOT displayed inline. That replaces the
+  > whole centre screen, so `?text` and `?image` are gone by the time the passage runs and a
+  > (replace:?text) paints into nothing: the centre goes blank and the walk is over with no
+  > error at all. Measured in play. Each encounter below therefore rebuilds BOTH hooks the
+  > way "xclp park" does, so the base refresh loop keeps working afterwards.
+  >
+  > The roll is NOT a chance. "registered location encounter roll" builds a weighted pool
+  > of every eligible encounter and then always picks one, so a park with four registered
+  > events would force an event on every single loiter until each hit its daily cooldown.
+  > The intended gate is the "visible passage", which can set $registry_visible to false.
+  > Every encounter below therefore rolls its own chance there, and the base random
+  > pipeline gets the rest of the turns.
+-->
+
+:: xclp park encounters [register_location_encounters]
+{
+  (set:$registered_location_encounters to it + (a:
+    (dm:
+      "id","xclp_park_owner",
+      "parent","xclp_park",
+      "trigger","refresh",
+      "passage","xclp park event owner",
+      "visible passage","xclp park event chance",
+      "weight",3,
+      "cooldown","daily"
+    ),
+    (dm:
+      "id","xclp_park_fouling",
+      "parent","xclp_park",
+      "trigger","refresh",
+      "passage","xclp park event fouling",
+      "visible passage","xclp park event chance dog",
+      "weight",2,
+      "cooldown","daily"
+    ),
+    (dm:
+      "id","xclp_park_tree",
+      "parent","xclp_park",
+      "trigger","refresh",
+      "passage","xclp park event tree",
+      "visible passage","xclp park event chance cat",
+      "weight",2,
+      "cooldown","daily"
+    )
+  ))
+}
+
+
+:: xclp park event chance
+{
+  <!-- One turn in four. Anything higher and the park stops being a place you walk in and
+       becomes a slot machine. #balance -->
+  (set:$registry_visible to false)
+  (if:(twist:1,4) is 1)[
+    (set:$registry_visible to true)
+  ]
+}
+
+
+:: xclp park event chance dog
+{
+  (display:"xclp park walker")
+  (set:$registry_visible to false)
+  (if:_xclp_walker_species is "dog")[
+    (if:(twist:1,4) is 1)[
+      (set:$registry_visible to true)
+    ]
+  ]
+}
+
+
+:: xclp park event chance cat
+{
+  (display:"xclp park walker")
+  (set:$registry_visible to false)
+  (if:_xclp_walker_species is "cat")[
+    (if:(twist:1,3) is 1)[
+      (set:$registry_visible to true)
+    ]
+  ]
+}
+
+
+:: xclp park walker
+{
+  <!-- Returns _xclp_walker_species and, when there is one, _xclp_walker_name (escaped)
+       plus the pronoun temps. Every encounter below needs the same three things. -->
+  (set:_xclp_walker_species to "none")
+  (set:_xclp_walker_name to "")
+  (set:_xclp_q_id to $xclp_walking)
+  (display:"xclp pet index")
+  (if:_xclp_pet_idx > 0)[
+    (set:_xclp_walker to $xclp_state's "pets"'s (_xclp_pet_idx))
+    (set:_xclp_walker_species to _xclp_walker's "species")
+    (set:_xclp_raw to _xclp_walker's "name")
+    (display:"xclp safe name")
+    (set:_xclp_walker_name to _xclp_safe)
+    (set:_xclp_pro_sex to _xclp_walker's "sex")
+    (display:"xclp pronouns")
+  ]
+}
+
+
+:: xclp park event owner
+{
+  (display:"xclp park walker")
+  (display:"xclp park event screen open")
+  (replace:?text)[{
+    (if:_xclp_walker_species is "cat")[
+      (twirl:
+        "A woman with a beagle stops dead, because her beagle has stopped dead, because there is a cat on a lead coming the other way and nothing in its life prepared it for this.",
+        "Two separate people tell you, independently and within a minute of each other, that they did not know you could do that with a cat."
+      )
+    ](else:)[
+      (twirl:
+        "The two animals reach each other before either owner has decided anything, and now you are standing in the middle of the path having a conversation you did not choose.",
+        "A man about fifty with a lurcher stops because the lurcher stops, and says the thing everybody says, which is that they will sort it out between themselves.",
+        "Somebody with a very old terrier asks how long you have had (print:_xclp_walker_name), and seems genuinely pleased by the answer."
+      )
+    ]
+    (nl:2)
+    (twirl:
+      "You get four minutes of somebody else's dog's medical history and, oddly, do not mind it.",
+      "It is the only conversation you will have all day with a person who wants nothing from you.",
+      "They are gone before you think to ask their name, which is how it works here."
+    )
+    (nl:2)
+    (display:$location_params's "options passage")
+    (display:$location_params's "location refresh")
+  }]
+}
+
+
+:: xclp park event fouling
+{
+  (display:"xclp park walker")
+  (display:"xclp park event screen open")
+  (replace:?text)[{
+    (if:$items contains "handbag")[
+      (twirl:
+        "(print:(upperfirst:_xclp_walker_name)) stops, arranges (print:_xclp_hers)self with enormous ceremony in the middle of the grass, and looks directly at you throughout.",
+        "It happens six feet from a bench with three people on it, and there is no version of the next thirty seconds that is dignified."
+      )
+      (nl:2)
+      You have a bag, because you have learned. The three people on the bench watch you use it with the approval usually reserved for parking well.
+    ](else:)[
+      (twirl:
+        "(print:(upperfirst:_xclp_walker_name)) stops, arranges (print:_xclp_hers)self with enormous ceremony in the middle of the grass, and looks directly at you throughout.",
+        "It happens six feet from a bench with three people on it, and there is no version of the next thirty seconds that is dignified."
+      )
+      (nl:2)
+      You do not have a bag. A woman with a pram watches you work this out, and then watches you leave, and you feel her doing it for another hundred yards.
+      (set:$new_mood to (dm:
+        "mood","embarrassed",
+        "emoji","😳",
+        "strength",2,
+        "length",2,
+        "cause","Since you had to walk away from that.",
+        "charm buff",-1,
+        "intellect buff",0
+      ))
+      (display:"new mood")
+      (display:"refresh stats")
+    ]
+    (nl:2)
+    (display:$location_params's "options passage")
+    (display:$location_params's "location refresh")
+  }]
+}
+
+
+:: xclp park event tree
+{
+  (display:"xclp park walker")
+  (display:"xclp park event screen open")
+  (replace:?text)[{
+    (twirl:
+      "A magpie says something unforgivable and (print:_xclp_walker_name) is nine feet up a lime tree before the harness goes tight.",
+      "The harness comes off in one movement you do not see happen, and then there is a cat in a tree and a lead in your hand."
+    )
+    (nl:2)
+    <!-- ($fitness_check:) is NOT a boolean. It takes a RESULT PASSAGE and a difficulty,
+         prints the roll widget, and hands off asynchronously through the base roll system,
+         which displays the named passage when the dice land. Calling it bare in an (if:)
+         throws "was given nothing, but needs 2 more values" and orphans the (else:) under
+         it. Measured before this shipped. -->
+    ($fitness_check:"xclp park event tree result",55)
+  }]
+}
+
+
+:: xclp park event tree result
+{
+  <!-- Displayed by the roll system into its own hook, so this prints inline and must not
+       rebuild the screen. -->
+  (display:"xclp park walker")
+  (if:(win:))[
+    You are up the fork of the trunk and down again with (print:_xclp_her) under one arm before the couple on the bench have finished deciding whether to help.
+    (set:$gain_base to 4)
+    (set:$stat_change_reasons to it + (dm:"fitness","Getting a cat out of a tree counts."))
+    ($centered:[{(display:"fitness gain xp")}])
+  ](else:)[
+    You cannot reach. You stand under it saying the name in a voice that gets less reasonable each time, and eventually (print:_xclp_she) comes down on (print:_xclp_hers) own, at (print:_xclp_hers) own speed, entirely unbothered.
+  ]
+  (nl:2)
+  (display:$location_params's "options passage")
+  (display:$location_params's "location refresh")
+}
+
+
+:: xclp park event screen open
+{
+  <!-- Rebuilds the two hooks the park hub owns, because the registry reached this passage
+       by (cs:) and tore the centre down. Painting into ?text without this is a blank
+       screen and a dead end. The empty |text> is filled by the (replace:?text) that
+       follows in each encounter. -->
+  (set:$current_location to "Greenbank Park")
+  (screen:"location and time",[{
+    |image>[(media:"xclp/park/park.jpg")]
+    |text>[]
+  }])
+}

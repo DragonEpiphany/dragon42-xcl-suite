@@ -1,0 +1,192 @@
+:: hce jobs notes
+<!--
+Summer City Job Board (jobs.sc), always on: every job in the city on one board, with where to
+apply and where you stand. Listings only (Athena, 2026-09-21): the board tells you where to go
+and what they want; applying happens in the city, at the desk or the bar or the studio.
+
+LISTINGS are records rebuilt on every render: (dm: "id", "title", "employer", "where", "pay",
+"hours", "requires", "blurb", "status"). HCE writes the ones it can read itself, each only when
+its mod is present (a passage of that mod exists): X-Change Inc. sales (base), X-Press courier
+(the mod or base 0.26), Last Call's bartending, Beyond Bliss Club (MadDogCA's Mall Job Board card),
+Pinky's Pillzeria's night shift, Become a Star's studio. A mod adds its own from a passage tagged
+[hce_jobs]:
+
+  :: my mod jobs [hce_jobs]
+  {(set:_hce_jb_jobs to it + (a:(dm:
+    "id", "mymod-kiosk",                       stable, namespaced
+    "title", "Kiosk attendant",                the job
+    "employer", "Jitters Cafe",
+    "where", "Ask at the counter, mornings",   how to apply, in the city
+    "pay", "$60 a shift plus tips",
+    "hours", "Mornings",
+    "requires", "A clean apron",               optional
+    "blurb", "One sentence from the employer.",
+    "status", (cond:$mymod_hired, "hired", "open")   open | applied | training | hired | rejected | fired | any text
+  )))}
+
+"status" is the mod's word about you: the five known words get a badge and a colour, anything
+else is shown as written. Hired jobs also collect under Your jobs. State: $hce_jb_tab.
+-->
+
+:: hce jobs app [hce_apps]
+{
+  <span class="hce-app" data-id="jobs" data-kind="site" data-label="Job Board" data-icon="📌"
+        data-url="jobs.sc" data-open="hce jobs" data-minutes="3" data-desktop="1"
+        data-tooltip="Every job in the city, where to apply, and where you stand"></span>
+}
+
+:: hce jobs
+{
+  (if:$hce_jb_tab is 0)[(set:$hce_jb_tab to "board")]
+  <div class="hce-rx hce-jb">
+    <div class="hce-rx-appbar">
+      <span class="hce-rx-logo"><i>📌</i>Summer City Job Board<small>work, and who is offering it</small></span>
+      <span class="hce-rx-nav">|hcejbnav>[(display:"hce jobs nav")]</span>
+    </div>
+    <div class="hce-rx-main">|hcejb>[(display:"hce jobs page")]</div>
+    <div class="hce-rx-foot">Listings are placed by the employers and checked by nobody. The board does not take applications; go and ask. Employers: a passage tagged (verbatim-print:"[hce_jobs]") puts you here.</div>
+  </div>
+}
+
+:: hce jobs nav
+{
+  (for: each _hce_jb_t, ...(a:"board", "mine"))[
+    (set:_hce_jb_l to (cond:_hce_jb_t is "board", "The board", "Your jobs"))
+    (if:_hce_jb_t is $hce_jb_tab)[<span class="hce-rx-tab-on">(print:_hce_jb_l)</span>]
+    (else:)[(link-repeat:_hce_jb_l)[(set:$hce_jb_tab to _hce_jb_t)(replace:?hcejbnav)[(display:"hce jobs nav")](replace:?hcejb)[(display:"hce jobs page")]]]
+  ]
+}
+
+:: hce jobs page
+{
+  (display:"hce jobs listings")
+  (if:$hce_jb_tab is "mine")[(display:"hce jobs mine")](else:)[(display:"hce jobs board")]
+}
+
+:: hce jobs listings
+{
+  <!-- _hce_jb_jobs out: every listing, HCE's own first, then every [hce_jobs] passage -->
+  (set:_hce_jb_jobs to (a:))
+
+  <!-- X-Change Inc.: the sales floor. Base. -->
+  (set:_hce_jb_st to "open")
+  (if:(datatype:$sales_job) is datamap)[
+    (set:_hce_jb_s to (safeget:$sales_job,"status","string","not hired"))
+    (set:_hce_jb_st to (cond:_hce_jb_s is "hired", "hired", _hce_jb_s is "demo", "training", _hce_jb_s is "rejected", "rejected", "open"))
+  ]
+  (set:_hce_jb_jobs to it + (a:(dm:
+    "id", "xchange-sales", "title", "Sales associate", "employer", "X-Change Inc.",
+    "where", "The X-Change offices downtown. Ask at reception for an interview.",
+    "pay", (cond:_hce_jb_st is "hired" and (datatype:$sales_job) is datamap, (currency:(safeget:$sales_job,"base","num",0)) + " a day plus " + (text:(safeget:$sales_job,"commission","num",0)) + "% commission", "Daily base plus commission on every close"),
+    "hours", "Weekdays, office hours", "requires", "Women only. The company prefers you arrive already on one of its products.",
+    "blurb", "Demonstrate the range to walk-in clients. Advancement is rapid for staff who commit to the product.",
+    "status", _hce_jb_st
+  )))
+
+  <!-- X-Press: the courier job, the mod or base 0.26 -->
+  (if:(passages: where its name is "x-press mall kiosk link")'s length > 0 or (passages: where its name is "x-press driving arrival")'s length > 0)[
+    (set:_hce_jb_st to (cond:(datatype:$x_press_job) is datamap and (safeget:$x_press_job,"status","string","") is "hired", "hired", "open"))
+    (set:_hce_jb_jobs to it + (a:(dm:
+      "id", "xpress-courier", "title", "Delivery driver", "employer", "X-Press Delivery",
+      "where", "The X-Press kiosk at Paradise Mall. Sign the form, take the uniform.",
+      "pay", "Per package, plus tips at the door", "hours", "A shift when you want one",
+      "requires", "A licence and the ability to carry a box up a path",
+      "blurb", "Same city, next morning. Drive the van, ring the bell, and try not to read the labels.",
+      "status", _hce_jb_st
+    )))
+  ]
+
+  <!-- Last Call: bartending, from its own API -->
+  (if:(passages: where its name is "xclo has job")'s length > 0)[
+    (display:"xclo has job")
+    (set:_hce_jb_stage to (cond:(datatype:$xclo) is datamap, (safeget:$xclo,"stage","string","none"), "none"))
+    (set:_hce_jb_st to (cond:$xclo_hired is true, "hired", _hce_jb_stage is "learned", "training", _hce_jb_stage is "asked", "applied", "open"))
+    (set:_hce_jb_jobs to it + (a:(dm:
+      "id", "lastcall-bartender", "title", "Bartender", "employer", "The Broken Drum (Sal)",
+      "where", "Ask Sal at the Broken Drum, evenings. He will send you to a course first.",
+      "pay", "A cut of the till and whatever the regulars leave", "hours", "Evenings, when he is short",
+      "requires", "The cocktail course, $150 online, and the nerve to make a Satellite Surprise",
+      "blurb", "Ten modern classics, heaviest and sweetest first. Sal does not care who you were yesterday.",
+      "status", _hce_jb_st
+    )))
+  ]
+
+  <!-- Beyond Bliss Club, through MadDogCA's Mall Job Board card -->
+  (if:(passages: where its name is "bb club girl call application")'s length > 0)[
+    (set:_hce_jb_jobs to it + (a:(dm:
+      "id", "bbclub-girl", "title", "Club girl", "employer", "Beyond Bliss Club",
+      "where", "The card on the mall notice board has a number and an address on the back.",
+      "pay", "Ask", "hours", "Nights", "requires", "Ask, and be ready for the answer",
+      "blurb", "A little card with a logo. The club does not advertise; it is confident you will find it.",
+      "status", "open"
+    )))
+  ]
+
+  <!-- Pinky's Pillzeria: the night shift -->
+  (if:(passages: where its name is "xarc night shift start")'s length > 0)[
+    (set:_hce_jb_n to (cond:(datatype:$xarc_night_number) is number, $xarc_night_number, 0))
+    (set:_hce_jb_jobs to it + (a:(dm:
+      "id", "pinkys-night", "title", "Night security", "employer", "Pinky's Pillzeria",
+      "where", "The arcade on the wharf, after dark. Pinky hires anyone still standing at closing.",
+      "pay", "Cash at dawn", "hours", "Midnight to six",
+      "requires", "Do not fall asleep. Do not open the doors. Do not look at the animatronics.",
+      "blurb", "Watch the cameras. Keep the power up. The machines do the rest.",
+      "status", (cond:_hce_jb_n > 0, (text:_hce_jb_n) + (cond:_hce_jb_n is 1, " night worked", " nights worked"), "open")
+    )))
+  ]
+
+  <!-- Become a Star: Vince's studio -->
+  (if:(passages: where its name is "BAS studio hub")'s length > 0)[
+    (set:_hce_jb_st to (cond:(datatype:$bas) is datamap and (safeget:$bas,"intro_done","boolean",false) is true, "hired", (datatype:$bas) is datamap and (safeget:$bas,"met_vince","boolean",false) is true, "applied", "open"))
+    (set:_hce_jb_jobs to it + (a:(dm:
+      "id", "bas-performer", "title", "Performer", "employer", "Vince's studio",
+      "where", "Vince finds you, or you find the studio. Fame on X-Fans opens the door.",
+      "pay", "Per scene, and the scenes get talked about", "hours", "Shoot days",
+      "requires", "An X-Fans following and a stage name you can live with",
+      "blurb", "One scene every couple of days, picked from what your audience already wants.",
+      "status", _hce_jb_st
+    )))
+  ]
+
+  <!-- the mods' own listings -->
+  ($passage_tags:"hce_jobs")
+}
+
+:: hce jobs card
+{
+  <!-- _hce_jb_j in -->
+  (set:_hce_jb_s to (lowercase:(text:(safeget:_hce_jb_j,"status","string","open"))))
+  (set:_hce_jb_badge to (cond:_hce_jb_s is "hired", "hired", _hce_jb_s is "applied", "applied", _hce_jb_s is "training", "training", _hce_jb_s is "rejected", "rejected", _hce_jb_s is "fired", "fired", _hce_jb_s is "open", "open", "note"))
+  <!-- the card is static markup (an opening tag printed alone is auto-closed); the badge carries
+       the status class and the card colours itself from it with :has() -->
+  <div class="hce-jb-card">
+    <span class="hce-jb-pin"></span>
+    <div class="hce-jb-head"><b>(print:(safeget:_hce_jb_j,"title","string","Job"))</b><em>(print:(safeget:_hce_jb_j,"employer","string",""))</em>(print:'<i class="hce-jb-badge ' + _hce_jb_badge + '">' + (cond:_hce_jb_badge is "note", (text:(safeget:_hce_jb_j,"status","string","")), (upperfirst:_hce_jb_badge)) + '</i>')</div>
+    <p class="hce-jb-blurb">(print:(safeget:_hce_jb_j,"blurb","string",""))</p>
+    <dl class="hce-jb-facts">
+      (if:(safeget:_hce_jb_j,"pay","string","") is not "")[<dt>Pay</dt><dd>(print:_hce_jb_j's "pay")</dd>]
+      (if:(safeget:_hce_jb_j,"hours","string","") is not "")[<dt>Hours</dt><dd>(print:_hce_jb_j's "hours")</dd>]
+      (if:(safeget:_hce_jb_j,"requires","string","") is not "")[<dt>Wants</dt><dd>(print:_hce_jb_j's "requires")</dd>]
+      (if:(safeget:_hce_jb_j,"where","string","") is not "")[<dt>Apply</dt><dd>(print:_hce_jb_j's "where")</dd>]
+    </dl>
+  </div>
+}
+
+:: hce jobs board
+{
+  <div class="hce-jb-hero"><div><span class="hce-rx-eyebrow">Summer City · situations vacant</span><h2>Everybody in this city is hiring. Nobody is asking why you want the job.</h2><p>(print:(length of _hce_jb_jobs)) (cond:(length of _hce_jb_jobs) is 1, "listing", "listings") on the board today. The board does not take applications: it tells you where to go.</p></div></div>
+  <div class="hce-jb-grid">
+  (for: each _hce_jb_j, ..._hce_jb_jobs)[(display:"hce jobs card")]
+  </div>
+  (if:(length of _hce_jb_jobs) is 0)[<p class="hce-rx-muted">Nothing pinned up. That has never happened before.</p>]
+}
+
+:: hce jobs mine
+{
+  (set:_hce_jb_mine to (find: _j where (lowercase:(text:(safeget:_j,"status","string","open"))) is not "open", ..._hce_jb_jobs))
+  <h3 class="hce-rx-h">Your jobs<small>everything on the board that has your name against it</small></h3>
+  (if:(length of _hce_jb_mine) is 0)[<p class="hce-rx-muted">Nothing yet. The board has (print:(length of _hce_jb_jobs)) (cond:(length of _hce_jb_jobs) is 1, "listing", "listings") and every one of them is a walk away.</p>]
+  <div class="hce-jb-grid">
+  (for: each _hce_jb_j, ..._hce_jb_mine)[(display:"hce jobs card")]
+  </div>
+}

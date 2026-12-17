@@ -1,0 +1,1268 @@
+<!-- ============================================================================
+     X-Con — X-Fans Convention (Phase 1: scheduling + Mall Convention Centre +
+     Convention Energy + Tier 1 floor + Candy's Stall / X-Fans toys)
+
+     Weekly on SATURDAY, entered from the mall. Gated behind having an X-Fans
+     account. Higher tiers (VIP booth / panel / minigames) are stubbed for now.
+
+     IMAGES TO ADD (placeholders referenced below — generate + drop in at img/):
+       places/mall/x-con/entrance.png        (con entrance / bouncer)
+       places/mall/x-con/floor.png           (convention floor)
+       places/mall/x-con/candy_stall.png     (Candy's booth)
+       places/mall/x-con/icon.png            (sidebar location icon)
+       places/mall/x-con/toys/fantasy_dildo.png
+       places/mall/x-con/toys/rose_gold_vibe.png
+       places/mall/x-con/toys/hypno_wand.png
+       places/mall/x-con/toys/behemoth_plug.png
+       places/mall/x-con/toys/auto_stroker.png
+     ============================================================================ -->
+
+:: x-con init [initialize init_new]
+{
+  (unless:$xcon_energy is a number)[(set:$xcon_energy to 100)]
+  (unless:$xcon_last_day is a number)[(set:$xcon_last_day to -1)]
+  (unless:$xcon_paid is a boolean)[(set:$xcon_paid to false)]
+  (unless:$xcon_network_uses is a number)[(set:$xcon_network_uses to 0)]
+  (unless:$xcon_talk_uses is a number)[(set:$xcon_talk_uses to 0)]
+  (unless:$xcon_quality_buff is a number)[(set:$xcon_quality_buff to 0)]
+  <!-- Day the talk-to-a-creator bonus was earned, and how long it stays fresh. Seeded from $day rather
+       than 0 so a save carrying a live bonus through the update is not expired the moment it loads.
+       $xcon_buff_days is set unconditionally: it is a tunable, not player state. PROVISIONAL. #balance -->
+  (if:$xcon_quality_buff_day < 1)[(set:$xcon_quality_buff_day to $day)]
+  (set:$xcon_buff_days to 3)
+  (unless:$xcon_booth_paid is a boolean)[(set:$xcon_booth_paid to false)]
+  (unless:$xcon_mg_done is a boolean)[(set:$xcon_mg_done to false)]
+  (unless:$xcon_heckle_state is a string)[(set:$xcon_heckle_state to "none")]
+  (unless:$xcon_collab_last_day is a number)[(set:$xcon_collab_last_day to -100)]
+  (unless:$xcon_panel_done is a boolean)[(set:$xcon_panel_done to false)]
+  (unless:$xcon_panel_recent is an array)[(set:$xcon_panel_recent to (a:))]
+  (unless:$xcon_mg1_done is a boolean)[(set:$xcon_mg1_done to false)]
+  (unless:$xcon_mg2_done is a boolean)[(set:$xcon_mg2_done to false)]
+  (unless:$xcon_mg3_done is a boolean)[(set:$xcon_mg3_done to false)]
+  (unless:$xcon_kneepads is a boolean)[(set:$xcon_kneepads to false)]
+  (unless:$xcon_gluck_last is a number)[(set:$xcon_gluck_last to -100)]
+  <!-- Gluck-Gluck swallow minigame round state (persists across the round passages) -->
+  (unless:$xcon_gluck_score is a number)[(set:$xcon_gluck_score to 0)]
+  (unless:$xcon_gluck_round is a number)[(set:$xcon_gluck_round to 1)]
+  (unless:$xcon_gluck_rounds is a number)[(set:$xcon_gluck_rounds to 5)]
+  (unless:$xcon_gluck_gags is a number)[(set:$xcon_gluck_gags to 0)]
+  (unless:$xcon_gluck_target is a number)[(set:$xcon_gluck_target to 50)]
+  (unless:$xcon_gluck_load is a number)[(set:$xcon_gluck_load to 5)]
+  (unless:$xcon_gluck_tech is a string)[(set:$xcon_gluck_tech to "tongue")]
+  (unless:$xcon_count is a number)[(set:$xcon_count to 0)]
+  (unless:$xcon_theme is a string)[(set:$xcon_theme to "Standard")]
+  (unless:$xcon_mega is a boolean)[(set:$xcon_mega to false)]
+  (unless:$xcon_booth_level is a number)[(set:$xcon_booth_level to 0)]
+  (unless:$xcon_rank is a number)[(set:$xcon_rank to 10)]
+  (set:$xcon_rival_names to (a:"Destiny Divine","Roxxy Steele","Kitten Rae","Bambi Vixen","Candy Cross","Jade Storm","Lola Knight","Mimi Frost","Sasha Vale","Bunny Blue"))
+  <!-- Gluck-Gluck leaderboard + personal best, built via the self-healing "ensure"
+       passage so saves that predate this feature get it too (init only runs at game start). -->
+  (display:"x-con gluck ensure")
+  (set:$xcon_choker_clues to (dm:
+    "choker basic","A gentle warmth spreads through you as your body softens and reshapes, plain, textbook female.",
+    "choker resistance","You stay yourself… but a wary tension coils in your gut, like an orgasm right now would cost you.",
+    "choker breeder","A deep, aching heat blooms in your belly, an overwhelming, primal urge to be bred.",
+    <!-- Was the Cum-Cure clue ("a mouthful of cum would undo all of this") until Neon Desires 1.1.5 turned
+         this choker into the Shuffle: a Basic pill effect that deals you a random body. The clue is what
+         the player feels when they cannot see the label, so it has to describe what the choker ACTUALLY
+         does, or it teaches them the wrong thing.
+         THE KEY IS THE ACCESSORY ID, which stayed "choker cumcure" through the rename (Neon Desires
+         keeps ids stable; only the display name changed). This key briefly said "choker shuffle", which
+         matched nothing: the round passage looks the clue up by the id it drew, and the option labels
+         come from $accessory_db by the same id - so the shuffle choker errored out of the blind test
+         entirely. The player only ever sees the db's display name, X-Change Shuffle Choker. -->
+    "choker cumcure","A plain, textbook warmth, and then it keeps going. Your hands, your hips, your voice: none of them settle where you left them.",
+    "choker bimbo","Your thoughts go soft, fuzzy and pink. Wait, what were you… teehee.",
+    "choker compliant","A calm, agreeable haze settles over you. You just want to be good and do as you're told.",
+    "choker showoff","A giddy, exhibitionist thrill, you suddenly want every eye in the room on you."
+  ))
+  (display:"x-con register toys")
+  <!-- The panel question bank is its own [initialize init_new] passage, which does NOT re-run on a
+       resumed save - so any question added in a version bump would simply be missing for every existing
+       player. Pull it in here so one call rebuilds every X-Con registry. Idempotent: the bank is a
+       hard (set:), the per-save flags around it are (unless:)-guarded. -->
+  (display:"x-con panel data")
+}
+
+
+:: x-con register toys
+{
+  <!-- Adds the X-Fans toys to Neon Desires' $accessory_db (idempotent). Each carries a
+       "bonus pools" datamap (pool -> multiplier) applied to matching "bonus type" content.
+
+       DESCRIPTIONS DELIBERATELY CARRY NO NUMBERS. They used to promise things like "+25% Gooner subs",
+       which was wrong twice over: for a long time the multipliers were computed and read by nothing at all,
+       so the toys did nothing; and now that they DO work, they multiply the video's appeal rather than
+       handing over subscribers. Appeal decides your share of a finite pool, so it converts to subs
+       non-linearly, and the appeal term is clamped at its ceiling before the trend and bait multipliers.
+       A creator already at the top of a pool therefore gains little, while a mid-tier one gains a lot.
+       A flat percentage cannot describe that honestly, so the wording carries relative strength instead
+       ("a little better" < "better" < "harder" < "hard") and the numbers stay in the data. -->
+  <!-- "descriptions" is read by Neon Desires' "neon accessory mention fire", which is generic over
+       $accessory_db: any toy declaring these gets mentioned in the scene it is being worn through. The
+       framework lives there because that mod owns the accessory system; X-Con only supplies the words.
+       Contexts: shower, undress, male, female, solo, mirror. Omit one and the toy is simply silent there. -->
+  (if:$accessory_db is a datamap)[
+    (set:_xctoys to (dm:
+      "fantasy dildo", (dm:
+        "name","Fantasy Dildo","slot","pussy","requires","female",
+        "bonus","X-Fans: your solo videos pull harder with gooners and the kink crowd","icon","🐉",
+        "price",400,"img","places/mall/x-con/toys/fantasy_dildo.png",
+        "descriptions", (dm:
+            "shower",  "You rinse the ridges out one at a time. There are a great many ridges.",
+            "undress", "He is halfway through a sentence when he works out what you have been walking around with.",
+            "male",    "He goes quiet when he realises what he is being measured against tonight.",
+            "female",  "She takes one look at what is already in you and says she would like to watch.",
+            "solo",    "Every ridge announces itself on the way out. You are in no hurry about any of this.",
+            "mirror",  "Nobody passing you in the street would guess. That is most of the appeal."
+        ),
+        "bonus type","Female Solo","bonus pools",(dm:"gooners",1.25,"fetishists",1.25)
+      ),
+      "rose-gold luxe vibe", (dm:
+        "name","Rose-Gold Luxe Vibe","slot","pussy","requires","female",
+        "bonus","X-Fans: your solo videos land much better with women, and a little better with gooners","icon","🌹",
+        "price",350,"img","places/mall/x-con/toys/rose_gold_vibe.png",
+        "descriptions", (dm:
+            "shower",  "You leave it in and let the water do half the work. An extremely expensive way to shower.",
+            "undress", "It is still humming faintly as your underwear comes off, and he hears it before he sees it.",
+            "male",    "He nudges it higher mid-kiss, purely to see how long you can keep a straight face.",
+            "female",  "She finds the control before you can stop her, and she is not giving it back.",
+            "solo",    "You barely have to do a thing. That is precisely what the money was for.",
+            "mirror",  "Rose gold, tasteful, and utterly filthy. You look at yourself and you are not sorry."
+        ),
+        "bonus type","Female Solo","bonus pools",(dm:"female",1.30,"gooners",1.15)
+      ),
+      "hypno-wand", (dm:
+        "name","Hypno-Wand","slot","pussy","requires","female",
+        "bonus","X-Fans: your solo videos hit gooners hard","icon","🌀",
+        "price",700,"img","places/mall/x-con/toys/hypno_wand.png",
+        "descriptions", (dm:
+            "shower",  "The wand hums against you under the water and your thoughts go pleasantly soft.",
+            "undress", "You undress slowly, because the wand has its own opinion about how fast you can move.",
+            "male",    "It is difficult to follow what he is saying while the wand is doing what it does.",
+            "female",  "She watches your eyes lose focus, works out why, and settles in to enjoy it.",
+            "solo",    "Thinking becomes difficult. Stopping becomes considerably harder.",
+            "mirror",  "You look at your own face and there is not much behind it. The wand is winning."
+        ),
+        "bonus type","Female Solo","bonus pools",(dm:"gooners",1.40)
+      ),
+      "behemoth plug", (dm:
+        "name","Behemoth Plug","slot","asshole","requires","any",
+        "bonus","X-Fans: everything you film pulls harder with gooners and the kink crowd","icon","🍑",
+        "price",600,"img","places/mall/x-con/toys/behemoth_plug.png",
+        "descriptions", (dm:
+            "shower",  "Washing around something that size takes patience. You have become very patient.",
+            "undress", "You move carefully getting undressed. There is a great deal to move carefully around.",
+            "male",    "He discovers what is already in you and has to sit down for a moment.",
+            "female",  "She gets one look and says a word you would not repeat to your mother.",
+            "solo",    "You are already extremely full. Everything you do tonight happens on top of that.",
+            "mirror",  "You stand differently with it in, and you can see it in the way you hold yourself."
+        ),
+        "bonus type","any","bonus pools",(dm:"gooners",1.20,"fetishists",1.25)
+      ),
+      "auto-stroker sleeve", (dm:
+        "name","Auto-Stroker Sleeve","slot","cock","requires","male",
+        "bonus","X-Fans: your male solo videos land better with women, and with gooners too","icon","🍆",
+        "price",300,"img","places/mall/x-con/toys/auto_stroker.png",
+        "descriptions", (dm:
+            "shower",  "You rinse the sleeve through, and somehow it is more obscene wet than dry.",
+            "undress", "You get out of your clothes with the sleeve still on, which takes some explaining.",
+            "male",    "He watches the sleeve do its work and makes no offer to help.",
+            "female",  "She watches the machine work you over and decides she rather likes being the audience.",
+            "solo",    "The sleeve does every bit of it. You only have to hold on.",
+            "mirror",  "You catch sight of yourself mid-stroke, and the machine carries on regardless."
+        ),
+        "bonus type","Male Solo","bonus pools",(dm:"female",1.25,"gooners",1.20)
+      )
+    ))
+    (for: each _k, ...(datanames:_xctoys))[
+      <!-- OVERWRITE, do not add-if-missing. These entries are pure config rebuilt from passage source on
+           every call, so the old (unless: contains _k) guard meant that once a save had the toys, no edit
+           to them could ever reach it - the toys would keep whatever the build that first registered them
+           wrote. That silently withheld the "descriptions" added for the Neon Desires scene mentions, and
+           would withhold any future price or bonus change too. Same trap the Neon Desires catalogue and
+           the X-Fans content stamp both exist to solve. -->
+      (set:$accessory_db to it + (dm:_k, _xctoys's _k))
+    ]
+  ]
+}
+
+
+:: x-con nightly [nightly]
+{
+  <!-- Friday-night heads-up (only for X-Fans creators) -->
+  (if:$day_of_week is "Friday" and $x_fans_init is true and $x_fans's "username" is not "")[
+    <br><div class='options'><mark>🎪 X-Con is at the Mall Convention Centre tomorrow!</mark></div>
+  ]
+  <!-- USE IT OR LOSE IT, counted in DAYS from when it was earned rather than by day of week.
+       It still expires, because without any expiry the +2 stars simply banked on the save indefinitely
+       and got spent weeks later on whatever upload the player fancied. But the old test was
+       `$day_of_week is "Saturday"`, written believing [nightly] runs at the end of the day. It does not:
+       night.twee fires it as the night hub RENDERS. So a player who spent con day networking walked in
+       the door that evening and watched the bonus expire as the screen painted, immediately before the
+       night slot they would have filmed in - it was unusable by construction, and field-reported as
+       exactly that ("expired before I could actually use them").
+       Three days (Athena's call) gives con evening plus two full days, which is reachable even if the
+       con eats Saturday entirely. -->
+  (if:$xcon_quality_buff > 0)[
+    <!-- Stamp anything that predates the day-stamp, rather than treating a missing stamp as day 0 and
+         expiring it on sight. A save updated mid-bonus keeps it and gets the full window from here.
+         THE TEST IS `< 1`, NOT `is not a number`. An unset Harlowe global reads as the NUMBER 0, so a
+         type guard is always satisfied and never seeds anything - written that way first, and a save
+         carrying a live bonus through the update expired the very next night with "gone stale", which is
+         the exact bug this branch exists to prevent. $day is 1-based and never 0, so 0 is a safe sentinel
+         for "never stamped". Same reasoning in "x-con init". -->
+    (if:$xcon_quality_buff_day < 1)[(set:$xcon_quality_buff_day to $day)]
+    (if:$xcon_quality_buff_day > $day)[(set:$xcon_quality_buff_day to $day)]
+    <!-- Local default: the tunable is seeded in "x-con init", which only runs on arriving at the con.
+         Holding a bonus means that ran, but an unset global reads as 0 and 0 would expire everything
+         instantly, so this hook does not depend on that being true. -->
+    (set:_xcbd to 3)
+    (if:$xcon_buff_days is a number)[(if:$xcon_buff_days > 0)[(set:_xcbd to $xcon_buff_days)]]
+    (if:($day - $xcon_quality_buff_day) >= _xcbd)[
+      (set:$xcon_quality_buff to 0)
+      <br><div class='options'><mark>The tips you picked up at the con have gone stale. Film while the advice is fresh.</mark></div>
+    ]
+  ]
+}
+
+
+:: x-con mall link [mall_options]
+{
+  <!-- Only on con day, and only for X-Fans creators -->
+  (if:$day_of_week is "Saturday" and $x_fans_init is true and $x_fans's "username" is not "")[
+    (show_tooltip:[{
+      (link:"Mall Convention Centre")[(cs:"x-con arrive")]
+    }],[X-Con is in town today! The adult content creator convention.])
+  ]
+}
+
+
+:: x-con arrive
+{
+  <!-- Force the idempotent init on every arrival. [initialize] can miss entirely on a resumed save, so a
+       state key or a registry entry added in a version bump would never reach a player who already has a
+       save - the same trap that stranded the X-Fans comment banks. Arriving is the only way into X-Con,
+       so this is the one place that guarantees it. -->
+  (display:"x-con init")
+  <!-- New visit? refill Convention Energy + reset per-visit flags -->
+  (if:$xcon_last_day is not $day)[
+    (set:$xcon_last_day to $day)
+    (set:$xcon_count to $xcon_count + 1)
+    <!-- Rotating weekly theme + a mega-con every 4th week -->
+    (set:_themes to (a:"Standard","Bimbo Bash","Breeder Weekend","Premium Showcase","Amateur Hour"))
+    (set:_ti to ($xcon_count - 1) - (floor:($xcon_count - 1) / 5) * 5)
+    (set:$xcon_theme to _themes's (_ti + 1))
+    (set:$xcon_mega to (($xcon_count - (floor:$xcon_count / 4) * 4) is 0))
+    (set:$xcon_energy to (cond:$xcon_mega, 150, 100))
+    (set:$xcon_paid to false)
+    (set:$xcon_network_uses to 0)
+    (set:$xcon_talk_uses to 0)
+    (set:$xcon_booth_paid to false)
+    (set:$xcon_mg_done to false)
+    (set:$xcon_panel_done to false)
+    (set:$xcon_mg1_done to false)
+    (set:$xcon_mg2_done to false)
+    (set:$xcon_mg3_done to false)
+    <!-- Tier 2+ booths draw the occasional heckler -->
+    (if:$x_fans's "fame" >= 30 and (random:1,100) <= 45)[(set:$xcon_heckle_state to "pending")](else:)[(set:$xcon_heckle_state to "none")]
+  ]
+  (set:$current_location to "X-Con")
+  (set:$current_location_icon to "places/mall/x-con/icon.png")
+  (display:"x-con register toys")
+
+  <!-- Fame tier -->
+  (set:$xcon_tier to 1)
+  (if:$x_fans's "fame" >= 30)[(set:$xcon_tier to 2)]
+  (if:$x_fans's "fame" >= 60)[(set:$xcon_tier to 3)]
+
+  (screen:"location and time", [{
+    (if:$xcon_tier is 1 and $xcon_paid is false)[
+      (display:"x-con entry gate")
+    ](else:)[
+      (display:"x-con floor")
+    ]
+  }])
+}
+
+
+:: x-con entry gate
+{
+  (pic:"places/mall/x-con/entrance.png")
+  The Mall Convention Centre is packed wall to wall. Banners, booths, and a wall of screens looping the platform's biggest creators. A bored bouncer looks you up and down and clearly isn't impressed.
+  (nl:2)
+  "You a creator? Doesn't look like it. Entry's $200 for nobodies."
+  (nl:1)
+  <div class='options'>
+    (link:"Pay $200")[
+      (if:(money:) >= 200)[
+        ($pay_money:200)(set:$xcon_paid to true)(cs:"x-con arrive")
+      ](else:)[
+        *You can't afford the entry fee.*
+      ]
+    ]
+    (link:"Leave")[(cs:$location_params's "home")]
+  </div>
+}
+
+
+:: x-con floor
+{
+  (pic:"places/mall/x-con/floor.png")
+  (if:$xcon_tier is 1)[
+    You're just another face in the crowd, but the energy on the floor is electric.
+  ](else-if:$xcon_tier is 2)[
+    Heads turn as you walk the floor, fame has its perks.
+  ](else:)[
+    You walk the red carpet past a wall of screaming fans chanting your username. Here, you're X-Fans royalty.
+  ]
+  (nl:1)
+  (if:$xcon_mega is true)[<div class='options'><mark>🌟 MEGA-CON - everything's turned up to eleven, and rewards are doubled today!</mark></div>]
+  (if:$xcon_theme is not "Standard")[<div class='options'>🎨 Today's theme: ''(print:$xcon_theme)''</div>]
+  <div class='options'>⚡ Convention Energy: (print:$xcon_energy)/(print:(cond:$xcon_mega,150,100))(if:$xcon_tier >= 2 and $xcon_booth_level > 0)[ · 🏪 Booth Lv (print:$xcon_booth_level)]</div>
+  (nl:1)
+  <div class='options'>
+    (if:$xcon_tier >= 2 and $xcon_heckle_state is "pending")[
+      (show_tooltip:[(link:"⚠ Deal with the heckler")[(cs:"x-con heckler")]],[A hater is loudly trashing you at your booth. Face them down (Charm check).])
+    ]
+
+    (if:$xcon_energy >= 10 and $xcon_talk_uses < 2)[
+      (show_tooltip:[(link:"Talk to a creator (10⚡)")[(cs:"x-con talk")]],[Swap tips with another creator for a temporary boost to your next upload's quality.])
+    ](else-if:$xcon_talk_uses >= 2)[<i>You've mingled enough for one day.</i>]
+    (else:)[<i>Talk to a creator (need 10⚡)</i>]
+
+    (if:$xcon_energy >= 15)[
+      (show_tooltip:[(link:"Network the floor (15⚡)")[(cs:"x-con network")]],[Sub-for-sub shoutouts. Boosts every subscriber pool, with diminishing returns each time.])
+    ](else:)[<i>Network the floor (need 15⚡)</i>]
+
+    (if:$xcon_tier >= 2)[
+      (if:$xcon_mg_done is true)[<i>You've done your Meet & Greet today.</i>]
+      (else-if:$xcon_energy >= 45)[(show_tooltip:[(link:"Meet & Greet (45⚡)")[(cs:"x-con meet greet")]],[Sign autographs and sell merch. Big money, and it turns casual fans into devoted gooners.])]
+      (else:)[<i>Meet & Greet (need 45⚡)</i>]
+
+      (show_tooltip:[(link:"Creator Lounge")[(cs:"x-con collab hub")]],[Hire a fellow creator for a guaranteed 5-star collab video.])
+      (show_tooltip:[(link:"Upgrade Booth")[(cs:"x-con booth upgrade")]],[Invest in a bigger, flashier booth for permanently higher earnings.])
+    ]
+
+    (if:$xcon_tier >= 3)[
+      <!-- The Panel used to be free and ungated, so a Tier-3 player could take the stage on an empty tank
+           and still had a full 100 for everything else. Not a small leak: the whole "intended choice
+           pressure" of the energy budget assumes Panel costs 25, and the spec's own sanity check for a
+           Tier-3 week is 45 + 25 + 30 = 100 exactly. Priced and gated like the minigames beside it,
+           including the greyed-out line when it cannot be afforded.
+           NOTE the comment sits ABOVE the chain, not between the branches: an (else-if:) has to follow
+           its (if:) hook directly, and parking a comment in the gap risks orphaning the branch. -->
+      (if:$xcon_panel_done is true)[<i>You've taken the stage today.</i>]
+      (else-if:$xcon_energy >= 25)[(show_tooltip:[(link:"Main Stage Panel (25⚡)")[(cs:"x-con panel")]],[Answer fan questions on stage, your answers permanently shift your subscriber demographics.])]
+      (else:)[<i>Main Stage Panel (need 25⚡)</i>]
+
+      (if:$xcon_mg1_done is true)[<i>Choker Blind Test: done today.</i>]
+      (else-if:$xcon_energy >= 30)[(show_tooltip:[(link:"🎭 Choker Blind Test (30⚡)")[(cs:"x-con game choker")]],[Blindfolded, guess the choker by its effect. Three in a row wins a prize.])]
+      (else:)[<i>Choker Blind Test (need 30⚡)</i>]
+
+      <!-- Both stage challenges are FEMALE-ONLY (Athena's call): the acts are written for a female
+           body and a male creator could enter and play scenes that made no sense. Gated on the gender
+           string, NOT (is_fem:), which falls back to masculinity and reads a low-masc reverted male as
+           female - same rule as SCF's parlour. The greyed line follows the chain's own convention of
+           always saying WHY an option is absent. -->
+      (if:$character's "gender" is not "female")[<i>Edging Challenge: female creators only.</i>]
+      (else-if:$xcon_mg2_done is true)[<i>Edging Challenge: done today.</i>]
+      (else-if:$xcon_energy >= 35)[(show_tooltip:[(link:"⏳ Edging Challenge (35⚡)")[(cs:"x-con game edging")]],[A test of control, ride the edge and finish exactly on cue.])]
+      (else:)[<i>Edging Challenge (need 35⚡)</i>]
+
+      (if:$character's "gender" is not "female")[<i>Gluck-Gluck 9000: female creators only.</i>]
+      (else-if:$xcon_mg3_done is true)[<i>Gluck-Gluck 9000: done today.</i>]
+      (else-if:$xcon_energy >= 40)[(show_tooltip:[(link:"💦 Gluck-Gluck 9000 (40⚡)")[(cs:"x-con game gluck")]],[Climb the leaderboard by out-scoring the creator above you. Reach #1 to claim the Golden Kneepads; poach subs as you rise.])]
+      (else:)[<i>Gluck-Gluck 9000 (need 40⚡)</i>]
+
+      (link:"🏆 Leaderboard")[(cs:"x-con leaderboard")]
+    ]
+
+    (link:"Candy's Stall")[(cs:"x-con stall")]
+    (if:$xcon_tier >= 2)[(link:"Leave X-Con")[(cs:"x-con leave")]](else:)[(link:"Leave X-Con")[(cs:$location_params's "home")]]
+  </div>
+}
+
+
+:: x-con talk
+{
+  (set:$xcon_energy to it - 10)
+  (set:$xcon_talk_uses to it + 1)
+  (set:$xcon_quality_buff to (min:2, $xcon_quality_buff + 1))
+  <!-- Stamp the day it was earned. The expiry used to be a day-of-week test, which could not survive
+       contact with when the nightly hook actually fires - see "x-con nightly". -->
+  (set:$xcon_quality_buff_day to $day)
+  (pic:"places/mall/x-con/floor.png")
+  You trade notes with a fellow creator. Lighting tricks, angles, what the algorithm's feeding this week. You feel sharper.
+  (nl:1)
+  <div class='options'><mark>Your next upload's quality is boosted (+(print:$xcon_quality_buff) ★, max +2). It stays fresh for (print:$xcon_buff_days) days.</mark></div>
+  (nl:1)
+  <div class='options'>(link:"Back to the floor")[(cs:"x-con floor")]</div>
+}
+
+
+:: x-con network
+{
+  (set:$xcon_energy to it - 15)
+  (set:$xcon_network_uses to it + 1)
+  (set:_g to (max:1, 10 - 2 * $xcon_network_uses))
+  (if:$xcon_mega is true)[(set:_g to _g * 2)]
+  (set:$x_fans's "sub_pools"'s "male" to it + _g)
+  (set:$x_fans's "sub_pools"'s "female" to it + _g)
+  (set:$x_fans's "sub_pools"'s "gooners" to it + _g)
+  (set:$x_fans's "sub_pools"'s "fetishists" to it + _g)
+  <!-- Weekly theme: an extra helping to the favoured pool(s) -->
+  (if:$xcon_theme is "Bimbo Bash")[(set:$x_fans's "sub_pools"'s "gooners" to it + _g)]
+  (else-if:$xcon_theme is "Breeder Weekend")[(set:$x_fans's "sub_pools"'s "fetishists" to it + _g)]
+  (else-if:$xcon_theme is "Amateur Hour")[(set:$x_fans's "sub_pools"'s "male" to it + _g)(set:$x_fans's "sub_pools"'s "female" to it + _g)]
+  (set:$x_fans's "subscribers" to ($x_fans's "sub_pools"'s "male" + $x_fans's "sub_pools"'s "female" + $x_fans's "sub_pools"'s "gooners" + $x_fans's "sub_pools"'s "fetishists"))
+  (pic:"places/mall/x-con/floor.png")
+  You work the room. Shoutouts, follow-for-follows, a dozen quick promises to "collab soon."
+  (nl:1)
+  <div class='options'><mark>+(print:_g) to every subscriber pool!</mark></div>
+  (nl:1)
+  <div class='options'>(link:"Back to the floor")[(cs:"x-con floor")]</div>
+}
+
+
+:: x-con stall
+{
+  (display:"x-con register toys")
+  (pic:"places/mall/x-con/candy_stall.png")
+  ($bimbo:["Omg, hiii! Welcome to my booth! These toys are, like, *super* exclusive, perfect for your videos, hehe!"])
+  (nl:1)
+  <i>Toys boost the subscriber pool that matches the video you film while wearing them.</i>
+  (nl:1)
+  <div class='options'>
+    (for: each _k, "fantasy dildo","rose-gold luxe vibe","hypno-wand","behemoth plug","auto-stroker sleeve")[
+      (if:$accessory_db is a datamap and (datanames:$accessory_db) contains _k)[
+        (set:_acc to $accessory_db's _k)
+        ($show_tooltip:[
+          (if:$items contains _k)[
+            <i>(print:_acc's "name") - owned</i>
+          ](else:)[
+            (link:"Buy " + _acc's "name" + " ($" + (text:_acc's "price") + ")")[
+              (set:$xcon_buy_toy to _k)(cs:"x-con buy toy")
+            ]
+          ]
+        ],[(print:_acc's "bonus")])
+      ]
+    ]
+    (link:"Back to the floor")[(cs:"x-con floor")]
+  </div>
+}
+
+
+:: x-con buy toy
+{
+  (set:_k to $xcon_buy_toy)
+  (set:_acc to $accessory_db's _k)
+  (pic:_acc's "img")
+  (print:_acc's "name"). (print:_acc's "bonus"). Costs $(print:_acc's "price").
+  (nl:1)
+  <div class='options'>
+    (link:"Buy")[
+      (if:$items contains _k)[
+        *You already own that.*
+      ](else-if:(money:) >= _acc's "price")[
+        ($pay_money:_acc's "price")
+        (set:$items to $items + (a:_k))
+        <mark>(print:_acc's "name") purchased! Equip it from your Accessories.</mark>
+        (nl:1)(link:"Back to the stall")[(cs:"x-con stall")]
+      ](else:)[
+        *Not enough money.*
+      ]
+    ]
+    (link:"Back to the stall")[(cs:"x-con stall")]
+  </div>
+}
+
+
+:: x-con meet greet
+{
+  (set:$xcon_energy to it - 45)
+  (set:$xcon_mg_done to true)
+  (set:_subs to $x_fans's "subscribers")
+  (set:_fame_mult to (1 + $x_fans's "fame" / 100))
+  (set:_money to (round: _subs * 0.40 * _fame_mult))
+  (if:$xcon_theme is "Premium Showcase")[(set:_money to (round: _money * 1.5))]
+  (if:$xcon_mega is true)[(set:_money to _money * 2)]
+  (set:_goon to (round: _subs * 0.04))
+  <!-- PAID ONCE. This used to credit $x_fans's "money" AND call ($gain_money:), which is a double
+       payout, not a bookkeeping duplicate: the X-Fans balance is money the player cashes out into their
+       wallet from the Settings tab, so both writes were spendable. A Meet & Greet at 719 subs and 70 fame
+       paid $489 into the wallet and another $489 into the balance, twice what its own formula says.
+       The spec settles which one survives: "all money adds go through ($gain_money:)". Con earnings are
+       takings on the day, not platform revenue, so the wallet is also the right home for them. -->
+  ($gain_money: _money)
+  (set:$x_fans's "sub_pools"'s "gooners" to it + _goon)
+  (set:$x_fans's "subscribers" to ($x_fans's "sub_pools"'s "male" + $x_fans's "sub_pools"'s "female" + $x_fans's "sub_pools"'s "gooners" + $x_fans's "sub_pools"'s "fetishists"))
+  (pic:"places/mall/x-con/floor.png")
+  You spend hours behind your booth signing autographs, posing for selfies, and moving a mountain of merch. The line never seems to end.
+  (nl:1)
+  <div class='options'><mark>Merch sales: +$(print:_money). And (print:_goon) fans became devoted gooners!</mark></div>
+  (nl:1)
+  <div class='options'>(link:"Back to the floor")[(cs:"x-con floor")]</div>
+}
+
+
+:: x-con heckler
+{
+  (set:$xcon_heckle_state to "done")
+  (set:_roll to (get_charm:) + (random:1,6))
+  <!-- §7 SIDE-EFFECT OVERRIDES, applied to the roll before the bands read it, so each band keeps one
+       outcome and one piece of prose.
+
+       Exhibitionist turns a losing heckle into a win: being shouted at by a crowd is the point, not the
+       problem, so a fumble becomes a performance. It lifts a loss to the clean win rather than to the
+       demolition, because the crowd is enjoying the spectacle, not the comeback.
+
+       Bimbo cannot take the clever branch. Demolishing someone with a sharp line is exactly what that
+       state has taken away, so a roll that would have crushed them lands on the clean win instead. Note
+       it is not turned into a LOSS: she is not humiliated, she just cannot be cutting. -->
+  (set:_xc_show to false)
+  (if:(is_exhib:) and _roll < 10)[(set:_roll to 10)(set:_xc_show to true)]
+  (set:_xc_dim to false)
+  (if:(is_bim:) and _roll >= 14)[(set:_roll to 10)(set:_xc_dim to true)]
+  (pic:"places/mall/x-con/floor.png")
+  A hater plants themselves in front of your booth, loudly telling everyone within earshot that your content is trash and you're a fraud.
+  (nl:2)
+  (if:_xc_show)[
+    You should be mortified. You are not. A crowd has turned to look at you, and your body decides that is
+    the best thing that has happened all week. You let them look. You let the hater keep going, because
+    every word is pulling more eyes your way, and you are standing there enjoying it far too obviously for
+    anyone to feel sorry for you. The hater falters first.
+    (nl:2)
+  ](else-if:_xc_dim)[
+    You open your mouth to say something devastating. Nothing devastating arrives. What arrives is a long,
+    bright, pleasant blankness, and a smile you did not decide to do. Somehow it lands better than a
+    comeback would have: it is very hard to keep shouting at someone who is beaming at you.
+    (nl:2)
+  ]
+  (if:_roll >= 14)[
+    You turn slowly and absolutely *demolish* them with a comeback so sharp the whole aisle bursts out laughing. They go red and slink away while the crowd films it.
+    ($xfans_gain_fame: 3)
+    (set:_gb to (round:($x_fans's "sub_pools"'s "gooners") * 0.03))
+    (set:$x_fans's "sub_pools"'s "gooners" to it + _gb)
+    (set:$x_fans's "subscribers" to ($x_fans's "sub_pools"'s "male" + $x_fans's "sub_pools"'s "female" + $x_fans's "sub_pools"'s "gooners" + $x_fans's "sub_pools"'s "fetishists"))
+    (nl:1)<div class='options'><mark>Fame +3 - the crowd loved it!</mark></div>
+  ](else-if:_roll >= 10)[
+    <!-- Deliberately neutral about HOW you won, because the two §7 overrides above have already said how
+         when they fire. "You shut them down with a sharp line" would have contradicted the bimbo branch,
+         which is the branch defined by not having one. -->
+    The crowd loses interest in them, and they run out of steam with nobody left to perform for. Not a
+    scratch on you.
+    ($xfans_gain_fame: 1)
+    (nl:1)<div class='options'><mark>Fame +1.</mark></div>
+  ](else-if:_roll >= 6)[
+    You fumble for a response, go red, and just… stand there. The moment passes, awkwardly.
+    (set:$x_fans's "fame" to (max:0, it - 2))
+    (nl:1)<div class='options'><mark>Fame -2.</mark></div>
+  ](else:)[
+    You get flustered, your voice cracks, and your eyes well up. All while they film it. The clip is online before you've stopped shaking.
+    (set:$x_fans's "fame" to (max:0, it - 4))
+    (set:_tp to "male")(set:_tv to $x_fans's "sub_pools"'s "male")
+    (if:$x_fans's "sub_pools"'s "female" > _tv)[(set:_tp to "female")(set:_tv to $x_fans's "sub_pools"'s "female")]
+    (if:$x_fans's "sub_pools"'s "gooners" > _tv)[(set:_tp to "gooners")(set:_tv to $x_fans's "sub_pools"'s "gooners")]
+    (if:$x_fans's "sub_pools"'s "fetishists" > _tv)[(set:_tp to "fetishists")]
+    (set:_red to (round:($x_fans's "sub_pools"'s _tp) * 0.03))
+    (set:$x_fans's "sub_pools"'s _tp to (max:0, it - _red))
+    (set:$x_fans's "subscribers" to ($x_fans's "sub_pools"'s "male" + $x_fans's "sub_pools"'s "female" + $x_fans's "sub_pools"'s "gooners" + $x_fans's "sub_pools"'s "fetishists"))
+    (nl:1)<div class='options'><mark>Fame -4, and the clip cost you subscribers.</mark></div>
+  ]
+  (nl:1)
+  <div class='options'>(link:"Back to the floor")[(cs:"x-con floor")]</div>
+}
+
+
+:: x-con leave
+{
+  <!-- Tier 2+ booth passive income (once per visit) -->
+  (if:$xcon_booth_paid is false)[
+    (set:$xcon_booth_paid to true)
+    (set:_rate to (0.10 + $xcon_booth_level * 0.05))
+    (if:$xcon_mega is true)[(set:_rate to _rate * 2)]
+    (set:_bi to (round:($x_fans's "subscribers") * _rate))
+    <!-- paid once, into the wallet: see the note in "x-con meet greet" -->
+    (if:_bi > 0)[($gain_money:_bi)]
+    (pic:"places/mall/x-con/floor.png")
+    You pack up your booth at the end of the day. Merch and tips added up nicely while you worked the floor.
+    (nl:1)
+    <div class='options'><mark>Booth earnings: +$(print:_bi)</mark></div>
+    (nl:1)
+    <div class='options'>(link:"Leave X-Con")[(cs:$location_params's "home")]</div>
+  ](else:)[
+    (cs:$location_params's "home")
+  ]
+}
+
+
+:: x-con booth upgrade
+{
+  (pic:"places/mall/x-con/floor.png")
+  <h3>Upgrade Your Booth</h3>
+  A bigger, flashier booth pulls a bigger crowd and moves more merch, every con, forever.
+  (nl:1)
+  Current booth: <b>Level (print:$xcon_booth_level)</b> - earns (print:(10 + $xcon_booth_level * 5))% of your subscriber count each visit.
+  (nl:1)
+  (set:_cost to (5000 * ($xcon_booth_level + 1)))
+  (if:$xcon_booth_level >= 3)[
+    <i>Your booth is fully decked out, the best on the floor.</i>
+  ](else:)[
+    <div class='options'>
+      (link:"Upgrade to Level " + (text:$xcon_booth_level + 1) + " ($" + (text:_cost) + ")")[
+        (if:(money:) >= _cost)[
+          ($pay_money:_cost)(set:$xcon_booth_level to it + 1)(cs:"x-con booth upgrade")
+        ](else:)[
+          *You can't afford that upgrade.*
+        ]
+      ]
+    </div>
+  ]
+  (nl:1)
+  <div class='options'>(link:"Back to the floor")[(cs:"x-con floor")]</div>
+}
+
+
+:: x-con collab hub
+{
+  (pic:"places/mall/x-con/floor.png")
+  <h3>Creator Lounge</h3>
+  The lounge is plush, quiet, and full of famous faces. A matchmaker can pair you with a creator for a guaranteed premium collab, for a price.
+  (nl:1)
+  (set:_wait to ($day - $xcon_collab_last_day))
+  (if:_wait < 21)[
+    <i>The matchmaker is booked up. Check back in (print:(max:1, 21 - _wait)) days.</i>
+  ](else-if:$xcon_energy < 20)[
+    <i>You're too worn out to shoot a collab today (need 20⚡).</i>
+  ](else:)[
+    <div class='options'>
+      (if:(datatype:$x_fans_collab_npcs) is datamap)[
+        (set:_any to false)
+        (for: each _cid, ...(datanames:$x_fans_collab_npcs))[
+          (set:_cnpc to $x_fans_collab_npcs's _cid)
+          (if:$x_fans's "fame" >= _cnpc's "fame_req")[
+            (set:_any to true)
+            ($show_tooltip:[
+              (link:"Hire " + _cnpc's "name" + " ($1,000, 20⚡)")[
+                (set:$xcon_collab_pick to _cid)(cs:"x-con collab hire")
+              ]
+            ],[(print:_cnpc's "description")])
+          ]
+        ]
+        (if:_any is false)[<i>No creators are willing to collab at your fame level yet.</i>]
+      ](else:)[<i>No creators available.</i>]
+    </div>
+  ]
+  (nl:1)
+  <div class='options'>(link:"Back to the floor")[(cs:"x-con floor")]</div>
+}
+
+
+:: x-con collab hire
+{
+  (set:_cid to $xcon_collab_pick)
+  (set:_cnpc to $x_fans_collab_npcs's _cid)
+  (pic:"places/mall/x-con/floor.png")
+  (if:(money:) < 1000)[
+    *You can't afford the $1,000 booking fee.*
+    (nl:1)<div class='options'>(link:"Back")[(cs:"x-con collab hub")]</div>
+  ](else:)[
+    ($pay_money:1000)
+    (set:$xcon_energy to it - 20)
+    (set:$xcon_collab_last_day to $day)
+    <!-- THROUGH THE CAPTURE MACRO, not a hand-built record. The old version pushed its own datamap
+         straight into pending_content, which skipped everything the macro owns: scene_tags, the gear
+         ceiling, the thumbnail. The star rating survived (the finalize path falls back to a ceiling of 5
+         for records with no gear_ceiling), but scene_tags defaulted to EMPTY, so appeal was scored against
+         nothing and a $1,000 guaranteed five-star collab grew no pools at all. That is most of what a
+         collab is for, and the spec says normal upload rewards apply.
+
+         $npc is parked first. The macro reads it for the partner's race, and whatever NPC happened to be
+         loaded before the player walked into the con has nothing to do with the creator they just hired,
+         so leaving it would have stamped somebody else's appearance onto this video. A record with just a
+         name means the comment writer is told the partner's looks are unknown, which is true. -->
+    (set:_npc_saved to $npc)
+    (set:$npc to (dm:"name", _cnpc's "name"))
+    ($xfans_capture: (dm:
+      "title","Collab with " + _cnpc's "name" + " - Day " + (text:$day),
+      "quality",5,
+      "type","Sex with a guy",
+      "partner_name",_cnpc's "name",
+      "player_pill","None",
+      "collab",true
+    ))
+    (set:$npc to _npc_saved)
+    ($xfans_gain_fame: 2)
+    (achievement:"collab-queen-xfans")
+    A backroom, a professional crew, and one very polished shoot later, you've got a guaranteed five-star collab with (print:_cnpc's "name") in the can.
+    (nl:1)
+    <div class='options'><mark>5★ collab added to your Upload queue! Fame +2.</mark></div>
+    (nl:1)
+    <div class='options'>(link:"Back to the floor")[(cs:"x-con floor")]</div>
+  ]
+}
+
+
+:: x-con panel data [initialize init_new]
+{
+  <!-- Percentages: ▲▲=12, ▲=7, ▬=0, ▼=-6, ▼▼=-11. Applied as sign*max(3,round(pool*pct/100)). -->
+  (set:$xcon_panel_questions to (a:
+    (dm:"q","What's your favourite sex position?","answers",(a:
+      (dm:"text","Missionary, I love the intimacy.","m",7,"f",7,"g",-6,"ft",-6),
+      (dm:"text","Anything where a huge guy is railing me.","m",12,"f",-11,"g",7,"ft",0),
+      (dm:"text","Cowgirl, I like being in control.","m",7,"f",12,"g",-6,"ft",-6),
+      (dm:"text","Something involving a machine.","m",-6,"f",-6,"g",7,"ft",12)
+    )),
+    (dm:"q","Guys or girls?","answers",(a:
+      (dm:"text","Guys, all the way.","m",12,"f",-11,"g",7,"ft",0),
+      (dm:"text","Girls, I love other women.","m",-6,"f",12,"g",7,"ft",0),
+      (dm:"text","Why choose? I take everyone.","m",7,"f",7,"g",7,"ft",0)
+    )),
+    (dm:"q","What turns you on the most right now?","answers",(a:
+      (dm:"text","Being watched. Knowing you're all out there.","m",7,"f",-6,"g",12,"ft",7),
+      (dm:"text","A guy who won't stop until I'm dumb with it.","m",7,"f",-11,"g",12,"ft",7),
+      (dm:"text","Feeling my body change… becoming someone new.","m",-6,"f",-6,"g",7,"ft",12),
+      (dm:"text","Making content that empowers women.","m",0,"f",12,"g",-6,"ft",-6)
+    )),
+    (dm:"q","How do you feel about breeding on camera?","answers",(a:
+      (dm:"text","It's the ultimate goal. Breed me.","m",7,"f",-11,"g",7,"ft",12),
+      (dm:"text","Absolutely not, that's a hard line.","m",-6,"f",12,"g",-6,"ft",-11),
+      (dm:"text","Maybe… for the right price.","m",7,"f",-6,"g",0,"ft",7)
+    )),
+    (dm:"q","Milk or no milk?","cond","milky","answers",(a:
+      (dm:"text","I love showing off my milk.","m",0,"f",-6,"g",7,"ft",12),
+      (dm:"text","Ew, no, keep it clean.","m",7,"f",7,"g",-6,"ft",-11)
+    )),
+    (dm:"q","Ideal video vibe?","answers",(a:
+      (dm:"text","Long, slow edging until you're begging.","m",0,"f",-6,"g",12,"ft",7),
+      (dm:"text","Quick, hot, and to the point.","m",7,"f",7,"g",-6,"ft",0),
+      (dm:"text","Artsy, cinematic, tasteful.","m",0,"f",12,"g",-11,"ft",-6)
+    )),
+    (dm:"q","Dominant or submissive partners?","answers",(a:
+      (dm:"text","I want to be used and dominated.","m",7,"f",-11,"g",7,"ft",7),
+      (dm:"text","I'm the one in charge.","m",-6,"f",12,"g",7,"ft",0),
+      (dm:"text","Depends on my mood.","m",7,"f",7,"g",0,"ft",0)
+    )),
+    (dm:"q","Bimbo or brains?","bimbolock",true,"answers",(a:
+      (dm:"text","Bimbo, obviously. Thinking is hard, teehee.","m",7,"f",-11,"g",12,"ft",7),
+      (dm:"text","A smart woman who happens to be hot.","m",0,"f",12,"g",-6,"ft",-6)
+    )),
+    (dm:"q","What should we expect from you next?","answers",(a:
+      (dm:"text","More guys. Bigger guys.","m",12,"f",-6,"g",7,"ft",0),
+      (dm:"text","More girl-on-girl.","m",-6,"f",12,"g",7,"ft",0),
+      (dm:"text","Pushing every limit I have.","m",0,"f",-6,"g",7,"ft",12),
+      (dm:"text","Whatever gets me the most subs.","m",7,"f",7,"g",7,"ft",0)
+    ))
+  ))
+  (unless:$xcon_panel_recent is an array)[(set:$xcon_panel_recent to (a:))]
+}
+
+
+:: x-con panel
+{
+  <!-- Charged on entry, matching the minigames: they all spend at the top of their first passage rather
+       than on the way out, so the cost is paid by taking the stage and cannot be dodged by abandoning the
+       screen part-way through. The floor gates on having the 25, so this cannot drive Energy negative. -->
+  (set:$xcon_energy to it - 25)
+  <!-- Build a queue of 2-3 eligible, non-recently-used questions -->
+  (set:_elig to (a:))
+  (set:_i to 1)
+  (for: each _q, ...$xcon_panel_questions)[
+    (set:_ok to true)
+    (if:(datanames:_q) contains "cond" and _q's "cond" is "milky" and (not:($character's "side effects" contains "milky")))[(set:_ok to false)]
+    (if:_ok and (not:($xcon_panel_recent contains _i)))[(set:_elig to it + (a:_i))]
+    (set:_i to it + 1)
+  ]
+  <!-- Not enough fresh ones? allow repeats (respecting state gates) -->
+  (if:_elig's length < 2)[
+    (set:_elig to (a:))(set:_i to 1)
+    (for: each _q, ...$xcon_panel_questions)[
+      (set:_ok to true)
+      (if:(datanames:_q) contains "cond" and _q's "cond" is "milky" and (not:($character's "side effects" contains "milky")))[(set:_ok to false)]
+      (if:_ok)[(set:_elig to it + (a:_i))]
+      (set:_i to it + 1)
+    ]
+  ]
+  (set:_elig to (shuffled: ..._elig))
+  (set:_n to (min:3, _elig's length))
+  (set:$xcon_panel_queue to (subarray:_elig,1,_n))
+  (set:$xcon_panel_recent to $xcon_panel_queue)
+  (set:$xcon_panel_pos to 1)
+  (set:$xcon_panel_done to true)
+  (cs:"x-con panel question")
+}
+
+
+:: x-con panel question
+{
+  (pic:"places/mall/x-con/floor.png")
+  (if:$xcon_panel_pos > $xcon_panel_queue's length)[
+    <h3>Main Stage</h3>
+    The moderator wraps it up. "That's all we've got time for everyone, give it up for our headliner!" The crowd roars. You've steered tonight's audience exactly where you wanted it.
+    (nl:1)
+    <div class='options'>(link:"Step off stage")[(cs:"x-con floor")]</div>
+  ](else:)[
+    (set:_qi to $xcon_panel_queue's ($xcon_panel_pos))
+    (set:_q to $xcon_panel_questions's _qi)
+    <h3>Main Stage Panel - Q(print:$xcon_panel_pos)/(print:$xcon_panel_queue's length)</h3>
+    A fan leans into the mic: ''(print:_q's "q")''
+    (nl:1)
+    <div class='options'>
+      (set:_ai to 1)
+      (for: each _ans, ...(_q's "answers"))[
+        (set:_show to true)
+        (if:(datanames:_q) contains "bimbolock" and (is_bim:) and _ai > 1)[(set:_show to false)]
+        (if:_show)[
+          (link:_ans's "text")[
+            (set:$xcon_panel_ans to _ans)
+            (display:"x-con panel apply")
+            (set:$xcon_panel_pos to it + 1)
+            (cs:"x-con panel question")
+          ]
+        ]
+        (set:_ai to it + 1)
+      ]
+    </div>
+  ]
+}
+
+
+:: x-con panel apply
+{
+  <!-- Applies the picked answer's per-pool deltas + a small fame gain. -->
+  (set:_ans to $xcon_panel_ans)
+  (for: each _p, "male","female","gooners","fetishists")[
+    (set:_pct to 0)
+    (if:_p is "male")[(set:_pct to _ans's "m")]
+    (else-if:_p is "female")[(set:_pct to _ans's "f")]
+    (else-if:_p is "gooners")[(set:_pct to _ans's "g")]
+    (else:)[(set:_pct to _ans's "ft")]
+    (if:_pct is not 0)[
+      (set:_ap to _pct)(if:_ap < 0)[(set:_ap to _ap * -1)]
+      (set:_cur to $x_fans's "sub_pools"'s _p)
+      (set:_mag to (max:3, (round: _cur * _ap / 100)))
+      (if:_pct < 0)[(set:_mag to _mag * -1)]
+      (set:$x_fans's "sub_pools"'s _p to (max:0, _cur + _mag))
+    ]
+  ]
+  (set:$x_fans's "subscribers" to ($x_fans's "sub_pools"'s "male" + $x_fans's "sub_pools"'s "female" + $x_fans's "sub_pools"'s "gooners" + $x_fans's "sub_pools"'s "fetishists"))
+  ($xfans_gain_fame: (either:1,2))
+}
+
+
+:: x-con game choker
+{
+  (set:$xcon_energy to it - 30)
+  (set:$xcon_mg1_done to true)
+  (set:$xcon_choker_round to 1)
+  (set:$xcon_choker_streak to 0)
+  (cs:"x-con choker round")
+}
+
+
+:: x-con choker round
+{
+  (pic:"places/mall/x-con/floor.png")
+  (if:$xcon_choker_round > 5 or $xcon_choker_streak >= 3)[
+    ($xfans_gain_fame: 1)
+    (if:$xcon_choker_streak >= 3)[
+      (display:"x-con choker reward")
+    ](else:)[
+      Not quite, you couldn't string three correct guesses together. The host thanks you for playing, to warm applause.
+    ]
+    (nl:1)
+    <div class='options'>(link:"Back to the floor")[(cs:"x-con floor")]</div>
+  ](else:)[
+    (set:_chokers to (a:"choker basic","choker resistance","choker breeder","choker cumcure","choker bimbo","choker compliant","choker showoff"))
+    (set:$xcon_choker_answer to (either:..._chokers))
+    (set:_clue to $xcon_choker_clues's ($xcon_choker_answer))
+    <h3>Choker Blind Test - Round (print:$xcon_choker_round)/5</h3>
+    <i>(print:$xcon_choker_streak) correct in a row.</i>
+    (nl:1)
+    Blindfolded on the game-show stage, you feel the host clasp a mystery choker around your neck. A sensation blooms:
+    (nl:1)''(print:_clue)''
+    (nl:1)Which choker is it?
+    <div class='options'>
+      (set:_wrong to (shuffled: ...(_chokers - (a:$xcon_choker_answer))))
+      (set:_opts to (shuffled: ...((a:$xcon_choker_answer) + (subarray:_wrong,1,3))))
+      (for: each _o, ..._opts)[
+        (set:_on to $accessory_db's _o)
+        (link:_on's "name")[
+          (if:_o is $xcon_choker_answer)[(set:$xcon_choker_streak to it + 1)](else:)[(set:$xcon_choker_streak to 0)]
+          (set:$xcon_choker_round to it + 1)
+          (cs:"x-con choker round")
+        ]
+      ]
+    </div>
+  ]
+}
+
+
+:: x-con choker reward
+{
+  (set:_chokers to (a:"choker basic","choker resistance","choker breeder","choker cumcure","choker bimbo","choker compliant","choker showoff"))
+  (set:_unowned to (a:))
+  (for: each _c, ..._chokers)[(unless:$items contains _c)[(set:_unowned to it + (a:_c))]]
+  (if:_unowned's length > 0)[
+    (set:_prize to (either:..._unowned))
+    (set:$items to it + (a:_prize))
+    (set:_pn to $accessory_db's _prize)
+    Three in a row! The host beams and drapes a prize around your neck:
+    (nl:1)<div class='options'><mark>You won the (print:_pn's "name")!</mark></div>
+  ](else:)[
+    <!-- paid once: see the note in "x-con meet greet" -->($gain_money:500)
+    Three in a row! You already own every choker, so the host hands you an envelope of cash instead.
+    (nl:1)<div class='options'><mark>+$500!</mark></div>
+  ]
+}
+
+
+:: x-con game edging
+{
+  <!-- Female-only, and the floor menu already hides the link - this guard covers a stale link or a
+       goto from anywhere else. (goto:) aborts the render, so nothing below runs on the bounce. -->
+  (if:$character's "gender" is not "female")[(goto:"x-con floor")]
+  <!-- Pre-amble scene: set the stage, then commit to the real minigame via a link. -->
+  (pic:"places/mall/x-con/floor.png")
+  <h3>The Edging Challenge</h3>
+  The host taps the mic. "Next up on the main stage - the Edging Challenge!" A spotlight swings onto the raised platform and the crowd presses in, phones already up, a low chant building.
+  (nl:1)
+  The rules are simple and cruel: ride yourself to the very brink, hold it there, and finish <i>only</i> on the final buzzer. Tip over too early and you've blown it; hold too long and you lose the edge entirely. The judges are watching for the exact moment.
+  (nl:1)
+  <i>(twirl:"All these eyes on me, waiting for me to break...","Just breathe. Ride it. Don't tip over.","Everyone's watching - and that's exactly the thrill.","Control. It's all about control.")</i>
+  (nl:1)
+  <div class='options'>
+    (link:"Step up to the platform (35⚡)")[(cs:"x-con edging begin")]
+    (link:"Not this time")[(cs:"x-con floor")]
+  </div>
+}
+
+
+:: x-con edging begin
+{
+  <!-- Launcher: reuse the base "masturbation setup" param builder (it also sets the
+       per-character backdrop video), then override the result passage so control
+       returns to us. $result will be "pass"/"fail" from the dont-cum game. -->
+  (set:$xcon_energy to it - 35)
+  (set:$xcon_mg2_done to true)
+  (display:"masturbation setup")
+  (set:$quicktime_params's "result passage" to "x-con edging result")
+  (set:$quicktime_params's "victory" to "Flawless control!")
+  (set:$quicktime_params's "defeat" to "You lost the edge!")
+  (if:(is_male:))[(set:$quicktime_params's "skill check" to "male masturbation")]
+  (set:$sex_loop to "masturbate loop " + $character's "id")
+  (set:$sex_loop_continue to "true")
+  (display:"play sex loop")
+  (cs:"quicktime initialize")
+}
+
+
+:: x-con edging result
+{
+  (set:$sex_loop_continue to "false")
+  (if:(is_fem:))[(portrait:($core_female_status:))]
+  (pic:"places/mall/x-con/floor.png")
+  <h3>The Edging Challenge</h3>
+  The rules were simple and cruel: ride the brink, and finish <i>only</i> on the final buzzer.
+  (nl:1)
+  (if:$result is "fail")[
+    You lose the edge and tip over too soon - the crowd howls with delight at your fumble.
+    (nl:1)<div class='options'><mark>You fumbled the challenge.</mark></div>
+  ](else:)[
+    Agonising, perfect control. You ride the edge through every round and let go <i>exactly</i> on the buzzer. The hall erupts.
+    ($xfans_gain_fame: 4)
+    (set:_gb to (round:($x_fans's "sub_pools"'s "gooners") * 0.05))
+    (set:$x_fans's "sub_pools"'s "gooners" to it + _gb)
+    (set:$x_fans's "subscribers" to ($x_fans's "sub_pools"'s "male" + $x_fans's "sub_pools"'s "female" + $x_fans's "sub_pools"'s "gooners" + $x_fans's "sub_pools"'s "fetishists"))
+    (nl:1)<div class='options'><mark>Flawless! Fame +4, and the gooners lost their minds.</mark></div>
+  ]
+  (display:"refresh stats")
+  (nl:1)
+  <div class='options'>(link:"Back to the floor")[(cs:"x-con floor")]</div>
+}
+
+
+:: x-con game gluck
+{
+  <!-- Female-only, and the guard must sit ABOVE the energy charge below - a bounced male player must
+       not pay the 40. (goto:) aborts the render, so nothing below runs on the bounce. -->
+  (if:$character's "gender" is not "female")[(goto:"x-con floor")]
+  <!-- Interactive swallow gauntlet: pick a technique each round vs a random load,
+       resolved against your BJ skill with gag risk. Two gags = choke out.
+       Round state lives in $xcon_gluck_* so it survives the round->resolve nav. -->
+  (display:"x-con gluck ensure")
+  (set:$xcon_energy to it - 40)
+  (set:$xcon_mg3_done to true)
+  (set:$xcon_gluck_score to 0)
+  (set:$xcon_gluck_round to 1)
+  (set:$xcon_gluck_rounds to 5)
+  (set:$xcon_gluck_gags to 0)
+  <!-- Target = the score of the creator directly above you (smallest rival score still
+       greater than your personal best). Top them all and you're champion, racing your PB. -->
+  (set:_above to 0)(set:_abovename to "")
+  (for: each _r, ...$xcon_leaderboard)[
+    (if:_r's "score" > $xcon_pb and (_above is 0 or _r's "score" < _above))[
+      (set:_above to _r's "score")(set:_abovename to _r's "name")
+    ]
+  ]
+  (if:_above is 0)[(set:$xcon_gluck_target to $xcon_pb)](else:)[(set:$xcon_gluck_target to _above)]
+  (pic:"places/mall/x-con/floor.png")
+  <h3>The Gluck-Gluck 9000</h3>
+  A gauntlet of eager volunteers, a swallow-counter, and a leaderboard on the big screen. You have <b>$xcon_gluck_rounds</b> rounds to (if:_above is 0)[beat your own record of <b>(print:$xcon_pb)</b>](else:)[overtake <b>(print:_abovename)</b> at <b>#(print:$xcon_rank - 1)</b>, who scored <b>(print:_above)</b>].
+  (nl:1)
+  Each volunteer steps up with a load - pick how you take it. Score big with risky moves, or play it safe. <b>Two gags and you choke out.</b>
+  (nl:1)
+  <div class='options'>(link:"Step up to the line")[(cs:"x-con gluck round")]</div>
+}
+
+
+:: x-con gluck round
+{
+  (set:$xcon_gluck_load to (random:3,10))
+  (set:_bj to (get_blowjob:"level"))
+  <!-- Choice screen: stop the mall ambience, play the oral loop, show normal BJ media.
+       "blowjob sounds" sets $sex_loop per character (falls back to "bj neutral loop"). -->
+  (masteraudio:"stopall","ambience")
+  (display:"blowjob sounds")
+  (display:"play sex loop")
+  (vid:"scenes/generic/sex/bj/light " + (text:(random:1,13)) + ".mp4")
+  <h3>Gluck-Gluck 9000 - Round $xcon_gluck_round / $xcon_gluck_rounds</h3>
+  <div class='options'><mark>Score: $xcon_gluck_score &nbsp;·&nbsp; Rival: $xcon_gluck_target &nbsp;·&nbsp; Gags: $xcon_gluck_gags/2</mark></div>
+  (nl:1)
+  A (cond:$xcon_gluck_load >= 8, "monster", $xcon_gluck_load >= 5, "heavy", "modest") load is on the way. How do you take it?
+  (nl:1)
+  <div class='options'>
+    (link:"🗣️ Deep throat")[(set:$xcon_gluck_tech to "deep")(cs:"x-con gluck resolve")]
+    (link:"👅 Tongue platform")[(set:$xcon_gluck_tech to "tongue")(cs:"x-con gluck resolve")]
+    (link:"⬆️ Tilt head back")[(set:$xcon_gluck_tech to "tilt")(cs:"x-con gluck resolve")]
+    (link:"😮 Open wide")[(set:$xcon_gluck_tech to "wide")(cs:"x-con gluck resolve")]
+  </div>
+  (nl:1)
+  <small><i>Deep throat = big points, big gag risk. Tongue = balanced. Tilt = safe, low points. Open wide = best on monster loads.</i></small>
+}
+
+
+:: x-con gluck resolve
+{
+  (set:_bj to (get_blowjob:"level"))
+  (set:_load to $xcon_gluck_load)
+  (set:_tech to $xcon_gluck_tech)
+  (set:_pts to 0)(set:_gag to false)(set:_ok to "")(set:_bad to "")
+  (if:_tech is "deep")[
+    (set:_pts to _load * 3)
+    (set:_ok to "You take it straight down the throat - the counter jumps and the crowd loses it.")
+    (set:_bad to "Too deep, too fast. Your throat spasms and you gag hard.")
+    (set:_win to (_bj + (random:1,6)) >= (_load + 4))
+  ](else-if:_tech is "tongue")[
+    (set:_pts to _load * 2)
+    (set:_ok to "You catch it clean on a flat tongue and swallow it down smooth.")
+    (set:_bad to "It slides wrong and catches your reflex - you sputter.")
+    (set:_win to (_bj + (random:1,6)) >= (_load + 1))
+  ](else-if:_tech is "tilt")[
+    (set:_pts to _load + 4)
+    (set:_ok to "Head tilted back, straight shot - safe and steady. Modest points, no drama.")
+    (set:_bad to "Even the safe play betrays you as it pools wrong.")
+    (set:_win to (_bj + (random:1,8)) >= _load)
+  ](else:)[
+    (set:_pts to (cond:_load >= 6, _load * 3, _load + 2))
+    (set:_ok to (cond:_load >= 6, "Wide open for the monster load - you take every drop. Huge score!", "You open wide, but a small load barely rewards it."))
+    (set:_bad to "You open wide and it overflows - you can't keep it all down.")
+    (set:_win to (_bj + (random:1,6)) >= _load)
+  ]
+  <!-- Result screen: stop the oral loop and play the cum audio ("his cum sounds" picks a
+       character-appropriate mouth cum sound, generic fallback), then show the cum clip. -->
+  (masteraudio:"stopall","sex loop")
+  (set:$his_choice to "mouth")(unless:$cum_text is an array)[(set:$cum_text to (a:))]
+  (display:"his cum sounds")
+  <!-- The player's cum-in-mouth clip via the base per-character resolver (mod-safe, no
+       hardcoded counts). $img is a stem like "/characters/liya/cum/mouth 1"; build the
+       full path: scenes + stem + .mp4 (the resolver only adds the "img/" prefix). -->
+  (display:"sex cum in mouth load " + $character's "id")
+  (set:_cvid to $img)
+  (unless:_cvid is a string and _cvid is not "")[(set:_cvid to "/generic/sex/cum/mouth/mouth " + (text:(random:1,7)))]
+  (vid:"scenes" + _cvid + ".mp4")
+  <h3>Gluck-Gluck 9000 - Round $xcon_gluck_round / $xcon_gluck_rounds</h3>
+  (if:_win)[
+    (set:$xcon_gluck_score to it + _pts)
+    (print:_ok)
+    (nl:1)<div class='options'><mark>Swallowed! +(print:_pts) points. Total: (print:$xcon_gluck_score)</mark></div>
+  ](else:)[
+    (set:$xcon_gluck_gags to it + 1)
+    (print:_bad)
+    (nl:1)<div class='options'><mark>💦 GAG! No points. (print:$xcon_gluck_gags)/2 gags.</mark></div>
+  ]
+  (set:$xcon_gluck_round to it + 1)
+  (nl:1)
+  <div class='options'>
+  (if:$xcon_gluck_gags >= 2)[
+    You choke, cough, and have to tap out. Your run ends here.
+    (nl:1)(link:"See the scoreboard")[(cs:"x-con gluck finish")]
+  ](else-if:$xcon_gluck_round > $xcon_gluck_rounds)[
+    That's the last volunteer.
+    (nl:1)(link:"See the scoreboard")[(cs:"x-con gluck finish")]
+  ](else:)[
+    (link:"Next volunteer")[(cs:"x-con gluck round")]
+  ]
+  </div>
+}
+
+
+:: x-con gluck finish
+{
+  <!-- Minigame over: stop any oral loop and restore the mall ambience. -->
+  (display:"x-con gluck ensure")
+  (masteraudio:"stopall","sex loop")
+  ($play:"ambience","mall ambience")
+  (pic:"places/mall/x-con/floor.png")
+  <h3>The Gluck-Gluck 9000 - Results</h3>
+  (if:$xcon_gluck_gags >= 2)[You choked out before the end, but the counter holds what you managed.(nl:1)]
+  <!-- Record new personal best + recompute rank; remember old rank to detect a climb. -->
+  (set:_oldrank to $xcon_rank)
+  (set:_beat to $xcon_gluck_score > $xcon_gluck_target)
+  (if:$xcon_gluck_score > $xcon_pb)[(set:$xcon_pb to $xcon_gluck_score)(display:"x-con gluck recompute rank")]
+  <div class='options'><mark>Your score: (print:$xcon_gluck_score) &nbsp;·&nbsp; personal best: (print:$xcon_pb) &nbsp;·&nbsp; target: (print:$xcon_gluck_target)</mark></div>
+  (nl:1)
+  (if:_beat)[
+    You obliterate the mark. The whole hall is chanting your name.
+    ($xfans_gain_fame: 2)
+    <!-- Golden Kneepads: awarded ONLY for reaching #1 (rank recomputed just above). -->
+    (if:$xcon_kneepads is not true and $xcon_rank <= 1)[
+      (set:$xcon_kneepads to true)
+      <!-- A REAL +2, banked as XP. The floor alone was not the reward the spec describes ("permanently
+           increased by 2, flat, always-on"): "minimum level" only stops you dropping below a number, so
+           winning at level 6 floored you at 8 and the trophy quietly became worth nothing the moment
+           natural progression reached 8 on its own.
+
+           The talent is XP-derived, so the durable way to add levels is to add XP. "xp to level" is the
+           threshold table keyed by level, which makes the grant exact rather than a guess at the curve,
+           and (max:) means a player part-way to their next level keeps that progress instead of having it
+           overwritten. Future XP then accumulates from the higher base, so the two levels stay bought.
+           The floor is kept underneath as a safety net if the threshold table is ever unavailable. -->
+      (set:_nm to (min:(get_blowjob:"maximum bound"), (get_blowjob:"level") + 2))
+      (set_blowjob:"minimum level", _nm)
+      <!-- THE TABLE IS 0-INDEXED: "xp to level"'s N is the XP required to reach level N+1 (key 0 is 0 xp,
+           key 3 is 175 xp, and 175 xp reads as level 4). So the key for a target level is target - 1,
+           which is what the base's own code does: (get_charm:"xp to level")'s ((get_charm:"level")-1).
+           Indexing by the target directly granted THREE levels, not two - caught in play, where a level-1
+           player claimed the trophy and came out at level 4. -->
+      (set:_thr to (get_blowjob:"xp to level"))
+      (if:(datatype:_thr) is dm)[
+        (if:(datanames:_thr) contains (_nm - 1))[
+          (set_blowjob:"xp", (max:($blowjob_talent's "xp"), _thr's (_nm - 1)))
+        ]
+      ]
+      (gain_blowjob:0)
+      (nl:1)<div class='options'><mark>🏆 #1 at last! You claim the Golden Kneepads - your blowjob skill is permanently increased!</mark></div>
+    ]
+    (if:($day - $xcon_gluck_last) >= 14)[
+      (set:$xcon_gluck_last to $day)
+      (set:_rf to (max:10, (min:100, $x_fans's "fame")))
+      (set:_each to (round:((_rf * 20) * 0.10) / 4))
+      (set:$x_fans's "sub_pools"'s "male" to it + _each)
+      (set:$x_fans's "sub_pools"'s "female" to it + _each)
+      (set:$x_fans's "sub_pools"'s "gooners" to it + _each)
+      (set:$x_fans's "sub_pools"'s "fetishists" to it + _each)
+      (set:$x_fans's "subscribers" to ($x_fans's "sub_pools"'s "male" + $x_fans's "sub_pools"'s "female" + $x_fans's "sub_pools"'s "gooners" + $x_fans's "sub_pools"'s "fetishists"))
+      (nl:1)<div class='options'><mark>You poached (print:_each * 4) of your rival's subscribers!</mark></div>
+    ]
+    (if:$xcon_rank < _oldrank)[
+      (nl:1)<div class='options'><mark>You climb to #(print:$xcon_rank) on the Gluck-Gluck leaderboard!</mark></div>
+    ](else-if:$xcon_rank <= 1)[
+      (nl:1)<div class='options'><mark>Still the undisputed #1 - and a brand-new personal best!</mark></div>
+    ]
+  ](else:)[
+    (if:$xcon_gluck_score > $xcon_pb)[A new personal best - but not quite enough to overtake them yet. So close!](else:)[The mark stands. Next time.]
+  ]
+  (nl:1)
+  <div class='options'>(link:"📋 See the leaderboard")[(cs:"x-con leaderboard")]</div>
+}
+
+
+:: x-con gluck ensure
+{
+  <!-- Self-healing setup so the leaderboard works on saves made before it existed.
+       Builds the rival board + personal best once, then derives rank. Uses a fixed
+       score list (spread of a variable array) - no (range:) spread. -->
+  (unless:$xcon_rival_names is an array)[
+    (set:$xcon_rival_names to (a:"Destiny Divine","Roxxy Steele","Kitten Rae","Bambi Vixen","Candy Cross","Jade Storm","Lola Knight","Mimi Frost","Sasha Vale","Bunny Blue"))
+  ]
+  (unless:$xcon_pb is a number)[(set:$xcon_pb to 0)]
+  <!-- (Re)build the rival board if missing, empty, or stale (old top-heavy data > 100).
+       Top capped at 100, descending to ~36. Player ceiling is now 150 (5 rounds x 30). -->
+  (unless:$xcon_leaderboard is an array and $xcon_leaderboard's length >= 1 and (1st of $xcon_leaderboard)'s "score" <= 100)[
+    (set:$xcon_leaderboard to (a:))
+    (set:_scores to (a:100,92,85,78,71,64,57,50,43,36))
+    (set:_i to 1)
+    (for: each _s, ..._scores)[
+      (set:$xcon_leaderboard to it + (a:(dm:"name", $xcon_rival_names's _i, "score", (min:100, (max:25, _s + (random:-3,3))))))
+      (set:_i to it + 1)
+    ]
+  ]
+  (display:"x-con gluck recompute rank")
+}
+
+
+:: x-con gluck recompute rank
+{
+  <!-- Player rank = 1 + how many rival scores beat the player's personal best. -->
+  (set:$xcon_rank to 1)
+  (if:$xcon_leaderboard is an array)[
+    (for: each _r, ...$xcon_leaderboard)[
+      (if:_r's "score" > $xcon_pb)[(set:$xcon_rank to it + 1)]
+    ]
+  ]
+}
+
+
+:: x-con leaderboard
+{
+  (display:"x-con gluck ensure")
+  (pic:"places/mall/x-con/floor.png")
+  <h3>🏆 Gluck-Gluck 9000 - Leaderboard</h3>
+  <!-- Merge the player (their personal best) into the rival board, sort by score desc,
+       show the top 10 plus the player's own row (so they always see their position). -->
+  (set:_me to (dm:"name", $character's "female name", "score", $xcon_pb, "me", true))
+  (set:_all to $xcon_leaderboard + (a:_me))
+  (set:_sorted to (sorted: via its "score" * -1, ..._all))
+  (set:_pos to 0)
+  {(for: each _e, ..._sorted)[
+    (set:_pos to it + 1)
+    (set:_isme to (datanames:_e) contains "me")
+    (if:_pos <= 10 or _isme)[
+      (if:_isme)[<mark>''#(print:_pos)'' &nbsp; (print:_e's "name") (YOU) &nbsp;·&nbsp; (print:_e's "score")</mark>(nl:1)](else:)[''#(print:_pos)'' &nbsp; (print:_e's "name") &nbsp;·&nbsp; (print:_e's "score")(nl:1)]
+    ]
+  ]}
+  (nl:1)
+  (if:$xcon_rank <= 1)[You reign as the undisputed champion. Nobody's knocked you off yet.](else:)[Overtake the creator directly above you to climb.]
+  (nl:1)
+  <div class='options'>(link:"Back to the floor")[(cs:"x-con floor")]</div>
+}
+
+
+:: x-con toy multipliers
+{
+  <!-- Sets $xcon_mult_<pool> (>=1) from equipped toys whose "bonus type" matches
+       $x_fans_upload_type (or "any"). Only toys carrying "bonus pools" contribute. -->
+  (set:$xcon_mult_male to 1)(set:$xcon_mult_female to 1)(set:$xcon_mult_gooners to 1)(set:$xcon_mult_fetishists to 1)
+  (if:$accessories is a datamap and $accessory_db is a datamap)[
+    (for: each _slot, "pussy","asshole","cock")[
+      (set:_eq to "")
+      (if:(datanames:$accessories) contains _slot)[(set:_eq to $accessories's _slot)]
+      (if:_eq is not "" and (datanames:$accessory_db) contains _eq)[
+        (set:_acc to $accessory_db's _eq)
+        (if:(datanames:_acc) contains "bonus pools")[
+          (set:_bt to "any")
+          (if:(datanames:_acc) contains "bonus type")[(set:_bt to _acc's "bonus type")]
+          (if:_bt is "any" or _bt is $x_fans_upload_type)[
+            (set:_bp to _acc's "bonus pools")
+            (if:(datanames:_bp) contains "male")[(set:$xcon_mult_male to it * (_bp's "male"))]
+            (if:(datanames:_bp) contains "female")[(set:$xcon_mult_female to it * (_bp's "female"))]
+            (if:(datanames:_bp) contains "gooners")[(set:$xcon_mult_gooners to it * (_bp's "gooners"))]
+            (if:(datanames:_bp) contains "fetishists")[(set:$xcon_mult_fetishists to it * (_bp's "fetishists"))]
+          ]
+        ]
+      ]
+    ]
+  ]
+}

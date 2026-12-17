@@ -1,0 +1,280 @@
+<!--
+  X-Change Life Pets - what a bonded animal gives back.
+
+  Two things live here. The mood from petting is in xclp-care.twee, because it belongs
+  to the action that causes it.
+
+  1. SHAME. At night, when base offers the ashamed branch, an animal you trust can take
+     the edge off. It reduces $shame, which is what "deal with shame" reads for its skill
+     check difficulty, so the blackjack hand moves down a band. It deliberately does NOT
+     clear the ashamed mood: removing the mood would skip the identity system entirely,
+     and the identity loss on failing that check is one of the few real teeth base has.
+
+  2. GIFTS. A dog or a cat at bond 70 drags something in. Usually rubbish. Sometimes a
+     folded note. Occasionally a sealed pill packet, drawn from the LIVE pill database so
+     mod-added pills are eligible and nothing lands in a phantom inventory slot.
+-->
+
+:: xclp shame option [night_options]
+{
+  <!-- Fires inside the night screen's own options div, before the Sleep gate, which is
+       exactly where base puts its own two shame links. -->
+  (display:"xclp has pets")
+  (if:_xclp_any)[
+    (if:(mood:"ashamed") or $time_events contains "deal with shame")[
+      (unless:$time_events contains "xclp shame comfort")[
+        (display:"xclp comfort candidate")
+        (if:_xclp_comfort_found)[
+          (color:"bisque")[(link:"Sit with " + _xclp_comfort_name)[
+            (set:$time_events to it + (a:"xclp shame comfort"))
+            (cs:"xclp shame comfort")
+          ]]
+        ]
+      ]
+    ]
+  ]
+}
+
+
+:: xclp comfort candidate
+{
+  <!-- The best-bonded animal you can actually sit with. Snakes, lizards and fish are
+       ownable and passive by design and are no help with this. -->
+  <!-- All four are declared HERE, before the loop, and only assigned inside it.
+       A temp CREATED inside a (for:) body does not survive the loop: measured live,
+       `(for: each _n, ...(a:1))[(set:_c to "X")]` then reading _c throws "There isn't a
+       temp variable named _c". An (if:) hook is different and does let one escape, which
+       is what made this easy to get wrong: three of these four worked and _xclp_comfort_id
+       was the one created inside the loop, so the option rendered and the click failed. -->
+  (set:_xclp_comfort_found to false)
+  (set:_xclp_comfort_name to "")
+  (set:_xclp_comfort_bond to -1)
+  (set:_xclp_comfort_id to "")
+  (if:$xclp_state's "pets"'s length > 0)[
+    (for: each _xclp_cf, ...$xclp_state's "pets")[
+      (if:(a:"dog","cat") contains _xclp_cf's "species")[
+        (if:_xclp_cf's "bond" > _xclp_comfort_bond)[
+          (set:_xclp_comfort_bond to _xclp_cf's "bond")
+          (set:_xclp_comfort_id to _xclp_cf's "id")
+          (set:_xclp_raw to _xclp_cf's "name")
+          (display:"xclp safe name")
+          (set:_xclp_comfort_name to _xclp_safe)
+          (set:_xclp_comfort_found to true)
+        ]
+      ]
+    ]
+  ]
+  (if:_xclp_comfort_found)[
+    (set:$xclp_comfort_id to _xclp_comfort_id)
+  ]
+}
+
+
+:: xclp shame comfort
+{
+  (set:_xclp_q_id to $xclp_comfort_id)
+  (display:"xclp pet index")
+  (if:_xclp_pet_idx is 0)[
+    (cs:"Night")
+  ](else:)[
+    (set:_xclp_cm to $xclp_state's "pets"'s (_xclp_pet_idx))
+    (set:_xclp_raw to _xclp_cm's "name")
+    (display:"xclp safe name")
+    (set:_xclp_pro_sex to _xclp_cm's "sex")
+    (display:"xclp pronouns")
+    <!-- Rolled against the bond, per the design: a devoted animal usually helps and a
+         wary one usually does not. #balance -->
+    (set:_xclp_helped to (twist:1,100) <= _xclp_cm's "bond")
+    (set:$current_location to "Your Bedroom")
+    (screen:"location and time",[{
+      (media:_xclp_cm's "art" + "/" + (cond:_xclp_cm's "bond" >= 60,"happy","normal") + ".jpg","left","border xclp-pic")
+      (display:"xclp shame comfort text")
+      <div class='options'>(link:"Sit up")[(cs:"Night")]</div>
+    }])
+  ]
+}
+
+
+:: xclp shame comfort text
+{
+  (if:_xclp_helped)[
+    (if:_xclp_cm's "species" is "dog")[
+      (twirl:
+        "(print:(upperfirst:_xclp_safe)) gets up onto the bed without being asked, which is not allowed, and puts (print:_xclp_hers) whole head across your legs, which is also not allowed.",
+        "You sit on the floor with your back against the bed and (print:_xclp_she) comes and leans on you, all of (print:_xclp_hers) weight, until you have to brace against it."
+      )
+      (nl:2)
+      (twirl:
+        "You stay like that a while. Nothing gets solved. It gets smaller, which is not the same thing and is enough for tonight.",
+        "There is no version of today (print:_xclp_she) would think less of you for, and some of that gets in."
+      )
+    ](else:)[
+      (twirl:
+        "(print:(upperfirst:_xclp_safe)) arrives on your chest, turns twice, and starts up that engine an inch from your sternum.",
+        "(print:(upperfirst:_xclp_safe)) settles against your ribs and does not move for twenty minutes, which from (print:_xclp_her) is an enormous statement."
+      )
+      (nl:2)
+      (twirl:
+        "You lie there and breathe with it and the whole day gets further away.",
+        "Nothing about today changes. You just stop turning it over quite so fast."
+      )
+    ]
+    (nl:2)
+    <!-- $shame is what "deal with shame" indexes for the blackjack difficulty. It falls
+         back to 8 when it is 0, so bring it down from there rather than from zero, and
+         never below 1: this is meant to move the check down a band, not remove it. -->
+    (if:$shame is 0)[(set:$shame to 8)]
+    (set:$shame to (max:1,$shame - (either:3,4,5)))
+    (display:"xclp achievement comfort")
+    <div class='options'><mark>It is not gone. It is further away than it was.</mark></div>
+  ](else:)[
+    (if:_xclp_cm's "species" is "dog")[
+      (twirl:
+        "(print:(upperfirst:_xclp_safe)) comes over, checks you thoroughly, establishes that you are not holding food, and goes back to (print:_xclp_hers) bed.",
+        "You sit on the floor and (print:_xclp_she) sits with you for about ninety seconds before something outside becomes more interesting."
+      )
+    ](else:)[
+      (twirl:
+        "(print:(upperfirst:_xclp_safe)) looks at you from the end of the bed for a long moment, and then leaves, which somehow lands harder than it should.",
+        "You reach out and (print:_xclp_she) moves just far enough that your hand closes on nothing."
+      )
+    ]
+    (nl:2)
+    (twirl:
+      "It was a lot to ask of an animal.",
+      "You are on your own with this one."
+    )
+  ]
+  (nl:2)
+}
+
+
+<!--
+  ===================================================================
+  Gifts. Rolled on entering the morning house hub, from the same
+  [around] that carries the care block.
+  ===================================================================
+-->
+
+:: xclp gift check
+{
+  <!-- Called from the morning hub advice. Silent unless something happens. -->
+  (display:"xclp has pets")
+  (set:_xclp_gift_found to false)
+  (if:_xclp_any)[
+    (unless:$today_events contains "xclp gift")[
+      (if:$xclp_state's "pets"'s length > 0)[
+        (for: each _xclp_i, ...(range:1,$xclp_state's "pets"'s length))[
+          (if:_xclp_gift_found is false)[
+            (set:_xclp_gp to $xclp_state's "pets"'s (_xclp_i))
+            (if:(a:"dog","cat") contains _xclp_gp's "species")[
+              (if:_xclp_gp's "bond" >= 70)[
+                (if:_xclp_gp's "room" is $current_location)[
+                  <!-- Three clear days between presents, and a one-in-three roll on top,
+                       so it stays a thing that happens rather than a delivery service.
+                       #balance -->
+                  (if:$day - _xclp_gp's "gift day" >= 3)[
+                    (if:(twist:1,3) is 1)[
+                      (set:_xclp_gift_found to true)
+                      (set:_xclp_gift_idx to _xclp_i)
+                      (set:_xclp_gp's "gift day" to $day)
+                      (set:$xclp_state's "pets"'s (_xclp_i) to _xclp_gp)
+                      (set:$today_events to it + (a:"xclp gift"))
+                      (set:$xclp_gift_id to _xclp_gp's "id")
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]
+}
+
+
+:: xclp gift render
+{
+  <!-- Caller has established _xclp_gift_found. Prints inline into the hub's text hook. -->
+  (set:_xclp_q_id to $xclp_gift_id)
+  (display:"xclp pet index")
+  (if:_xclp_pet_idx > 0)[
+    (set:_xclp_gr to $xclp_state's "pets"'s (_xclp_pet_idx))
+    (set:_xclp_raw to _xclp_gr's "name")
+    (display:"xclp safe name")
+    (set:_xclp_pro_sex to _xclp_gr's "sex")
+    (display:"xclp pronouns")
+    (set:_xclp_gift_kind to (either:"trash","trash","trash","trash","trash","trash","money","money","money","pill"))
+    (nl:1)
+    (if:_xclp_gift_kind is "trash")[
+      (display:"xclp gift trash")
+    ](else-if:_xclp_gift_kind is "money")[
+      (display:"xclp gift money")
+    ](else:)[
+      (display:"xclp gift pill")
+    ]
+    (nl:2)
+  ]
+}
+
+
+:: xclp gift trash
+{
+  (print:(upperfirst:_xclp_safe)) has brought you (twirl:
+    "a single trainer, not yours, not new, and is extremely proud of it",
+    "half a frisbee",
+    "something that was a bird at some point in the recent past",
+    "a sock. You do own the sock. You did not own it in this condition",
+    "a length of hosepipe, from somewhere, and there is going to be a conversation about that",
+    "a tennis ball so degraded it is now mostly a suggestion"
+  ), and put it down in front of you with the air of somebody completing a transaction.
+}
+
+
+:: xclp gift money
+{
+  (set:_xclp_gift_cash to (twist:5,25))
+  (print:(upperfirst:_xclp_safe)) drops (twirl:
+    "a folded note, damp at one corner",
+    "a wallet with nothing in it but a note and a bus ticket",
+    "a purse clasp with a note still wedged in it"
+  ) at your feet and sits back, waiting to be told (print:_xclp_she) is clever.
+  (nl:1)
+  ($gain_money:_xclp_gift_cash)
+  ($notification_still:"You are not going to find out where that came from.")
+}
+
+
+:: xclp gift pill
+{
+  <!-- Drawn from the LIVE pill database rather than a literal.
+
+       Base's own version of this idea, "npc maybe gift pill after date", writes
+       $pill_inventory's "Basics" and "People Pleaser". The database has "Basic" and there
+       is no People Pleaser pill at all, so most pills gifted by that code land in a
+       phantom slot the shop never shows. Reading the db means mod-added pills are eligible
+       for free, and nothing can be gifted that does not exist. -->
+  (set:_xclp_pill_pool to (datanames:$pills_db))
+  (if:_xclp_pill_pool's length > 0)[
+    (set:_xclp_pill to (either:..._xclp_pill_pool))
+    (if:(datatype:$pill_inventory) is not datamap)[
+      (set:$pill_inventory to (dm:))
+    ]
+    (if:(datanames:$pill_inventory) contains _xclp_pill)[
+      (set:$pill_inventory's (_xclp_pill) to it + 1)
+    ](else:)[
+      (set:$pill_inventory to it + (dm:_xclp_pill,1))
+    ]
+    (print:(upperfirst:_xclp_safe)) puts something on the kitchen floor that lands with a small hard sound rather than a wet one, which is new.
+    (nl:1)
+    (twirl:
+      "It is a sealed foil packet, slightly chewed at one edge and entirely intact, with a logo you recognise from the pharmacy window.",
+      "A blister pack, one dose, unopened, with somebody else's chemist label half torn off the back.",
+      "A pill packet, sealed, dry, and completely unexplained."
+    )
+    (nl:1)
+    ($notification_still:"A " + _xclp_pill + " pill has gone into your inventory.")
+    (display:"xclp achievement gift pill")
+  ]
+}

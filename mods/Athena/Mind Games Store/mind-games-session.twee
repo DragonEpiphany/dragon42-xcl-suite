@@ -1,0 +1,489 @@
+:: Play videogames
+(masteraudio:"stopall")(set:$sex_loop to 0)
+(display:"mindgames ensure")
+(if:$time is 3)[
+  (cs:"play videogames evening")
+](else:)[
+  (cs:"play videogames daytime")
+]
+
+
+<!-- The session screens' right pane.
+
+     Why a mod passage rather than base's "location and time and inventory no saving": that one is
+     exactly (replace:?right_screen)[day, location, |right_options>[inventory + wardrobe]], with no
+     NPC branch. (screen:) runs its refresh once and the (replace:) consumes the ?right_screen hook,
+     so content rendered afterwards can no longer put a portrait there - which is how converting
+     "play videogames evening" silently dropped Alexia from the clubbing interruption. She was still
+     set as $npc; there was simply no hook left to draw her into.
+
+     This is that passage plus the NPC branch base's own "npc screen update location" uses, so the
+     sessions keep the inventory and wardrobe buttons AND can show a portrait. -->
+:: mg session right pane
+{
+  (replace:?right_screen)[(display:"day display")(display:"location")(if:(datatype:$npc) is datamap)[(display:"npc screen pic")(display:"npc screen name")]|npc_meters>[]|right_pre_options>[]|right_options>[(display:"inventory buttons")(display:"wardrobe buttons")]|right_post_options>[]]
+}
+
+
+<!-- Rendered through (screen:), NOT by hand. These three used to assemble their own
+     character status / top_right / center_screen panes, which is the location-screen structure base
+     now produces itself. Measured at 390x844 the hand-built version crushed the status column to
+     51px against contents needing 63-77px, with eight overflowing containers; the same save on a
+     (screen:)-built shop gave it 181px and zero. The refresh passage stays exactly what the right
+     pane displayed before, so base still builds ?right_screen and, inside it, the ?right_options
+     hook the arcade frame writes its enter link and skill check into. -->
+:: play videogames daytime
+{
+  (set:$current_location to "Your Bedroom")
+  (screen:"mg session right pane", [{
+    (display:"play videogames possible check")
+    (if:$result is "pass")[Choose a game to play this afternoon.
+(set:$next to "play videogames home")(display:"next")]
+  }])
+}
+
+:: play videogames evening
+{
+  (set:$current_location to "Your Bedroom")
+  <!-- Alexia has to exist as $npc before the screen's refresh runs, or there is no hook left to
+       draw her into. Same condition the clubcheck uses to reach the clubbing branch; on any other
+       night $npc is cleared so a portrait from an earlier scene cannot linger. -->
+  (if:$day_of_week is "Friday" or $day_of_week is "Saturday")[
+    (display:"mg clubcheck npc")
+  ](else:)[(set:$npc to 0)]
+  (screen:"mg session right pane", [{
+    (display:"play videogames possible check")
+    (if:$result is "pass")[(display:"play videogames clubcheck")]
+  }])
+}
+
+
+:: play videogames possible check
+{
+  <!-- "mindgames playable check" answers the same question the day-planner gate asks, so a player
+       whose only games are PC games is not told to go and buy a joystick. -->
+  (display:"mindgames playable check")
+  (if:_mg_playable is true)[
+    (set:$result to "pass")
+    ](else:)[
+      (set:$result to "fail")
+  (unless:$items contains "mindgames joystick")[
+  You need a *working* Mind Games Joystick to play your videogames...(print:"
+  ")]
+  (unless:length of $mg_owned > 0)[
+    You no longer have any games...(print:"
+  ")]
+  Do you want to do something else with your time?(print:"
+  
+  ")<div class='options'>(link:"Do nothing")[(display:"advance time")](if:$time is 3)[(link:"Go to the bar")[(set:$next to "Hit the bar")(display:"next")](if:$day_of_week is "Saturday" or $day_of_week is "Friday")[(link:"Go clubbing")[(set:$next to "Go clubbing")(display:"next")]]](else:)[(link:"Go to the mall")[(set:$next to "Go shopping")(display:"next")]]</div>
+    ]
+}
+
+
+<!-- ?text and ?options are load-bearing: "play videogames select" fills both with (replace:),
+     and every game's initialize - and therefore the whole arcade frame - is (display:)ed inside
+     this screen rather than navigated to. They are kept verbatim. ?screen and ?status are dropped:
+     nothing in this mod replaces them, and base now supplies the panes. -->
+:: play videogames home
+{
+  (set:$current_location to "Your Bedroom")
+  (screen:"mg session right pane", [{
+    (media:"places/home/bedroom/computer.mp4")
+    (set:$ambience to "computer")(display:"play ambience")
+    (newtrack:'load game','aud/se/load disk.mp3')
+    []<text|
+    <div class='options'>[(display:"play videogames options")]<options|</div>
+  }])
+}
+
+
+:: play videogames options
+{ 
+  (for:each _id, ...(datanames:$mg_database))[(set:$game_to_load to _id)(display:"mindgames load game")(if:$mg_owned contains $game's "name" and ((safeget:$game,"pc","boolean",false) is true or $items contains "mindgames joystick"))[(print:"(link:$game's 'name')[(set:$game_to_load to '" + $game's id + "')(display:'mindgames load game')(display:'play videogames select')]")]](print:"
+  ")
+  (link:"Stop Gaming")[(display:"advance time")]
+}
+
+
+:: play videogames select
+{
+  (if:(safeget:$game,"parts","number",1) > 1)[
+    (set:$mg_part to (safeget:$game,"current part","number",1))
+  ](else:)[(set:$mg_part to 0)]
+  <!-- Prefer the record's own "text passage"; only fall back to deriving one from the game NAME for
+       the built-in catalogue. A third-party PC game has no "textgen <name>" passage, and deriving
+       one threw a visible error box on its select screen every single time. This is also what
+       check-twee has been flagging as a MISSING TARGET all along - it was a real hole, not the false
+       positive I had been treating it as. -->
+  (set:_mg_textgen to (safeget:$game,"text passage","string",""))
+  (if:_mg_textgen is "nil")[(set:_mg_textgen to "")]
+  (if:_mg_textgen is "")[
+    (unless:(safeget:$game,"pc","boolean",false) is true)[
+      (set:_mg_textgen to "textgen " + $game's 'name')
+    ]
+  ]
+  (if:_mg_textgen is not "")[(display:_mg_textgen)]
+  (replace:?text)[
+    <div class='options'><span class='chromatic'>(css:"font-size:4vmin")[(print:$game's "name")]</span>(print:"
+    ")
+    Current Progress: (print:(round:($game's "win count"/$game's "length")*100))%
+    Times Completed: (print:$game's "times completed")(print:"
+    " + $game's "start text")
+  ]
+  (replace:?options)[  
+    (link:"Play Game")[(if:$game's "last completed" is < ($day - (min:14,(max:2,$game's "times completed"))) or $game's "times completed" is 0)[(set: $next to "play videogames load")(display:"change screen")](else:)[(display:"play videogames toosoon")]](link:"Back")[(replace:?text)[](replace:?options)[(display:"play videogames options")]]</div>
+  ]
+}
+
+
+:: play videogames toosoon
+{
+  (if:(($game's "last completed" + $game's "times completed") - $day) < 5)[
+    (replace:?text)[<div class='options'>(either:"You consider it but ","It doesn't really appeal at the moment, as ","You feel like you'd be forcing yourself to play it because ")(either:"you completed this fairly recently.","it hasn't been that long since you beat this game.") Maybe give it a few days before coming back to it.</div>]
+  ](else-if:(($game's "last completed" + $game's "times completed") - $day) < 10)[
+    (replace:?text)[<div class='options'>(either:"You consider it but ","It doesn't really appeal at the moment, as ","You feel like you'd be forcing yourself to play it because ")(either:"you completed this fairly recently.","it hasn't been that long since you beat this game.") Maybe give it a week or so to breathe.</div>]
+  ](else:)[
+    (replace:?text)[<div class='options'>(either:"You consider it but ","It doesn't really appeal at the moment, as ","You feel like you'd be forcing yourself to play it because ")(either:"you completed this fairly recently.","it hasn't been that long since you beat this game.") Maybe give it a couple of weeks and it will feel fresh again.</div>]
+  ]
+}
+
+
+:: play videogames load
+{
+  (set:$se to "load game")(display:"play sound")
+  <!-- One (replacetrack:), not two. Loading the unnumbered path first and then correcting it for a
+       multi-part game requested a file that does not exist for those three records, so every launch
+       of Town of Magic, Captivity or a future multi-part game logged a 404 before loading the right
+       track. Caught in-engine from the network log; harmless in effect, wasteful and noisy. -->
+  <!-- A third-party PC game has no audio of ours, and deriving a path from its NAME requested a
+       file that could never exist - a 404 on every launch of someone else's game. "track" is empty
+       for registered games unless the modder supplies one. -->
+  (set:_mg_track to (cond:(datanames:$game) contains "track", (safeget:$game,"track","string",""),
+    (cond:$mg_part > 0, "aud/mindgames/games/"+ 'name' of $game +" "+ (text:$mg_part) +".mp3",
+      "aud/mindgames/games/"+ 'name' of $game +".mp3")))
+  (if:_mg_track is not "")[
+    (replacetrack:"gamesounds",_mg_track)
+  ]
+  (set:$ambience to "gamesounds")(display:"play ambience")
+    <!-- Mutually exclusive guards rather than an (if:)/(else-if:) chain with blank lines between
+         the arms: a "gameplay" value nothing recognises should fall through to the default rather
+         than dead-end on a blank screen. -->
+    (if:$game's "gameplay" is "numberwang")[
+      (display:"play videogames numberwang")
+    ](else-if:$game's "gameplay" is "finale fantasia")[
+      (display:"play videogames finale fantasia")
+    ](else-if:$game's "gameplay" is "behold the eyes")[
+      (display:"play videogames behold the eyes")
+    ](else-if:$game's "gameplay" is "town of magic")[
+      (display:"play videogames town of magic")
+    ](else-if:$game's "gameplay" is "sportsball")[
+      (display:"play videogames sportsball")
+    ](else-if:$game's "gameplay" is "kart")[
+      (display:"play videogames kart")
+    ](else-if:$game's "gameplay" is "brawler")[
+      (display:"play videogames brawler")
+    ](else-if:$game's "gameplay" is "speedster")[
+      (display:"play videogames speedster")
+    ](else-if:$game's "gameplay" is "plumber")[
+      (display:"play videogames plumber")
+    ](else-if:$game's "gameplay" is "ironing")[
+      (display:"play videogames ironing")
+    ](else-if:$game's "gameplay" is "van")[
+      (display:"play videogames van")
+    ](else-if:$game's "gameplay" is "captivity")[
+      (display:"play videogames captivity")
+    ](else-if:$game's "gameplay" is "rhythm")[
+      (display:"play videogames rhythm")
+    ](else-if:$game's "gameplay" is "slider")[
+      (display:"play videogames slider")
+    ](else-if:(safeget:$game,"play passage","string","") is not "")[
+      <!-- A third-party PC game runs its OWN passage. Checked before the fallback so a registered
+           game never silently turns into Lights Out, and after the built-ins so a mod cannot
+           shadow one of ours by reusing a gameplay id. -->
+      (display:$game's "play passage")
+    ](else:)[
+      (display:"play videogames lights out")
+    ]
+}
+
+
+
+:: play videogames lights out
+{
+  (set:$blackjack_params to (dm:
+      "skill check","intellect",
+      "skill check difficulty",(cond:$game's "difficulty" is "easy",30,$game's "difficulty" is "medium",50,$game's "difficulty" is "hard",80,50),
+      "bad icon","☠️",
+      "good icon","🌟",
+      "good action","beat the level",
+      "bad action","get a game over",
+      "difficulty factor","a " + $game's "difficulty" + " game, and your intellect",
+      "result passage","play videogames result",
+      "backdrop",(cond:(datanames:$game) contains "backdrop", (safeget:$game,"backdrop","string",""), "mindgames/games/"+ "name" of $game +".mp4")
+      ))
+    (if:$mg_part > 0)[
+      (unless:(datanames:$game) contains "backdrop")[(set:$blackjack_params's "backdrop" to "mindgames/games/"+ "name" of $game +" "+ (text:$mg_part) +".mp4")]
+    ]
+    (cs:"lights out initialize")
+}
+
+
+:: play videogames rhythm
+{
+  (set:$quicktime_params to (dm:
+    "objective text","start text" of $game,
+    "difficulty","difficulty" of $game,
+    "skill check","intellect",
+    "skill check difficulty",50,
+    "victory","win text" of $game,
+    "defeat","lose text" of $game,
+    "points to win",50,
+    "points",10,
+    "sequence",(a:"up","down","none","left","right","up","down","left","right","left","right"),
+    "quicktime timer",1,
+    "interrupt passage",(safeget:$game,"interrupt passage","string","nil"),
+    "interrupt count", 3,
+    "result passage","play videogames result",
+    "sex loop","gamesounds",
+    "backdrop",(cond:(datanames:$game) contains "backdrop", (safeget:$game,"backdrop","string",""), "mindgames/games/"+ "name" of $game +".mp4")
+  ))
+  (set:$quicktime_params's "skill check difficulty" to (cond: $game's "difficulty" is "easy", 30, $game's "difficulty" is "medium", 50, $game's "difficulty" is "hard", 80,50))
+  (set:$quicktime_params's "interrupt count" to (cond:$game's "difficulty" is "easy", 1, $game's "difficulty" is "medium", 3, $game's "difficulty" is "hard", 5,3))
+  (if:$mg_part > 0)[
+    (unless:(datanames:$game) contains "backdrop")[(set:$quicktime_params's "backdrop" to "mindgames/games/"+ "name" of $game +" "+ (text:$mg_part) +".mp4")]
+  ]
+  (display:"play sex loop")
+  (display:"quicktime bj sequence randomize")(cs:"quicktime initialize")
+}
+
+
+
+:: play videogames slider
+{
+  (set:$quicktime_params to (dm:
+    "objective","start text" of $game,
+    "timing message","but don't be too hasty.",
+    "time",30,
+    "rhythm",500,
+    "type","resist cum",
+    "skill check","intellect",
+    "skill check difficulty",50,
+    "interrupt passage",(safeget:$game,"interrupt passage","string","nil"),
+    "interrupts", 2,
+    "result passage","play videogames result",
+    "backdrop",(cond:(datanames:$game) contains "backdrop", (safeget:$game,"backdrop","string",""), "mindgames/games/"+ "name" of $game +".mp4")
+  ))
+  (set:$quicktime_params's "skill check difficulty" to (cond: $game's "difficulty" is "easy", 30, $game's "difficulty" is "medium", 50, $game's "difficulty" is "hard", 80,50))
+  (set:$quicktime_params's "rhythm" to (cond:$game's "difficulty" is "easy", 500, $game's "difficulty" is "medium", 700, $game's "difficulty" is "hard", 900,600))
+  (set:$quicktime_params's "interrupts" to (cond:$game's "difficulty" is "easy", 2, $game's "difficulty" is "medium", 3, $game's "difficulty" is "hard", 5,3))
+  (if:$mg_part > 0)[
+    (unless:(datanames:$game) contains "backdrop")[(set:$quicktime_params's "backdrop" to "mindgames/games/"+ "name" of $game +" "+ (text:$mg_part) +".mp4")]
+  ]
+  (cs:"dont cum initialize")
+}
+
+
+:: play videogames result
+{
+  (masteraudio: 'stopall')
+  (set:$ambience to "bedroom")
+  (display:"mindgames ensure")
+  (set:$game's "times played" to it +1)
+  (set:$mg_gamingdays to it + (a:$day))
+  (for:each _day, ...$mg_gamingdays)[(if:_day < ($day - 6))[(set:$mg_gamingdays to it - (a:_day))]]
+  (if:$result is "pass")[
+    (if:($has_ap_mod:"reclusive gamer mod"))[(display:"action point mod trigger")]
+    (if:$mg_gamerspeed is "Mindgames Faster Gaming: Active")[(set:$mg_gamerspeed_mod to 2)](else:)[(set:$mg_gamerspeed_mod to 1)](set:$game's "win count" to it + $mg_gamerspeed_mod)(if:$game's "win count" < $game's "length")[
+      <div class='options'>(print:$game's "win text" +"
+
+      ")(set:$gain to 4)(set:$reason to "After the fun gaming session")(display:"gain positive mood")
+      (set:$new_status to (dm:
+      	"status","a gamer",
+        "emoji","🕹️",
+        "strength",4,
+        "length",3,
+        "cause","Played " + $game's "name" + ".",
+        "charm buff",0,
+        "intellect buff",1,
+	      "fitness buff",0,        
+	    ))(display:"new status")</div>(display:"refresh stats")
+    ](else:)[
+      (set:
+      $game's "win count" to 0,
+      $game's "times completed" to it +1,
+      $game's "last completed" to $day
+      )
+      <!--achievement checks-->
+      (if:$game's "times completed" is 1)[
+        (unless:$mg_completed_games contains $game's "name")[
+          (set:$mg_completed_games to it + (a:$game's "name"))
+          <!-- Counted against the live database rather than a hardcoded 12, so a mod that adds
+               games raises the bar instead of handing out the achievement early. The floor keeps
+               it honest for a player who has never pushed through the curtain, because the three
+               adult records are only generated on the first visit to the 18+ area. -->
+          (if:length of $mg_completed_games >= (max:12,length of (datanames:$mg_database)))[
+            (display:"Mind Games Ultimate Gamer Trigger")
+          ]
+        ]
+      ]
+      (if:$game's "times completed" is 5)[
+        (display:"Mind Games Game of the Year Trigger")
+      ]
+
+      <div class='options'>(print:$game's "completion text" +"
+
+      You completed the game!")(set:$gain to 8)(set:$reason to "Beating the game feels awesome")(display:"gain positive mood")
+      (set:$new_status to (dm:
+      	"status","an epic gamer",
+        "emoji","🕹️",
+        "strength",8,
+        "length",6,
+        "cause","You beat " + $game's "name" + "!",
+        "charm buff",1,
+        "intellect buff",2,
+	      "fitness buff",0,  
+	    ))(display:"new status")
+      (set:$gain to (round:$game's "length"/(2*$mg_gamerspeed_mod)))(set:$custom_message to "Regardless of anything else, you'll always be a gamer.")(display:"gain identity")(display:"refresh stats")</div>
+    ]
+    (if:$mg_part > 0)[
+      (set:$game's "current part" to it +1)
+      (if:$game's "current part" > (safeget:$game,"parts","number",1))[(set:$game's "current part" to 1)]
+    ]
+    (print:"
+    ")(if:$game's "genre" is "Adult")[
+      (either:"Playing such a sexually explicit game made you horny.","The erotic nature of the game had an effect on you.","Playing a game with so much sex gave you an intimate itch.") (either:"Those lewd characters on screen got their satisfaction, perhaps it's time you got your own?","Seeing the digital orgasms animated in front of you makes you yearn for a real one.","You ponder what it would feel like to be one of the characters in the game, getting fucked so hard...","Lustful thoughts fill your mind as your hand absent-mindedly reaches down...") 
+      <div class='options'>(set:$gain to 3)(display:"gain arousal")</div>
+      <div class='options'>(link:"Masturbate?")[(cs:"play videogames masturbate intro")]</div>
+    ](else:)[]<div class='options'>(link:"Finish Gaming")[(display:"play videogames end")]</div>
+  ](else:)[
+    <div class='options'>(print:$game's "lose text" +"
+    
+    ")
+    (set:$mg_random to (random:1,(10+$character's "intellect")))(if:$mg_random is < 8)[(if:$mood's mood is "angry")[
+      (set:$new_mood to (dm:
+	    "mood","angry",
+	    "emoji","😡",
+	    "strength",10,
+	    "length",5,
+	    "cause",(either:"since " + $game's "name" + " caused you to rage","and full of rage because of "+ $game's "name","to the extreme thanks to " + $game's "name"),
+	    "charm buff",-2,
+	    "intellect buff",-2
+      ))    
+    ](else:)[
+      (set:$new_mood to (dm:
+	    "mood","angry",
+	    "emoji","😠",
+	    "strength",5,
+	    "length",3,
+	    "cause",(either:"You screwed up ","You were bested by ","You couldn't handle ") + $game's "name",
+	    "charm buff",-1,
+	    "intellect buff",-1
+      ))
+    ]
+    (display:"new mood")(display:"refresh stats")]</div>
+    (if:$mood's mood is "angry" and ($mood's strength > 6 or (random:1,3) is 1))[
+      Your (either:"frustration","anger","rage") (either:"overwhelms you","boils up inside you","burns like a fire within") and (either:"you feel yourself losing control","you get the urge to smash something","you feel the need to vent"). (either:"Will you resist breaking your joystick?","Can you stop yourself from destroying your controller?","Try not to smash your joystick in your rage!")
+    (print:"
+
+    ")(if:$mood's strength > 6)[(set:$chance to 50)](else:)[(set:$chance to 50 + ($character's "effective intellect" * 3))](set:$next to "play videogames joystick break")(display:"roll")
+    ](else:)[
+      (print:"
+     ")(if:$game's "genre" is "Adult")[
+      (either:"Playing such a sexually explicit game made you horny.","The erotic nature of the game had an effect on you.","Playing a game with so much sex gave you an itch of your own.") (either:"Those lewd characters on screen got their satisfaction, perhaps it's time you got your own?","Seeing the digital orgasms animated in front of you makes you yearn for a real one.","You ponder what it would feel like to be one of the characters in the game, getting fucked so hard...","Lustful thoughts start to take over as your hand absent-mindedly reaches down...") 
+      <div class='options'>(set:$gain to 2)(display:"gain arousal")</div>
+      <div class='options'>(link:"Masturbate?")[(cs:"play videogames masturbate intro")]</div>]
+      <div class='options'>(link:"Finish Gaming")[(display:"play videogames end")]</div>
+    ]
+  ]
+  (display:"mindgames save game")
+  
+}
+
+
+:: play videogames compulsion [compulsion]
+{
+  (display:"mindgames ensure")
+  <!-- Latch: a full week of gaming, or any gaming at all if you came to Summer City a nerd. -->
+  (set:_mg_sex_total to $stats's "sex as girl" + $stats's "sex as guy")
+  (set:_mg_latch to false)
+  (if:length of $mg_gamingdays > 6)[(set:_mg_latch to true)]
+  (if:length of $mg_gamingdays > 0)[
+    (if:$character's "archetype" is "nerd")[(set:_mg_latch to true)]
+  ]
+  (if:_mg_latch)[
+    (unless:$mg_reclusive_gamer)[(set:$mg_sex_count to _mg_sex_total)]
+    (set:$mg_reclusive_gamer to true)
+  ]
+  <!-- Release: ten more encounters than you had when it latched on. -->
+  (if:$mg_reclusive_gamer)[
+    (if:_mg_sex_total > ($mg_sex_count + 10))[(set:$mg_reclusive_gamer to false)]
+  ]
+
+  <!-- The install and remove arms are two mutually exclusive guards, never (if:)/(else:). The
+       original wrote (if:has-latched)[(unless:already-installed)[install]] followed by an (else:),
+       and that (else:) resolves against the INNER (unless:) — so the moment the compulsion was
+       installed the (unless:) went false and the (else:) removed it again. It could never survive
+       one evaluation. -->
+  (if:$mg_reclusive_gamer)[
+    (unless:($has_ap_mod:"reclusive gamer mod"))[
+      (set:$action_point_mods to it + (a:(dm:
+        "name","reclusive gamer mod",
+        "title","Reclusive Gamer",
+        "description","As a reclusive gamer, you find you can cope with what life throws at you much better when you've had a good gaming session. Levelling up in game will also level up your AP regen!",
+        "good message","Games are so much better at giving a sense of achievement, especially with all the achievements!",
+        "addiction message","You are starting to rely heavily on gaming as a form of escapism. If you don't get that gaming fix, you'll get an AP regen penalty.",
+        "bad message","You can't stop thinking about the last videogame you played... you've *got* to sit down and play more of it.",
+        "normal wear off","You haven't had any fun gaming recently...",
+        "type","regen",
+        "removal criteria","You can overcome this compulsion by having lots more sex.",
+        "addiction threshold",12,
+        "times triggered",0,
+        "cooldown",7,
+        "lower cooldown",10,
+        "cooldown floor",2,
+        "last day",-1
+      )))
+    ]
+  ]
+  <!-- ($remove_ap_mod:) also clears the mod's name out of $action_point_buffs' "regen" and
+       "regen debuff" arrays. Subtracting from $action_point_mods by hand, as this used to, leaves
+       the buff entry behind and the regen effect outlives the compulsion for good. -->
+  (unless:$mg_reclusive_gamer)[
+    (if:($has_ap_mod:"reclusive gamer mod"))[($remove_ap_mod:"reclusive gamer mod")]
+  ]
+}
+
+
+:: play videogames end
+{
+  (set:_mg_stepdad_due to false)
+  (if:length of $mg_gamingdays > 5)[
+    (if:$mg_stepdadtalk_day < ($day - 6))[(set:_mg_stepdad_due to true)]
+  ]
+  (if:_mg_stepdad_due)[
+    (set:$mg_stepdadtalk_day to $day)
+    (cs:"play videogames stepdad talk")
+  ](else:)[
+    (set:$mg_masturbated to false)
+    (set:$mg_masturbate to "none")
+    (display:"advance time")
+  ]
+}
+
+
+:: play videogames joystick break
+{
+  (if:$result is "pass")[
+    (either:"You hold yourself back from chucking your joystick across the room.","You're able to stop yourself from taking your anger out on your joystick.","You don't break anything.","Your blood is still boiling but you maintain your composure.")(print:"
+    
+    ")<div class='options'>(link:"Finish Gaming")[(display:"play videogames end")]</div>
+  ](else:)[
+    <div class='top_left_pic'>(media:"mindgames/broken joystick.jpg", "center", "greyborder")</div>
+    (set:$items to $items - (a:"mindgames joystick"))
+    (either:"You hurl your joystick and hear a cracking sound...","You smash your joystick on the ground, and hear it break.","Your knuckles go white as you clench the joystick and snap it in two.")(print:"
+    
+    ")You'll need to buy a new one now...(print:"
+    
+    ")<div class='options'>(link:"Finish Gaming")[(display:"play videogames end")]</div>
+  ]
+}

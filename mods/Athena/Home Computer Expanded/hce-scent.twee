@@ -1,0 +1,247 @@
+:: hce scent notes
+<!--
+Scentsibility online (scentsibility.sc): the perfumer's site, present only when the Scentsibility
+mod is installed (the app registration checks for its catalogue passage).
+
+The shelf is the mod's own catalogue, $scent_catalogue (built by "scent catalogue ensure"), so a
+product added there is on the site untouched. Three of its four counters are sold online:
+
+  scent_bonwit     the designer hall         tab "Designer"
+  scent_pharmacy   the drugstore shelf       tab "Drugstore"
+  scent_thrift     the Salvation Armani basket, the mystery decants   tab "The basket"
+
+Mutatio's shelf is not sold here (Athena): those bottles are hers, in person.
+
+Counter prices, no markup. A bottle is a consumable measured in sprays, so delivery does the
+counter's own write: "scent bottle capacity" for the sprays a bottle holds, then
+(registry-inventory-add:"$scent_bottles", id, sprays x qty). Owned bottles stay on the shelf
+(you can buy another), the leaflet shows what is left in the bag.
+
+The product page hands a `.hce-sc-stage` to hce-shops.js: the bottle drawn with three.js, its
+shape from the concentration and its colour from the family, with the label printed on it.
+
+State: $hce_sc_tab (counter), $hce_sc_pick (product id). Basket and orders are the framework's,
+shop key "Scentsibility".
+-->
+
+:: hce scent app [hce_apps]
+{
+  (if:(passages: where its name is "scent catalogue ensure")'s length > 0)[
+    <span class="hce-app" data-id="scent" data-kind="site" data-label="Scentsibility" data-icon="🧴"
+          data-url="scentsibility.sc" data-open="hce scent" data-minutes="5" data-desktop="1"
+          data-tooltip="The perfumer online: designer, drugstore and the basket, delivered by X-Press"></span>
+  ]
+}
+
+:: hce scent
+{
+  (display:"hce shop ensure")
+  (display:"scent catalogue ensure")
+  (if:$hce_sc_tab is 0)[(set:$hce_sc_tab to "scent_bonwit")]
+  (if:$hce_sc_pick is 0)[(set:$hce_sc_pick to "")]
+  <div class="hce-rx hce-sc">
+    <div class="hce-rx-appbar">
+      <span class="hce-rx-logo"><i>S</i>Scentsibility<small>the perfumer, online</small></span>
+      <span class="hce-rx-nav">|hcescnav>[(display:"hce scent nav")]</span>
+    </div>
+    <div class="hce-rx-main">|hcesc>[(display:"hce scent shop")]</div>
+    <div class="hce-rx-foot">Delivered next morning by <b>X-Press</b>, $15 per order, free over $300. Bottles go in your bag; put them on from the wardrobe. No testers online, sorry.</div>
+  </div>
+}
+
+:: hce scent nav
+{
+  (set:_hce_shop to "Scentsibility")(display:"hce basket total")
+  (link-repeat:"Shop")[(replace:?hcesc)[(display:"hce scent shop")]]
+  (link-repeat:"Basket (" + (text:_hce_count) + ")")[(replace:?hcesc)[(display:"hce scent basket")]]
+  (link-repeat:"Orders")[(replace:?hcesc)[(display:"hce scent orders")]]
+}
+
+:: hce scent refresh nav
+{(replace:?hcescnav)[(display:"hce scent nav")]}
+
+:: hce scent item
+{
+  <!-- _hce_sc_id in; _hce_sc_it out: one catalogue record plus what the bag holds -->
+  (set:_hce_sc_rec to $scent_catalogue's (_hce_sc_id))
+  (set:_hce_sc_left to 0)
+  (if:(datatype:$scent_bottles) is datamap)[(if:$scent_bottles contains _hce_sc_id)[(set:_hce_sc_left to $scent_bottles's (_hce_sc_id))]]
+  (set:_scent_cap_id to _hce_sc_id)(display:"scent bottle capacity")
+  (set:_scent_r_conc to (safeget:_hce_sc_rec,"conc","string","edt"))(set:_scent_r_family to (safeget:_hce_sc_rec,"family","string","floral"))
+  (display:"scent slots")(display:"scent conc name")
+  (set:_hce_sc_it to (dm:
+    "id", _hce_sc_id,
+    "label", (safeget:_hce_sc_rec,"label","string",_hce_sc_id),
+    "store", (safeget:_hce_sc_rec,"store","string",""),
+    "line", (safeget:_hce_sc_rec,"line","string","perfume"),
+    "family", _scent_r_family,
+    "conc", _scent_r_conc,
+    "concname", (cond:_scent_r_conc is "mystery", "unknown strength", _scent_r_concname),
+    "slots", (cond:_scent_r_conc is "mystery" or _scent_r_family is "mystery", 0, _scent_r_slots),
+    "price", (safeget:_hce_sc_rec,"price","num",0),
+    "sort", (safeget:_hce_sc_rec,"sort","num",50),
+    "desc", (safeget:_hce_sc_rec,"desc","string",""),
+    "sprays", _scent_cap,
+    "left", _hce_sc_left
+  ))
+}
+
+:: hce scent shelf
+{
+  <!-- _hce_sc_store in; _hce_sc_items out: that counter's bottles in the catalogue's "sort" order.
+       (datanames:) comes back alphabetical, so the keys are sorted as zero-padded "sort|id" strings. -->
+  (set:_hce_sc_items to (a:))
+  (if:(datatype:$scent_catalogue) is datamap)[
+    (set:_hce_sc_keys to (a:))
+    (for: each _hce_sc_id, ...(datanames:$scent_catalogue))[
+      (if:(safeget:$scent_catalogue's (_hce_sc_id),"store","string","") is _hce_sc_store)[
+        (set:_hce_sc_n to (text:(safeget:$scent_catalogue's (_hce_sc_id),"sort","num",50)))
+        (set:_hce_sc_keys to it + (a:(str-repeated: (max:0, 5 - (length of _hce_sc_n)), "0") + _hce_sc_n + "|" + _hce_sc_id))
+      ]
+    ]
+    (for: each _hce_sc_key, ...(sorted: ..._hce_sc_keys))[
+      (set:_hce_sc_id to (substring: _hce_sc_key, 7, (length of _hce_sc_key)))
+      (display:"hce scent item")
+      (set:_hce_sc_items to it + (a:_hce_sc_it))
+    ]
+  ]
+}
+
+:: hce scent tab label
+{
+  <!-- _hce_sc_store in; _hce_sc_label, _hce_sc_sub out -->
+  (set:_hce_sc_label to (cond:
+    _hce_sc_store is "scent_bonwit", "Designer",
+    _hce_sc_store is "scent_pharmacy", "Drugstore",
+    _hce_sc_store is "scent_thrift", "The basket",
+    _hce_sc_store))
+  (set:_hce_sc_sub to (cond:
+    _hce_sc_store is "scent_bonwit", "the Fragrance Hall's cabinets, bottle for bottle",
+    _hce_sc_store is "scent_pharmacy", "two shelves by the vitamins, priced to not think about",
+    _hce_sc_store is "scent_thrift", "the Salvation Armani basket: no labels, no testers, no promises",
+    ""))
+}
+
+:: hce scent shop
+{
+  <div class="hce-sc-hero"><div><span class="hce-rx-eyebrow">Scentsibility · Summer City</span><h2>Wear something they will remember you by.</h2><p>Every bottle the counters carry, from the Fragrance Hall to the basket at the Salvation Armani, boxed and at your door in the morning.</p></div></div>
+  (set:_hce_sc_stores to (a:"scent_bonwit", "scent_pharmacy", "scent_thrift"))
+  <div class="hce-rx-tabs">
+  (for: each _hce_sc_store, ..._hce_sc_stores)[
+    (display:"hce scent tab label")
+    (if:_hce_sc_store is $hce_sc_tab)[<span class="hce-rx-tab-on">(print:_hce_sc_label)</span>]
+    (else:)[(link-repeat:_hce_sc_label)[(set:$hce_sc_tab to _hce_sc_store)(replace:?hcesc)[(display:"hce scent shop")]]]
+  ]
+  </div>
+  (set:_hce_sc_store to $hce_sc_tab)(display:"hce scent shelf")(display:"hce scent tab label")
+  <h3 class="hce-rx-h">(print:_hce_sc_label)<small>(print:_hce_sc_sub)</small></h3>
+  (if:(length of _hce_sc_items) is 0)[<p class="hce-rx-muted">Nothing on this counter today.</p>]
+  <div class="hce-rx-grid hce-sc-grid">
+  (for: each _hce_sc_it, ..._hce_sc_items)[
+    <div class="hce-rx-card">
+      (print:'<span class="hce-sc-bottle" data-conc="' + _hce_sc_it's "conc" + '" data-family="' + _hce_sc_it's "family" + '"><b>' + _hce_sc_it's "label" + '</b></span>')
+      <span class="hce-rx-meta">
+        <b>(print:_hce_sc_it's "label")</b>
+        <em>(currency:_hce_sc_it's "price") · (print:_hce_sc_it's "concname")(if:_hce_sc_it's "left" > 0)[ · (print:_hce_sc_it's "left") sprays in your bag]</em>
+        (link-repeat:"View")[(set:$hce_sc_pick to _hce_sc_it's "id")(replace:?hcesc)[(display:"hce scent product")]]
+      </span>
+    </div>
+  ]
+  </div>
+}
+
+:: hce scent product
+{
+  (set:_hce_sc_ok to false)
+  (if:(datatype:$scent_catalogue) is datamap)[(if:$scent_catalogue contains $hce_sc_pick)[(set:_hce_sc_ok to true)]]
+  (unless:_hce_sc_ok)[(replace:?hcesc)[(display:"hce scent shop")]]
+  (if:_hce_sc_ok)[
+    (set:_hce_sc_id to $hce_sc_pick)(display:"hce scent item")
+    (set:_hce_sc_store to _hce_sc_it's "store")(display:"hce scent tab label")
+    <div class="hce-rx-product">
+      (print:'<div class="hce-sc-stage" data-conc="' + _hce_sc_it's "conc" + '" data-family="' + _hce_sc_it's "family" + '" data-line="' + _hce_sc_it's "line" + '" data-label="' + _hce_sc_it's "label" + '" data-id="' + _hce_sc_it's "id" + '" data-left="' + (text:_hce_sc_it's "left") + '" data-sprays="' + (text:_hce_sc_it's "sprays") + '"></div>')
+      <div class="hce-rx-leaflet">
+        <span class="hce-rx-eyebrow">Scentsibility · (print:_hce_sc_label)</span>
+        <h1>(print:_hce_sc_it's "label")</h1>
+        <div class="hce-rx-price"><b>(currency:_hce_sc_it's "price")</b><span>(if:_hce_sc_it's "left" > 0)[(print:_hce_sc_it's "left") sprays left in your bag](else:)[the counter price]</span></div>
+        <p class="hce-rx-desc">(print:_hce_sc_it's "desc")</p>
+        <div class="hce-rx-facts">
+          <div class="hce-rx-fact"><span>Line</span><b>(if:_hce_sc_it's "line" is "perfume")[Perfume, for her](else-if:_hce_sc_it's "line" is "aftershave")[Aftershave, for him](else:)[Anyone]</b></div>
+          <div class="hce-rx-fact"><span>Family</span><b>(if:_hce_sc_it's "family" is "mystery")[Unknown until worn](else:)[(print:_hce_sc_it's "family")]</b></div>
+          <div class="hce-rx-fact"><span>Strength</span><b>(print:_hce_sc_it's "concname")</b></div>
+          <div class="hce-rx-fact"><span>Bottle</span><b>(print:_hce_sc_it's "sprays") sprays(if:_hce_sc_it's "slots" > 0)[, (print:_hce_sc_it's "slots") (cond:_hce_sc_it's "slots" is 1, "slot", "slots") a spray]</b></div>
+        </div>
+        <div class="hce-rx-buy">|hcescbuy>[(display:"hce scent buy")]</div>
+        <div class="hce-rx-actions">(link-repeat:"◀ Back to the shop")[(replace:?hcesc)[(display:"hce scent shop")]]</div>
+      </div>
+    </div>
+  ]
+}
+
+:: hce scent buy
+{
+  (set:_hce_sc_id to $hce_sc_pick)(display:"hce scent item")
+  (set:_hce_shop to "Scentsibility")(display:"hce basket total")
+  (set:_hce_sc_lines to (a:))(if:$hce_basket contains _hce_shop)[(set:_hce_sc_lines to $hce_basket's (_hce_shop))]
+  (set:_hce_sc_have to 0)
+  (for: each _l, ...(find: _l where _l's "id" is _hce_sc_id, ..._hce_sc_lines))[(set:_hce_sc_have to it + _l's "qty")]
+  (if:_hce_sc_have >= 5)[<span class="hce-rx-added">Five in your basket, which is plenty.</span> (link-repeat:"View basket")[(replace:?hcesc)[(display:"hce scent basket")]]]
+  (else:)[
+    (link-repeat:"Add to basket")[
+      (set:_hce_kind to "scent")(set:_hce_id to _hce_sc_it's "id")(set:_hce_label to _hce_sc_it's "label")(set:_hce_qty to 1)(set:_hce_price to _hce_sc_it's "price")
+      (display:"hce basket add")(display:"hce scent refresh nav")
+      (replace:?hcescbuy)[<span class="hce-rx-added">Added to basket.</span> (link-repeat:"View basket")[(replace:?hcesc)[(display:"hce scent basket")]] (link-repeat:"Add another")[(replace:?hcescbuy)[(display:"hce scent buy")]]]
+    ]
+    (if:_hce_sc_have > 0)[<span class="hce-rx-muted">(print:_hce_sc_have) in your basket.</span>]
+  ]
+}
+
+:: hce scent basket
+{
+  (set:_hce_shop to "Scentsibility")(display:"hce basket total")
+  <h3 class="hce-rx-h">Your basket</h3>
+  (if:_hce_count is 0)[
+    <p class="hce-rx-muted">Nothing in it yet.</p>
+    <div class="hce-rx-actions">(link-repeat:"Back to the shop")[(replace:?hcesc)[(display:"hce scent shop")]]</div>
+  ](else:)[
+    <table class="hce-rx-table">
+    (for: each _hce_line, ...($hce_basket's (_hce_shop)))[
+      <tr><td>(print:_hce_line's "qty") x (print:_hce_line's "label")</td><td class="num">(currency:_hce_line's "price" * _hce_line's "qty")</td><td>(link-repeat:"Remove")[(set:_hce_kind to _hce_line's "kind")(set:_hce_id to _hce_line's "id")(display:"hce basket remove")(display:"hce scent refresh nav")(replace:?hcesc)[(display:"hce scent basket")]]</td></tr>
+    ]
+    <tr class="sum"><td>Subtotal</td><td class="num">(currency:_hce_sub)</td><td></td></tr>
+    <tr class="sum"><td>X-Press delivery, tomorrow morning</td><td class="num">(if:_hce_fee is 0)[Free](else:)[(currency:_hce_fee)]</td><td></td></tr>
+    <tr class="total"><td>Total</td><td class="num">(currency:_hce_total)</td><td></td></tr>
+    </table>
+    <div class="hce-rx-actions">
+      (link-repeat:"Place order")[
+        (display:"hce checkout")
+        (set:_hce_paid to _hce_total)
+        (display:"hce scent refresh nav")
+        (replace:?hcesc)[
+          (if:_hce_result is "ok")[<h3 class="hce-rx-h">Order placed</h3><p>Paid (currency:_hce_paid). Wrapped in tissue, boxed, and at your door tomorrow morning. Try not to open it in the hall.</p><div class="hce-rx-actions">(link-repeat:"Orders")[(replace:?hcesc)[(display:"hce scent orders")]] (link-repeat:"Back to the shop")[(replace:?hcesc)[(display:"hce scent shop")]]</div>]
+          (else-if:_hce_result is "poor")[<h3 class="hce-rx-h">Card declined</h3><p>You have (currency:(money:)) and the order is (currency:_hce_paid).</p><div class="hce-rx-actions">(link-repeat:"Back to basket")[(replace:?hcesc)[(display:"hce scent basket")]]</div>]
+          (else:)[(display:"hce scent basket")]
+        ]
+      ]
+      (link-repeat:"Keep shopping")[(replace:?hcesc)[(display:"hce scent shop")]]
+    </div>
+  ]
+}
+
+:: hce scent orders
+{
+  (display:"hce shop ensure")
+  <h3 class="hce-rx-h">Your orders</h3>
+  (set:_hce_mine to (find: _o where _o's "shop" is "Scentsibility", ...$hce_orders))
+  (if:(length of _hce_mine) is 0)[<p class="hce-rx-muted">No orders yet.</p>]
+  (for: each _hce_o, ...(reversed:..._hce_mine))[
+    <div class="hce-rx-order">
+      <span class="id">(print:_hce_o's "id")</span>
+      <span class="when">Ordered day (print:_hce_o's "day")</span>
+      (print:'<span class="status ' + _hce_o's "status" + '">' + (cond:_hce_o's "status" is "delivered", "Delivered day " + (text:_hce_o's "due"), "Arrives tomorrow morning") + '</span>')
+      <span class="lines">(for: each _hce_line, ...(_hce_o's "items"))[(print:_hce_line's "qty") x (print:_hce_line's "label")(nl:1)]</span>
+      <span class="total">(currency:_hce_o's "total")</span>
+    </div>
+  ]
+  <div class="hce-rx-actions">(link-repeat:"Back to the shop")[(replace:?hcesc)[(display:"hce scent shop")]]</div>
+}

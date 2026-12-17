@@ -1,0 +1,689 @@
+<!-- ═══════════════════════ THE LOVE MACHINE — asset-driven cabinets ═══════════════════════
+     Five games built entirely from media the base game already ships. All of them are CLICK-BASED and
+     UNTIMED on purpose: no (live:), no canvas, no timing races, so they behave predictably.
+
+     ONE SHARED SAFETY RULE: every clickable option bakes its value into the link as a LITERAL via (print:),
+     e.g. (print:'(link:"x")[(set:$var to 3)...]'). Link bodies run after the passage renders, so a body that
+     read a (for:) loop's temp variable could see a stale or missing value. Baking sidesteps that entirely.
+
+     ASSET NOTES (verified on disk before writing):
+     - characters/male/<c>.jpg + characters/female/<c>.jpg are the SAME ten people before/after. Both dirs
+       also contain none.jpg, which is excluded everywhere.
+     - characters/nude/{boobs,butt,body}/<c>.jpg (10 each) + nude/bust/<c> 1-4.jpg (40).
+     - characters/{face,makeup,bimbo}/<c>.jpg = the same girl in three escalating states.
+     - characters/outfits/<c>/<style>/<garment>.jpg: filenames are arbitrary garment names, so Makeover uses
+       a hand-verified table rather than constructing paths.
+     - minigame/cards/<rank><suit>.png (52) + back.png. -->
+:: backpage arcade games notes
+{}
+
+<!-- ═══════════════════════ 1. BEFORE & AFTER (memory match) ═══════════════════════
+     Concentration on the ten before/after pairs. A match is a man and the woman he became, which is the
+     premise of the whole game. Six pairs, twelve tiles. Fewer flips pays more. -->
+:: backpage arcade ba
+{
+  (set:$current_location to "The Love Machine")
+  (screen:"location and time", [{
+    [(pic:"places/downtown/arcade_interior.jpg")]<image|
+    [
+      <h3>🔄 Before &amp; After</h3>
+      <small>An old memory cabinet with twelve panels. Behind them are six people photographed twice, once as the man they were and once as the woman they became. Turn the panels over and put each pair back together.</small>(nl:2)
+      <small>You get <b>12 turns</b> to find all six. Every unused turn is worth tickets on top, so sloppy guessing costs you twice.</small>(nl:2)
+      <small>🎟️ Tickets: <b>(print:(cond:$backpage's "tickets" is a number, $backpage's "tickets", 0))</b> &nbsp;·&nbsp; 🪙 Tokens: <b>(print:(cond:$backpage's "tokens" is a number, $backpage's "tokens", 0))</b></small>
+    ]<text|
+    [<div class='options'>
+      (if:(cond:$backpage's "tokens" is a number, $backpage's "tokens", 0) >= 1)[(link:"Insert a token & play 🪙")[(set:$backpage's "tokens" to it - 1)(display:"refresh stats")(cs:"backpage arcade ba play")]]
+      (else:)[<small>You're out of tokens.</small>(nl:1)(link:"Get tokens")[(cs:"backpage arcade tokens")]]
+      (link:"Back to the floor")[(cs:"backpage arcade inside")]
+    </div>]<options|
+  }])
+}
+
+:: backpage arcade ba play
+{
+  <!-- Six random people, each contributing a male tile and a female tile, then the whole lot shuffled. -->
+  (set:_bpv_all to (twisted:(a:"alina","cassidy","ella","jade","jia","lana","liya","mia","rae","scarlit")))
+  (set:_bpv_pick to (a:))
+  (for: each _i, ...(range:1,6))[(set:_bpv_pick to it + (a:_bpv_all's (_i)))]
+  (set:_bpv_tiles to (a:))
+  (for: each _c, ..._bpv_pick)[(set:_bpv_tiles to it + (a:(dm:"c",_c,"s","m"),(dm:"c",_c,"s","f")))]
+  <!-- "chances" is the turn budget: 12 turns to find 6 pairs. "fail" holds the last mismatched pair so the
+       next render can animate exactly those two cards flipping back. -->
+  (set:$bp_ba to (dm:"tiles",(twisted:_bpv_tiles),"found",(a:),"first",0,"second",0,"flips",0,"fail",(a:),"chances",12))
+  (set:$bp_ba_pick to 0)
+  (cs:"backpage arcade ba board")
+}
+
+:: backpage arcade ba board
+{
+  <!-- Process a tile click. 0 is the "nothing selected" sentinel; Harlowe arrays are 1-indexed so it's safe. -->
+  (set:_bpv_p to (cond:$bp_ba_pick is a number, $bp_ba_pick, 0))
+  (set:$bp_ba_pick to 0)
+  (if:_bpv_p > 0 and not ($bp_ba's "found" contains _bpv_p) and $bp_ba's "first" is not _bpv_p and $bp_ba's "second" is 0)[
+    (set:$bp_ba's "fail" to (a:))                    <!-- clear the flip-back marker once play resumes -->
+    (if:$bp_ba's "first" is 0)[(set:$bp_ba's "first" to _bpv_p)]
+    (else:)[
+      (set:$bp_ba's "second" to _bpv_p)
+      (set:$bp_ba's "flips" to it + 1)
+      (set:$bp_ba's "chances" to it - 1)
+    ]
+  ]
+  (if:$bp_ba's "found"'s length >= 12)[(gt:"backpage arcade ba end")]
+  (if:$bp_ba's "chances" <= 0 and $bp_ba's "second" is 0)[(gt:"backpage arcade ba end")]
+  (set:_bpv_first to $bp_ba's "first")
+  (set:_bpv_second to $bp_ba's "second")
+  (set:_bpv_both to _bpv_second > 0)
+  (set:_bpv_pairs to $bp_ba's "found"'s length / 2)
+  (set:_bpv_flips to $bp_ba's "flips")
+  (set:$current_location to "The Love Machine")
+  (screen:"location and time", [{
+    <!-- NO venue shot on the board. Every card flip re-renders the passage, and navigation.js forces
+         scroll-to-top five separate ways per navigation (microtask, promise, rAF, double-rAF, and a
+         setTimeout at 80ms), so restoring the scroll position is unwinnable and would visibly double-jump.
+         Instead we drop the tall image so the whole board fits on screen and there is nothing to scroll. -->
+    []<image|
+    [
+      <h3>🔄 Before &amp; After</h3>
+      <div class="bp-status"><span>Pairs <b>(print:_bpv_pairs)</b>/6</span><span>Chances left <b>(print:(max:0,$bp_ba's "chances"))</b></span></div>
+      <div class="bp-grid">
+      <!-- Class names are written out as STATIC literals in each branch. A (print:) inside a class="..."
+           attribute does not interpolate: Harlowe renders macros as elements, so the attribute would break. -->
+      (for: each _i, ...(range:1,12))[
+        (if:($bp_ba's "found" contains _i) or (_bpv_first is _i) or (_bpv_second is _i))[
+          (set:_bpv_t to ($bp_ba's "tiles")'s (_i))
+          (set:_bpv_src to "characters/" + (cond:_bpv_t's "s" is "m", "male", "female") + "/" + _bpv_t's "c" + ".jpg")
+          (if:$bp_ba's "found" contains _i)[
+            <div class="bp-cell"><div class="bp-face bp-matched">(pic:_bpv_src,(dm:"width","100%"))</div></div>
+          ]
+          (else:)[
+            <div class="bp-cell"><div class="bp-face bp-flip">(pic:_bpv_src,(dm:"width","100%"))</div></div>
+          ]
+        ]
+        (else:)[
+          <!-- A card that just failed animates back over; everything else is a plain back. -->
+          (if:$bp_ba's "fail" contains _i)[
+            <div class="bp-cell"><div class="bp-back bp-flipback">(print:'(link:"❓")[(set:$bp_ba_pick to ' + (text:_i) + ')(cs:"backpage arcade ba board")]')</div></div>
+          ]
+          (else:)[
+            <div class="bp-cell"><div class="bp-back">(print:'(link:"❓")[(set:$bp_ba_pick to ' + (text:_i) + ')(cs:"backpage arcade ba board")]')</div></div>
+          ]
+        ]
+      ]
+      </div>
+    ]<text|
+    [<div class='options'>
+      (if:_bpv_both)[
+        <!-- Auto-resolve after a beat: matched pairs lock in, wrong pairs animate back to question marks.
+             The CURRENT TURN NUMBER is baked into the guard as a literal, so a timer left over from an
+             earlier turn sees the count has moved on and quietly does nothing instead of eating a turn.
+             ("of" syntax rather than 's here: an apostrophe would terminate the string being built.)
+             The manual link stays as a fallback, because if the timer never fires the board must not lock up. -->
+        (print:'(live:1300ms)[(if:"flips" of $bp_ba is ' + (text:_bpv_flips) + ' and "second" of $bp_ba > 0)[(cs:"backpage arcade ba resolve")](stop:)]')
+        (link:"Continue now")[(cs:"backpage arcade ba resolve")]
+      ]
+      (else:)[<small>(cond:_bpv_first > 0, "Pick a second panel.", "Pick a panel.")</small>]
+      (link:"Give up")[(cs:"backpage arcade ba end")]
+    </div>]<options|
+  }])
+}
+
+:: backpage arcade ba resolve
+{
+  (set:_bpv_f to $bp_ba's "first")
+  (set:_bpv_s to $bp_ba's "second")
+  (if:_bpv_f > 0 and _bpv_s > 0)[
+    (set:_bpv_tf to ($bp_ba's "tiles")'s (_bpv_f))
+    (set:_bpv_ts to ($bp_ba's "tiles")'s (_bpv_s))
+    <!-- A match is the same person on opposite sides of the change. On a miss, mark both cards so the next
+         render animates precisely those two flipping back to question marks. -->
+    (if:_bpv_tf's "c" is _bpv_ts's "c" and _bpv_tf's "s" is not _bpv_ts's "s")[
+      (set:$bp_ba's "found" to it + (a:_bpv_f,_bpv_s))
+      (set:$bp_ba's "fail" to (a:))
+    ]
+    (else:)[(set:$bp_ba's "fail" to (a:_bpv_f,_bpv_s))]
+  ]
+  (set:$bp_ba's "first" to 0)
+  (set:$bp_ba's "second" to 0)
+  (cs:"backpage arcade ba board")
+}
+
+:: backpage arcade ba end
+{
+  (set:_bpv_pairs to $bp_ba's "found"'s length / 2)
+  (set:_bpv_flips to $bp_ba's "flips")
+  (set:_bpv_left to (max:0, $bp_ba's "chances"))
+  (set:_bpv_clear to _bpv_pairs >= 6)
+  <!-- 4 a pair, plus 2 for every unused chance if you cleared the board. A perfect 6-turn game pays 36. -->
+  (set:_bpv_tickets to (_bpv_pairs * 4) + (cond:_bpv_clear, _bpv_left * 2, 0))
+  (if:_bpv_tickets > 0)[(set:$backpage's "tickets" to it + _bpv_tickets)]
+  (display:"refresh stats")
+  (set:$current_location to "The Love Machine")
+  (screen:"location and time", [{
+    [(pic:"places/downtown/arcade_interior.jpg")]<image|
+    [
+      <h3>🔄 (cond:_bpv_clear, "All six matched", _bpv_left <= 0, "Out of chances", "Gave up")</h3>
+      You paired <b>(print:_bpv_pairs)</b>/6 in <b>(print:_bpv_flips)</b> turns(if:_bpv_clear)[, with <b>(print:_bpv_left)</b> chances to spare].(nl:2)
+      (if:_bpv_clear and _bpv_flips <= 8)[<small>The machine makes a noise you suspect it doesn't make often.</small>(nl:2)]
+      (if:not _bpv_clear and _bpv_left <= 0)[<small>The panels all flip back over and the machine resets itself, entirely unbothered.</small>(nl:2)]
+      (if:_bpv_tickets > 0)[<div class='options'><mark>🎟️ +(print:_bpv_tickets) tickets</mark></div>](else:)[<small>Nothing for that one.</small>]
+    ]<text|
+    [<div class='options'>
+      (if:(cond:$backpage's "tokens" is a number, $backpage's "tokens", 0) >= 1)[(link:"Play again (1 🪙)")[(set:$backpage's "tokens" to it - 1)(display:"refresh stats")(cs:"backpage arcade ba play")]]
+      (link:"Prize counter 🎁")[(cs:"backpage arcade prizes")]
+      (link:"Back to the floor")[(cs:"backpage arcade inside")]
+    </div>]<options|
+  }])
+}
+
+<!-- ═══════════════════════ 2. KNOW YOUR GIRLS (identify from a crop) ═══════════════════════
+     A quiz cabinet. It shows a cropped body shot; name whose it is. 70 source crops across the cast. -->
+:: backpage arcade kyg
+{
+  (set:$current_location to "The Love Machine")
+  (screen:"location and time", [{
+    [(pic:"places/downtown/arcade_interior.jpg")]<image|
+    [
+      <h3>🔍 Know Your Girls</h3>
+      <small>A grubby quiz cabinet that puts a cropped photo on the screen and gives you four names. Eight rounds. The machine is extremely confident you have been paying attention.</small>(nl:2)
+      <small>🎟️ Tickets: <b>(print:(cond:$backpage's "tickets" is a number, $backpage's "tickets", 0))</b> &nbsp;·&nbsp; 🪙 Tokens: <b>(print:(cond:$backpage's "tokens" is a number, $backpage's "tokens", 0))</b></small>
+    ]<text|
+    [<div class='options'>
+      (if:(cond:$backpage's "tokens" is a number, $backpage's "tokens", 0) >= 1)[(link:"Insert a token & play 🪙")[(set:$backpage's "tokens" to it - 1)(set:$bp_kyg to (dm:"round",0,"score",0,"queue",(twisted:(a:"alina","cassidy","ella","jade","jia","lana","liya","mia","rae","scarlit"))))(display:"refresh stats")(cs:"backpage arcade kyg round")]]
+      (else:)[<small>You're out of tokens.</small>(nl:1)(link:"Get tokens")[(cs:"backpage arcade tokens")]]
+      (link:"Back to the floor")[(cs:"backpage arcade inside")]
+    </div>]<options|
+  }])
+}
+
+:: backpage arcade kyg round
+{
+  <!-- Self-heal: the round reads the pre-shuffled queue by index, and a datamap without one takes the
+       whole screen down in a wall of temp errors. Anyone whose save is already sitting on a queue-less
+       bp_kyg (the play-again bug) recovers here instead of being stuck on a dead cabinet. -->
+  (unless:(datanames:$bp_kyg) contains "queue")[(set:$bp_kyg's "queue" to (twisted:(a:"alina","cassidy","ella","jade","jia","lana","liya","mia","rae","scarlit")))]
+  (set:$bp_kyg's "round" to it + 1)
+  (if:$bp_kyg's "round" > 8)[(gt:"backpage arcade kyg end")]
+  (set:_bpv_all to (a:"alina","cassidy","ella","jade","jia","lana","liya","mia","rae","scarlit"))
+  <!-- Draw from a queue of 10 pre-shuffled girls indexed by round, so across 8 rounds no girl (and so no
+       image) can ever come up twice. Picking at random each round repeated far too often. -->
+  (set:_bpv_t to ($bp_kyg's "queue")'s ($bp_kyg's "round"))
+  (set:_bpv_type to (either:"boobs","butt","body","bust"))
+  (if:_bpv_type is "bust")[(set:_bpv_pic to "characters/nude/bust/" + _bpv_t + " " + (text:(twist:1,4)) + ".jpg")]
+  (else:)[(set:_bpv_pic to "characters/nude/" + _bpv_type + "/" + _bpv_t + ".jpg")]
+  <!-- Three wrong names plus the right one, shuffled. -->
+  (set:_bpv_o to (a:))
+  (for: each _c, ...(twisted:_bpv_all))[(if:_c is not _bpv_t and _bpv_o's length < 3)[(set:_bpv_o to it + (a:_c))]]
+  (set:$bp_kyg's "target" to _bpv_t)
+  (set:$bp_kyg's "opts" to (twisted:_bpv_o + (a:_bpv_t)))
+  (set:$bp_kyg's "pic" to _bpv_pic)
+  (set:$current_location to "The Love Machine")
+  (screen:"location and time", [{
+    <!-- The venue shot stays in the image column: it's portrait, which is the shape that column is built
+         for. Quiz images live in the text column instead, where an explicit width + auto height keeps each
+         file's own aspect. These sets mix 960x540, 540x960 and 540x540, even within one set. -->
+    [(pic:"places/downtown/arcade_interior.jpg")]<image|
+    [
+      <h3>🔍 Know Your Girls</h3>
+      <div class="bp-split">
+        <div class="bp-split-media">(pic:$bp_kyg's "pic",(dm:"width","100%"))</div>
+        <div class="bp-split-body">
+          <div class="bp-status"><span>Round <b>(print:$bp_kyg's "round")</b>/8</span><span>Score <b>(print:$bp_kyg's "score")</b></span></div>
+          Whose is this?
+          <div class='options'>
+          (for: each _c, ...$bp_kyg's "opts")[
+            (print:'(link:"' + (upperfirst:_c) + '")[(set:$bp_kyg_pick to "' + _c + '")(cs:"backpage arcade kyg answer")]')
+          ]
+          </div>
+        </div>
+      </div>
+    ]<text|
+    [<div class='options'></div>]<options|
+  }])
+}
+
+:: backpage arcade kyg answer
+{
+  (set:_bpv_pick to (cond:$bp_kyg_pick is a string, $bp_kyg_pick, ""))
+  (set:_bpv_t to $bp_kyg's "target")
+  (set:_bpv_right to _bpv_pick is _bpv_t)
+  (if:_bpv_right)[(set:$bp_kyg's "score" to it + 1)]
+  (set:$current_location to "The Love Machine")
+  (screen:"location and time", [{
+    [(pic:"places/downtown/arcade_interior.jpg")]<image|
+    [
+      <h3>🔍 (cond:_bpv_right, "Correct", "Wrong")</h3>
+      <div class="bp-split">
+        <div class="bp-split-media">(pic:$bp_kyg's "pic",(dm:"width","100%"))</div>
+        <div class="bp-split-body">
+          (if:_bpv_right)[That's (print:(upperfirst:_bpv_t)). The machine sounds almost disappointed.]
+          (else:)[You said (print:(upperfirst:_bpv_pick)). It was <b>(print:(upperfirst:_bpv_t))</b>.](nl:2)
+          <div class="bp-status"><span>Score <b>(print:$bp_kyg's "score")</b>/(print:$bp_kyg's "round")</span></div>
+          <div class='options'>
+            (link:(cond:$bp_kyg's "round" >= 8, "Finish", "Next round"))[(cs:"backpage arcade kyg round")]
+          </div>
+        </div>
+      </div>
+    ]<text|
+    [<div class='options'></div>]<options|
+  }])
+}
+
+:: backpage arcade kyg end
+{
+  (set:_bpv_score to $bp_kyg's "score")
+  (set:_bpv_tickets to _bpv_score * 4)
+  (if:_bpv_tickets > 0)[(set:$backpage's "tickets" to it + _bpv_tickets)]
+  (display:"refresh stats")
+  (set:$current_location to "The Love Machine")
+  (screen:"location and time", [{
+    [(pic:"places/downtown/arcade_interior.jpg")]<image|
+    [
+      <h3>🔍 (cond:_bpv_score >= 7, "You know them far too well", _bpv_score >= 4, "Respectable", "Barely paying attention")</h3>
+      You got <b>(print:_bpv_score)</b>/8.(nl:2)
+      (if:_bpv_tickets > 0)[<div class='options'><mark>🎟️ +(print:_bpv_tickets) tickets</mark></div>](else:)[<small>Not a single one. Impressive, in a way.</small>]
+    ]<text|
+    [<div class='options'>
+      (if:(cond:$backpage's "tokens" is a number, $backpage's "tokens", 0) >= 1)[(link:"Play again (1 🪙)")[(set:$backpage's "tokens" to it - 1)(set:$bp_kyg to (dm:"round",0,"score",0,"queue",(twisted:(a:"alina","cassidy","ella","jade","jia","lana","liya","mia","rae","scarlit"))))(display:"refresh stats")(cs:"backpage arcade kyg round")]]
+      (link:"Prize counter 🎁")[(cs:"backpage arcade prizes")]
+      (link:"Back to the floor")[(cs:"backpage arcade inside")]
+    </div>]<options|
+  }])
+}
+
+<!-- ═══════════════════════ 3. MAKEOVER MACHINE (dress to a brief) ═══════════════════════
+     The machine names a look and shows four outfits on the same girl; pick the one that fits the brief.
+     Outfit filenames are arbitrary garment names, so this uses a hand-verified table of one known outfit
+     per (girl, style) across four girls. Every path below was checked to exist on disk. -->
+:: backpage arcade mkv
+{
+  (set:$current_location to "The Love Machine")
+  (screen:"location and time", [{
+    [(pic:"places/downtown/arcade_interior.jpg")]<image|
+    [
+      <h3>💄 Makeover Machine</h3>
+      <small>A styling cabinet with a cracked touch panel. It names a look, throws four outfits at you, and wants to know which one you'd actually put her in. Five rounds.</small>(nl:2)
+      <small>🎟️ Tickets: <b>(print:(cond:$backpage's "tickets" is a number, $backpage's "tickets", 0))</b> &nbsp;·&nbsp; 🪙 Tokens: <b>(print:(cond:$backpage's "tokens" is a number, $backpage's "tokens", 0))</b></small>
+    ]<text|
+    [<div class='options'>
+      (if:(cond:$backpage's "tokens" is a number, $backpage's "tokens", 0) >= 1)[(link:"Insert a token & play 🪙")[(set:$backpage's "tokens" to it - 1)(set:$bp_mkv to (dm:"round",0,"score",0,"queue",(twisted:(a:"beach","casual","fetish","gym","lingerie","lounge","office","stylin"))))(display:"refresh stats")(cs:"backpage arcade mkv round")]]
+      (else:)[<small>You're out of tokens.</small>(nl:1)(link:"Get tokens")[(cs:"backpage arcade tokens")]]
+      (link:"Back to the floor")[(cs:"backpage arcade inside")]
+    </div>]<options|
+  }])
+}
+
+<!-- The verified wardrobe table: "<girl>|<style>" -> filename. Stored on a GLOBAL, not a temp: this passage
+     is pulled in with (display:) and temps crossing that boundary are not something to gamble five games on. -->
+:: backpage arcade mkv wardrobe
+{
+  (set:$bp_mkv_wd to (dm:
+    "alina|beach","black and white.jpg",
+    "alina|casual","bad girls club.jpg",
+    "alina|fetish","bad bunny.jpg",
+    "alina|gym","80s fitness.jpg",
+    "alina|lingerie","banded sensuality.jpg",
+    "alina|lounge","animal print.jpg",
+    "alina|office","blazer and boobs.jpg",
+    "alina|stylin","90s throwback.jpg",
+    "cassidy|beach","beach bum.jpg",
+    "cassidy|casual","a bit too comfortable.jpg",
+    "cassidy|fetish","a very wicked witch.jpg",
+    "cassidy|gym","black sports bra.jpg",
+    "cassidy|lingerie","blue push-up bra.jpg",
+    "cassidy|lounge","bathrobe.jpg",
+    "cassidy|office","button down.jpg",
+    "cassidy|stylin","a tiny bit of pink.jpg",
+    "lana|beach","art deco one piece.jpg",
+    "lana|casual","all pink.jpg",
+    "lana|fetish","a real catch.jpg",
+    "lana|gym","apple bottom.jpg",
+    "lana|lingerie","a little vulnerable.jpg",
+    "lana|lounge","almost too cute.jpg",
+    "lana|office","blouse and blazer.jpg",
+    "lana|stylin","art dress.jpg",
+    "rae|beach","blue bikini.jpg",
+    "rae|casual","acidwash jeans.jpg",
+    "rae|fetish","a christmas outfit.jpg",
+    "rae|gym","black sports bra.jpg",
+    "rae|lingerie","black bodysuit.jpg",
+    "rae|lounge","black bodysuit.jpg",
+    "rae|office","black business suit.jpg",
+    "rae|stylin","anaconda.jpg"
+  ))
+}
+
+:: backpage arcade mkv round
+{
+  <!-- Self-heal: the round reads the pre-shuffled queue by index, and a datamap without one takes the
+       whole screen down in a wall of temp errors. Anyone whose save is already sitting on a queue-less
+       bp_mkv (the play-again bug) recovers here instead of being stuck on a dead cabinet. -->
+  (unless:(datanames:$bp_mkv) contains "queue")[(set:$bp_mkv's "queue" to (twisted:(a:"beach","casual","fetish","gym","lingerie","lounge","office","stylin")))]
+  (set:$bp_mkv's "round" to it + 1)
+  (if:$bp_mkv's "round" > 5)[(gt:"backpage arcade mkv end")]
+  (set:_bpv_girl to (twisted:(a:"alina","cassidy","lana","rae"))'s 1st)
+  (set:_bpv_styles to (a:"beach","casual","fetish","gym","lingerie","lounge","office","stylin"))
+  <!-- Queue of pre-shuffled styles indexed by round, so the same brief can't come up twice in five rounds. -->
+  (set:_bpv_target to ($bp_mkv's "queue")'s ($bp_mkv's "round"))
+  (set:_bpv_o to (a:))
+  (for: each _s, ...(twisted:_bpv_styles))[(if:_s is not _bpv_target and _bpv_o's length < 3)[(set:_bpv_o to it + (a:_s))]]
+  (set:$bp_mkv's "girl" to _bpv_girl)
+  (set:$bp_mkv's "target" to _bpv_target)
+  (set:$bp_mkv's "opts" to (twisted:_bpv_o + (a:_bpv_target)))
+  (set:_bpv_brief to (cond:
+    _bpv_target is "beach", "something for the beach",
+    _bpv_target is "casual", "something casual, just knocking about",
+    _bpv_target is "fetish", "something filthy, no notes",
+    _bpv_target is "gym", "something for the gym",
+    _bpv_target is "lingerie", "lingerie, and mean it",
+    _bpv_target is "lounge", "something to slob about the house in",
+    _bpv_target is "office", "something for the office",
+    "something to actually be seen in"))
+  (set:$bp_mkv's "brief" to _bpv_brief)
+  (set:$current_location to "The Love Machine")
+  (display:"backpage arcade mkv wardrobe")
+  (screen:"location and time", [{
+    [(pic:"places/downtown/arcade_interior.jpg")]<image|
+    [
+      <h3>💄 Makeover Machine</h3>
+      <small>Round <b>(print:$bp_mkv's "round")</b>/5 &nbsp;·&nbsp; Score <b>(print:$bp_mkv's "score")</b></small>(nl:2)
+      The brief: <b>(print:_bpv_brief)</b>.(nl:1)
+      <div class="bp-choicegrid">
+      (for: each _s, ...$bp_mkv's "opts")[
+        <div class="bp-choice">(pic:"characters/outfits/" + _bpv_girl + "/" + _s + "/" + ($bp_mkv_wd's (_bpv_girl + "|" + _s)),(dm:"width","100%"))(print:'(link:"Pick")[(set:$bp_mkv_pick to "' + _s + '")(cs:"backpage arcade mkv answer")]')</div>
+      ]
+      </div>
+    ]<text|
+    [<div class='options'>
+      <small>Four looks, one brief. Pick under the one you'd send her out in.</small>
+    </div>]<options|
+  }])
+}
+
+:: backpage arcade mkv answer
+{
+  (display:"backpage arcade mkv wardrobe")
+  (set:_bpv_pick to (cond:$bp_mkv_pick is a string, $bp_mkv_pick, ""))
+  (set:_bpv_t to $bp_mkv's "target")
+  (set:_bpv_girl to $bp_mkv's "girl")
+  (set:_bpv_right to _bpv_pick is _bpv_t)
+  (if:_bpv_right)[(set:$bp_mkv's "score" to it + 1)]
+  (set:$current_location to "The Love Machine")
+  (screen:"location and time", [{
+    [(pic:"places/downtown/arcade_interior.jpg")]<image|
+    [
+      <h3>💄 (cond:_bpv_right, "That's the one", "Not the brief")</h3>
+      <div class="bp-split">
+        <div class="bp-split-media">(pic:"characters/outfits/" + _bpv_girl + "/" + _bpv_t + "/" + ($bp_mkv_wd's (_bpv_girl + "|" + _bpv_t)),(dm:"width","100%"))</div>
+        <div class="bp-split-body">
+          (if:_bpv_right)[The panel flashes approval. You have an eye for this, which is either a compliment or a diagnosis.]
+          (else:)[You went (print:_bpv_pick). The brief wanted <b>(print:_bpv_t)</b>, shown here.](nl:2)
+          <div class="bp-status"><span>Score <b>(print:$bp_mkv's "score")</b>/(print:$bp_mkv's "round")</span></div>
+          <div class='options'>
+            (link:(cond:$bp_mkv's "round" >= 5, "Finish", "Next round"))[(cs:"backpage arcade mkv round")]
+          </div>
+        </div>
+      </div>
+    ]<text|
+    [<div class='options'></div>]<options|
+  }])
+}
+
+:: backpage arcade mkv end
+{
+  (set:_bpv_score to $bp_mkv's "score")
+  (set:_bpv_tickets to _bpv_score * 5)
+  (if:_bpv_tickets > 0)[(set:$backpage's "tickets" to it + _bpv_tickets)]
+  (display:"refresh stats")
+  (set:$current_location to "The Love Machine")
+  (screen:"location and time", [{
+    [(pic:"places/downtown/arcade_interior.jpg")]<image|
+    [
+      <h3>💄 (cond:_bpv_score >= 4, "Impeccable taste", _bpv_score >= 2, "You'll do", "You dressed her like a hostage")</h3>
+      You matched <b>(print:_bpv_score)</b>/5 briefs.(nl:2)
+      (if:_bpv_tickets > 0)[<div class='options'><mark>🎟️ +(print:_bpv_tickets) tickets</mark></div>](else:)[<small>Nothing. The machine is being generous calling that styling.</small>]
+    ]<text|
+    [<div class='options'>
+      (if:(cond:$backpage's "tokens" is a number, $backpage's "tokens", 0) >= 1)[(link:"Play again (1 🪙)")[(set:$backpage's "tokens" to it - 1)(set:$bp_mkv to (dm:"round",0,"score",0,"queue",(twisted:(a:"beach","casual","fetish","gym","lingerie","lounge","office","stylin"))))(display:"refresh stats")(cs:"backpage arcade mkv round")]]
+      (link:"Prize counter 🎁")[(cs:"backpage arcade prizes")]
+      (link:"Back to the floor")[(cs:"backpage arcade inside")]
+    </div>]<options|
+  }])
+}
+
+<!-- ═══════════════════════ 4. HIGH OR LOW (card streak) ═══════════════════════
+     Uses the real 52-card deck art. Cards are drawn independently each time (no depleting shoe), so it's
+     memoryless: the skill is purely in reading whether the current card favours high or low. Ties lose. -->
+:: backpage arcade hl
+{
+  (set:$current_location to "The Love Machine")
+  (screen:"location and time", [{
+    [(pic:"places/downtown/arcade_interior.jpg")]<image|
+    [
+      <h3>🃏 High or Low</h3>
+      <small>A bartop card machine with a sticky screen. It shows a card, you call whether the next one is higher or lower. Every correct call lengthens your streak and fattens the payout. Ties go to the machine, naturally.</small>(nl:2)
+      <small>You can walk away with your streak any time. That is the entire difficulty.</small>(nl:2)
+      <small>🎟️ Tickets: <b>(print:(cond:$backpage's "tickets" is a number, $backpage's "tickets", 0))</b> &nbsp;·&nbsp; 🪙 Tokens: <b>(print:(cond:$backpage's "tokens" is a number, $backpage's "tokens", 0))</b></small>
+    ]<text|
+    [<div class='options'>
+      (if:(cond:$backpage's "tokens" is a number, $backpage's "tokens", 0) >= 1)[(link:"Insert a token & deal 🪙")[(set:$backpage's "tokens" to it - 1)(set:$bp_hl to (dm:"streak",0))(display:"refresh stats")(cs:"backpage arcade hl deal")]]
+      (else:)[<small>You're out of tokens.</small>(nl:1)(link:"Get tokens")[(cs:"backpage arcade tokens")]]
+      (link:"Back to the floor")[(cs:"backpage arcade inside")]
+    </div>]<options|
+  }])
+}
+
+<!-- Draws one card into GLOBALS (not temps: this is pulled in with (display:) and temps crossing that
+     boundary aren't worth gambling on). "0" is the ten, matching the filenames on disk. -->
+:: backpage arcade hl draw
+{
+  (set:_bpv_codes to (a:"2","3","4","5","6","7","8","9","0","J","Q","K","A"))
+  (set:_bpv_vals to (a:2,3,4,5,6,7,8,9,10,11,12,13,14))
+  (set:_bpv_ri to (twist:1,13))
+  (set:$bp_hl_dcode to (_bpv_codes's (_bpv_ri)) + (either:"C","D","H","S"))
+  (set:$bp_hl_dval to _bpv_vals's (_bpv_ri))
+}
+
+:: backpage arcade hl deal
+{
+  (display:"backpage arcade hl draw")
+  (set:$bp_hl's "code" to $bp_hl_dcode)
+  (set:$bp_hl's "val" to $bp_hl_dval)
+  (cs:"backpage arcade hl play")
+}
+
+:: backpage arcade hl play
+{
+  (set:$current_location to "The Love Machine")
+  (screen:"location and time", [{
+    <!-- Venue shot in the image column; the card lives in the text column so it can sit beside the
+         controls at a sane size instead of rendering poster-sized above them. -->
+    [(pic:"places/downtown/arcade_interior.jpg")]<image|
+    [
+      <h3>🃏 High or Low</h3>
+      <div class="bp-hl">
+        <div class="bp-hl-card">(pic:"minigame/cards/" + $bp_hl's "code" + ".png",(dm:"width","100%"))</div>
+        <div class="bp-hl-body">
+          <div class="bp-status"><span>Streak <b>(print:$bp_hl's "streak")</b></span><span>Banking pays <b>🎟️ (print:(min:60, $bp_hl's "streak" * 5))</b></span></div>
+          Higher or lower than this?
+          <div class='options'>
+            (link:"Higher ⬆️")[(set:$bp_hl_pick to "high")(cs:"backpage arcade hl guess")]
+            (link:"Lower ⬇️")[(set:$bp_hl_pick to "low")(cs:"backpage arcade hl guess")]
+            (if:$bp_hl's "streak" > 0)[(link:"Take the tickets 🎟️")[(cs:"backpage arcade hl end")]]
+          </div>
+        </div>
+      </div>
+    ]<text|
+    [<div class='options'></div>]<options|
+  }])
+}
+
+:: backpage arcade hl guess
+{
+  (set:_bpv_prev to $bp_hl's "val")
+  (display:"backpage arcade hl draw")
+  (set:_bpv_code to $bp_hl_dcode)
+  (set:_bpv_val to $bp_hl_dval)
+  (set:_bpv_pick to (cond:$bp_hl_pick is a string, $bp_hl_pick, "high"))
+  (set:_bpv_right to (cond:_bpv_pick is "high", _bpv_val > _bpv_prev, _bpv_val < _bpv_prev))
+  (if:_bpv_right)[
+    (set:$bp_hl's "streak" to it + 1)
+    (set:$bp_hl's "code" to _bpv_code)
+    (set:$bp_hl's "val" to _bpv_val)
+  ]
+  (if:not _bpv_right)[(set:$bp_hl's "streak" to 0)]
+  (set:$current_location to "The Love Machine")
+  (screen:"location and time", [{
+    [(pic:"places/downtown/arcade_interior.jpg")]<image|
+    [
+      <h3>🃏 (cond:_bpv_right, "Good call", "Busted")</h3>
+      <div class="bp-hl">
+        <div class="bp-hl-card">(pic:"minigame/cards/" + _bpv_code + ".png",(dm:"width","100%"))</div>
+        <div class="bp-hl-body">
+          (if:_bpv_right)[Streak is now <b>(print:$bp_hl's "streak")</b>. Banking pays <b>🎟️ (print:(min:60, $bp_hl's "streak" * 5))</b>.]
+          (else-if:_bpv_val is _bpv_prev)[A tie. The machine takes ties, as advertised, and takes your streak with it.]
+          (else:)[Wrong way. The streak dies here.]
+          <div class='options'>
+            (if:_bpv_right)[
+              (link:"Keep going")[(cs:"backpage arcade hl play")]
+              (link:"Take the tickets 🎟️")[(cs:"backpage arcade hl end")]
+            ]
+            (else:)[(link:"Continue")[(cs:"backpage arcade hl end")]]
+          </div>
+        </div>
+      </div>
+    ]<text|
+    [<div class='options'></div>]<options|
+  }])
+}
+
+:: backpage arcade hl end
+{
+  (set:_bpv_streak to (cond:$bp_hl's "streak" is a number, $bp_hl's "streak", 0))
+  (set:_bpv_tickets to (min:60, _bpv_streak * 5))
+  (if:_bpv_tickets > 0)[(set:$backpage's "tickets" to it + _bpv_tickets)]
+  (display:"refresh stats")
+  (set:$current_location to "The Love Machine")
+  (screen:"location and time", [{
+    [(pic:"places/downtown/arcade_interior.jpg")]<image|
+    [
+      <h3>🃏 (cond:_bpv_tickets > 0, "Cashed out", "Nothing")</h3>
+      (if:_bpv_tickets > 0)[You walked with a streak of <b>(print:_bpv_streak)</b>.](else:)[You walked with nothing at all.](nl:2)
+      (if:_bpv_tickets > 0)[<div class='options'><mark>🎟️ +(print:_bpv_tickets) tickets</mark></div>]
+    ]<text|
+    [<div class='options'>
+      (if:(cond:$backpage's "tokens" is a number, $backpage's "tokens", 0) >= 1)[(link:"Deal again (1 🪙)")[(set:$backpage's "tokens" to it - 1)(set:$bp_hl to (dm:"streak",0))(display:"refresh stats")(cs:"backpage arcade hl deal")]]
+      (link:"Prize counter 🎁")[(cs:"backpage arcade prizes")]
+      (link:"Back to the floor")[(cs:"backpage arcade inside")]
+    </div>]<options|
+  }])
+}
+
+<!-- ═══════════════════════ 5. BIMBO METER (spot the escalation) ═══════════════════════
+     Same girl, two of three states (plain face / made up / bimbofied). Call which one is further gone. -->
+:: backpage arcade bm
+{
+  (set:$current_location to "The Love Machine")
+  (screen:"location and time", [{
+    [(pic:"places/downtown/arcade_interior.jpg")]<image|
+    [
+      <h3>📈 The Bimbo Meter</h3>
+      <small>Two photos of the same girl, taken at different points on her way down. All you have to do is say which one is further gone. Six rounds. It is not always as obvious as it sounds.</small>(nl:2)
+      <small>🎟️ Tickets: <b>(print:(cond:$backpage's "tickets" is a number, $backpage's "tickets", 0))</b> &nbsp;·&nbsp; 🪙 Tokens: <b>(print:(cond:$backpage's "tokens" is a number, $backpage's "tokens", 0))</b></small>
+    ]<text|
+    [<div class='options'>
+      (if:(cond:$backpage's "tokens" is a number, $backpage's "tokens", 0) >= 1)[(link:"Insert a token & play 🪙")[(set:$backpage's "tokens" to it - 1)(set:$bp_bm to (dm:"round",0,"score",0,"queue",(twisted:(a:"alina","cassidy","ella","jade","jia","lana","liya","mia","rae","scarlit"))))(display:"refresh stats")(cs:"backpage arcade bm round")]]
+      (else:)[<small>You're out of tokens.</small>(nl:1)(link:"Get tokens")[(cs:"backpage arcade tokens")]]
+      (link:"Back to the floor")[(cs:"backpage arcade inside")]
+    </div>]<options|
+  }])
+}
+
+:: backpage arcade bm round
+{
+  <!-- Self-heal: the round reads the pre-shuffled queue by index, and a datamap without one takes the
+       whole screen down in a wall of temp errors. Anyone whose save is already sitting on a queue-less
+       bp_bm (the play-again bug) recovers here instead of being stuck on a dead cabinet. -->
+  (unless:(datanames:$bp_bm) contains "queue")[(set:$bp_bm's "queue" to (twisted:(a:"alina","cassidy","ella","jade","jia","lana","liya","mia","rae","scarlit")))]
+  (set:$bp_bm's "round" to it + 1)
+  (if:$bp_bm's "round" > 6)[(gt:"backpage arcade bm end")]
+  <!-- Queue of pre-shuffled girls indexed by round: six rounds, six different girls, no repeats. -->
+  (set:_bpv_c to ($bp_bm's "queue")'s ($bp_bm's "round"))
+  (set:_bpv_pair to (twisted:(a:"face","makeup","bimbo")))
+  (set:_bpv_a to _bpv_pair's 1st)
+  (set:_bpv_b to _bpv_pair's 2nd)
+  (set:$bp_bm's "c" to _bpv_c)
+  (set:$bp_bm's "a" to _bpv_a)
+  (set:$bp_bm's "b" to _bpv_b)
+  (set:$current_location to "The Love Machine")
+  (screen:"location and time", [{
+    [(pic:"places/downtown/arcade_interior.jpg")]<image|
+    [
+      <h3>📈 The Bimbo Meter</h3>
+      <small>Round <b>(print:$bp_bm's "round")</b>/6 &nbsp;·&nbsp; Score <b>(print:$bp_bm's "score")</b></small>(nl:2)
+      Which one is further gone?(nl:1)
+      <!-- Two proper columns. The images are capped by max-height rather than given a shape, because half
+           these files are 960x540 and half 540x960, sometimes for the same girl. -->
+      <div class="bp-choicegrid bp-two">
+        <div class="bp-choice">(pic:"characters/" + _bpv_a + "/" + _bpv_c + ".jpg",(dm:"width","100%"))(print:'(link:"This one")[(set:$bp_bm_pick to "' + _bpv_a + '")(cs:"backpage arcade bm answer")]')</div>
+        <div class="bp-choice">(pic:"characters/" + _bpv_b + "/" + _bpv_c + ".jpg",(dm:"width","100%"))(print:'(link:"This one")[(set:$bp_bm_pick to "' + _bpv_b + '")(cs:"backpage arcade bm answer")]')</div>
+      </div>
+    ]<text|
+    [<div class='options'>
+      <small>Pick the one the pills got to hardest.</small>
+    </div>]<options|
+  }])
+}
+
+:: backpage arcade bm answer
+{
+  <!-- Rank the three states so "further gone" has a definite answer. -->
+  (set:_bpv_rank to (dm:"face",0,"makeup",1,"bimbo",2))
+  (set:_bpv_pick to (cond:$bp_bm_pick is a string, $bp_bm_pick, "face"))
+  (set:_bpv_a to $bp_bm's "a")
+  (set:_bpv_b to $bp_bm's "b")
+  (set:_bpv_other to (cond:_bpv_pick is _bpv_a, _bpv_b, _bpv_a))
+  (set:_bpv_right to (_bpv_rank's (_bpv_pick)) > (_bpv_rank's (_bpv_other)))
+  (if:_bpv_right)[(set:$bp_bm's "score" to it + 1)]
+  (set:_bpv_win to (cond:(_bpv_rank's (_bpv_a)) > (_bpv_rank's (_bpv_b)), _bpv_a, _bpv_b))
+  (set:$current_location to "The Love Machine")
+  (screen:"location and time", [{
+    [(pic:"places/downtown/arcade_interior.jpg")]<image|
+    [
+      <h3>📈 (cond:_bpv_right, "Correct", "Wrong")</h3>
+      <div class="bp-split">
+        <div class="bp-split-media">(pic:"characters/" + _bpv_win + "/" + $bp_bm's "c" + ".jpg",(dm:"width","100%"))</div>
+        <div class="bp-split-body">
+          (if:_bpv_right)[You clocked it. That's the <b>(print:_bpv_win)</b> shot.]
+          (else:)[Not that one. The <b>(print:_bpv_win)</b> shot was further along, and it's shown here.](nl:2)
+          <div class="bp-status"><span>Score <b>(print:$bp_bm's "score")</b>/(print:$bp_bm's "round")</span></div>
+          <div class='options'>
+            (link:(cond:$bp_bm's "round" >= 6, "Finish", "Next round"))[(cs:"backpage arcade bm round")]
+          </div>
+        </div>
+      </div>
+    ]<text|
+    [<div class='options'></div>]<options|
+  }])
+}
+
+:: backpage arcade bm end
+{
+  (set:_bpv_score to $bp_bm's "score")
+  (set:_bpv_tickets to _bpv_score * 4)
+  (if:_bpv_tickets > 0)[(set:$backpage's "tickets" to it + _bpv_tickets)]
+  (display:"refresh stats")
+  (set:$current_location to "The Love Machine")
+  (screen:"location and time", [{
+    [(pic:"places/downtown/arcade_interior.jpg")]<image|
+    [
+      <h3>📈 (cond:_bpv_score >= 5, "You have an eye for it", _bpv_score >= 3, "Not bad", "You cannot tell at all")</h3>
+      You called <b>(print:_bpv_score)</b>/6 correctly.(nl:2)
+      (if:_bpv_tickets > 0)[<div class='options'><mark>🎟️ +(print:_bpv_tickets) tickets</mark></div>](else:)[<small>Nothing for that.</small>]
+    ]<text|
+    [<div class='options'>
+      (if:(cond:$backpage's "tokens" is a number, $backpage's "tokens", 0) >= 1)[(link:"Play again (1 🪙)")[(set:$backpage's "tokens" to it - 1)(set:$bp_bm to (dm:"round",0,"score",0,"queue",(twisted:(a:"alina","cassidy","ella","jade","jia","lana","liya","mia","rae","scarlit"))))(display:"refresh stats")(cs:"backpage arcade bm round")]]
+      (link:"Prize counter 🎁")[(cs:"backpage arcade prizes")]
+      (link:"Back to the floor")[(cs:"backpage arcade inside")]
+    </div>]<options|
+  }])
+}

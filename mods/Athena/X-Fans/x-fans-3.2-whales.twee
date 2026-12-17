@@ -1,0 +1,202 @@
+:: x-fans whale content
+{
+  <!-- §3.2 whale parasocial content. A DEMAND is a special DM beat: an npc line plus accept/deflect chips
+       that carry an "effect" instead of only a tone. Accepting costs you something and builds toward
+       PATRON; deflecting is free now and feeds JEALOUSY. Registered from "x-fans init". PROVISIONAL. -->
+  (set:$xfans_whale_demands to (a:
+    (dm:"id","exclusive",
+      "npc","i want something that's only mine. don't post it, don't sell it to anyone else. just me. can you promise me that?",
+      "chips",(a:
+        (dm:"effect","accept","tone","sweet","text","Alright. One thing that's only yours.","reply","only mine. god. okay. you have no idea what that means to me 🥹"),
+        (dm:"effect","deflect","tone","teasing","text","Everyone gets the same me, sweetheart.","reply","…right. of course. i just thought i was different. my mistake."),
+        (dm:"effect","deflect","tone","dismissive","text","That's not how this works.","reply","no. no it isn't. i keep forgetting what this is."))),
+    (dm:"id","favourite",
+      "npc","tell me i'm your favourite. not the polite version. i want to actually hear it.",
+      "chips",(a:
+        (dm:"effect","accept","tone","sweet","text","You're my favourite. Genuinely. Nobody else is close.","reply","say it again tomorrow and i'll believe it. thank you 🥹"),
+        (dm:"effect","deflect","tone","teasing","text","You're my most expensive one, how's that? 😏","reply","that's not the same and you know it."),
+        (dm:"effect","deflect","tone","dismissive","text","I'm not doing that.","reply","wow. okay. noted."))),
+    (dm:"id","attention",
+      "npc","i need you to actually talk to me. every day. not when you feel like it. every day.",
+      "chips",(a:
+        (dm:"effect","accept","tone","reassuring","text","Every day. I mean it. I won't leave you hanging.","reply","okay. okay i'll hold you to that. thank you 🥹"),
+        (dm:"effect","deflect","tone","dominant","text","You'll get me when I decide. Not on a schedule.","reply","…fine. i'll just wait around then, like always."),
+        (dm:"effect","deflect","tone","dismissive","text","I've got thousands of subscribers.","reply","and i've got one of you. that's the difference, isn't it."))),
+    (dm:"id","gift",
+      "npc","i've spent a lot on you. i think it's fair i get something back. something real.",
+      "chips",(a:
+        (dm:"effect","accept","tone","sweet","text","You have. I'll make you something proper. Just for you.","reply","proper. yeah. i'd like that a lot 🥹 thank you"),
+        (dm:"effect","deflect","tone","teasing","text","You got what you paid for, greedy 😏","reply","greedy. that's what i am to you. got it."),
+        (dm:"effect","deflect","tone","dismissive","text","You bought content. That's the deal.","reply","the deal. right. cold way to put it."))),
+    <!-- §4h THE PRIVATE SHOW. Unlike every other demand, accepting this one does not just move a mood
+         number - it ARMS a session (see "x-fans whale demand answer"). The deflect chips are written so
+         that turning him down reads as a boundary rather than a failure, because the player should be
+         able to say no to a man who is buying his way toward you without the game sulking about it. -->
+    (dm:"id","private_show",
+      "npc","i don't want to share you with a chat room. do it just for me. live, tonight, and nobody else watching. i'll make it worth your while.",
+      "chips",(a:
+        (dm:"effect","accept","tone","sweet","text","Tonight. Just you watching.","reply","just me. okay. okay i'm going to be useless until then 🥹 tell me when you're on"),
+        (dm:"effect","deflect","tone","teasing","text","You can watch with everyone else, sweetheart 😏","reply","everyone else. right. i keep forgetting i'm one of many."),
+        (dm:"effect","deflect","tone","dismissive","text","I don't do private.","reply","you don't do private. noted. i'll stop asking."))),
+    (dm:"id","exclusivity_time",
+      "npc","are you talking to other people like this? be honest with me.",
+      "chips",(a:
+        (dm:"effect","accept","tone","reassuring","text","Nobody gets this from me. Just you.","reply","just me 🥹 okay. okay good. i needed that."),
+        (dm:"effect","deflect","tone","teasing","text","Wouldn't you like to know 😏","reply","that's a yes. that's obviously a yes."),
+        (dm:"effect","deflect","tone","dismissive","text","That's really none of your business.","reply","no. i suppose it isn't. i'm just a subscriber.")))
+  ))
+
+  <!-- state-change flavour, sent into the thread when a whale shifts. -->
+  (set:$xfans_whale_state_lines to (dm:
+    "needy",   (a:"you've gone quiet on me. did i do something?","i'm still here you know. waiting.","hey. don't forget about me."),
+    "jealous", (a:"you've got time for everyone but me lately.","i see you posting. you just don't answer me.","i'm starting to feel like a wallet."),
+    "patron",  (a:"i'm not going anywhere. whatever you need, i've got you. always 🥹","you've got me for good. don't worry about the money side.","consider me yours. properly."),
+    "hater",   (a:"i'm done. you used me and we both know it.","enjoy the money. i hope it was worth it.","i'm out. and i'm telling people why.")
+  ))
+}
+
+
+:: x-fans whale demand answer
+{
+  <!-- §3.2: resolve a demand the player just answered in the DM thread.
+       ACCEPT  -> counts toward PATRON, clears jealousy, warms them.
+       DEFLECT -> free right now, but it stings: jealousy jumps and they cool.
+       IN: $xfans_whale_answer (dm: thread, effect, demand). -->
+  (set:_a to $xfans_whale_answer)
+  (if:_a is a datamap and (datanames:$x_fans) contains "whales")[
+    (set:_c to $xfans_cfg)
+    (set:$x_fans's "whales" to (altered: _w via
+      (cond: (_w's "thread_id") is not (_a's "thread"), _w,
+        (_a's "effect") is "accept",
+          _w + (dm: "demands_met", (cond:(datanames:_w) contains "demands_met", _w's "demands_met", 0) + 1,
+                    "jealousy", 0,
+                    "last_fed_day", $day),
+        _w + (dm: "jealousy", (min:100, (cond:(datanames:_w) contains "jealousy", _w's "jealousy", 0) + 25))
+      ), ...$x_fans's "whales"))
+    <!-- §4h Accepting a private show ARMS it rather than resolving it here: the player owes him a session
+         tonight, and the Stream tab is where that debt gets paid. Held on $x_fans's stream so it survives
+         leaving the DM screen, and stamped with the day so it can expire if she never turns up. -->
+    (if:(_a's "demand") is "private_show" and (_a's "effect") is "accept")[
+      (set:_wh to (find: _w where _w's "thread_id" is (_a's "thread"), ...$x_fans's "whales"))
+      (if:_wh's length > 0)[
+        (set:$x_fans's "stream"'s "private_offer" to (dm:
+          "handle", _wh's 1st's "handle",
+          "whale_id", _wh's 1st's "id",
+          "thread", _a's "thread",
+          "day", $day
+        ))
+      ]
+    ]
+    ($xfans_emit: "whale_demand_answered", (dm:"demand", _a's "demand", "effect", _a's "effect"))
+  ]
+  (set:$xfans_whale_answer to 0)
+}
+
+
+:: x-fans whale states
+{
+  <!-- §3.2 WHALE PARASOCIAL STATE MACHINE. Called from "x-fans whales" each night, after the tip pass, so
+       ordering is deterministic. Affection IS the linked DM thread's mood (one source of truth, and one the
+       player can already see on the mood bar). Jealousy is a 0-100 counter that climbs while the whale sits
+       unanswered and falls when you answer them. Transitions:
+         new -> loyal      sustained warmth
+         loyal -> patron   enough demands satisfied while still warm
+         any -> needy      left waiting but still fond
+         needy -> jealous  neglect continues
+         jealous -> hater  jealousy maxes out, or affection bottoms out
+       A hater unsubscribes AND does real damage. A patron pays a premium every night. -->
+  (if:$x_fans_init is true and $x_fans is a datamap and (datanames:$x_fans) contains "whales" and $x_fans's "whales"'s length > 0)[
+    (set:_c to $xfans_cfg)
+    (set:_keep to (a:))
+    (set:_gone to (a:))
+    (for: each _w, ...$x_fans's "whales")[
+      (set:_x to _w)
+      <!-- lazy migration for whales created before 3.2 -->
+      (unless:(datanames:_x) contains "jealousy")[(set:_x's "jealousy" to 0)]
+      (unless:(datanames:_x) contains "demands_met")[(set:_x's "demands_met" to 0)]
+      (unless:(datanames:_x) contains "last_demand_day")[(set:_x's "last_demand_day" to -99)]
+      (set:_tid to (cond:(datanames:_x) contains "thread_id", _x's "thread_id", ""))
+      (set:_hit to (cond:_tid is "", (a:), (find: _d where _d's "id" is _tid, ...$x_fans's "dms")))
+      (if:_hit's length is 0)[
+        <!-- no thread to read: hold them steady rather than inventing a state -->
+        (set:_keep to _keep + (a:_x))
+      ](else:)[
+        (set:_th to _hit's 1st)
+        (set:_aff to _th's "mood")
+        <!-- JEALOUSY: waiting on you climbs it, being answered relieves it -->
+        (if:_th's "awaiting" is true)[
+          (set:_x's "jealousy" to (min:100, (_x's "jealousy") + (_c's "wh_jealousy_per_day")))
+        ](else:)[
+          (set:_x's "jealousy" to (max:0, (_x's "jealousy") - (_c's "wh_jealousy_relief")))
+        ]
+        <!-- STATE -->
+        (set:_old to _x's "state")
+        (set:_new to _old)
+        (if:(_x's "jealousy") >= (_c's "wh_hater_at") or _aff <= 10)[(set:_new to "hater")]
+        (else-if:(_x's "jealousy") >= (_c's "wh_jealous_at"))[(set:_new to "jealous")]
+        (else-if:(_x's "jealousy") > 0 and _aff >= (_c's "wh_loyal_mood"))[(set:_new to "needy")]
+        (else-if:(_x's "demands_met") >= (_c's "wh_patron_demands") and _aff >= (_c's "wh_patron_mood"))[(set:_new to "patron")]
+        (else-if:_aff >= (_c's "wh_loyal_mood"))[(set:_new to "loyal")]
+        (else:)[(set:_new to "new")]
+        <!-- a patron who is being looked after does not slide back to loyal for one quiet night -->
+        (if:_old is "patron" and (a:"loyal","new") contains _new)[(set:_new to "patron")]
+        (set:_x's "state" to _new)
+
+        (if:_new is not _old)[
+          (set:_line to "")
+          (if:$xfans_whale_state_lines is a datamap and (datanames:$xfans_whale_state_lines) contains _new)[
+            (set:_line to (either:...$xfans_whale_state_lines's _new))
+          ]
+          (if:_line is not "")[
+            (set:_th's "messages" to (_th's "messages") + (a:(dm:"from","them","text",_line)))
+            (set:_th's "unread" to true)
+            (set:$x_fans's "dms" to (altered: _d via (cond:_d's "id" is _tid, _th, _d), ...$x_fans's "dms"))
+          ]
+          ($xfans_emit: "whale_state", (dm:"handle", _x's "handle", "from", _old, "to", _new))
+        ]
+
+        (if:_new is "hater")[
+          <!-- LOSS + DAMAGE: they unsubscribe, drag your fame, and sour a slice of their crowd. -->
+          (set:$x_fans's "fame" to (max:0, ($x_fans's "fame") - (_c's "wh_hater_fame")))
+          (set:_big to "male")(set:_bv to -1)
+          (for: each _pk, ...(a:"male","female","gooners","fetishists"))[
+            (if:($x_fans's "sub_pools"'s _pk) > _bv)[(set:_bv to $x_fans's "sub_pools"'s _pk)(set:_big to _pk)]
+          ]
+          (set:_loss to (round: _bv * (_c's "wh_hater_pool_frac")))
+          (set:$x_fans's "sub_pools"'s (_big) to (max:0, _bv - _loss))
+          (set:$x_fans's "subscribers" to ($x_fans's "sub_pools"'s "male" + $x_fans's "sub_pools"'s "female" + $x_fans's "sub_pools"'s "gooners" + $x_fans's "sub_pools"'s "fetishists"))
+          <!-- their thread goes with them -->
+          (set:$x_fans's "dms" to (find: _d where _d's "id" is not _tid, ...$x_fans's "dms"))
+          (set:_gone to _gone + (a:(dm:"handle", _x's "handle", "pool", _big, "lost", _loss, "fame", _c's "wh_hater_fame")))
+          ($xfans_emit: "whale_lost", (dm:"handle", _x's "handle", "pool", _big, "subs_lost", _loss))
+        ](else:)[
+          (if:_new is "patron")[
+            (set:_pay to (round:(_c's "wh_patron_income") * (max:1, _x's "tier")) * ($xfans_scale_mult:))
+            (set:_pay to (round:_pay))
+            (set:$x_fans's "money" to (round:($x_fans's "money") + _pay))
+            (set:$x_fans's "lifetime_earned" to (round:($x_fans's "lifetime_earned") + _pay))
+            (set:_x's "spend_total" to (_x's "spend_total") + _pay)
+          ]
+          <!-- DEMAND: sustained affection + heavy spend breeds entitlement -->
+          (if:_th's "awaiting" is not true and _aff >= (_c's "wh_demand_mood") and (_x's "spend_total") >= (_c's "wh_demand_spend") and ($day - (_x's "last_demand_day")) >= (_c's "wh_demand_cooldown") and (random:1,100) <= (_c's "wh_demand_chance"))[
+            (set:_x's "last_demand_day" to $day)
+            (set:_dm to (either:...$xfans_whale_demands))
+            (set:_th2 to (find: _d where _d's "id" is _tid, ...$x_fans's "dms")'s 1st)
+            (set:_th2's "special" to _dm)
+            (set:_th2's "messages" to (_th2's "messages") + (a:(dm:"from","them","text",_dm's "npc")))
+            (set:_th2's "awaiting" to true)(set:_th2's "unread" to true)
+            (set:_th2's "cur_ex" to -1)(set:_th2's "beat_day" to $day)(set:_th2's "nudged" to false)
+            (set:$x_fans's "dms" to (altered: _d via (cond:_d's "id" is _tid, _th2, _d), ...$x_fans's "dms"))
+            ($xfans_emit: "whale_demand", (dm:"handle", _x's "handle", "demand", _dm's "id"))
+          ]
+          (set:_keep to _keep + (a:_x))
+        ]
+      ]
+    ]
+    (set:$x_fans's "whales" to _keep)
+    <!-- surface losses on the Overnight report -->
+    (if:_gone's length > 0 and (datanames:$x_fans) contains "report" and $x_fans's "report" is a datamap)[
+      (set:$x_fans's "report"'s "whales_lost" to _gone)
+    ]
+  ]
+}

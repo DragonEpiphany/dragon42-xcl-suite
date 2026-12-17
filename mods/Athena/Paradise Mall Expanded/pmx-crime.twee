@@ -1,0 +1,1631 @@
+<!-- Paradise Mall Expanded - the crime layer (phase 1).
+
+     Shoplift from the mall, build heat, and get stopped at the doors by the same
+     security office that holds Alexia in the base game. Caught, you can pay the
+     fine, mouth off and watch it double, or settle it the way the guard wants:
+     a woman is propositioned, a man is handed an escalating pill.
+
+     Design notes that matter if you edit this:
+     - Every steal link is a documented store options TAG. No base passage is
+       advised or overwritten by this layer, so it cannot conflict with another
+       mall mod.
+     - Bonwit reads GE.BonwitTeller through pmx-crime.js, so the theft targets the
+       rack the player is actually browsing rather than a blind catalogue roll.
+     - Click hooks read STORY variables, never the temps set beside them: a temp
+       read inside a (link:) hook fires with the wrong value or none at all.
+     - The exit stop is the [mall_exit] tag. Setting _exit to "false" takes over
+       the screen; both outcomes then loop back to "mall exit check" so other
+       mods' exit checks still run.
+-->
+
+:: pmx crime setup [initialize init_new]
+{
+  (if:$pmx_crime is not a datamap)[
+    (set:$pmx_crime to (dm:))
+  ]
+  <!-- Field-level backfills: a whole-datamap guard alone would skip these on any
+       save that already had $pmx_crime from an earlier version. -->
+  (unless:(datanames:$pmx_crime) contains "heat")[(set:$pmx_crime's "heat" to 0)]
+  (unless:(datanames:$pmx_crime) contains "loot")[(set:$pmx_crime's "loot" to (a:))]
+  (unless:(datanames:$pmx_crime) contains "caught")[(set:$pmx_crime's "caught" to 0)]
+  (unless:(datanames:$pmx_crime) contains "thefts")[(set:$pmx_crime's "thefts" to 0)]
+  (unless:(datanames:$pmx_crime) contains "doses")[(set:$pmx_crime's "doses" to 0)]
+  (unless:(datanames:$pmx_crime) contains "settled")[(set:$pmx_crime's "settled" to 0)]
+  (unless:(datanames:$pmx_crime) contains "fines")[(set:$pmx_crime's "fines" to 0)]
+  (unless:(datanames:$pmx_crime) contains "angered")[(set:$pmx_crime's "angered" to 0)]
+  <!-- Phase 2 fields. Separate guards, so a save made on 1.2.0 gains them on load. -->
+  (unless:(datanames:$pmx_crime) contains "banned until")[(set:$pmx_crime's "banned until" to 0)]
+  (unless:(datanames:$pmx_crime) contains "debt")[(set:$pmx_crime's "debt" to 0)]
+  (unless:(datanames:$pmx_crime) contains "sneaked")[(set:$pmx_crime's "sneaked" to 0)]
+  <!-- The Long Reach: skill XP is permanent, the near-miss allowance is per trip. -->
+  (unless:(datanames:$pmx_crime) contains "skill xp")[(set:$pmx_crime's "skill xp" to 0)]
+  (unless:(datanames:$pmx_crime) contains "nearmiss")[(set:$pmx_crime's "nearmiss" to 0)]
+  <!-- His memory fades. "caught" used to be a one-way ratchet, and since it feeds BOTH the
+       trip's baseline heat and the exit odds, a long record eventually pinned every exit at
+       the 88% cap forever. These three track the ways it can come back down. Seeded to the
+       current day, not 0, so an existing save does not immediately cash in weeks of credit. -->
+  (unless:(datanames:$pmx_crime) contains "decay day")[(set:$pmx_crime's "decay day" to $day)]
+  (unless:(datanames:$pmx_crime) contains "clean day")[(set:$pmx_crime's "clean day" to 0)]
+  (unless:(datanames:$pmx_crime) contains "deal day")[(set:$pmx_crime's "deal day" to 0)]
+  (unless:(datanames:$pmx_crime) contains "clean pending")[(set:$pmx_crime's "clean pending" to 0)]
+}
+
+<!-- The layer is opt-out. $pmx_crime_enabled is deliberately NEVER initialised to a
+     default string: the base (_setting_button:) only restores a remembered choice
+     while the variable is still 0, so hard-setting a default here would wipe the
+     player's setting on every load. -->
+:: pmx crime options [mod_options]
+{
+  (_setting_button:
+    "$pmx_crime_enabled",
+    (a:"Mall Shoplifting: Enabled","Mall Shoplifting: Disabled"),
+    "Paradise Mall Expanded. Whether you can pocket things in mall stores, and whether mall security can stop you on the way out. Disabling this hides the steal options and switches off the exit search."
+  )
+}
+
+:: pmx crime active
+{
+  (set:$pmx_crime_on to true)
+  (if:$pmx_crime_enabled is "Mall Shoplifting: Disabled")[(set:$pmx_crime_on to false)]
+  (if:$pmx_crime is not a datamap)[(set:$pmx_crime_on to false)]
+  <!-- Normalise the desk-arrangement flag to a real boolean. An unset X-Lowe global reads as
+       the NUMBER 0, and every reader tests it with "is true" precisely so a 0 cannot reach an
+       (if:) and error, but pinning it here keeps the value honest for the save file too. -->
+  (unless:$pmx_deal is true)[(set:$pmx_deal to false)]
+  <!-- Same reason: an unset global is the number 0, and concatenating onto 0 errors. -->
+  (unless:$pmx_notice is a string)[(set:$pmx_notice to "")]
+}
+
+<!-- Called from the existing "Go to the mall" / "exit mall" advice in pmx.twee. Heat and
+     the loot bag are per trip; the lifetime counters are not touched. -->
+:: pmx crime trip reset
+{
+  (if:$pmx_crime is a datamap)[
+    (set:$pmx_crime's "loot" to (a:))
+    (set:$pmx_crime's "angered" to 0)
+    (set:$pmx_crime's "nearmiss" to 0)
+    <!-- Time off the record BEFORE the baseline is worked out, so a week away is felt on the
+         trip you come back rather than the one after. -->
+    (display:"pmx caught decay")
+    <!-- Not a flat zero: once he knows your face you start every trip already warm. -->
+    (display:"pmx baseline heat")
+  ]
+}
+
+<!-- [init_new] is only dispatched from the save-screen load path, so a resumed save can be
+     missing keys added in a version bump. Every reader of these three backfills first. -->
+:: pmx crime ensure days
+{
+  (unless:(datanames:$pmx_crime) contains "decay day")[(set:$pmx_crime's "decay day" to $day)]
+  (unless:(datanames:$pmx_crime) contains "clean day")[(set:$pmx_crime's "clean day" to 0)]
+  (unless:(datanames:$pmx_crime) contains "deal day")[(set:$pmx_crime's "deal day" to 0)]
+  (unless:(datanames:$pmx_crime) contains "clean pending")[(set:$pmx_crime's "clean pending" to 0)]
+}
+
+<!-- He is a bored man with a filing cabinet, not an elephant. A week without you is a week
+     he spends thinking about something else. Whole weeks only, and the marker advances by
+     exactly the weeks consumed rather than to today, so the part-week is never thrown away. -->
+:: pmx caught decay
+{
+  (display:"pmx crime ensure days")
+  (set:_pmx_last to (safeget:$pmx_crime,"decay day","num",$day))
+  <!-- A save rolled back (or a mod that moves the calendar) could leave the marker ahead of
+       today, which would make the subtraction negative. Pull it back rather than decay. -->
+  (if:_pmx_last > $day)[
+    (set:$pmx_crime's "decay day" to $day)
+    (set:_pmx_last to $day)
+  ]
+  (set:_pmx_weeks to (floor:($day - _pmx_last) / 7))
+  (if:_pmx_weeks > 0)[
+    (set:_pmx_had to (safeget:$pmx_crime,"caught","num",0))
+    (set:$pmx_crime's "caught" to (max:0,_pmx_had - _pmx_weeks))
+    (set:$pmx_crime's "decay day" to _pmx_last + (_pmx_weeks * 7))
+    (if:_pmx_had > 0)[
+      (set:$pmx_notice to $pmx_notice + "🗂 Mall security has had other things to worry about. Some of your record has gone quiet. ")
+    ]
+  ]
+  <!-- Whatever the last trip out earned you, said now rather than at the doors. -->
+  (if:(safeget:$pmx_crime,"clean pending","num",0) is 1)[
+    (set:$pmx_crime's "clean pending" to 0)
+    (set:$pmx_notice to $pmx_notice + "👁 He barely looks up as you come in. The last time you walked out of here you were carrying nothing, and it counted for something. ")
+  ]
+}
+
+<!-- Anything the entry chain wants to tell the player has to be said by whatever renders LAST.
+     "Go to the mall" changes screen after this mod's advice runs, so a notification printed
+     during the decay is thrown away before anyone sees it. The Entrance Hall flushes the queue
+     from inside its own render, which is the first surface that survives. -->
+:: pmx notice flush
+{
+  (if:$pmx_notice is a string)[
+    (unless:$pmx_notice is "")[
+      ($notification_still:$pmx_notice)
+      (set:$pmx_notice to "")
+    ]
+  ]
+}
+
+<!-- Walking out having taken nothing is how you start looking like a customer again. Once a
+     day, so it cannot be farmed by stepping through the doors and straight back out, and a
+     near miss does not count because he did clock you reaching. -->
+:: pmx clean visit
+{
+  (display:"pmx crime ensure days")
+  (if:(safeget:$pmx_crime,"caught","num",0) > 0)[
+    (if:(safeget:$pmx_crime,"nearmiss","num",0) is 0)[
+      (unless:(safeget:$pmx_crime,"clean day","num",0) is $day)[
+        (set:$pmx_crime's "clean day" to $day)
+        (set:$pmx_crime's "caught" to (max:0,(safeget:$pmx_crime,"caught","num",0) - 1))
+        <!-- Banked rather than announced. The mall_exit dispatcher (cs:)s through each tagged
+             passage in turn, so anything printed here is replaced before the player sees it.
+             The next trip in reports it, where the screen actually survives. -->
+        (set:$pmx_crime's "clean pending" to 1)
+      ]
+    ]
+  ]
+}
+
+
+<!-- ===== The steal links. One target per floor, each granting real goods. ===== -->
+
+:: pmx steal bonwit [clothes_shop_options]
+{
+  (display:"pmx crime active")
+  (if:$pmx_crime_on)[
+    (set:$pmx_steal_kind to "outfit")
+    (set:$pmx_steal_back to "clothes shopping")
+    (set:$pmx_steal_label to "Pocket an outfit")
+    (set:$pmx_steal_hint to "Slide something off the rack you are browsing and walk away wearing your own coat. The more you take, the harder the doors get.")
+    (display:"pmx steal link")
+  ]
+}
+
+:: pmx steal gift shop [gift_shop_options]
+{
+  (display:"pmx crime active")
+  (if:$pmx_crime_on)[
+    (set:$pmx_steal_kind to "watch")
+    (set:$pmx_steal_back to "gift shop")
+    (set:$pmx_steal_label to "Pocket a watch")
+    (set:$pmx_steal_hint to "The good ones live in an unlocked case, because nobody expects you to dare. Expensive, and the security office knows exactly what they cost.")
+    (display:"pmx steal link")
+  ]
+}
+
+:: pmx steal serendipity [serendipity_options]
+{
+  (display:"pmx crime active")
+  (if:$pmx_crime_on)[
+    (set:$pmx_steal_kind to "card")
+    (set:$pmx_steal_back to "serendipity")
+    (set:$pmx_steal_label to "Pocket a card")
+    (set:$pmx_steal_hint to "One card off the rack, straight up your sleeve. Cheap, and about as low risk as this gets.")
+    (display:"pmx steal link")
+  ]
+}
+
+:: pmx steal pharmacy [pharmacy_options]
+{
+  (display:"pmx crime active")
+  (if:$pmx_crime_on)[
+    (set:$pmx_steal_kind to "pill")
+    (set:$pmx_steal_back to "X-Change Pharmacy")
+    (set:$pmx_steal_label to "Pocket a pill")
+    (set:$pmx_steal_hint to "A single box off the shelf while the pharmacist is turned around. They count these, and they care.")
+    (display:"pmx steal link")
+  ]
+}
+
+:: pmx steal link
+{
+  (show_tooltip:[{
+    (link:$pmx_steal_label)[
+      (cs:"pmx steal attempt")
+    ]
+  }],[(print:$pmx_steal_hint)])
+}
+
+
+<!-- ===== Resolving a theft ===== -->
+
+:: pmx steal attempt
+{
+  (set:$pmx_loot_id to "")
+  (set:$pmx_loot_label to "")
+  (set:$pmx_loot_value to 0)
+  <!-- Cleared here so the caught-in-the-act branch, which records without granting, cannot
+       inherit a true from the previous successful theft and let security "give back" an
+       item the player never actually got hold of. -->
+  (set:$pmx_loot_granted to false)
+  (display:"pmx loot pick")
+
+  (if:$pmx_loot_label is "")[
+    (display:"pmx steal nothing")
+  ](else:)[
+    (display:"pmx steal resolve")
+  ]
+}
+
+:: pmx loot pick
+{
+  (if:$pmx_steal_kind is "outfit")[
+    (pmx_bonwit_pick:)
+  ](else-if:$pmx_steal_kind is "pill")[
+    <!-- $pill_shop_inventory, NOT $pills: the shop's stock table is name -> (price/discount/
+         stock). Mod-registered pills land in the same table, so they are stealable too. -->
+    (set:_pmx_pool to (a:))
+    (if:$pill_shop_inventory is a datamap)[
+      (for: each _pmx_name, ...(datanames:$pill_shop_inventory))[
+        (set:_pmx_row to $pill_shop_inventory's _pmx_name)
+        (if:_pmx_row is a datamap)[
+          (if:(safeget:_pmx_row,"stock","num",0) > 0)[
+            (set:_pmx_pool to it + (a:_pmx_name))
+          ]
+        ]
+      ]
+    ]
+    (if:_pmx_pool's length > 0)[
+      (set:$pmx_loot_id to (twirl:..._pmx_pool))
+      (set:$pmx_loot_label to $pmx_loot_id + " pill")
+      (set:$pmx_loot_value to (safeget:$pill_shop_inventory's ($pmx_loot_id),"price","num",200))
+    ]
+  ](else-if:$pmx_steal_kind is "watch")[
+    (display:"watches strings")
+    (set:_pmx_pool to (a:))
+    (for: each _pmx_watch, ...(a:"gmt watch","dive watch","chronograph watch","unisex watch","ladies watch"))[
+      (unless:$items contains _pmx_watch)[
+        (set:_pmx_pool to it + (a:_pmx_watch))
+      ]
+    ]
+    (if:_pmx_pool's length > 0)[
+      (set:$pmx_loot_id to (twirl:..._pmx_pool))
+      (set:$pmx_loot_label to $pmx_loot_id)
+      (set:$pmx_loot_value to (safeget:$watch_prices,$pmx_loot_id,"num",4500))
+    ]
+    (del:"watch_titles","watch_prices","watch_descriptions","watch_effects")
+  ](else-if:$pmx_steal_kind is "card")[
+    (if:(datatype:$serendipity_cards) is array)[
+      (if:$serendipity_cards's length > 0)[
+        (set:$pmx_loot_id to (twirl:...$serendipity_cards))
+        (set:$pmx_loot_label to "trading card")
+        (set:$pmx_loot_value to 40)
+      ]
+    ]
+  ](else-if:$pmx_steal_kind is "thrift")[
+    <!-- Same catalogue reader as Bonwit, then priced like a charity shop. -->
+    (pmx_bonwit_pick:)
+    (if:$pmx_loot_label is not "")[
+      (set:$pmx_loot_value to (max:8,(round:$pmx_loot_value / 5)))
+      (set:$pmx_loot_label to "donated " + $pmx_loot_label)
+    ]
+  ](else-if:$pmx_steal_kind is "laundry")[
+    (pmx_bonwit_pick:)
+    (if:$pmx_loot_label is not "")[
+      (set:$pmx_loot_value to (max:12,(round:$pmx_loot_value / 3)))
+      (set:$pmx_loot_label to "somebody's " + $pmx_loot_label)
+    ]
+  ]
+}
+
+:: pmx steal nothing
+{
+  (screen:"location and time and inventory",[{
+    (pic:"places/mall/" + (text:(twist:1,31)) + ".jpg")
+    (twirl:
+      "You cast around for something worth the risk, and come up with nothing you actually want.",
+      "Nothing here is worth a conversation with mall security, so you keep your hands to yourself.",
+      "You look, you consider, and you decide there is nothing here worth taking today."
+    )
+    <div class='options'>
+      (link:"Back to the shop")[(cs:$pmx_steal_back)]
+    </div>
+  }])
+}
+
+<!-- The act itself is now played rather than rolled. Everything after the attempt lives in
+     "pmx steal outcome" (pmx-longreach.twee), which grants on a win and busts on a loss. -->
+:: pmx steal resolve
+{
+  (cs:"pmx steal minigame")
+}
+
+<!-- $pmx_loot_granted records whether this theft actually ADDED something the player did not
+     already own. Confiscation only ever takes back what was granted, so a duplicate lift can
+     never strip an item the player legitimately owned beforehand. -->
+:: pmx loot grant
+{
+  (set:$pmx_loot_granted to false)
+  (if:(a:"outfit","thrift","laundry") contains $pmx_steal_kind)[
+    (unless:$outfit_inventory contains $pmx_loot_id)[
+      (set:$outfit_inventory to $outfit_inventory + (a:$pmx_loot_id))
+      (set:$pmx_loot_granted to true)
+    ]
+  ](else-if:$pmx_steal_kind is "pill")[
+    (unless:(datanames:$pill_inventory) contains $pmx_loot_id)[
+      (set:$pill_inventory's ($pmx_loot_id) to 0)
+    ]
+    (set:$pill_inventory's ($pmx_loot_id) to $pill_inventory's ($pmx_loot_id) + 1)
+    (set:$pmx_loot_granted to true)
+  ](else-if:$pmx_steal_kind is "watch")[
+    (unless:$items contains $pmx_loot_id)[
+      (set:$items to $items + (a:$pmx_loot_id))
+      (set:$pmx_loot_granted to true)
+    ]
+  ](else-if:$pmx_steal_kind is "card")[
+    (set:$card_inventory to $card_inventory + (a:$pmx_loot_id))
+    (set:$serendipity_cards to $serendipity_cards - (a:$pmx_loot_id))
+    (set:$pmx_loot_granted to true)
+  ]
+}
+
+<!-- Security actually TAKES the goods. Without this the intake prose says "confiscated" while
+     the player quietly keeps everything, which also made the good settlement outcome hand back
+     things that were never lost. -->
+:: pmx loot confiscate
+{
+  (for: each _pmx_row, ...(safeget:$pmx_crime,"loot","array",(a:)))[
+    (if:(safeget:_pmx_row,"granted","boolean",false))[
+      (set:_pmx_kind to (safeget:_pmx_row,"kind","string",""))
+      (set:_pmx_id to (safeget:_pmx_row,"id","string",""))
+      (if:(a:"outfit","thrift","laundry") contains _pmx_kind)[
+        (set:$outfit_inventory to $outfit_inventory - (a:_pmx_id))
+      ](else-if:_pmx_kind is "pill")[
+        (if:(datanames:$pill_inventory) contains _pmx_id)[
+          (set:$pill_inventory's (_pmx_id) to (max:0,$pill_inventory's (_pmx_id) - 1))
+        ]
+      ](else-if:_pmx_kind is "watch")[
+        (set:$items to $items - (a:_pmx_id))
+        (if:$watch_equipped is _pmx_id)[(set:$watch_equipped to 0)]
+      ](else-if:_pmx_kind is "card")[
+        (set:$card_inventory to $card_inventory - (a:_pmx_id))
+      ]
+    ]
+  ]
+}
+
+:: pmx loot return
+{
+  (for: each _pmx_row, ...(safeget:$pmx_crime,"loot","array",(a:)))[
+    (if:(safeget:_pmx_row,"granted","boolean",false))[
+      (set:$pmx_steal_kind to (safeget:_pmx_row,"kind","string",""))
+      (set:$pmx_loot_id to (safeget:_pmx_row,"id","string",""))
+      (display:"pmx loot grant")
+    ]
+  ]
+}
+
+<!-- The middle of the outcome ladder: he hands back everything except the single dearest
+     thing he found on you. Two passes, because the priciest row has to be identified before
+     anything is granted back. $pmx_kept_label and $pmx_returned feed the readout. -->
+:: pmx loot return partial
+{
+  (set:_pmx_rows to (safeget:$pmx_crime,"loot","array",(a:)))
+  (set:_pmx_top to 0)
+  (set:_pmx_topval to -1)
+  (set:_pmx_i to 0)
+  (for: each _pmx_row, ..._pmx_rows)[
+    (set:_pmx_i to it + 1)
+    (if:(safeget:_pmx_row,"granted","boolean",false))[
+      (if:(safeget:_pmx_row,"value","num",0) > _pmx_topval)[
+        (set:_pmx_topval to (safeget:_pmx_row,"value","num",0))
+        (set:_pmx_top to _pmx_i)
+      ]
+    ]
+  ]
+  (set:$pmx_kept_label to "merchandise")
+  (set:$pmx_returned to 0)
+  (set:_pmx_i to 0)
+  (for: each _pmx_row, ..._pmx_rows)[
+    (set:_pmx_i to it + 1)
+    (if:(safeget:_pmx_row,"granted","boolean",false))[
+      (if:_pmx_i is _pmx_top)[
+        (set:$pmx_kept_label to (safeget:_pmx_row,"label","string","merchandise"))
+      ]
+      (unless:_pmx_i is _pmx_top)[
+        (set:$pmx_steal_kind to (safeget:_pmx_row,"kind","string",""))
+        (set:$pmx_loot_id to (safeget:_pmx_row,"id","string",""))
+        (display:"pmx loot grant")
+        (set:$pmx_returned to it + (safeget:_pmx_row,"value","num",0))
+      ]
+    ]
+  ]
+}
+
+<!-- Both settlement routes grade onto the same five rungs and hand the tier to this, so the
+     blowjob rating (-2..+3) and the full sex satisfaction (0..10) resolve through one place.
+     Callers set $pmx_settle_tier and nothing else. -->
+:: pmx settle outcome
+{
+  (if:$pmx_settle_tier <= 1)[
+    He shoves you off before you have finished, still buttoning himself up, and the good humour is entirely gone.
+    (nl:2)
+    "No. You don't get to call that settled. Your stuff stays with me, and so does the rest of it. Stay out of my mall for a bit."
+    <div class='options'><mark>📦 He keeps the lot.</mark></div>
+    (set:$pmx_ban_days to 2)
+    (set:$pmx_ban_debt to 0)
+    (display:"pmx ban apply")
+  ]
+  (if:$pmx_settle_tier is 2)[
+    "Right," he says, already looking past you at the door. "We'll call that square."
+    (nl:2)
+    He does not offer you the desk back, and he does not look especially pleased either. The paperwork goes in the bin, and so does everything he took off you.
+    <div class='options'><mark>📦 Charges dropped, but he keeps the lot.</mark></div>
+  ]
+  (if:$pmx_settle_tier is 3)[
+    "That'll do," he says, in the voice of a man who has decided to be generous about it.
+    (nl:2)
+    <!-- Run the return FIRST: with a single item there is nothing to push back, and the
+         generous version of this prose reads as a lie ("most of your things" when the desk is
+         now empty, "$0 stays yours"). $pmx_returned is the honest test for which it was. -->
+    (display:"pmx loot return partial")
+    (if:$pmx_returned > 0)[
+      He pushes most of your things back across the desk, then stops with his hand flat on one of them and slides it into his own drawer instead, watching you to see whether you are going to say anything about it.
+      <div class='options'><mark>📦 He keeps the (print:$pmx_kept_label). (print:(currency:$pmx_returned)) of merchandise stays yours.</mark></div>
+    ]
+    (unless:$pmx_returned > 0)[
+      There is only the one thing on the desk between you, and he looks at it for a moment before deciding it is worth rather more to him than your goodwill is. It goes into his drawer, and the drawer closes.
+      (nl:2)
+      "Charges are gone," he says. "That stays with me. Call it a lesson."
+      <div class='options'><mark>📦 He keeps the (print:$pmx_kept_label), but the paperwork goes away.</mark></div>
+    ]
+  ]
+  (if:$pmx_settle_tier >= 4)[
+    "Now that," he says, breathing hard, "is what I call a settlement."
+    (nl:2)
+    He is in an expansive mood. He pushes your things back across the desk toward you, all of them, and waves you out like a man who has had a good day.
+    (display:"pmx loot return")
+    (display:"pmx settle payback")
+  ]
+  (if:$pmx_settle_tier >= 5)[
+    (nl:2)
+    He looks at the incident sheet for a moment, then tears it in half and drops it in the bin with everything else he is pretending not to have done today.
+    <!-- Undo the intake's own increments so the guard's memory never records this bust.
+         caught drives his recall tier and the baseline heat, settled drives his speech. -->
+    (set:$pmx_crime's "caught" to (max:0,(safeget:$pmx_crime,"caught","num",0) - 1))
+    (set:$pmx_crime's "settled" to (max:0,(safeget:$pmx_crime,"settled","num",0) - 1))
+    <div class='options'><mark>🗑 As far as Paradise Mall is concerned, this never happened.</mark></div>
+  ]
+  (nl:2)
+  (remember:"mall security settlement",6,"none","none","mall cop")
+  <!-- Now the record can go: the tier has decided what happened to the goods. -->
+  (display:"pmx crime clear")
+}
+
+:: pmx loot record
+{
+  (set:$pmx_crime's "loot" to (safeget:$pmx_crime,"loot","array",(a:)) + (a:(dm:
+    "kind",$pmx_steal_kind,
+    "id",$pmx_loot_id,
+    "label",$pmx_loot_label,
+    "value",$pmx_loot_value,
+    "granted",$pmx_loot_granted
+  )))
+}
+
+:: pmx steal success
+{
+  (screen:"location and time and inventory",[{
+    (pic:"places/mall/" + (text:(twist:1,31)) + ".jpg")
+    (if:$pmx_steal_kind is "outfit")[
+      (twirl:
+        "You fold it small, tuck it under your arm and keep walking. Nobody looks up.",
+        "It goes under your coat in one smooth motion, and your heart does not slow down for a while.",
+        "One glance at the counter, one step sideways, and it is yours."
+      )
+    ](else-if:$pmx_steal_kind is "pill")[
+      (twirl:
+        "The box goes into your pocket while the pharmacist is counting something else.",
+        "You palm it off the shelf and browse for a moment longer, because leaving straight away is what guilty people do.",
+        "It is in your pocket before you have quite decided to do it."
+      )
+    ](else-if:$pmx_steal_kind is "watch")[
+      (twirl:
+        "The case is unlocked, because nobody expects anyone to dare. It slides up your sleeve, cold and heavy.",
+        "You lift it out like you are considering it, and your hand comes away empty in a way the attendant does not notice.",
+        "It weighs more than you expected, sitting against your wrist under your sleeve."
+      )
+    ](else-if:$pmx_steal_kind is "thrift")[
+      (twirl:
+        "Nobody counts what comes through the door of a charity shop, and nobody counts what goes back out either.",
+        "You take it off the rail and keep walking, and the volunteer on the till never looks up from her crossword.",
+        "It was donated. In a sense, you tell yourself, you are just continuing the tradition."
+      )
+    ](else-if:$pmx_steal_kind is "laundry")[
+      (twirl:
+        "The machine has been finished for a while. You lift the lot out, warm, and it goes into your bag like it was always yours.",
+        "Whoever owns it went for coffee twenty minutes ago. That was their mistake, not yours.",
+        "You fold it as you go, because a person carrying folded laundry is not a person anyone stops."
+      )
+    ](else:)[
+      (twirl:
+        "The card goes up your sleeve while you pretend to read the back of another one.",
+        "One flick of the wrist and it is gone, filed away against your forearm.",
+        "You slide it out of the rack and keep browsing, calm as anything."
+      )
+    ]
+    (nl:2)
+    <div class='options'><mark>🖐 (print:(upperfirst:$pmx_loot_label)) pocketed. (print:(currency:$pmx_loot_value)) value.</mark></div>
+    (display:"pmx skill gain")
+    (display:"pmx heat readout")
+    <!-- Fired from the RESULT screen, not the logic passage that navigates here: an
+         achievement fired immediately before a (cs:) can be cut off mid-render. -->
+    (achievement:"pmx_first_theft")
+    <div class='options'>
+      (link:"Back to the shop")[(cs:$pmx_steal_back)]
+      <!-- Routes through the real exit chain, so this cannot be used to duck the search. -->
+      (link:"Get out while you're ahead")[(display:"pmx leave the mall")]
+    </div>
+  }])
+}
+
+:: pmx heat readout
+{
+  (set:_pmx_heat to (safeget:$pmx_crime,"heat","num",0))
+  <div class='options'><mark>👁 (cond:
+    _pmx_heat < 15,"Nobody has looked twice at you.",
+    _pmx_heat < 30,"A clerk glanced over. Probably nothing.",
+    _pmx_heat < 50,"You are being watched now, and you can feel it.",
+    _pmx_heat < 70,"There is a guard at the end of the concourse who has not moved in a while.",
+    "Security is very obviously interested in you. Leaving is going to be a problem."
+  )</mark></div>
+}
+
+
+<!-- ===== The exit stop ===== -->
+
+:: pmx mall exit [mall_exit]
+{
+  (display:"pmx crime active")
+  (if:$pmx_crime_on)[
+    (set:_pmx_loot to (safeget:$pmx_crime,"loot","array",(a:)))
+    (if:_pmx_loot's length > 0)[
+      (set:_exit to "false")
+      (set:_pmx_odds to (safeget:$pmx_crime,"heat","num",0) + ((safeget:$pmx_crime,"caught","num",0) * 5))
+      (if:_pmx_odds < 12)[(set:_pmx_odds to 12)]
+      (if:_pmx_odds > 88)[(set:_pmx_odds to 88)]
+      (if:(twist:1,100) <= _pmx_odds)[
+        (cs:"pmx security intake")
+      ](else:)[
+        (cs:"pmx crime escape")
+      ]
+    ]
+    <!-- Nothing in your pockets: this is the trip that buys back a little goodwill. -->
+    (if:_pmx_loot's length is 0)[
+      (display:"pmx clean visit")
+    ]
+  ]
+}
+
+:: pmx crime escape
+{
+  <!-- $pmx_haul, not a temp: temps set before (screen:) are gone inside its hooks. -->
+  (set:$pmx_haul to 0)
+  (for: each _pmx_row, ...(safeget:$pmx_crime,"loot","array",(a:)))[
+    (set:$pmx_haul to it + (safeget:_pmx_row,"value","num",0))
+  ]
+  (set:$pmx_loot_count to (safeget:$pmx_crime,"loot","array",(a:))'s length)
+  (set:$pmx_crime's "loot" to (a:))
+  (set:$pmx_crime's "heat" to 0)
+  (screen:"location and time and inventory",[{
+    (pic:"places/mall/" + (cond:($is_raining),"entrance rain","entrance normal") + ".jpg")
+    The guard by the doors is looking at his phone. You walk past him at exactly the speed of someone who has paid for everything they are carrying, and the sunlight outside is very bright and very welcome.
+    (nl:2)
+    (twirl:
+      "Nobody calls after you. You keep walking anyway.",
+      "You are three cars into the lot before you let yourself breathe out.",
+      "The doors hiss shut behind you and that is the end of it."
+    )
+    <div class='options'><mark>🖐 You got away with (print:(currency:$pmx_haul)) of merchandise.</mark></div>
+    (if:$pmx_loot_count >= 3)[(achievement:"pmx_clean_getaway")]
+    (if:$pmx_haul > 10000)[(achievement:"pmx_big_haul")]
+    <div class='options'>
+      (link:"Leave")[(cs:"mall exit check")]
+    </div>
+  }])
+}
+
+
+<!-- ===== Security ===== -->
+
+:: pmx security guard
+{
+  <!-- Generated rather than hand-built so the transactional engine gets a complete NPC,
+       then stamped with his identity. The description is overridden too, or the sidebar
+       labels him with whatever the generator rolled ("Normal dude", "Smelly-looking guy").
+       Generated ONCE and kept: this ran (npc_generate:) on every single intake, so the man
+       who greets you with "back again" had a different body every time you were caught.
+       Everything the generator rolls (cock stats, age, tags, personality, wealth, looks)
+       now stays put for the life of the save. The (datanames:) guard means saves made before
+       this simply roll him once more and then settle. -->
+  <!-- Explicit flag rather than testing $npc: it usually still holds whoever the player last
+       interacted with, so "is it a datamap" would happily promote a bar girl to mall cop. -->
+  (set:_pmx_have_guard to false)
+  (if:(datanames:$pmx_crime) contains "guard")[
+    (if:$pmx_crime's "guard" is a datamap)[
+      (set:$npc to $pmx_crime's "guard")
+      (set:_pmx_have_guard to true)
+    ]
+  ]
+  (unless:_pmx_have_guard)[
+    (set:$npc to (npc_generate:"male"))
+  ]
+  (npc_set:"name","Mall Security")
+  (npc_set:"sex name","the mall cop")
+  (npc_set:"description","mall security guard")
+  <!-- The sidebar labels a stranger with "unfamiliar name", NOT "description", so without
+       this he shows up as whatever the generator rolled: "Tan guy", "Normal dude". -->
+  (npc_set:"unfamiliar name","The mall cop")
+  (npc_set:"img","img/npc/store/security.jpg")
+  (npc_set:"relationship status","stranger")
+  (set:$npc_type to "normal")
+  <!-- Stored after the identity stamps so a restore never has to reapply them from scratch. -->
+  (set:$pmx_crime's "guard" to $npc)
+}
+
+:: pmx security intake [fullscreen]
+{
+  (set:$current_location to "Security Office")
+  (set:$pmx_crime's "caught" to (safeget:$pmx_crime,"caught","num",0) + 1)
+  (masteraudio:'stopall')
+  ($play:"ambience","mall muffled ambience")
+  (display:"pmx security guard")
+  (display:"pmx fine calculate")
+  <!-- He physically takes the goods here. The record survives so a good settlement can hand
+       them back; every ending that is not that one clears it and the goods stay gone. -->
+  (display:"pmx loot confiscate")
+  (screen:"location and time",[{
+    (media:"places/mall/security office.mp4")
+    (display:"npc screen update")
+    (display:"pmx security intake text")
+    (achievement:"pmx_caught")
+    (display:"pmx security options")
+  }])
+}
+
+:: pmx security intake text
+{
+  (set:_pmx_first to (safeget:$pmx_crime,"caught","num",0) is 1)
+  (if:_pmx_first)[
+    A hand closes on your upper arm before you are halfway to the doors, and a voice you have heard paging lost children says, "Come with me, please."
+    (nl:2)
+    The security office smells of burnt coffee and old carpet. He empties your pockets onto the desk one item at a time, lining everything up like evidence, and you stand there with your face burning while he does it.
+  ](else:)[
+    You are barely past the planters when he steps out in front of you, and this time he does not bother with please.
+    (nl:2)
+    "Back again," he says, steering you through the security office door by your elbow. He tips your things out onto the desk without ceremony. He knows the drill, and now so do you.
+  ]
+  (nl:2)
+  (display:"pmx loot list")
+  (nl:2)
+  (if:_pmx_first)[
+    "I'm sick of this," he says, dropping into his chair. "This mall is dying, and every one of you thinks it's a free-for-all. You know what shrinkage does to my job?"
+    (nl:2)
+    He looks you over slowly, in a way that has nothing to do with the merchandise.
+    (nl:2)
+    "So. (print:(currency:$pmx_fine)) covers it, and we never met."
+  ](else:)[
+    "Same speech or shall we skip it?" He drops into his chair. "You already know what I'm going to say, so let's get to the number. (print:(currency:$pmx_fine)), and I lose the paperwork."
+    (nl:2)
+    His eyes go over you again, unhurried, taking their time about it.
+  ]
+  <!-- Phase 2: he remembers how this went last time. -->
+  (display:"pmx guard recall")
+}
+
+:: pmx loot list
+{
+  (set:_pmx_loot to (safeget:$pmx_crime,"loot","array",(a:)))
+  <div class='options'><mark>📦 Confiscated: (for: each _pmx_row, ..._pmx_loot)[(print:(upperfirst:(safeget:_pmx_row,"label","string","merchandise"))). ](print:(currency:$pmx_haul)) in total.</mark></div>
+}
+
+:: pmx fine calculate
+{
+  (set:$pmx_haul to 0)
+  (for: each _pmx_row, ...(safeget:$pmx_crime,"loot","array",(a:)))[
+    (set:$pmx_haul to it + (safeget:_pmx_row,"value","num",0))
+  ]
+  (set:$pmx_fine to (max:150,$pmx_haul))
+  (if:(safeget:$pmx_crime,"caught","num",0) > 1)[
+    (set:$pmx_fine to (round:$pmx_fine * 1.5))
+  ]
+  (if:(safeget:$pmx_crime,"angered","num",0) > 0)[
+    (set:$pmx_fine to $pmx_fine * 2)
+  ]
+}
+
+:: pmx security options
+{
+  <div class='options'>
+    (if:(money:) >= $pmx_fine)[
+      (link:"Pay the fine 💵")[(cs:"pmx security pay")]
+    ](else:)[
+      (color:"LightGray")[(print:"Pay the fine (" + (currency:$pmx_fine) + ")")]
+    ]
+    (if:(safeget:$pmx_crime,"angered","num",0) is 0)[
+      (link:"Tell him what you think of him")[(cs:"pmx security anger")]
+    ]
+    <!-- Gated on (is_male:) to mirror the base shoplifting scene exactly, which offers a
+         man the money-or-trouble branch and a woman the "discuss it further" one. -->
+    (if:(is_male:))[
+      (link:"Tell him you can't pay")[(cs:"pmx security pill offer")]
+    ](else:)[
+      (link:"Ask what else he'd take")[(cs:"pmx security proposition")]
+    ]
+    (display:"safeword button")
+  </div>
+}
+
+:: pmx security anger
+{
+  (set:$pmx_crime's "angered" to 1)
+  (display:"pmx fine calculate")
+  (screen:"location and time",[{
+    (media:"places/mall/security office.mp4")
+    (display:"npc screen update")
+    "You're getting laid off because you're bad at your job," you tell him. "Not because of me. The mall always needs a guard. A decent one."
+    (nl:2)
+    Something goes out of his face, and something worse comes into it.
+    (nl:2)
+    "Right," he says softly. "It was (print:(currency:(round:$pmx_fine / 2))). Now it's (print:(currency:$pmx_fine)). And before you tell me that's not legal, go ahead and explain to the police why you had it all in your bag."
+    (display:"pmx security options")
+  }])
+}
+
+:: pmx security pay
+{
+  (pay_money:$pmx_fine)
+  (set:$pmx_crime's "fines" to (safeget:$pmx_crime,"fines","num",0) + $pmx_fine)
+  (set:$se to "kaching")
+  (display:"play sound")
+  (display:"refresh stats")
+  (display:"pmx crime clear")
+  (screen:"location and time",[{
+    (media:"places/mall/security office.mp4")
+    (display:"npc screen update")
+    You count it out onto the desk. He takes his time about picking it up, and he does not write anything down, which tells you exactly where the money is going.
+    (nl:2)
+    "Pleasure doing business," he says. "Door's that way. And don't make a habit of it, because I remember faces."
+    (nl:2)
+    Your things stay on his desk. You do not ask about them.
+    <div class='options'><mark>💸 Fine paid: (print:(currency:$pmx_fine))</mark></div>
+    <div class='options'>
+      (link:"Leave")[(display:"pmx crime release")]
+    </div>
+  }])
+}
+
+:: pmx crime clear
+{
+  (set:$pmx_crime's "loot" to (a:))
+  (set:$pmx_crime's "heat" to 0)
+  (set:$pmx_crime's "angered" to 0)
+}
+
+<!-- You are escorted out, so this leaves the MALL rather than just advancing time.
+     "advance time" alone was not enough: the settle scene's $location_params sets
+     "home" to "Go shopping", so the engine's cleanup left $next pointing back at the
+     mall and the player was released into the concourse in the same time slot with
+     their heat freshly zeroed. exit mall is the canonical way out. -->
+:: pmx crime release
+{
+  (set:$npc to 0)
+  (set:$pmx_area to "entrance")
+  <!-- You walked into the office under your own steam for an arrangement, so you get to walk
+       back out into the mall. A bust is an escort to the doors, which is what exit mall is. -->
+  <!-- Snapshot FIRST. Clearing the flag inside the branch made the (unless:) below it true as
+       well, so both arms ran and "exit mall" (the later screen change) won: a voluntary visit
+       dumped the player out of the mall and into the evening. Guards can only be mutually
+       exclusive if nothing between them moves what they test. -->
+  (set:_pmx_was_deal to false)
+  (if:$pmx_deal is true)[(set:_pmx_was_deal to true)]
+  (set:$pmx_deal to false)
+  (if:_pmx_was_deal)[(cs:"Go shopping")]
+  (unless:_pmx_was_deal)[(display:"exit mall")]
+}
+
+
+<!-- ===== Working it off at the desk =====
+     The same scene machinery as a settlement, graded on the same five rungs, but there is no
+     haul and no charge here: what it buys is paperwork. $pmx_deal is tested with "is true"
+     everywhere rather than as a bare boolean, because an unset X-Lowe global reads as the
+     NUMBER 0 and (if:) on a number errors. -->
+
+:: pmx deal offer
+{
+  (display:"pmx crime ensure days")
+  (set:_pmx_rec to (safeget:$pmx_crime,"caught","num",0))
+  (set:_pmx_since to $day - (safeget:$pmx_crime,"deal day","num",0))
+  (if:_pmx_rec > 0)[
+    (if:_pmx_since >= 7)[
+      (show_tooltip:[{
+        (link:"See if he will lose some paperwork")[(cs:"pmx deal begin")]
+      }],[(print:"He has a filing cabinet and a great deal of discretion, and he is not subtle about which one is negotiable. How much he wants depends on how thick your file is.")])
+    ]
+    (unless:_pmx_since >= 7)[
+      (color:"LightGray")[See if he will lose some paperwork (not this week)]
+    ]
+  ]
+}
+
+:: pmx deal begin
+{
+  (set:$pmx_deal to true)
+  (set:$pmx_crime's "deal day" to $day)
+  <!-- He sets the price, and the price is the size of the file. -->
+  (if:(safeget:$pmx_crime,"caught","num",0) >= 3)[
+    (cs:"pmx security settle begin")
+  ](else:)[
+    (cs:"pmx security settle bj begin")
+  ]
+}
+
+:: pmx deal outcome
+{
+  <!-- Bottom two rungs buy nothing. He is perfectly happy either way, which is the point. -->
+  (set:_pmx_clear to (cond:
+    $pmx_settle_tier <= 2,0,
+    $pmx_settle_tier is 3,1,
+    $pmx_settle_tier is 4,2,
+    3
+  ))
+  <div class='options'>
+    <span class='shadow'>(font-size:1.6)[(color:"white")[(cond:_pmx_clear is 0,"Nothing Doing","Paperwork Lost")]]</span>
+  </div>
+  (if:_pmx_clear is 0)[
+    He straightens his uniform and looks at the filing cabinet, and then at you, and does not open it.
+    (nl:2)
+    (twirl:
+      "\"No,\" he says, not unkindly. \"That wasn't worth a form, let alone losing one.\"",
+      "\"I said I'd think about it,\" he says. \"I've thought about it.\"",
+      "\"Nice try,\" he says, and goes back to his television."
+    )
+    <div class='options'><mark>🗂 Your record is exactly where you left it.</mark></div>
+  ]
+  (if:_pmx_clear > 0)[
+    (set:$pmx_crime's "caught" to (max:0,(safeget:$pmx_crime,"caught","num",0) - _pmx_clear))
+    (twirl:
+      "He pulls the drawer out, thumbs through it without hurrying, and takes out more sheets than you expected.",
+      "He is still catching his breath when he opens the cabinet, and he does not read what he takes out of it.",
+      "\"Right,\" he says eventually, and starts pulling paper out of the file with your face on it."
+    )
+    (nl:2)
+    (if:_pmx_clear is 1)[
+      The shredder takes a moment over it. "One less thing," he says.
+    ]
+    (unless:_pmx_clear is 1)[
+      The shredder runs for a good while. He watches it with the satisfaction of a man doing somebody a favour he intends to be remembered for.
+    ]
+    <div class='options'><mark>🗂 (print:_pmx_clear) (cond:_pmx_clear is 1,"incident is","incidents are") off your record.</mark></div>
+  ]
+  (nl:2)
+  (remember:"mall security arrangement",6,"none","none","mall cop")
+}
+
+<!-- ===== Male path: the pill ladder ===== -->
+
+:: pmx pill for dose
+{
+  (set:_pmx_doses to (safeget:$pmx_crime,"doses","num",0))
+  (set:$pmx_pill to (cond:
+    _pmx_doses is 0,"Basic",
+    _pmx_doses < 3,"Compliant",
+    _pmx_doses < 5,"Bimbo",
+    _pmx_doses is 5,"Resistance",
+    "Breeder"
+  ))
+}
+
+:: pmx security pill offer
+{
+  (display:"pmx pill for dose")
+  (screen:"location and time",[{
+    (media:"places/mall/security office.mp4")
+    (display:"npc screen update")
+    "I can't pay it," you say. "I don't have it."
+    (nl:2)
+    (if:$pmx_pill is "Basic")[
+      He does not look surprised, or even annoyed. He looks like a man who has been waiting for you to say that, and he pulls open a desk drawer that turns out to be full of small pink boxes.
+      (nl:2)
+      "Then we do it the other way," he says, sliding one across the desk. "Mall policy. You take that, you spend the rest of the day as a very sorry young lady, and my paperwork problem goes away. Or I call the police and you can explain the watch."
+    ](else:)[
+      The drawer comes open again, and this time he does not pretend to consider it. He knows what he is reaching for.
+      (nl:2)
+      "You know how this works by now," he says, and the box he puts on the desk is not the one he gave you last time. "Same deal, worse pill. That's what happens when you keep coming back."
+    ]
+    (nl:2)
+    (display:"pmx pill flavor")
+    <div class='options'>
+      (link:"Take the " + $pmx_pill + " pill")[(cs:"pmx security pill take")]
+      (link:"Refuse")[(cs:"pmx security refuse")]
+      (display:"safeword button")
+    </div>
+  }])
+}
+
+:: pmx pill flavor
+{
+  <div class='options'><mark>💊 (print:$pmx_pill)(cond:
+    $pmx_pill is "Basic"," - the standard issue. A day as a woman and no lasting harm done.",
+    $pmx_pill is "Compliant"," - he has stopped giving you the gentle one.",
+    $pmx_pill is "Bimbo"," - he is enjoying this far too much now.",
+    $pmx_pill is "Resistance"," - whatever this is, it is not a punishment any more.",
+    " - he has been saving this one, and he wants you to know it."
+  )</mark></div>
+}
+
+:: pmx security pill take
+{
+  (set:$pmx_crime's "doses" to (safeget:$pmx_crime,"doses","num",0) + 1)
+  (achievement:"pmx_dosed")
+  (if:$pmx_pill is "Breeder")[(achievement:"pmx_ladder_bottom")]
+  <!-- Deliberately NOT cleared here: the dose leads straight into the settlement, whose
+       ending decides whether the confiscated goods come back. -->
+  (set:$take_card_disabled to "pmx security pill after")
+  (set:$pill_taken to $pmx_pill)
+  (set:$select to $pmx_pill)
+  (display:"take pill")
+}
+
+<!-- The dose IS the agreement. There is no second accept/refuse prompt here: he did not hand
+     over that pill out of mercy, and the scene follows from it directly. -->
+:: pmx security pill after
+{
+  (nl:2)
+  He watches the whole thing happen with his arms folded, and when it is over he takes his time
+  looking at what is standing in his office now.
+  (nl:2)
+  (if:$pmx_pill is "Basic")[
+    "There we go," he says softly. "Much better."
+  ](else-if:$pmx_pill is "Compliant")[
+    "That's the one that makes you agreeable," he says. "You'll thank me in a minute."
+  ](else-if:$pmx_pill is "Bimbo")[
+    "Oh, that's a good look on you," he says, delighted with himself. "Not much going on up there now, is there?"
+  ](else-if:$pmx_pill is "Resistance")[
+    "Now that one," he says, walking around the desk, "isn't for your benefit at all."
+  ](else:)[
+    "You know what that one does," he says, and locks the door without hurrying. "So you know why I saved it for you."
+  ]
+  (nl:2)
+  He does not ask you anything, because as far as he is concerned the asking was the pill.
+  <div class='options'>
+    (link:"You didn't think it ended there.")[(display:"pmx settle route")]
+  </div>
+}
+
+<!-- One place decides which settlement you get, so the pill path and the female path cannot
+     drift apart. He dosed you either way; what he wants afterwards still scales with what
+     you took off his shop floor. -->
+:: pmx settle route
+{
+  (if:$pmx_haul <= 100)[(cs:"pmx security settle bj begin")]
+  (unless:$pmx_haul <= 100)[(cs:"pmx security settle begin")]
+}
+
+:: pmx security refuse
+{
+  <!-- Refusing is the ban path. The fine becomes a debt you carry, so the choice is
+       "pay later, on worse terms" rather than "walk away free". -->
+  (set:$pmx_ban_days to 3)
+  (set:$pmx_ban_debt to $pmx_fine)
+  (display:"pmx crime clear")
+  (screen:"location and time",[{
+    (media:"places/mall/security office.mp4")
+    (display:"npc screen update")
+    "No," you say. "Call them."
+    (nl:2)
+    For a moment he actually considers it, and you watch him work out how much of his afternoon a real report would cost him. Then he sweeps everything off the desk into a plastic tray and jerks his head at the door.
+    (nl:2)
+    "Fine. Then you're barred. Don't let me see you in here again until you've paid what you owe, and don't think I won't recognise you."
+    (nl:2)
+    You leave with nothing, which is better than the alternatives, and the walk to the doors is the longest of your life.
+    (display:"pmx ban apply")
+    <div class='options'>
+      (link:"Leave")[(display:"pmx crime release")]
+    </div>
+  }])
+}
+
+
+<!-- ===== Female path: settling it ===== -->
+
+:: pmx security proposition
+{
+  (screen:"location and time",[{
+    (media:"places/mall/security office.mp4")
+    (display:"npc screen update")
+    "I can't pay that," you say. "So what happens now?"
+    (nl:2)
+    He leans back, and the chair complains under him. He lets the silence run long enough that you understand he is not going to be the one to say it first.
+    (nl:2)
+    "Well," he says eventually. "There's the police, and there's the paperwork, and there's neither of those. Depends how nice you feel like being."
+    (nl:2)
+    He is not even pretending to look at your face any more. Outside the frosted glass, the mall goes on with its afternoon, and nobody in it knows this room exists.
+    (nl:2)
+    <!-- He prices the favour off the haul, so the player can read which offer is coming. -->
+    (if:$pmx_haul <= 100)[
+      He glances at the sad little pile on the desk and does not bother pretending it is worth much.
+      (twirl:
+        "\"It's hardly the crime of the century, is it,\" he says. \"So we'll keep this quick. On your knees and we're done.\"",
+        "\"For that?\" He almost laughs. \"No, I'm not doing an evening of paperwork over that. Use your mouth and get out.\"",
+        "\"Tell you what,\" he says, unbuckling his belt without any particular urgency. \"Kneel down, be quick about it, and I'll forget I saw you.\""
+      )
+    ]
+    (unless:$pmx_haul <= 100)[
+      He looks at what he took off you, and then at you, and you can see him deciding that this is worth taking his time over.
+      (twirl:
+        "\"That's not a slap on the wrist, what you've got there,\" he says. \"So you'll understand if I want more than a quick favour.\"",
+        "\"That much, I'd be taking a real risk letting you walk,\" he says. \"And I don't take risks cheaply.\"",
+        "\"Something that size,\" he says, nodding at the desk, \"that's worth an hour of my evening. At least.\""
+      )
+    ]
+    <div class='options'>
+      <!-- What he thinks the haul is worth decides what he thinks it is worth to him. Petty
+           stuff is a mouth and out the door; anything serious and he wants the desk. -->
+      (if:$pmx_haul <= 100)[
+        (link:"Get on your knees")[(display:"pmx settle route")]
+      ]
+      (unless:$pmx_haul <= 100)[
+        (link:"Be nice to him")[(display:"pmx settle route")]
+      ]
+      (link:"Refuse")[(cs:"pmx security refuse")]
+      (display:"safeword button")
+    </div>
+  }])
+}
+
+<!-- The cheap settlement runs on the base game's STANDALONE blowjob engine, not the bedroom
+     one. That engine owns the whole encounter and grades it on its own $satisfaction scale
+     (-2 DISAPPOINTED to +3 SUPREMELY SATISFIED), which is the graded signal the bedroom
+     engine simply does not produce: in there a blowjob is one act folded into his_pleasure.
+     It hands control to $blowjob's "result passage" when it finishes. -->
+:: pmx security settle bj begin
+{
+  <!-- Only a real bust counts as a settlement. Walking in to work off paperwork is not one,
+       so it must not move the counter his recall speech reads from. -->
+  (unless:$pmx_deal is true)[
+    (set:$pmx_crime's "settled" to (safeget:$pmx_crime,"settled","num",0) + 1)
+    (achievement:"pmx_settled")
+  ]
+  <!-- Same reason the full scene keeps it: the engine undresses her and without a snapshot
+       she leaves the office nude. -->
+  (set:$pmx_outfit to $outfit)
+  (display:"pmx security location initialize")
+  <!-- The standalone blowjob engine does NOT run this itself, and neither did we, so every
+       shared sex global stayed unset. On a character who had already been through some other
+       scene they lingered from before and this looked fine; on one whose FIRST encounter is a
+       cheap settlement, the outfit reception's satisfaction gain reached for the npc_pleasure
+       meter and threw "$his_pleasure_threshold is not defined" over the scene. This is what
+       establishes those meters, and it is what every other sex scene in the game calls. -->
+  (display:"sex common initialize")
+  (display:"npc screen update")
+  [(media:"places/mall/security office.mp4")]<image|
+  [{
+    He locks the office door, and the sound of the bolt is very small and very final.
+    (nl:2)
+    (twirl:
+      "The carpet is not kind to your knees, and he does not offer you anything to kneel on.",
+      "You go down in front of the desk, and he shifts his chair around so he does not have to move much.",
+      "He waits, because he wants you to be the one who kneels rather than the one who is pushed."
+    )
+    (nl:2)
+    (display:"pmx security outfit reception")
+  }]<text|
+  [
+    <div class='options'>
+      (link:"Get it over with")[{
+        <!-- A quarter of the time he has been saving one up, which is what opens the big load
+             minigame and with it the +2 for swallowing. Interrupt chance stays 0: the door is
+             bolted and nobody else has a key to this room. -->
+        (set:$blowjob to (dm:
+          "result passage","pmx security bj result",
+          "interrupt chance",0,
+          "interrupt passage","pmx security bj result",
+          "interrupt roll",(twist:1,100),
+          "load",(cond:(twist:1,4) is 1,"big","normal")
+        ))
+        (cs:"blowjob transactional initialize")
+      }]
+      (display:"safeword button")
+    </div>
+  ]<options|
+}
+
+<!-- Handed control by blowjob transactional finish, which has just written the final rating
+     into both $satisfaction and $blowjob's "satisfaction". -->
+:: pmx security bj result
+{
+  (remove_meters:)
+  (display:"refresh stats")
+  (set:_pmx_rating to (safeget:$blowjob,"satisfaction","num",$satisfaction))
+  <!-- The blowjob rating has exactly four modifiers on a base of 0: lose the quicktime -1,
+       win it +1, swallow +2, gag on a big load -1. So the only totals it can EVER produce are
+       -2, -1, 0, +1 and +3. There is no combination that sums to +2, which meant the earlier
+       "is 2 -> tier 4" arm was dead code and this route skipped a rung entirely, jumping from
+       "keeps the priciest" straight to wiping your record. These five reachable ratings now
+       map one-to-one onto the five rungs. The final arm is >= 2 rather than "is 3" so a
+       hypothetical future modifier cannot fall through the bottom of the (cond:). -->
+  (set:$pmx_settle_tier to (cond:
+    _pmx_rating <= -2,1,
+    _pmx_rating is -1,2,
+    _pmx_rating is 0,3,
+    _pmx_rating is 1,4,
+    5
+  ))
+  (if:$pmx_deal is true)[(display:"pmx deal outcome")]
+  (unless:$pmx_deal is true)[
+    (display:"pmx settle banner")
+    (display:"pmx settle outcome")
+  ]
+  <!-- No masculinity crisis link here: every branch of the blowjob engine fires one before
+       blowjob transactional finish hands control over, so adding another would stack a second
+       crisis on top of the one the player has just played. Straight to getting dressed. -->
+  (display:"pmx security sex dress")
+}
+
+:: pmx security settle begin
+{
+  <!-- Only a real bust counts as a settlement. Walking in to work off paperwork is not one,
+       so it must not move the counter his recall speech reads from. -->
+  (unless:$pmx_deal is true)[
+    (set:$pmx_crime's "settled" to (safeget:$pmx_crime,"settled","num",0) + 1)
+    (achievement:"pmx_settled")
+  ]
+  <!-- Snapshot what she walked in wearing. The sex engine undresses her, and without this
+       she leaves the office nude. Same reason X-Press keeps $xpress_outfit. -->
+  (set:$pmx_outfit to $outfit)
+  <!-- The loot record is kept until the scene ends, because the ending decides whether the
+       confiscated goods come back. Heat and the angered flag are stale from here on and the
+       release resets them anyway. -->
+  (display:"pmx security location initialize")
+  (display:"pmx security sex initialize")
+  (display:"npc screen update")
+  [(media:"places/mall/security office.mp4")]<image|
+  [{
+    He locks the office door, and the sound of the bolt is very small and very final.
+    (nl:2)
+    (twirl:
+      "\"Smart girl,\" he says. \"Knew you'd see sense.\"",
+      "\"There we go,\" he says. \"That wasn't so hard, was it?\"",
+      "\"Good,\" he says, and starts on his belt. \"I hate doing the paperwork.\""
+    )
+    (nl:2)
+    (display:"pmx security outfit reception")
+    (display:"display outfit")
+  }]<text|
+  [
+    <div class='options'>
+      (display:"sex transactional option links")
+    </div>
+  ]<options|
+}
+
+:: pmx security location initialize
+{
+  (set:$current_location to "Mall Security Office")
+  (set:$location_params to (dm:
+    "name","The Security Office",
+    "crowded","no",
+    "sleaze",2,
+    "intro passage","sex bedroom intro",
+    "options passage","sex bedroom options",
+    "ambience","mall muffled ambience",
+    "changing location name","the security office",
+    "changing location pic","places/mall/security.jpg",
+    "bj location passage","sex your bedroom",
+    "bj location name","the security office",
+    "bj location pic","places/mall/security.jpg",
+    "sex location passage","sex your bedroom",
+    "sex location name","the security office",
+    "sex location pic","places/mall/security.jpg",
+    "location refresh","location and time and inventory no saving",
+    "tags",(a:"indoors","mall"),
+    "home","Go shopping",
+    "bed","the desk",
+    "home option","Get out of there"
+  ))
+  (set:$social_timer to 0)
+  (set:$room to "bedroom")
+  (display:"npc position inventory")
+  (set:$couch to "chair")
+  (set:$wall to "office wall")
+  (set:$floor to "office floor")
+  (set:$desk to "desk")
+  (set:$scene to (dm:
+    "events",(a:"begin"),
+    "status","foreplay",
+    "interrupt chance",0
+  ))
+}
+
+:: pmx security sex initialize
+{
+  (set:$minigame to (dm:
+    "difficulty",7,
+    "babe type","clothed",
+    "cock type","nsfw",
+    "masculinity level",60,
+    "reason 1","You just paid a fine with your mouth. Think about that.",
+    "reason 2","How did you like settling up with mall security?",
+    "reason 3","You looked so cute, working off a shoplifting charge.",
+    "afterwards","pmx security sex dress"
+  ))
+
+  (insert_meters:"your","pleasure","stamina","control","lubrication")
+  (insert_meters:"npc","npc_pleasure","npc_satisfaction")
+
+  (display:"sex common initialize")
+
+  <!-- Same stale-selection trap X-Press documents: the inter-position beats trust a
+       leftover $npc_select and would credit some story NPC with this guard's dom
+       change. The guard has no relationship row, so pin it to 0 at scene start. -->
+  (set:$npc_select to 0)
+
+  (set:$scene_type to "sex bedroom")
+  (set:$scene's "status" to "foreplay")
+  (set:$max_attraction to 3)
+
+  <!-- Scene-scoped so the ending can ask "did he actually finish?" without inheriting a
+       (cum_text:) left over from an earlier encounter today. -->
+  (set:$cum_text to 0)
+
+  <!-- The ending grades on the 0-10 satisfaction meter, so it has to start where the base
+       game starts it. sex transactional initialize opens on 5; sex bedroom initialize, which
+       this scene is modelled on, seeds nothing at all. Without this the guard begins on 0 and
+       a good scene tops out around 3, which put the whole upper half of the ladder out of
+       reach. From 5, doing nothing leaves him unmoved and two strong positions clear the top. -->
+  (set_npc_satisfaction:5)
+
+  (if:(datanames:$npc) contains "dominance")[
+    (set_control:(max:1,10 - $npc's "dominance"))
+  ]
+  (set_lubrication:(ceil:(arousal:)/2))
+
+  (unless:(is_nude:))[
+    (set:$character's "pussy" to "inaccessible")
+  ](else:)[
+    (set:$character's "pussy" to "accessible")
+  ]
+
+  (display:"sex common initialize part 2")
+}
+
+:: pmx security outfit reception
+{
+  (display:"npc describe outfit")
+  (set:$gain to 0)
+  (set:$gain_attraction to 0)
+  (if:(checkdm:$outfit,"tags","contains","mens"))[
+    "Christ, you even steal dressed like that," he says, unimpressed by your (print:$outfit's description).
+    (set:$gain to -1)
+  ](else-if:(is_nude:))[
+    He looks at you, and at what you are not wearing, and decides today has turned out rather well.
+    (set:$gain to 1)
+  ](else-if:(checkdm:$outfit,"sluttiness",">",7))[
+    "Dressed like that and stealing," he says, looking you over. "You were asking for someone to take an interest."
+    (set:$gain to 2)
+    (set:$gain_attraction to 1)
+  ](else:)[
+    He looks you up and down in your (print:$outfit's description), taking his time, because there is nobody here to tell him not to.
+  ]
+  (unless:$gain is 0)[
+    (display:"gain his satisfaction")
+  ]
+}
+
+<!-- ===== Nobody walks in on this =====
+     The office door is bolted from the inside and the man holding you there has the only key,
+     so the base game's getting-caught system has no business running here. It gets in anyway,
+     by TWO separate routes, both keyed on $today_events holding "threesome chance" (set by the
+     stepsis content at home):
+
+       1. "sex transactional check caught" ADDS (twist:4,17) to the scene's interrupt chance.
+          Starting the scene at 0 does not help: the escalator
+          ("sex transactional interrupt chance increase") is multiplicative and stays at 0, but
+          this one is additive. Above 0 the d20 appears and a lost roll reaches
+          "sex transactional caught family", which picks (twirl:"stepdad","stepsis").
+       2. "sex transactional bed position options" ends with a bare
+          (gt:"bruce fuck stepsis interrupt") once $orgasms clears a (twist:1,10). No roll, no
+          escape, and it re-checks on EVERY position pick. Fixing route 1 alone left this open.
+
+     Both are handled by hiding the flag for exactly the length of the base passage and putting
+     it straight back, so the rest of the player's day is untouched. $disable_caught would also
+     work but it is a player SETTING, and leaving it flipped if a scene is abandoned would be a
+     worse bug than the one being fixed. -->
+
+:: pmx caught suppress begin
+{
+  (set:$pmx_caught_events to (a:))
+  (set:$pmx_caught_held to false)
+  (if:$current_location is "Mall Security Office")[
+    (if:(datatype:$today_events) is array)[
+      (set:$pmx_caught_events to $today_events)
+      (set:$pmx_caught_held to true)
+      (set:$today_events to $today_events - (a:"threesome chance"))
+    ]
+    (if:(datatype:$scene) is datamap)[(set:$scene's "interrupt chance" to 0)]
+    (set:$caught_chance to 0)
+  ]
+}
+
+:: pmx caught suppress end
+{
+  (if:$pmx_caught_held is true)[
+    (set:$today_events to $pmx_caught_events)
+    (set:$pmx_caught_held to false)
+  ]
+}
+
+<!-- Route 1: the d20 roll. -->
+:: sex transactional check caught [around]
+{
+  (display:"pmx caught suppress begin")
+  (display:_around)
+  (display:"pmx caught suppress end")
+}
+
+<!-- Route 2: the position picker's unconditional goto. -->
+:: sex transactional bed position options [around]
+{
+  (display:"pmx caught suppress begin")
+  (display:_around)
+  (display:"pmx caught suppress end")
+}
+
+<!-- Guarded advice. Falls straight through to _around anywhere but this office, so it
+     composes with X-Press's advice on the same passage. -->
+:: transactional bedroom sex end [around]
+{
+  (if:$current_location is "Mall Security Office")[
+    (remove_meters:)
+    (display:"refresh stats")
+    <!-- Him finishing is the FLOOR, not the grade. $his_choice is the engine's own answer to
+         "did he finish", and it is the one the base ending branches on two lines later; it
+         covers creampie, pull out, face, mouth and tits alike. $cum_text cannot do this job:
+         sex creampie wipes it back to an empty array on its way out, so an internal finish
+         reads identically to bailing out halfway. -->
+    (set:_pmx_finished to false)
+    (unless:$his_choice is "none" or $his_choice is 0 or $his_choice is "")[
+      (set:_pmx_finished to true)
+    ]
+    <!-- Above the floor, the 0-10 satisfaction meter sets the rung. Positions grant
+         ceil(their "his satisfaction" / 2) and halve on repeat, so climbing from the seeded 5
+         to the top means two good positions the player has not already used. -->
+    (set:$pmx_settle_tier to 1)
+    (if:_pmx_finished)[
+      (set:_pmx_sat to (get_npc_satisfaction:))
+      (set:$pmx_settle_tier to (cond:
+        _pmx_sat <= 5,1,
+        _pmx_sat is 6,2,
+        _pmx_sat is 7,3,
+        _pmx_sat < 10,4,
+        5
+      ))
+    ]
+    (if:$pmx_deal is true)[(display:"pmx deal outcome")]
+    (unless:$pmx_deal is true)[
+      (display:"pmx settle banner")
+      (display:"pmx settle outcome")
+    ]
+    <div class='options'>
+      (display:"masculinity crisis link")
+    </div>
+  ](else:)[(display:_around)]
+}
+
+<!-- The header used to read "Charges Dropped" unconditionally, which was a lie on the bottom
+     rung where he keeps everything and bars you. Both routes call this. -->
+:: pmx settle banner
+{
+  <div class='options'>
+    <span class='shadow'>(font-size:1.6)[(color:"white")[(cond:
+      $pmx_settle_tier <= 1,"Not Good Enough",
+      "Charges Dropped"
+    )]]</span>
+  </div>
+}
+
+:: pmx settle payback
+{
+  <div class='options'><mark>📦 He gives it all back. (print:(currency:$pmx_haul)) of merchandise stays yours.</mark></div>
+}
+
+:: pmx security sex dress
+{
+  (if:$pmx_outfit is a datamap)[
+    (set:$outfit to $pmx_outfit)
+    (set:$pmx_outfit to 0)
+  ]
+  [<div class='options'><span class='shadow'>Getting dressed...</span></div>]<pmx_dressing|
+  (live:1.4s)[
+    (replace:?pmx_dressing)[{
+      (display:"clothes sound")
+      (display:"display outfit")
+      You put yourself back together with his eyes still on you, and nobody says anything else.
+      <div class='options'>
+        (link:"Clean yourself up")[(portrait:($core_female_status:))]
+        (link:"Leave")[(set:$npc to 0)(display:"pmx crime release")]
+      </div>
+    }]
+    (stop:)
+  ]
+}
+
+
+<!-- ===== Caught with somebody else, in his mall =====
+     A mall pickup goes to a supply closet ("mall sex room", scene interrupt chance 6) or
+     ("mall bj room", 30). When the roll fails the base prints a generic bystander: "A guy is
+     standing there, shock written across his face." In a mall that has a security office and a
+     guard who already knows your face, the person who opens that door should be him.
+
+     Two different passages own the two interrupts: full sex resolves through
+     "sex transactional caught", the blowjob through $blowjob's "interrupt passage", which the
+     proposition sets to "proposition bj interrupt". Both are advised.
+
+     Discriminated on $location_params's "bj location passage" being "mall bj room", which is
+     true for both closet scenes and false for the security office settlement (that one points
+     at "sex your bedroom"), so this can never fire inside our own scene. -->
+
+:: pmx mall pickup active
+{
+  (set:$pmx_mall_pickup to false)
+  (display:"pmx crime active")
+  (if:$pmx_crime_on)[
+    (if:(checkdm:$location_params,"bj location passage","is","mall bj room"))[
+      (set:$pmx_mall_pickup to true)
+    ]
+  ]
+}
+
+:: sex transactional caught [around]
+{
+  (display:"pmx mall pickup active")
+  (if:$pmx_mall_pickup is true)[(display:"pmx guard catches you")]
+  (unless:$pmx_mall_pickup is true)[(display:_around)]
+}
+
+:: proposition bj interrupt [around]
+{
+  (display:"pmx mall pickup active")
+  (if:$pmx_mall_pickup is true)[(display:"pmx guard catches you")]
+  (unless:$pmx_mall_pickup is true)[(display:_around)]
+}
+
+:: pmx guard catches you
+{
+  (remove_meters:)
+  (masteraudio:'stopall')
+  (set:$se to "alert")
+  (display:"play sound")
+  <!-- The same man every time, so this is the guard who has been building a file on you. -->
+  (display:"pmx security guard")
+  (set:_pmx_loot to (safeget:$pmx_crime,"loot","array",(a:)))
+  (set:_pmx_dirty to false)
+  (if:_pmx_loot's length > 0)[(set:_pmx_dirty to true)]
+  (display:"pmx fine calculate")
+
+  (pic:"places/mall/security.jpg")
+  The door goes, and it is not another shopper.
+  (nl:2)
+  (if:_pmx_dirty)[
+    (display:"pmx guard catches you dirty")
+  ]
+  (unless:_pmx_dirty)[
+    (display:"pmx guard catches you clean")
+  ]
+  (nl:2)
+  (display:"pmx guard catches you shame")
+  <div class='options'>
+    (link:"There is nothing to say")[(display:"pmx guard throws you out")]
+  </div>
+}
+
+:: pmx guard catches you clean
+{
+  It is the mall cop, and from his face he has been in the doorway long enough to have decided how he is going to handle it.
+  (nl:2)
+  (twirl:
+    "\"Right,\" he says. \"Out.\"",
+    "\"No,\" he says, in the voice of a man who says it a lot. \"Not in my mall.\"",
+    "\"Get dressed,\" he says, and folds his arms to wait."
+  )
+  (nl:2)
+  He does not shout, and somehow that is worse. He waits while you find your clothes, walks you the whole length of the concourse without a word, and puts you out through the doors.
+}
+
+:: pmx guard catches you dirty
+{
+  It is the mall cop, and he is not surprised to see you, which is the worst part of it.
+  (nl:2)
+  (twirl:
+    "\"Don't,\" he says, before you can start. \"I have been looking for you all afternoon, and I have just watched you do that.\"",
+    "\"Well,\" he says. \"That answers where you got to.\"",
+    "\"I'd worked out it was you,\" he says. \"I hadn't worked out this.\""
+  )
+  (nl:2)
+  He empties your pockets onto a shelf without hurrying, and everything you lifted this afternoon goes into a carrier bag that stays in his hand.
+  (display:"pmx loot confiscate")
+  <div class='options'><mark>📦 Confiscated: (for: each _pmx_row, ..._pmx_loot)[(print:(upperfirst:(safeget:_pmx_row,"label","string","merchandise"))). ](print:(currency:$pmx_haul)) in total.</mark></div>
+  <!-- Deliberately no settlement offer. He has just watched you with somebody else and the
+       whole point of the exchange in his office is that he wants something you have plainly
+       just given away for free. -->
+  (twirl:
+    "\"And no,\" he says, seeing you about to speak. \"You don't get the usual arrangement. Not today.\"",
+    "\"Save whatever that was going to be,\" he says. \"I'm not in the mood for it now.\"",
+    "\"Don't bother offering,\" he says. \"I've just seen what your offer is worth.\""
+  )
+  (nl:2)
+  He walks you out himself, and this time he does not let go of your arm until the doors are behind you.
+  (set:$pmx_crime's "caught" to (safeget:$pmx_crime,"caught","num",0) + 1)
+  <div class='options'><mark>🗂 That goes on your record.</mark></div>
+}
+
+<!-- The base game's own reaction to being seen, kept rather than replaced: the mood, the
+     exhibitionist branch and the coworker reputation all still apply. Only WHO opened the door
+     has changed. -->
+:: pmx guard catches you shame
+{
+  (if:($exhib_check:))[
+    ($exhib_mood:"blissful","Since you cannot stop thinking about the way he stood there and watched.")
+    Being caught like that, by him of all people, is doing something to you that it should not.
+    (display:"exhibitionist check")
+  ]
+  (unless:($exhib_check:))[
+    (set:$new_mood to (dm:
+      "mood","humiliated",
+      "emoji","😳",
+      "strength",5,
+      "length",3,
+      "cause","because mall security walked in on you.",
+      "charm buff",-2,
+      "arousal buff",-1,
+      "intellect buff",0,
+      "effect text","(-2 🍀, since you cannot look anybody in the eye)"
+    ))
+    (display:"new mood")
+    (display:"refresh stats")
+  ]
+  (if:$npc_type is "coworker")[(set:$gain to 1)(display:"gain job sexual reputation")]
+}
+
+<!-- Thrown out means the trip is over. exit mall is the canonical way out, the same one the
+     security office release uses. -->
+:: pmx guard throws you out
+{
+  (set:$npc to 0)
+  (set:$pmx_area to "entrance")
+  (display:"pmx crime clear")
+  (display:"exit mall")
+}
+
+
+<!-- ===== Do not eat the base game's own exit =====
+     The mall's Leave block chooses between two exits:
+
+       (if:(has-tagged:"mall_exit"))[(cs:"mall exit check")](else:)[(display:"exit mall")]
+
+     In an unmodded game NOTHING carries [mall_exit], so it always takes "exit mall". That
+     passage is where three stepsis scenes hang off leaving: seeing your x-change, explaining
+     new DNA, and "stepsis leave mall coffee" after you buy her a coffee. This mod adds the
+     first [mall_exit] passage in existence, which flips that branch for everyone, and
+     "mall exit check" ends on (display:"advance time") rather than "exit mall". Result: the
+     tag hook works, and all three base scenes silently stop happening.
+
+     Advising the terminal rather than the Leave block keeps other mods' [mall_exit] passages
+     dispatching normally and simply lands on "exit mall" when the queue is empty. "exit mall"
+     defaults $next to "advance time" itself, so time still passes exactly once. -->
+
+:: mall exit check [around]
+{
+  (set:_pmx_queue_done to false)
+  (if:$exit_tag is "mall_exit")[
+    (if:$tagged is a datamap)[
+      (if:(datanames:$tagged) contains "mall_exit")[
+        (if:$exit_index >= (length of $tagged's "mall_exit"))[
+          (set:_pmx_queue_done to true)
+        ]
+      ]
+    ]
+  ]
+  (if:_pmx_queue_done)[(display:"exit mall")]
+  (unless:_pmx_queue_done)[(display:_around)]
+}

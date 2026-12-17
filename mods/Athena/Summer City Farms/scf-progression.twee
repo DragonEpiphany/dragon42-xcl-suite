@@ -1,0 +1,206 @@
+<!-- ═══════════════════ SUMMER CITY FARMS — progression ═══════════════════
+     Three axes that make repeat visits climb, and let a committed cow out-earn escorting.
+
+     THE MODEL. $milk (0..50) is FULLNESS: how ready you are, base-managed and base-capped. It is NOT
+     the litres you produce. YIELD is derived: a developed cow expresses far more from the same
+     fullness. That decouples the felt/paid volume from the base 50 cap we cannot lift.
+
+       yield mL = fullness_drained * PER_UNIT * dev
+       dev      = 1 + capacity/25 + (milky ? 0.75 : 0) + breast bonus
+       pay      = round(yield mL * RATE)
+
+     capacity caps at 50, so dev tops out around 4.75x. A first session pays ~$25, a maxed cow with
+     the milky milestone and grown in clears ~$280 a shift, comfortably past Backpage's $120 sex.
+
+     Three climbing axes, all locked in design:
+       1. capacity  -> bigger yield per session (the money lever). +1 per session, +2 if milky.
+       2. milky     -> the Mommy Milkers milestone: self-sustaining lactation (no re-dosing) plus a
+                       yield bonus. Offered at the clinic once you have put the work in. A commitment.
+       3. breasts   -> sustained use grows your cup, permanently and game-wide. Stepped at session
+                       milestones, capped so it stays believable. -->
+
+<!-- PER_UNIT 10, RATE 0.12. Reads $scf_fullness (fullness drained this session) and writes
+     $scf_yield_ml / $scf_yield_pay. Input and outputs are GLOBALS on purpose: a temp set in the
+     caller would not survive the (display:) boundary into this passage. -->
+:: scf yield
+{
+  (set:_dev to 1 + ($scf's "capacity" / 25))
+  (if:$character's "side effects" contains "milky")[(set:_dev to _dev + 0.75)]
+  <!-- Bigger breasts, more milk: the game's own fiction. Small, capped contribution. -->
+  (if:(breastsize:">=","DD"))[(set:_dev to _dev + 0.75)]
+  (else-if:(breastsize:">=","D"))[(set:_dev to _dev + 0.5)]
+  (else-if:(breastsize:">=","C"))[(set:_dev to _dev + 0.25)]
+  (set:$scf_yield_ml to (max:1, (round: $scf_fullness * 10 * _dev)))
+  (set:$scf_yield_pay to (max:1, (round: $scf_yield_ml * 0.12)))
+}
+
+<!-- The cup ladder we step through when growing.
+
+     SINGLE LETTERS, AND STRICTLY RANK-MONOTONIC. The old ladder was A,B,C,D,DD,DDD,E,F,FF,G, which is
+     NOT in rank order: the base ranks DD and E both 5, DDD and F both 6, and FF and G both 7 (see
+     getBreastCupRank in macros.js). So "growing" from DDD to E was a rank DOWNGRADE, and because the
+     scan below records the LAST ladder index the player already outranks, a duplicate rank could park
+     _cur_i in the wrong place. Single letters A..J rank 1..10 with no collisions and read as a natural
+     progression. Characters carrying base tokens (a natural DD or G) still rank correctly against it,
+     so nobody is shrunk and nobody is stuck.
+
+     Runs to J, three cups past the old G ceiling. -->
+:: scf breast check
+{
+  (set:_ladder to (a:"A","B","C","D","E","F","G","H","I","J"))
+
+  <!-- Where the player sits NOW, by rank. Never shrink anyone: we only ever step up. -->
+  (set:_cur_i to 0)
+  (for: each _i, ...(range:1, length of _ladder))[
+    (if:(breastsize:">=",(_ladder's (_i))))[(set:_cur_i to _i)]
+  ]
+
+  <!-- GROWTH IS RELATIVE TO WHERE THEY STARTED, not absolute on the ladder. The old rule was
+       1 + sessions/12, an absolute target, so a character who arrived a natural G (rank 7) saw nothing
+       at all until session 84: the growth existed but was invisible for months, which is exactly what a
+       G-cup player reported. Anchoring to the size they walked in with means everyone grows at the same
+       rate from their own starting point. Recorded once, on the first session that gets here. -->
+  (unless:(datanames:$scf) contains "breast_start")[(set:$scf's "breast_start" to (max:1, _cur_i))]
+
+  <!-- One cup a week. Sessions are the odometer and the parlour is a once-a-day stop, so 7 sessions is
+       about a week of committed work. Was 12. #balance -->
+  (set:_want to (min:(length of _ladder), $scf's "breast_start" + (floor:$scf's "sessions" / 7)))
+
+  (if:_want > _cur_i and _want > 0)[
+    (set:$character's "breasts" to _ladder's (_want))
+    (display:"refresh stats")
+    ($notification_still:"The Udderly™ is changing you. You have grown into a " + (_ladder's (_want)) + "-cup.")
+  ]
+}
+
+<!-- The milky milestone, offered at the clinic. Earned, not sold: June only raises it once you have
+     put in the shifts, and taking it is the player's call. Once milky, base keeps $milk_timer topped
+     every day, so lactation is self-sustaining and the Udderly™ re-dose chore goes away. -->
+:: scf milky offer
+{
+  <!-- Gate: presenting female, on Udderly™, enough sessions, and not already milky. -->
+  (if:(is_fem:) and $scf's "treatment" is "cow" and $scf's "sessions" >= 20
+      and not ($character's "side effects" contains "milky"))[
+    <div class='options'>(link:"Ask June to make it permanent 🥛")[(cs:"scf milky accept")]</div>
+  ]
+}
+
+:: scf milky accept
+{
+  (set:$current_location to "Summer City Farms")
+  June wipes her hands and considers you for a moment longer than usual.(nl:2)
+  "You've done the shifts. You know the work. I can set it so you don't need the top-ups any more,
+  your body just keeps going on its own." She says it plainly, the way she says everything.
+  "It's not a thing you undo on a whim, mind. But nothing out here is a trap. You'd still be free to
+  walk, you'd just walk out of here a woman who lactates. Your call."(nl:2)
+  <div class='options'>
+  (link:"Do it. Make it permanent.")[(cs:"scf milky confirm")]
+  (link:"Not yet")[(cs:"scf clinic")]
+  </div>
+}
+
+:: scf milky confirm
+{
+  (set:$current_location to "Summer City Farms")
+  (set:$character's "side effects" to it + (a:"milky"))
+  (achievement:"mommy-milkers-scf")
+  <!-- Keep the treatment coherent: milky IS the lactation now, so retire the countdown. A
+       Moother™ course ends with it (the heat and the fertility floor are the treatment's, not
+       the milestone's); the dose ratchet is permanent and survives untouched. -->
+  (set:$scf's "treatment" to "none")(set:$scf's "treatment_days" to 0)(set:$scf's "moother" to false)
+  (set:$milk_timer to (max:$milk_timer, 30))
+  (display:"refresh stats")
+  It is the same small cold press as before, but June holds it there longer, and tells you what she
+  is doing while she does it.(nl:2)
+  "There. That's you. Welcome to the herd properly."(nl:2)
+  Something settles in you that has nothing to do with the treatment. You do not need the shuttle to
+  bring you a pill any more. You will wake up full, every morning, because this is simply what your
+  body does now.
+  ($notification_still:"Mommy Milkers: you now lactate on your own, permanently.")
+  <div class='options'>
+  (link:"Back to the yard")[(cs:"scf yard")]
+  </div>
+}
+
+
+<!-- ══════════════════════════ BULL SIDE (Phase 4) ══════════════════════════
+     Every passage below is the structural mirror of the cow passage above it:
+       scf bred yield  <->  scf yield        scf stud check  <->  scf breast check
+       scf prize *     <->  scf milky *
+     Same shapes, same knobs, so the two loops stay balanced against each other. -->
+
+<!-- Bull payout. PER_UNIT 10, RATE 0.12, identical to `scf yield`, so a developed bull and a
+     developed cow clear comparable money. Reads $scf_readiness (fullness bred out this session) and
+     writes $scf_bred_ml / $scf_bred_pay. -->
+:: scf bred yield
+{
+  (set:_pot to 1 + ($scf's "virility" / 25))
+  (if:$scf's "stud" is true)[(set:_pot to _pot + 0.75)]
+  <!-- Bigger equipment, bigger load: the cock rating is the bull's cup size. Small, capped, and it
+       is exactly what Stud Muffin™ maxes, so a dosed bull always gets the top bracket. -->
+  (set:_rate to (safeget:$character,"cockrating","num",5))
+  (if:_rate >= 9)[(set:_pot to _pot + 0.75)]
+  (else-if:_rate >= 7)[(set:_pot to _pot + 0.5)]
+  (else-if:_rate >= 5)[(set:_pot to _pot + 0.25)]
+  (set:$scf_bred_ml to (max:1, (round: $scf_readiness * 10 * _pot)))
+  (set:$scf_bred_pay to (max:1, (round: $scf_bred_ml * 0.12)))
+}
+
+<!-- Permanent size growth, mirror of `scf breast check`. While on Stud Muffin™ the live stats are pinned at
+     10, so growth cannot show there; instead it raises stud_size, the FLOOR that `scf bull restore`
+     brings you back up to when the dose wears off. Capped at a working 8, not a cartoon 10, so the
+     dose is always still an upgrade over your earned baseline. -->
+:: scf stud check
+{
+  (set:_want to (min:8, 1 + (floor:$scf's "stud_sessions" / 12)))
+  (if:_want > $scf's "stud_size")[
+    (set:$scf's "stud_size" to _want)
+    ($notification_still:"The Stud Muffin™ is settling into you. There is more of you to keep, now.")
+  ]
+}
+
+<!-- The prize-bull milestone, mirror of the milky offer. Earned over 20 shifts, the player's call, and
+     once taken you stay ready with no re-dose (scf day tick keeps filling you while `stud` is true). -->
+:: scf prize offer
+{
+  <!-- Gate: presenting male, on Stud Muffin™, enough sessions, and not already a prize bull. -->
+  (if:$character's "gender" is not "female" and $scf's "treatment" is "bull" and $scf's "stud_sessions" >= 20
+      and $scf's "stud" is not true)[
+    <div class='options'>(link:"Ask June to make it permanent 🐂")[(cs:"scf prize accept")]</div>
+  ]
+}
+
+:: scf prize accept
+{
+  (set:$current_location to "Summer City Farms")
+  June wipes her hands and considers you for a moment longer than usual.(nl:2)
+  "You've done the shifts. You know the pen. I can set it so you don't need the top-ups any more, so
+  your body just stays like this on its own." She says it plainly, the way she says everything.(nl:2)
+  "It's not a thing you undo on a whim, mind. But nothing out here is a trap. You'd still be free to
+  walk, you'd just walk out of here built the way you are now. Your call."(nl:2)
+  <div class='options'>
+  (link:"Do it. Make it permanent.")[(cs:"scf prize confirm")]
+  (link:"Not yet")[(cs:"scf clinic")]
+  </div>
+}
+
+:: scf prize confirm
+{
+  (set:$current_location to "Summer City Farms")
+  <!-- Keep the treatment coherent: prize bull IS the body now, so retire the countdown and let the
+       maxed stats stand (we deliberately do NOT call `scf bull restore` here). -->
+  (set:$scf's "stud" to true)
+  (achievement:"prize-bull-scf")
+  (set:$scf's "treatment" to "none")(set:$scf's "treatment_days" to 0)
+  (display:"refresh stats")
+  It is the same small cold press as before, but June holds it there longer, and tells you what she
+  is doing while she does it.(nl:2)
+  "There. That's you. Welcome to the herd properly."(nl:2)
+  Something settles in you that has nothing to do with the treatment. You do not need the shuttle to
+  bring you a dose any more. You will wake up ready, every morning, because this is simply what your
+  body does now.
+  ($notification_still:"Prize Bull: you stay ready on your own, permanently.")
+  <div class='options'>
+  (link:"Back to the yard")[(cs:"scf yard")]
+  </div>
+}

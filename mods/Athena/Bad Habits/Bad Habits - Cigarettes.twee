@@ -1,0 +1,1873 @@
+<!--
+  One idempotent body, called from both entry points, rather than two near-identical copies.
+  [initialize] fires on a new game only; [init_new] fires for loaded saves, so this is also
+  the migration path for a player who installs Bad Habits mid-playthrough.
+
+  The [initialize] copy used to write the two $stats keys UNGUARDED. That was survivable
+  only because new games start at zero anyway; guarded, it can never wipe a lifetime count.
+-->
+:: cigarettes start add [initialize]
+{
+    (display:"bad habits cigarettes init")
+}
+
+:: cigarettes add [init_new]
+{
+    (display:"bad habits cigarettes init")
+}
+
+:: bad habits cigarettes init
+{
+    <!--
+      EXTENSION API (1.1.0): $cigarettes is an open registry; add brands with an
+      idempotent (unless:(datanames:$cigarettes) contains "<key>") ensure. Record shape
+      (the key doubles as "brand" for historical reasons):
+        brand (= key), name, count,
+        img            - (pic:) path for the tooltip icon,
+        price          - per pack (default 25),
+        pack size      - cigarettes per pack (default 20),
+        status name    - post-smoke status id (default "calm"),
+        status strength- (default 7),
+        cause          - status cause line,
+        post sex cause - cause line for the after-sex smoke,
+        status buffs   - dm of charm/intellect/fitness buffs (normal smoke),
+        post sex buffs - dm of the same for the after-sex smoke,
+        desc           - tooltip line for the generic info panel,
+        info passage   - optional passage that REPLACES the generic panel,
+        vending        - "true" to appear in the vending machines (default "true").
+    -->
+    (if:$cigarettes is 0)[
+        (set:$cigarettes to (dm:
+            "melia gold", (dm:
+                "brand", "melia gold",
+                "name", "Melia gold",
+                "count", 0,
+                "img", "ui/items/cigarettes/melia gold.png",
+                "price", 25,
+                "pack size", 20,
+                "status name", "calm",
+                "status strength", 7,
+                "cause", "You're pretty relaxed after a smoke.",
+                "post sex cause", "You're pretty relaxed after sex and a smoke.",
+                "status buffs", (dm:"charm buff",2,"intellect buff",0,"fitness buff",-2),
+                "post sex buffs", (dm:"charm buff",3,"intellect buff",0,"fitness buff",-2),
+                "info passage", "cigarette info melia gold",
+                "vending", "true"),
+            "zen platinum", (dm:
+                "brand", "zen platinum",
+                "name", "Zen Platinum",
+                "count", 0,
+                "img", "ui/items/cigarettes/zen platinum.png",
+                "price", 25,
+                "pack size", 20,
+                "status name", "zen",
+                "status strength", 7,
+                "cause", "You're pretty zen after a smoke.",
+                "post sex cause", "You're pretty zen after sex and a smoke.",
+                "status buffs", (dm:"charm buff",1,"intellect buff",1,"fitness buff",-2),
+                "post sex buffs", (dm:"charm buff",2,"intellect buff",1,"fitness buff",-2),
+                "info passage", "cigarette info zen platinum",
+                "vending", "true"),
+            "mega cancer", (dm:
+                "brand", "mega cancer",
+                "name", "MEGA CANCER",
+                "count", 0,
+                "img", "ui/items/cigarettes/mega cancer.png",
+                "price", 25,
+                "pack size", 20,
+                "status name", "chilled",
+                "status strength", 8,
+                "cause", "You're mega chilled after a smoke.",
+                "post sex cause", "You're mega chilled after sex and a smoke.",
+                "status buffs", (dm:"charm buff",0,"intellect buff",2,"fitness buff",-2),
+                "post sex buffs", (dm:"charm buff",1,"intellect buff",2,"fitness buff",-2),
+                "info passage", "cigarette info mega cancer",
+                "vending", "true")
+        ))
+        (set:$cigarettes_packs to 0)
+    ]
+    (if:$cigarettes is a datamap)[
+        <!-- Backfill the 1.1.0 fields onto base records in pre-1.1.0 saves. -->
+        (if:(datanames:$cigarettes) contains "melia gold")[
+            (unless:(datanames:$cigarettes's "melia gold") contains "price")[
+                (set:$cigarettes's "melia gold" to it + (dm:
+                    "img","ui/items/cigarettes/melia gold.png","price",25,"pack size",20,
+                    "status name","calm","status strength",7,
+                    "cause","You're pretty relaxed after a smoke.",
+                    "post sex cause","You're pretty relaxed after sex and a smoke.",
+                    "status buffs",(dm:"charm buff",2,"intellect buff",0,"fitness buff",-2),
+                    "post sex buffs",(dm:"charm buff",3,"intellect buff",0,"fitness buff",-2),
+                    "info passage","cigarette info melia gold","vending","true"))
+                (if:(datanames:$cigarettes) contains "zen platinum")[
+                    (set:$cigarettes's "zen platinum" to it + (dm:
+                        "img","ui/items/cigarettes/zen platinum.png","price",25,"pack size",20,
+                        "status name","zen","status strength",7,
+                        "cause","You're pretty zen after a smoke.",
+                        "post sex cause","You're pretty zen after sex and a smoke.",
+                        "status buffs",(dm:"charm buff",1,"intellect buff",1,"fitness buff",-2),
+                        "post sex buffs",(dm:"charm buff",2,"intellect buff",1,"fitness buff",-2),
+                        "info passage","cigarette info zen platinum","vending","true"))
+                ]
+                (if:(datanames:$cigarettes) contains "mega cancer")[
+                    (set:$cigarettes's "mega cancer" to it + (dm:
+                        "img","ui/items/cigarettes/mega cancer.png","price",25,"pack size",20,
+                        "status name","chilled","status strength",8,
+                        "cause","You're mega chilled after a smoke.",
+                        "post sex cause","You're mega chilled after sex and a smoke.",
+                        "status buffs",(dm:"charm buff",0,"intellect buff",2,"fitness buff",-2),
+                        "post sex buffs",(dm:"charm buff",1,"intellect buff",2,"fitness buff",-2),
+                        "info passage","cigarette info mega cancer","vending","true"))
+                ]
+            ]
+        ]
+    ]
+    (unless:$stats contains "cigarettes smoked")[(set:$stats to it + (dm:"cigarettes smoked",0))]
+    (unless:$stats contains "joints smoked")[(set:$stats to it + (dm:"joints smoked",0))]
+    <!-- Stage 0's limit. Several passages compare against $cig_limit before the first smoke sets it. -->
+    (if:$cig_limit is 0)[(set:$cig_limit to 1)]
+    (if:$smoked_today is not defined)[(set:$smoked_today to 0)]
+    <!-- QUITTING (1.2.0): the offset walks the ladder down without touching the
+         lifetime stat; the streak counts clean days; the peak feeds relapse depth. -->
+    (if:$bh_nicotine_offset is 0)[(set:$bh_nicotine_offset to 0)]
+    (if:$bh_cig_clean_days is 0)[(set:$bh_cig_clean_days to 0)]
+    (if:$bh_cig_peak_eff is 0)[(set:$bh_cig_peak_eff to 0)]
+    <!-- VENDING + SMOKE VENUES (1.3.0): both are per-key ensures, so they also migrate
+         a save made before this version. -->
+    (display:"bad habits vending init")
+    (display:"bad habits smoke venues init")
+}
+
+:: bad habits options [mod_options]
+{
+    <!--
+      Deliberately NO init for these three anywhere in the mod. (_setting_button:) restores
+      the player's choice from localStorage, but only while the variable is still 0, so any
+      init that hard-sets a default silently defeats the restore. Every reader below treats
+      an unset value as the Normal case.
+    -->
+    (css:"color: #d5f9ce; font-weight: bold; padding: 2px;")[BAD HABITS] Settings:(nl:1)
+    (_setting_button:
+        "$bh_addiction_speed",(a:
+            "Nicotine Addiction: Normal",
+            "Nicotine Addiction: Fast",
+            "Nicotine Addiction: Slow",
+            "Nicotine Addiction: Off"
+        ), "How quickly cigarettes build a habit. Off keeps the buffs and the nausea but never produces cravings or withdrawal moods."
+    )
+    (_setting_button:
+        "$bh_catcall_freq",(a:
+            "Smoking Catcalls: Normal",
+            "Smoking Catcalls: Rare",
+            "Smoking Catcalls: Off"
+        ), "How often a man approaches you while you're smoking outside. Normal is roughly one smoke in four."
+    )
+    (_setting_button:
+        "$bh_dealer",(a:
+            "Weed Dealer: Enabled",
+            "Weed Dealer: Disabled"
+        ), "Whether Callum appears at the Broken Drum. Disabled hides him and his house; weed you already own still works."
+    )
+    (_setting_button:
+        "$bh_coke",(a:
+            "Cocaine: Enabled",
+            "Cocaine: Disabled"
+        ), "Whether cocaine exists at all. Disabled removes it from dealers, hides the option to use it, and stops the habit developing. Cigarettes and weed are unaffected."
+    )
+    (_setting_button:
+        "$bh_shrooms",(a:
+            "Mushrooms: Enabled",
+            "Mushrooms: Disabled"
+        ), "Whether magic mushrooms exist at all. Disabled removes them from dealers and hides the option to take them. Nothing else is affected."
+    )
+    (_setting_button:
+        "$bh_ecstasy",(a:
+            "Ecstasy: Enabled",
+            "Ecstasy: Disabled"
+        ), "Whether ecstasy exists at all. Disabled removes it from dealers and hides the option to take it. It has no addiction arc by design: tolerance and a two-day comedown are the cost instead."
+    )
+    (_setting_button:
+        "$bh_cash",(a:
+            "Club Dealer: Enabled",
+            "Club Dealer: Disabled"
+        ), "Whether Cash works the Electric Pickle. He is the only source of cocaine, and the only dealer who will take payment in kind when you cannot afford what you want. Disabled hides him, his place and that whole route."
+    )
+    (_setting_button:
+        "$bh_trip_visuals",(a:
+            "Trip Visuals: Full",
+            "Trip Visuals: Capped at Peaking",
+            "Trip Visuals: Off"
+        ), "How far the screen distorts while tripping. Full goes all the way to the deep tier. Capped at Peaking holds it one step below, which is a lot calmer. Off leaves every image alone; your character's eyes still change. Your operating system's reduced-motion setting is honoured either way."
+    )
+}
+
+:: npc smoker assign [initialize init_new]
+{
+    (unless:$smoker_assigned is "true")[
+        (set:$npc_smokers to (a:))
+        (for: each _npc, ...(dm-names:$npcs))[
+        (if:(twist:1,6) is 1)[
+            (set:$npc_smokers to it + (a:$npcs's _npc's "id"))
+        ]
+        ](set:$npc_smokers to it - (a:"alexa","mariselle","hailey"))
+        (set:$smoker_assigned to "true")
+    ]
+}
+
+:: smoke tracks
+{
+    (newtrack:'smoke female','aud/se/smoke/smoke female.mp3')
+    (newtrack:'smoke male','aud/se/smoke/smoke male.mp3')
+}
+
+:: inventory separate buttons [around]
+{
+    <!--
+      Additive only. The base passage owns the Pills button, the Cards button, the Items
+      condition and the hotkey rescan; all this wrapper does is make sure the Items button
+      is reachable when the only thing in the bag is cigarettes or joints. Do NOT fork the
+      base body here again: the 0.23 copy this replaced was silently dropping the hotkeys
+      row and the X-Tend Anti-Pill entry for anyone carrying a pack.
+    -->
+    (display:_around)
+    (display:"cigarette pack check")(display:"joint items check")
+    (if:$cigarettes_packs > 0 or $total_rolled_joints > 0)[
+        (unless:$protection's "have" > 0 or length of ((a:"chronograph watch","unisex watch","ladies watch","gmt watch","dive watch") - $items) < 5 or length of $bubba_zipple > 0 or length of $handbag_inventory > 0 or $items contains "X-Tend Anti-Pill")[
+            (link:"Items")[(display:"click")(display:"item inventory")]
+            (display:"hotkeys")
+        ]
+    ]
+}
+
+:: cigarette pack check
+{
+    <!--
+      A pack is 20. This was three eleven-branch (else-if:) ladders that stopped at 200,
+      so past 200 of a brand no branch matched and the pack count silently kept its old
+      value. Same numbers, no ceiling.
+    -->
+    <!-- Registry loop (1.1.0): every brand counts, at its own pack size. The three
+         per-brand globals stay set for the base brands in case anything external reads
+         them; nothing in this mod does any more. -->
+    (set:$cigarettes_packs to 0)
+    (for: each _bh_brand, ...(datanames:$cigarettes))[
+        (set:_bh_ps to (safeget:$cigarettes's _bh_brand,"pack size","num",20))
+        (if:_bh_ps < 1)[(set:_bh_ps to 20)]
+        (set:$cigarettes_packs to it + (ceil:(safeget:$cigarettes's _bh_brand,"count","num",0) / _bh_ps))
+    ]
+    (set:$cigarettes_packs_melia to 0)(set:$cigarettes_packs_zen to 0)(set:$cigarettes_packs_mega to 0)
+    (if:(datanames:$cigarettes) contains "melia gold")[(set:$cigarettes_packs_melia to (ceil:(safeget:$cigarettes's "melia gold","count","num",0) / 20))]
+    (if:(datanames:$cigarettes) contains "zen platinum")[(set:$cigarettes_packs_zen to (ceil:(safeget:$cigarettes's "zen platinum","count","num",0) / 20))]
+    (if:(datanames:$cigarettes) contains "mega cancer")[(set:$cigarettes_packs_mega to (ceil:(safeget:$cigarettes's "mega cancer","count","num",0) / 20))]
+}
+
+<!--
+  The two 1.3.0 registries are built from their OWN lifecycle passage, not only from
+  inside "bad habits cigarettes init", for two reasons found in testing:
+
+  1. ORDER. Tagged passages dispatch ALPHABETICALLY, and another mod's ensure runs in
+     the same [initialize init_new] pass as ours. An addon named "bhx ..." used to run
+     BEFORE "cigarettes add", find no $bh_vending_machines, and skip its own machine;
+     by the time it registered on a later [mod_status], register_places had already
+     fired and the machine was not placed until the next load. "bad habits registries
+     init" sorts ahead of almost anything a mod will be called, so the registries are
+     there when other mods look for them.
+  2. AUTO-RESUME. [init_new] does not fire on a page refresh. [mod_status] does, so the
+     registries exist by the player's first screen change even on a resumed save.
+
+  Both ensures are per-key and idempotent, so running them on every sidebar refresh
+  costs two (datanames:) checks.
+-->
+:: bad habits registries init [initialize init_new mod_status]
+{
+    (display:"bad habits vending init")
+    (display:"bad habits smoke venues init")
+}
+
+:: bad habits vending init
+{
+    <!--
+      EXTENSION API (1.3.0): $bh_vending_machines is an open registry of cigarette
+      vending machines, keyed by machine id. It replaces the two hardcoded machine
+      passages, so a mod can put a machine in its own venue by writing one record.
+      Record shape:
+        id (= key), parent - the hub registry parent the machine is placed in. Base
+                             hubs are "mall", "bar", "club", "gym", "beach" and
+                             "work_break"; a location mod supplies its own through its
+                             $location_params "registry parent" key and you can name
+                             that instead. A record with no parent is never placed.
+        label            - hub link text (default "Cigarette Vending Machine"),
+        tooltip          - hub tooltip,
+        img              - (pic:) path for the machine art,
+        desc             - the line of prose on the machine screen,
+        ambience         - ambience track while the player is at the machine,
+        back             - return passage; defaults to the venue's own
+                           $location_params "home", so it can usually be omitted,
+        brands           - optional array of $cigarettes keys this machine stocks.
+                           Absent or empty means every brand with vending "true",
+        sort             - hub placement (default 60),
+        visible passage  - optional gate, passed through to the base place record.
+
+      Per-key ensure, so a machine added in a later version reaches existing saves on
+      the next init without disturbing records a player or another mod already has.
+    -->
+    (if:$bh_vending_machines is not a datamap)[(set:$bh_vending_machines to (dm:))]
+    <!-- The mall tooltip said "Three brands" from 1.0.0, which stopped being true the
+         moment the registry let anyone add a fourth. Kept flavourful, made
+         count-neutral. NOTE: no comments inside the (dm:) below, an HTML comment in a
+         macro argument list silently swallows every key after it. -->
+    (unless:(datanames:$bh_vending_machines) contains "mall")[
+        (set:$bh_vending_machines's "mall" to (dm:
+            "id","mall",
+            "parent","mall",
+            "label","Cigarette Vending Machine",
+            "tooltip","An old machine in a quiet corner of the mall, stocked and humming.",
+            "img","places/mall/cigarette machine.jpg",
+            "desc","You find an old vending machine stocked with cigarettes.",
+            "ambience","vending machine ambience",
+            "back","Go shopping",
+            "sort",60))
+    ]
+    (unless:(datanames:$bh_vending_machines) contains "bar")[
+        (set:$bh_vending_machines's "bar" to (dm:
+            "id","bar",
+            "parent","bar",
+            "label","Cigarette Vending Machine",
+            "tooltip","It has been in the corner of the Broken Drum longer than the landlord has.",
+            "img","places/bar/cigarette machine.jpg",
+            "desc","You find an old vending machine stocked with cigarettes.",
+            "sort",60))
+    ]
+}
+
+:: bad habits cigarette machine
+{
+    <!--
+      Entry point for every registered machine. Base's "registered place visit" sets
+      $registry_place and then (cs:)es here, so the machine id is read off that record
+      FIRST, before anything else can touch a shared base variable.
+    -->
+    (set:$bh_machine_select to "")
+    (if:$registry_place is a datamap)[
+        (set:$bh_machine_select to (safeget:$registry_place,"bh machine","string",""))
+    ]
+    (display:"bad habits cigarette machine screen")
+}
+
+:: bad habits cigarette machine screen
+{
+    (display:"bad habits vending init")
+    (if:$bh_machine_select is not a string)[(set:$bh_machine_select to "")]
+    (set:_bh_m to (dm:))
+    (if:$bh_vending_machines is a datamap)[
+        (if:(datanames:$bh_vending_machines) contains $bh_machine_select)[
+            (set:_bh_m to $bh_vending_machines's $bh_machine_select)
+        ]
+    ]
+    (set:_bh_mimg to (safeget:_bh_m,"img","string","places/bar/cigarette machine.jpg"))
+    (unless:_bh_mimg is "")[(pic:_bh_mimg,"center","greyborder")]
+    (print:(safeget:_bh_m,"desc","string","You find an old vending machine stocked with cigarettes."))
+    (set:_bh_mamb to (safeget:_bh_m,"ambience","string",""))
+    (unless:_bh_mamb is "")[($play:"ambience",_bh_mamb)]
+    <!--
+      The return target: the record's own "back" first, then the venue's home, which is
+      what base's own store screens fall back to. That is what lets a modded machine
+      work at a venue this mod has never heard of.
+    -->
+    (set:$back to (safeget:_bh_m,"back","string",""))
+    (if:$back is "")[
+        (if:$location_params is a datamap)[(set:$back to (safeget:$location_params,"home","string",""))]
+    ]
+    (if:$back is "")[(set:$back to "night screen")]
+    <div class='options'>[]<cigarette_options|(display:"purchase cigarettes from machine")</div>(display:"location and time")
+}
+
+:: bad habits machine back
+{
+    <!--
+      Plain (cs:), never $next/(display:"next"). The full-rebuild path renders an empty
+      page when the venue's home is a daytime-activity passage, which is what blanked
+      the beach in 1.2.1, and a modded machine can now sit at exactly such a venue.
+    -->
+    (set:_bh_bk to "night screen")
+    (if:$back is a string)[(unless:$back is "")[(set:_bh_bk to $back)]]
+    (cs:_bh_bk)
+}
+
+<!--
+  Kept as thin shims: these two passage names shipped from 1.0.0 and another mod may
+  link to them. They select the base machine and hand over to the shared screen.
+-->
+:: mall cigarette machine
+{
+    (set:$bh_machine_select to "mall")
+    (display:"bad habits cigarette machine screen")
+}
+
+:: bar cigarette machine
+{
+    (set:$bh_machine_select to "bar")
+    (display:"bad habits cigarette machine screen")
+}
+
+:: purchase cigarettes from machine
+{
+    (display:"bad habits cigarettes init")
+    (unless:$today_events contains "cigarette stock")[(display:"generate cigarette availability")(set:$today_events to it + (a:"cigarette stock"))]
+    (replace:?cigarette_options)[<mark>Pack prices are on the buttons.[]<vending_machine_display|</mark>(nl:1)
+
+    <!--
+      1.3.0: which machine the player is standing at decides what is on the shelves.
+      An empty or absent "brands" list means everything with vending "true", which is
+      every machine the mod itself ships. safeget only coerces numbers, so the array
+      is type-guarded here rather than trusted.
+    -->
+    (display:"bad habits vending init")
+    (if:$bh_machine_select is not a string)[(set:$bh_machine_select to "")]
+    (set:_bh_only to (a:))
+    (if:$bh_vending_machines is a datamap)[
+        (if:(datanames:$bh_vending_machines) contains $bh_machine_select)[
+            (set:_bh_only to (safeget:$bh_vending_machines's $bh_machine_select,"brands","array",(a:)))
+        ]
+    ]
+    (if:_bh_only is not an array)[(set:_bh_only to (a:))]
+
+    <!--
+      Registry loop (1.1.0): every brand with vending "true" gets a slot, at its own
+      price. Link hooks read the loop binding, never a (set:) temp.
+    -->
+    (set:_bh_any to false)
+    (set:_bh_listed to 0)
+    (for: each _bh_brand, ...(datanames:$cigarettes))[
+        (set:_bh_rec to $cigarettes's _bh_brand)
+        (set:_bh_stocked to true)
+        (if:_bh_only's length > 0)[
+            (unless:_bh_only contains _bh_brand)[(set:_bh_stocked to false)]
+        ]
+        (if:(safeget:_bh_rec,"vending","string","true") is "true" and _bh_stocked)[
+            (set:_bh_listed to it + 1)
+            (set:_bh_price to (safeget:_bh_rec,"price","num",25))
+            (set:_bh_label to (uppercase:(safeget:_bh_rec,"name","string","?")) + " ($" + (text:_bh_price) + ")")
+            (if:(money:) >= _bh_price)[
+                (set:_bh_any to true)
+                ($show_tooltip:[{
+                    (link-rerun:_bh_label)[{
+                    (if:$cigarettes_availability contains _bh_brand)[
+                        (set:$cigarette_select to _bh_brand)
+                        (display:"purchase cigarettes")
+                    ]
+                    (else:)[(replace:?vending_machine_display)[(nl:1)*"(print:(uppercase:(safeget:$cigarettes's _bh_brand,"name","string","THAT BRAND")))"* is temporarily out of stock. We apologize for the inconvenience.]]
+                    }]
+                }],[(display:"bad habits cigarette info")])
+            ]
+        ]
+    ]
+    <!-- Two exclusive guards rather than (if:)/(else:): an (else:) sitting after a hook
+         that closes with markup is the orphan trap this codebase has been bitten by. -->
+    (if:_bh_listed is 0)[<mark>This machine is empty.</mark>]
+    (if:_bh_listed > 0)[(unless:_bh_any)[<mark>Not enough money to buy cigarettes.</mark>]]
+
+    (link:"Back")[(display:"bad habits machine back")]]
+}
+
+:: generate cigarette availability
+{
+    <!--
+      Rolled once a day, per machine visit day, by "purchase cigarettes from machine".
+      This used to return all three brands unconditionally, so the out-of-stock prose the
+      author wrote for each brand was unreachable.
+
+      One in six per brand, and the loop retries rather than ever returning an empty list,
+      so the machine always sells something and the player is never dead-ended. #balance
+    -->
+    <!-- Registry loop (1.1.0): every vending brand rolls its own 1-in-6 stock-out. -->
+    (set:$cigarettes_availability to (a:))
+    (set:_bh_all to (a:))
+    (for: each _bh_brand, ...(datanames:$cigarettes))[
+        (if:(safeget:$cigarettes's _bh_brand,"vending","string","true") is "true")[
+            (set:_bh_all to it + (a:_bh_brand))
+            (unless:(twist:1,6) is 1)[
+                (set:$cigarettes_availability to it + (a:_bh_brand))
+            ]
+        ]
+    ]
+    (if:$cigarettes_availability's length is 0)[
+        (set:$cigarettes_availability to _bh_all)
+    ]
+}
+
+:: bad habits cigarette info
+{
+    <!--
+      1.1.0 extension API. _bh_rec MUST be set by the caller before displaying this
+      (an unset temp read is an error in this engine, so there is no fallback here).
+      Dispatches to the record's "info passage" when set, else renders a generic panel.
+    -->
+    (unless:_bh_rec is a datamap)[(set:_bh_rec to (dm:))]
+    (set:_bh_ip to (safeget:_bh_rec,"info passage","string",""))
+    (if:_bh_ip is not "")[(display:_bh_ip)]
+    (else:)[
+        <div class='options'>
+        (set:_bh_img to (safeget:_bh_rec,"img","string",""))
+        (unless:_bh_img is "")[(pic:_bh_img,(dm:"class","noborder","width","128px","aspect-ratio","9/16"))(nl:1)]
+        <span class='shadow'>(css:"font-size:1.2em")[(print:(safeget:_bh_rec,"name","string","?"))]
+        (nl:1)
+        (set:_bh_desc to (safeget:_bh_rec,"desc","string",""))
+        (unless:_bh_desc is "")[(print:_bh_desc)(nl:1)]
+        (print:(safeget:_bh_rec,"count","num",0)) left.
+        </div>
+    ]
+}
+
+:: cigarette info melia gold
+{
+    <div class='options'>
+        (pic:"ui/items/cigarettes/melia gold.png",(dm:"class","noborder","width","128px","aspect-ratio","9/16"))
+        (nl:1)
+        <span class='shadow'>(css:"font-size:1.2em")[Melia Gold™]
+        (nl:1)
+        Melia Gold: a great start to every day! (nl:1)*COMPULSORY WARNING: TERRIBLE START TO EVERY DAY.*
+        (nl:1)
+        Elevates charm by 2, but lowers fitness by 2.
+    </div>
+}
+
+:: cigarette info zen platinum
+{
+    <div class='options'>
+        (pic:"ui/items/cigarettes/zen platinum.png",(dm:"class","noborder","width","128px","aspect-ratio","9/16"))
+        (nl:1)
+        <span class='shadow'>(css:"font-size:1.2em")[Zen Platinum™]
+        (nl:1)
+        When you need a moment. (nl:1)Have a *ZEN* moment.
+        (nl:1)
+        Elevates charm and intellect by 1, but lowers fitness by 2.
+    </div>
+}
+
+:: cigarette info mega cancer
+{
+    <div class='options'>
+        (pic:"ui/items/cigarettes/mega cancer.png",(dm:"class","noborder","width","128px","aspect-ratio","9/16"))
+        (nl:1)
+        <span class='shadow'>(css:"font-size:1.2em")[MEGA CANCER™]
+        (nl:1)
+        CLEAN LUNGS ARE FOR PUSSIES! (nl:1)FEEL THE BURN, WITH ''MEGA CANCER!''
+        (nl:1)
+        Elevates intellect by 2, but lowers fitness by 2.
+    </div>
+}
+
+:: purchase cigarettes
+{
+    (replace:?cigarette_options)[(set:$se to "kaching")(newtrack:"vending machine cigarette purchase","aud/se/vending machine cigarette purchase.mp3")(set:$se to "vending machine cigarette purchase")(display:"play sound")(replace:?cigarette_options)[<mark>(set:$cigarettes's $cigarette_select's "count" to it + (safeget:$cigarettes's $cigarette_select,"pack size","num",20))(display:"refresh item inventory")(display:"cigarette pack check")Pack placed in your inventory.</mark>(nl:1)(link:"Buy more")[(display:"purchase cigarettes from machine")](link:"Back")[(display:"bad habits machine back")]]]($pay_money:(safeget:$cigarettes's $cigarette_select,"price","num",25))
+}
+
+:: cigarette inventory
+{
+    (display:"bad habits cigarettes init")
+    (replace:?item_inventory)[
+    <!-- Registry loop (1.1.0); link hooks read the loop binding, labels are strings. -->
+    (for: each _bh_brand, ...(datanames:$cigarettes))[
+        (set:_bh_rec to $cigarettes's _bh_brand)
+        (set:_bh_n to (safeget:_bh_rec,"count","num",0))
+        (if:_bh_n > 0)[
+            (set:_bh_label to (safeget:_bh_rec,"name","string","?") + " (x" + (text:_bh_n) + ")")
+            ($show_tooltip:[(link:_bh_label)[(set:$cigarette_select to _bh_brand)(display:"location and time and inventory smoke")]],[(display:"bad habits cigarette info")])
+        ]
+    ]
+    ]
+}
+
+:: add cigs to inventory [inventory_items]
+{
+    <!--
+      Was gated on $cigarette_select's OWN brand having stock, which hid the button
+      whenever the last-selected brand ran out while another still had cigarettes (1.1.0).
+    -->
+    (set:_bh_total to 0)
+    (if:$cigarettes is a datamap)[
+        (for: each _bh_brand, ...(datanames:$cigarettes))[
+            (set:_bh_total to it + (safeget:$cigarettes's _bh_brand,"count","num",0))
+        ]
+    ]
+    (if:_bh_total > 0)[(link:"Cigarettes")[(display:"cigarette inventory")]]
+}
+
+:: bad habits location refresh
+{
+    <!-- Temp is namespaced: a displayed passage shares the caller's temp scope. -->
+    (set:_bh_refresh to (safeget:$location_params,"location refresh","string","location and time and inventory no wardrobe or saving"))
+    <!--
+      NEVER refresh from the day planner. $location_params is stale there (yesterday's
+      location), so picking a drug from the planner's inventory re-rendered that old
+      location over the planner and Start Day vanished. Found in Athena's playtest, and
+      the inherited cigarette pick had carried the same bug all along.
+    -->
+    (unless:(passage:)'s name is "day planner")[(display:_bh_refresh)]
+}
+
+:: location and time and inventory smoke
+{
+    (display:"bad habits location refresh")
+    (replace:?right_pre_options)[<mark>You've chosen (text:$cigarettes's $cigarette_select's "name") to smoke next.</mark>(live:2s)[(display:"bad habits location refresh")(stop:)]]
+}
+
+:: generic smoker image choice
+{
+    (if:$character's "race" is "asian")[(set:$race to "a")]
+    (if:$character's "race" is "black")[(set:$race to "b")]
+    (if:$character's "race" is "latin")[(set:$race to "l")]
+    (if:$character's "race" is "white")[(set:$race to "w")]
+    (if:(is_fem:))[
+        (set:$smoke_pics to "female " + $race + "")
+    ](else:)[
+        (set:$smoke_pics to "male " + $race + "")
+    ]
+}
+
+:: character smoking picture check
+{
+    (if:(is_fem:))[
+        (set:$character_smoking_pool to (a:"scarlit", "liya", "lana", "kayley", "jia", "alina", "jade", "mia", "lauren", "rae", "kendra", "littleblonde", "riley", "skylarvox"))
+        (for: each _id, ...$character_smoking_pool)[
+            (if:$character's "id" is _id)[
+                (set:$character_used to _id)
+            ]
+        ](if:$character_smoking_pool does not contain $character's "id")[
+            (display:"generic smoker image choice")
+            (set:$character_used to "female generic " + $race + "")
+        ]
+    ](else:)[
+        (display:"generic smoker image choice")
+        (set:$character_used to "male generic " + $race + "")
+    ]
+}
+
+:: smoke something
+{
+    (if:$status's status is "cum breath")[(display:"reset status")](set:$time_events to it - (a:"dance"))(if:$weed_gain > 0)[(set:$time_events to it + (a:"smoke weed"))](else:)[(set:$time_events to it + (a:"smoke"))]
+}
+
+:: smoke cigarette
+{
+    (display:"smoke something")(set:$stats's "cigarettes smoked" to it + 1)(set:$smoked_today to it + 1)
+    <!--
+      QUITTING (1.2.0): any cigarette resets the clean streak. After a FULL quit it is
+      a relapse: the marker comes off and the ladder restarts at half the old peak,
+      using the stashed counter. The body remembers.
+    -->
+    (set:$bh_cig_clean_days to 0)
+    (if:$global_events is an array)[
+        (if:$global_events contains "stopped smoking")[
+            (set:$global_events to it - (a:"stopped smoking"))
+            (set:$bh_nicotine_offset to (max:0, (round:($stats's "cigarettes smoked") - ($bh_cig_peak_eff / 2))))
+            (unless:$global_events contains "bh relapse")[(set:$global_events to it + (a:"bh relapse"))]
+        ]
+    ]
+    <!--
+      Post-smoke status built from the brand record (1.1.0 extension API), replacing two
+      three-brand (if:) ladders. The record carries the status name/strength/cause and
+      one buff spread per context (normal vs after sex); any registered brand gets the
+      same treatment. Missing fields degrade to the old melia-ish defaults.
+    -->
+    (display:"bad habits cigarettes init")
+    (set:_bh_rec to (dm:))
+    (if:(datanames:$cigarettes) contains $cigarette_select)[(set:_bh_rec to $cigarettes's $cigarette_select)]
+    (if:$post_sex_smoke is "true")[
+        (set:_bh_cause to (safeget:_bh_rec,"post sex cause","string","You're pretty relaxed after sex and a smoke."))
+        (set:_bh_buffs to (safeget:_bh_rec,"post sex buffs","datamap",(dm:)))
+    ](else:)[
+        (set:_bh_cause to (safeget:_bh_rec,"cause","string","You're pretty relaxed after a smoke."))
+        (set:_bh_buffs to (safeget:_bh_rec,"status buffs","datamap",(dm:)))
+    ]
+    (unless:_bh_buffs is a datamap)[(set:_bh_buffs to (dm:))]
+    (set:$new_status to (dm:
+        "status",(safeget:_bh_rec,"status name","string","calm"),
+        "emoji","🚬",
+        "strength",(safeget:_bh_rec,"status strength","num",7),
+        "length",1,
+        "cause",_bh_cause,
+        "charm buff",(safeget:_bh_buffs,"charm buff","num",0),
+        "intellect buff",(safeget:_bh_buffs,"intellect buff","num",0),
+        "fitness buff",(safeget:_bh_buffs,"fitness buff","num",-2)
+    ))(display:"new status")(display:"refresh stats")
+    (display:"check nicotine addiction")
+    (display:"check smoker mood")
+}
+
+:: bad habits smoke venues init
+{
+    <!--
+      EXTENSION API (1.3.0): $bh_smoke_venues describes where a smoke happens, keyed by
+      $current_location. It exists so smoking works at a venue this mod has never heard
+      of: the art and ambience below used to be a hardcoded chain, and an unlisted
+      location rendered a "Have a cig" link that did nothing when clicked. Record shape:
+        scene     - which generic smoking still to show: "beach", "day", "mall" or
+                    "night". Defaults to "night" at time 4 and "day" otherwise,
+        ambience  - ambience track. Rain overrides it everywhere,
+        back      - return passage for the smoke, for venues whose $location_params
+                    carries no "home" key. Usually omit it.
+
+      A mod does not have to register anything to let the player smoke at its venue.
+      Displaying "smoke options" from the venue's own options hook is enough; a record
+      only buys the right still and the right ambience.
+    -->
+    (if:$bh_smoke_venues is not a datamap)[(set:$bh_smoke_venues to (dm:))]
+    (unless:(datanames:$bh_smoke_venues) contains "Paradise Mall")[
+        (set:$bh_smoke_venues's "Paradise Mall" to (dm:"scene","mall","ambience","outdoors morning ambience","back","Go shopping"))
+    ]
+    (unless:(datanames:$bh_smoke_venues) contains "Witness the Fitness")[
+        (set:$bh_smoke_venues's "Witness the Fitness" to (dm:"scene","mall","ambience","outdoors morning ambience"))
+    ]
+    (unless:(datanames:$bh_smoke_venues) contains "Break Room")[
+        (set:$bh_smoke_venues's "Break Room" to (dm:"scene","day","ambience","outdoors morning ambience"))
+    ]
+    (unless:(datanames:$bh_smoke_venues) contains "The Electric Pickle")[
+        (set:$bh_smoke_venues's "The Electric Pickle" to (dm:"scene","night","ambience","outdoors city night ambience"))
+    ]
+    (unless:(datanames:$bh_smoke_venues) contains "The Broken Drum")[
+        (set:$bh_smoke_venues's "The Broken Drum" to (dm:"scene","night","ambience","outdoors city night ambience"))
+    ]
+    (unless:(datanames:$bh_smoke_venues) contains "Your Bedroom")[
+        (set:$bh_smoke_venues's "Your Bedroom" to (dm:"scene","night","ambience","outdoors city night ambience"))
+    ]
+    (unless:(datanames:$bh_smoke_venues) contains "Solaro Bay")[
+        (set:$bh_smoke_venues's "Solaro Bay" to (dm:"scene","beach","ambience","beach ambience"))
+    ]
+    <!-- The beach was "The Beach" before 0.25; kept so an old save still gets its art. -->
+    (unless:(datanames:$bh_smoke_venues) contains "The Beach")[
+        (set:$bh_smoke_venues's "The Beach" to (dm:"scene","beach","ambience","beach ambience"))
+    ]
+}
+
+:: bad habits smoke venue record
+{
+    <!-- Resolves the current venue into _bh_venue for the callers below. -->
+    (display:"bad habits smoke venues init")
+    (set:_bh_venue to (dm:))
+    (if:$bh_smoke_venues is a datamap)[
+        (if:(datanames:$bh_smoke_venues) contains $current_location)[
+            (set:_bh_venue to $bh_smoke_venues's $current_location)
+        ]
+    ]
+}
+
+:: bad habits smoke return target
+{
+    <!--
+      Called at every LOCATION smoke entry click, cigarettes and weed alike (1.1.2).
+      $bh_smoke_back is a persistent global that the night-screen contributions set to
+      "night screen" and nothing ever cleared, so a later smoke at a venue whose
+      $location_params has no "home" (the mall is the one base hub like that) sent
+      Finish Up to the night screen in DAYTIME: a near-empty screen whose one tempting
+      option is another smoke. That was both wild reports at once: "no way to advance
+      after smoking in the mall" and "every time I go for a smoke I smoke until I'm
+      nauseous". Clear the sticky target; give the mall its real hub; everywhere else
+      the exit's own home/previous resolution does the right thing.
+    -->
+    (set:$bh_smoke_back to "")
+    <!-- 1.3.0: the mall's "Go shopping" is a venue record now, not a hardcoded name,
+         so a modded venue with no "home" key can give itself the same treatment. -->
+    (display:"bad habits smoke venue record")
+    (set:$bh_smoke_back to (safeget:_bh_venue,"back","string",""))
+    <!--
+      NIGHT SMOKES COME THROUGH HERE TOO: the [night_options] contributions set the
+      night return at RENDER and then display the shared entry, so this click-time
+      clear was wiping it and reviving the 1.0.1 night softlock (caught in the 1.1.2
+      verification pass, not shipped). Time block 4 is the night screen; restore its
+      return here, where the click actually happens.
+    -->
+    (if:$time is 4)[(set:$bh_smoke_back to "night screen")]
+}
+
+:: smoke options
+{
+    [(link:(twirl:"Have a smoke","Go for a smoke","Have a smoke break","Go light up","Go smoke","Smoke","Have a cig","Go for a cig"))[
+        (if:(count: $time_events, "smoke") > $cig_limit)[(replace:?smoke_options)[You're too nauseous to smoke. (live:3s)[(replace:?smoke_options)[](stop:)]]](else:)[
+        (display:"bad habits smoke return target")
+        <!--
+          1.3.0: no venue whitelist. This used to be a chain of $current_location tests
+          that all did the same thing, so the ONLY effect of an unlisted location was a
+          link that did nothing when clicked (the beach, wild report 1.1.3, and every
+          modded venue after it). The link is only ever rendered by a venue that opted
+          in through its own options hook, which is the real gate.
+
+          1.3.2: the tag fires FIRST, and this passage only navigates itself if nothing
+          in the tag already did. Before 1.3.0 the documented way to add a smoking
+          location was a [smoke_options] passage that (cs:)ed "go for a smoke" itself;
+          The Wharf ships six of them. 1.3.0 navigated unconditionally and THEN fired
+          the tag, so at those venues the smoke rendered twice per click: two
+          cigarettes gone, two smoke events, nausea twice as fast (wild report via the
+          Wharf's author). "go for a smoke" raises $bh_smoke_handled when it renders;
+          (cs:) is synchronous, verified in-engine 2026-09-17, so the flag is readable
+          right after the tag. A contribution that redirects the smoke SOMEWHERE ELSE
+          sets $bh_smoke_handled to true itself to keep the default off.
+        -->
+        (set:$bh_smoke_handled to false)
+        ($passage_tags:"smoke_options")
+        (unless:$bh_smoke_handled is true)[($cs:"go for a smoke")]
+        ]
+    ]]<smoke_options|
+}
+
+<!--
+  The vending machines are registered PLACES, not hand-rolled links in the hub option
+  menus. That gets them standard hub placement and, at the mall, correct handling by
+  Paradise Mall Expanded's wings instead of a bare link in the legacy menu.
+
+  They register as "kind","passage" rather than as full storefronts. A register_storefronts
+  migration was considered and rejected: the generic store screen sells N units of an item,
+  where this machine sells a pack of 20 per unit, and the bespoke screen carries the per-day
+  stock roll, the "temporarily out of stock" flavour and the per-brand art tooltips. Moving
+  to the generic UI would trade all of that for a quantity dropdown. The placement is the
+  part worth having; the purchase screen is not.
+
+  1.3.0: one loop over $bh_vending_machines instead of a passage per machine, so a mod
+  gets its own machine placed by registering a record. The ensure is displayed HERE
+  rather than trusted to have run already: register tags dispatch alphabetically, so a
+  registration passage can otherwise fire before the data it reads exists.
+-->
+
+:: cigarette machines register [register_places]
+{
+    (display:"bad habits vending init")
+    (if:$bh_vending_machines is a datamap)[
+        (for: each _bh_mid, ...(datanames:$bh_vending_machines))[
+            (set:_bh_mrec to $bh_vending_machines's _bh_mid)
+            (set:_bh_mparent to (safeget:_bh_mrec,"parent","string",""))
+            (unless:_bh_mparent is "")[
+                <!-- "bh machine" rides along on the place record; base ignores keys it
+                     does not know, and the machine screen reads its id back off it. -->
+                (set:_bh_place to (dm:
+                    "id","bad_habits:cigarette_machine_" + _bh_mid,
+                    "parent",_bh_mparent,
+                    "label",(safeget:_bh_mrec,"label","string","Cigarette Vending Machine"),
+                    "tooltip",(safeget:_bh_mrec,"tooltip","string",""),
+                    "kind","passage",
+                    "passage","bad habits cigarette machine",
+                    "bh machine",_bh_mid,
+                    "sort",(safeget:_bh_mrec,"sort","num",60)))
+                (set:_bh_mvis to (safeget:_bh_mrec,"visible passage","string",""))
+                (unless:_bh_mvis is "")[(set:_bh_place to it + (dm:"visible passage",_bh_mvis))]
+                (set:$registered_places to it + (a:_bh_place))
+            ]
+        ]
+    ]
+}
+
+:: mall go for a smoke [mall_options]
+{
+    (unless:$cigarette_select is 0)[(if:$cigarettes's $cigarette_select's "count" > 0)[(display:"smoke options")]]
+}
+
+:: work go for smoke [work_break_options]
+{
+    (unless:$cigarette_select is 0)[(if:$cigarettes's $cigarette_select's "count" > 0)[(display:"smoke options")]]
+}
+
+:: bar go for smoke [bar_options]
+{
+    (unless:$cigarette_select is 0)[(if:$cigarettes's $cigarette_select's "count" > 0)[(display:"smoke options")]]
+}
+
+:: beach go for smoke [beach_options]
+{
+    (unless:$cigarette_select is 0)[(if:$cigarettes's $cigarette_select's "count" > 0)[(display:"smoke options")]]
+}
+
+:: club go for smoke [club_options]
+{
+    (unless:$cigarette_select is 0)[(if:$cigarettes's $cigarette_select's "count" > 0)[(display:"smoke options")]]
+}
+
+:: gym go for smoke [gym_options]
+{
+    (unless:$cigarette_select is 0)[(if:$cigarettes's $cigarette_select's "count" > 0)[(display:"smoke options")]]
+}
+
+:: night go for smoke [night_options]
+{
+    <!--
+      $bh_smoke_back tells the shared exit where to land when there is no location to
+      return to. At the night screen $location_params is the number 0 and $previous is
+      whatever daytime left in it, so the exit's old fallback stranded the player on the
+      smoke screen with no options (playtest softlock; inherited, and shared by every
+      drug's night usage since they all leave through "go for a smoke back").
+    -->
+    (set:$bh_smoke_back to "night screen")
+    (unless:$cigarette_select is 0)[(if:$cigarettes's $cigarette_select's "count" > 0)[(display:"smoke options")]]
+}
+
+:: HEM options [around]
+{
+  <!--
+    Optional support for a third-party mod that owns "HEM options". Base does not define
+    that passage, so when the mod is absent this wrapper is skipped and nothing else is
+    affected; the resulting mod-around-target-missing finding is acknowledged in the meta.
+    Promote this to compatibleMods.optionalAroundPassages once the owning mod is identified,
+    which downgrades the warning to a note. NOTE: the "smoke" branch below never calls
+    _around, so it REPLACES that mod's option block rather than adding to it. It is a fork
+    of a body nobody here can see. Re-check it against the real mod before trusting it.
+  -->
+  (if:$time_events contains "smoke")[
+    (set:$HEM_options_location to $next)
+    (set:$HEM_actions_complete to 0)
+    (set:$HEM_actions_complete to it + (count: $time_events, "bar play cards"))
+    (set:$HEM_actions_complete to it + (count: $time_events, "bar chat girl"))
+    (set:$HEM_actions_complete to it + (count: $time_events, "drink"))
+    (set:$HEM_actions_complete to it + (count: $time_events, "smoke"))
+    (set:$HEM_actions_complete to it + (count: $time_events, "weed smoke"))
+    (set:$HEM_actions_complete to it + (count: $time_events, "catcall"))
+    (set:$HEM_actions_complete to it + (count: $time_events, "groped"))
+    (set:$HEM_actions_complete to it + (count: $time_events, "loiter"))
+    (set:$HEM_actions_complete to it + (count: $time_events, "dance"))
+    <!-- (set:$HEM_actions_complete to it + $turns) -->
+    (if:$HEM_actions - $HEM_actions_complete > 0)[
+        <div style="text-align:center;">
+        (set:_count to $HEM_actions - $HEM_actions_complete)
+        (print:"$HEM_reason (_count)")
+        </div><br>
+
+    ]
+  ](else:)[(display:_around)]
+}
+
+:: smoke count check
+{
+    (display:"check nicotine addiction")
+    (if:$nicotine_addiction is "stage 0")[(set:$cig_limit to 1)]
+    (else-if:$nicotine_addiction is "stage 1")[(set:$cig_limit to 2)]
+    (else-if:$nicotine_addiction is "stage 2")[(set:$cig_limit to 3)]
+    (else-if:$nicotine_addiction is "stage 3")[(set:$cig_limit to 4)]
+    (else-if:$nicotine_addiction is "stage 4")[(set:$cig_limit to 5)]
+    (else-if:$nicotine_addiction is "stage 5")[(set:$cig_limit to 6)]
+    <div class='options'>(display:"smoke count effects")</div>
+}
+
+:: smoke count effects
+{
+    (if:(count: $time_events, "smoke") > $cig_limit)[
+        (set:$new_status to (dm:
+                "status","nauseous",
+                "emoji","🤢",
+                "strength",10,
+                "length",1,
+                "cause","You're feeling ill because you smoked too much. Your blowjob and gag reflex skills are both worse while you're trying not to vomit.",
+                "charm buff",-1,
+                "arousal buff",-2,
+                "intellect buff",-1,
+                "fitness buff",-4,
+        ))(display:"new status")(display:"refresh stats")
+    ]
+}
+
+<!--
+  "mood status [around]" is gone deliberately. It was a verbatim 0.23 copy of the base body
+  whose ONLY addition was printing $status's "effect text" in the status tooltip, and base
+  stopped printing that key. The nausea explanation now lives in the status's "cause", which
+  base does print, so no wrapper is needed. The fork was also dropping the equipped-watch
+  icon from the sidebar for the whole time the player was nauseous.
+-->
+
+:: quicktime skill check gag reflex [around]
+{
+  <!--
+    Re-synced against base 0.25.6. The 0.23 fork read $character's "arousal" directly
+    instead of (get_arousal:), so it silently ignored every arousal buff.
+    Kept as a fork rather than a tag hook because the -50 has to land inside the
+    _modifier accumulation, before (_skill_check:) consumes it.
+  -->
+  (if:(count: $time_events, "smoke") > $cig_limit)[
+    (unless:(get_arousal:) is 0)[(_addmodifier: "Arousal", ((get_arousal:) * 2))]
+    (unless:_reluctance is 0)[
+        (_addmodifier: "Reluctance", _reluctance * -7.5)
+        (unless:$character's "alcohol status" is 0)[(_addmodifier: "Alcohol (offsets reluctance)",(max:($character's "alcohol status" * -5),_reluctance * -7.5))]
+    ]
+    (if:(is_pp:))[(_addmodifier: "People Pleaser", 25)]
+    (if:(is_bim:))[(_addmodifier: "Bimbo", 15)]
+    (_addmodifier: "Nauseous", -50)
+    (set:_text to (twirl:
+        "Rely on your gag reflex",
+        "Rely on your gag reflex training"))
+    (_skill_check: (get_gag_reflex:), _modifier, _text, _tooltip_text)
+  ](else:)[(display:_around)]
+}
+
+:: quicktime skill check blowjob [around]
+{
+  <!--
+    Re-synced against base 0.25.6. The 0.23 fork read $character's "arousal" instead of
+    (get_arousal:) and tested (pill:"Cum-Cure") instead of (is_cumcure:).
+  -->
+  (if:(count: $time_events, "smoke") > $cig_limit)[
+    (unless:(get_arousal:) is 0)[(_addmodifier: "Arousal", ((get_arousal:) * 2))]
+    (unless:_reluctance is 0)[
+        (_addmodifier: "Reluctance", _reluctance * -5)
+        (unless:$character's "alcohol status" is 0)[(_addmodifier: "Alcohol (offsets reluctance)",(min:($character's "alcohol status" * 5),_reluctance * 5))]
+    ]
+    (if:(is_pp:))[(_addmodifier: "People Pleaser", 25)]
+    (if:(is_bim:))[(_addmodifier: "Bimbo", 15)]
+    (_addmodifier: "Nauseous", -50)
+    (if:$pill_known is "true" and (is_cumcure:))[(_addmodifier: "Cum-Cure effect", 20)]
+    (set:_text to (twirl:
+        "Use your BJ skills",
+        "Use your blowjob skills instead",
+        "Use your oral skills instead"))
+    (_skill_check: (get_blowjob:), _modifier, _text, _tooltip_text)
+  ](else:)[(display:_around)]
+}
+
+:: go for a smoke
+{
+    <!-- Read by "smoke options" after its tag dispatch: a contribution that navigated
+         here already has smoked, and the default navigation must not run again. -->
+    (set:$bh_smoke_handled to true)
+    (masteraudio:"stopall", "ambience")
+    <!--
+      1.3.0: one venue-record lookup instead of seven near-identical hardcoded blocks.
+      Same still and same ambience as before at all seven base venues; anywhere else,
+      including a modded venue, it falls back to the night still after dark and the day
+      still otherwise rather than rendering no art at all.
+    -->
+    (display:"bad habits smoke venue record")
+    (set:_bh_scene to (safeget:_bh_venue,"scene","string",""))
+    (if:_bh_scene is "")[(set:_bh_scene to (cond:$time is 4,"night","day"))]
+    (set:_bh_amb to (safeget:_bh_venue,"ambience","string",""))
+    (if:_bh_amb is "")[(set:_bh_amb to (cond:$time is 4,"outdoors city night ambience","outdoors morning ambience"))]
+    (if:$is_raining)[(set:_bh_amb to "rain ambience")]
+    ($play:"ambience",_bh_amb)
+    (display:"generic smoker image choice")
+    (pic:"scenes/generic/smoking/" + $smoke_pics + " " + _bh_scene + " 1.jpg",(dm:"class","greyborder"))
+    (display:"character smoking picture check")
+    (replace:?portrait)[{(pic:"characters/smoking/" + $character_used + ".jpg",(dm:"aspect-ratio","1/1"))}]
+
+    ($passage_tags:"go_for_a_smoke")
+
+    (set:$is_smoking to "true")<div class='options'>(display:"smoke cigarette")</div>(set:$cigarettes's $cigarette_select's "count" to it - 1)(display:"smoke tracks")(if:(is_fem:))[($play:"sound","smoke female")](else:)[($play:"sound","smoke male")]
+    (display:"smoke count check")
+    (if:$status's status is "nauseous" or (count: $time_events, "smoke") > $cig_limit)[
+        You (twirl:"light up a cigarette","spark up a cigarette","light your cigarette"), (twirl:"taking a deep inhale","sucking hard","sucking deeply","inhaling hard"), before (twirl:"breathing out a cloud of smoke","exhaling a wave of smoke","puffing out a cloud of smoke","letting out a billow of smoke","exhaling a cloud of smoke") with a deep sigh. Immediately, you feel a lump in the pit of your stomach and your face feels heavy. Ugh... that was one cigarette too many... (nl:2)You stub out the barely smoked cigarette and take a moment to compose yourself.
+        (display:"cigarette pack check")(if:$cigarettes's $cigarette_select's "count" is 0)[That was your last (text:$cigarettes's $cigarette_select's "name") that you just wasted! (if:$cigarettes_packs is 0)[And the last of your last pack, too!]]
+    ](else-if:$mood's mood is "relieved" and $today_events does not contain "relieved smoke")[
+        You (twirl:"light up a cigarette","spark up a cigarette","light your cigarette"), (twirl:"taking a deep inhale","sucking hard","sucking deeply","inhaling hard"), before (twirl:"breathing out a cloud of smoke","exhaling a wave of smoke","puffing out a cloud of smoke","letting out a billow of smoke","exhaling a cloud of smoke") with a deep sigh. You needed that. It'd been too long since your last smoke. But you're not addicted... no, no, no... you just really wanted one... really, REALLY wanted one...
+        (display:"cigarette pack check")(if:$cigarettes's $cigarette_select's "count" is 0)[That was your last (text:$cigarettes's $cigarette_select's "name")! (if:$cigarettes_packs is 0)[And your last pack, too!]](set:$today_events to it + (a:"relieved smoke"))
+    ](else:)[
+        You (twirl:"light up a cigarette","spark up a cigarette","light your cigarette"), (twirl:"taking a deep inhale","sucking hard","sucking deeply","inhaling hard"), before (twirl:"breathing out a cloud of smoke.","exhaling a wave of smoke.","puffing out a cloud of smoke.","letting out a billow of smoke.","exhaling a cloud of smoke.") (twirl:"With every toke, you feel the hot smoke burning in your throat, in a somewhat pleasant way.","You feel a bit like a dragon, as you feel the heat in your throat with every breath in.","Every inhale brings a warmth as you feel the heat travel down your throat.") Then, (twirl:"you feel a wave of calmness roll over you with every exhalation.","every time you breathe out a smoky cloud, you feel a little bit more at ease.","every exhale makes you forget about all your worries... just for the moment.").
+        (if:(a:"The Beach","Solaro Bay") contains $current_location)[(twirl:"You absentmindedly watch the waves crash upon the beach as you smoke.","Your eyes scan up and down the beach, not looking at anything in particular.","You watch a seagull going about its business on the beach while you smoke.","You take a moment to admire the scenery while you enjoy your cigarette.")](if:$current_location is "The Electric Pickle")[(twirl:"You hear the thumping din of the music within, and you try to time your exhales with the beat.")]
+        (display:"cigarette pack check")(if:$cigarettes's $cigarette_select's "count" is 0)[That was your last (text:$cigarettes's $cigarette_select's "name")! (if:$cigarettes_packs is 0)[And your last pack, too!]]
+    ]
+    (nl:2)
+    [(if:(is_fem:))[
+        (unless:$current_location is "Your Bedroom")[
+            <!--
+              $bh_catcall_freq: unset reads as Normal (1 in 4). Rare is 1 in 10, Off never
+              rolls. The setting is never initialised so localStorage restore keeps working.
+            -->
+            (set:_bh_catcall_odds to 4)
+            (if:$bh_catcall_freq is "Smoking Catcalls: Rare")[(set:_bh_catcall_odds to 10)]
+            (if:$bh_catcall_freq is "Smoking Catcalls: Off")[(set:_bh_catcall_odds to 0)]
+            (if:_bh_catcall_odds > 0 and (twist:1,_bh_catcall_odds) is 1)[
+                (unless:$smoking_hookup is "true")[
+                    (replace:?go_for_smoke)[
+                        (if:(twist:1,3) is 1)[
+                            (set:$next to "smoking catcall approach")
+                            (display:"change screen")
+                            (display:"npc screen update")
+                            (nl:2)
+                        ](else:)[
+                            (display:"smoking catcall")
+                            (display:"npc screen update")
+                            (nl:2)
+                        ]
+                    ]
+                ]
+            ]
+        ]
+    ](if:$smoking_hookup is "true")[(set:$smoking_hookup to "false")]
+        
+    <div class='options'>(display:"go for a smoke back")</div>
+    ]<go_for_smoke|
+}
+
+:: go for a smoke back
+{
+    <!--
+      $location_params is the NUMBER 0 in some contexts, and "does not contain" on a number
+      throws ("The number 0 cannot contain any values"), which then orphans the (else:)
+      blocks below it. Latent rather than live in normal play (every location hub populates
+      it), but this is the exit path of EVERY smoke and the mod reaches it from
+      [night_options] too, so it is worth the type check. Same family as the $events guards.
+    -->
+    (masteraudio:"stopall", "ambience")
+    (set:_bh_home to "")
+    (if:$location_params is a datamap)[
+        (set:_bh_home to (safeget:$location_params,"home","string",""))
+    ]
+    <!--
+      The temp decides the BRANCH only. Each link hook re-reads $location_params directly,
+      because a temp read inside a (link:) hook that fires later is exactly the pattern that
+      has bitten this codebase before, and reaching either hook already proves the datamap
+      and its "home" key are there.
+    -->
+    (if:_bh_home is not "")[
+        (if:(passage:_bh_home)'s tags contains "fullscreen")[
+            (link:"Finish Up")[
+                (set:$is_smoking to "false")
+                (set:$next to $location_params's "home")
+                (display:"next")
+            ]
+        ](else:)[
+            (link:"Finish Up")[
+                (set:$is_smoking to "false")
+                (set:$next to $location_params's "home")
+                (display:"change screen")
+            ]
+        ]
+    ](else:)[
+        <!--
+          No location to return to. $bh_smoke_back is set by the [night_options]
+          contributions (all four drugs); $previous is only trusted when that is unset,
+          and the night screen is the last-resort landing because being stranded with no
+          options is the one outcome worse than a slightly wrong room.
+        -->
+        (link:"Finish Up")[
+            (set:$is_smoking to "false")
+            (set:$next to "night screen")
+            (if:$bh_smoke_back is a string)[(unless:$bh_smoke_back is "")[(set:$next to $bh_smoke_back)]]
+            (else-if:$previous is a string)[(unless:$previous is "")[(set:$next to $previous)]]
+            (display:"change screen")
+        ]
+    ]
+}
+
+:: smoking catcall
+{
+    (set:$given_cig to "false")
+    (set:$drink_flirt to "false")
+    (if:$npc_type is "coworker")[
+    (display:"load coworker")
+    ](else:)[
+    (display:"generate random guy")
+    (set:$npc's tags to it + (a:"generic npc"))
+    ]
+    (display:"npc screen update")
+    (set:$options to "false")
+    (set:$gain to 0)
+    (if:(twist:1,4) is 1)[(set:_guy_desc to (twirl:"a guy in his " + (safeget:$npc,"agecat","string","thirties"),"some dude in his " + (safeget:$npc,"agecat","string","thirties")))(twirl:"You're approached by _guy_desc.",(upperfirst:_guy_desc) + " approaches you.")](else:)[(print:(upperfirst:$npc's "description"))(print:" ")(twirl:"approaches you.","approaches.")]
+
+    (nl:2)"(twirl:"Hey,can I bum a cig?", "Hey, got a spare smoke?", "Hey, can I get a cig? Help a fellow smoker out, 'ey?", "Hi, you got a spare cig?")" He (twirl:"says","asks")(twirl:", surprising you more than a little, from the way he approached, you thought this'd surely be a hook-up attempt.",".")
+
+    <div class='options'>(unless:$cigarettes_packs is 0)[
+        (link:"Sure")[
+            (set:$cigarettes's $cigarette_select's "count" to it - 1)
+            ($play:"sound","smoke male")
+            (set:$given_cig to "true")
+            <!-- Leaves no persistent trace otherwise; the achievement trigger reads this. -->
+            (unless:$global_events contains "bh gave a cig")[(set:$global_events to it + (a:"bh gave a cig"))]
+            (set:$next to "smoking catcall response")
+            (display:"change screen")
+        ]
+    ](if:$cigarettes_packs is 0)[
+        (link:"Sorry, this is my last one")[
+            (set:$next to "smoking catcall response")
+            (display:"change screen")
+        ]
+    ](link:"No")[
+        (set:$next to "smoking catcall response")
+        (display:"change screen")
+    ]</div>
+}
+
+:: smoking catcall approach
+{
+    [
+        (set:$given_cig to "false")
+        (set:$drink_flirt to "false")
+        (if:$npc_type is "coworker")[
+        (display:"load coworker")
+        ](else:)[
+        (display:"generate random guy")
+        (set:$npc's tags to it + (a:"generic npc"))
+        ]
+        (display:"npc screen update")
+        (set:$options to "false")
+        (set:$gain to 0)
+        (if:$status's status is "nauseous" or (count: $time_events, "smoke") > $cig_limit)[
+        While smoking, you feel a lump in the pit of your stomach and your face feels heavy. Ugh... that was one cigarette too many... (nl:2)You stub out the barely smoked cigarette and take a moment to compose yourself. 
+        (display:"cigarette pack check")(if:$cigarettes's $cigarette_select's "count" is 0)[That was your last (text:$cigarettes's $cigarette_select's "name") that you just wasted! (if:$cigarettes_packs is 0)[And the last of your last pack, too!]]As if to make things worse, a guy comes up to you while you're feeling green. 
+        ](else:)[
+        (twirl:"While you're smoking,","Interrupting your smoke break,","During your pleasant smoke break,","While you're having a smoke,") (if:(twist:1,4) is 1)[(set:_guy_desc to (twirl:"a guy in his " + (safeget:$npc,"agecat","string","thirties"),"some dude in his " + (safeget:$npc,"agecat","string","thirties")))(twirl:"you're approached by _guy_desc.","_guy_desc approaches you.")](else:)[(print:$npc's "description")(print:" ")(twirl:"approaches you.","approaches.")]]
+        (set:$smoking_hookup to "true")(set:$trigger to (twirl:"butt","breasts","id"))(set:$pickup to (twirl:"body","dirty"))
+        (if:(twist:1,3) is 1)[
+            (if:(checkdm:$outfit,"sluttiness",">=",9))[ (twirl:"Can't say you're surprised with what you're wearing.","He probably thinks you're asking for it from how you're dressed.","You can tell he was looking for someone slutty to hit on, and your clothes fit the bill.")]
+            (if:(checkdm:$outfit,"sluttiness","<=",2))[ (twirl:"Looks like your outfit didn't keep him away.","You'd have thought the way you're dressed repelled guys like him.","He's ignoring how modest your clothes look.")]
+        ](nl:2)                
+        <!--
+          EVERY $npc READ IN THESE LIVE HOOKS IS SAFEGET GUARDED. A missing key throws,
+          and a throw inside a (live:) hook kills the REST of that hook silently: the
+          catcall line, the arousal block and, fatally, the (display:"catcall reaction")
+          that draws every option. The player is left looking at the approach prose and
+          a portrait with no way to continue. Verified in-engine 2026-09-07: text placed
+          after a deliberate throw in a live hook never renders.
+
+          NPC records are not one shape. A generated guy, a coworker and a third-party
+          mod's named NPC all reach this scene, and only the generated one is guaranteed
+          to carry "looks". Wild report: a dead-end catcall at the gym, work and beach.
+        -->
+        (live:1)[(set:_text to (twirl:"before","after"))
+        (if:_text is "before")[]
+        (set:$se to "whistle " + (text:(twist:1,4)))(display:"play sound")
+        (if:$trigger is "butt")[(display:"catcall butt")]
+        (if:$trigger is "breasts")[(display:"catcall breasts")]
+        (if:$trigger is "id" or $trigger is "arousal")[(display:"catcall id")]
+        (if:$pickup is "dirty")[(inc:'gain')]
+        (if:$pickup is "body")[(inc:'gain')]
+        (if:(safeget:$npc,"looks","num",5) > 5)[(inc:'gain')](else-if:(safeget:$npc,"looks","num",5) < 4)[(dec:'gain')]
+        (nl:1)
+        (if:$gain > 0)[<div class='options'>(if:(masc:) > 89)[<mark>(twirl:"You're too masculine for that to arouse you.","You don't gain any arousal.","Your femininity is too low to receive arousal for that.","That doesn't arouse you.","That kind of thing doesn't arouse you.","You don't find that arousing.")</mark>](else:)[(if:(masc:) > 79)[(set:$gain to 1)](else-if:(masc:) > 59)[(set:$gain to $gain*1)](else:)[(set:$gain to (floor:$gain*1.5))](display:"gain arousal")]</div>](else:)[(nl:1)]
+        (display:"catcall reaction")(set:$npc_type to "normal")(stop:)(display:"npc screen update")]
+        (nl:1) 
+    ]<text|
+}
+
+:: smoking catcall response
+{
+    [
+        <!--
+          Coworker NPC records have no "tags" key (only generated guys get one), and a
+          missing-key read throws and kills this whole hook, options included. Resolve the
+          tags once, type-safe, and branch on the temp.
+        -->
+        (set:_bh_scr_tags to (a:))
+        (if:$npc is a datamap)[(if:(datanames:$npc) contains "tags")[(set:_bh_scr_tags to $npc's "tags")]]
+        (if:_bh_scr_tags contains "gentleman" or $npc's "personality" > 7 or (twist:1,3) is 1)[
+            (if:$given_cig is "true")[
+                "(twirl:"Thanks!","Cheers!","Thanks a lot!")" he says, giving you a nod as he walks off. 
+                (nl:2)
+                (twirl:"That was a refreshing interaction. Maybe he's actually worth talking to.","You were expecting him to chat you up... maybe you should give him a chance to do that...","He actually just wanted a cig? Maybe he's actually a good guy...","It feels nice to have an interaction without being hit on, but...")
+                (nl:2)
+                <div class='options'>(link:"Call him back")[(set:$next to "catcall call him back")(display:"change screen")](display:"go for a smoke back")</div>
+            ](else:)[
+                "(twirl:"Oh, okay!","Fair enough, no worries!","Okay, thanks anyway.")" he says, giving you a nod as he walks off. 
+                (nl:2)
+                (twirl:"That was a refreshing interaction. Maybe he's actually worth talking to.","You were expecting him to chat you up... maybe you should give him a chance to do that...","He actually just wanted a cig? Maybe he's actually a good guy...","It feels nice to have an interaction without being hit on, but...")
+                (nl:2)
+                <div class='options'>(link:"Call him back")[(set:$next to "catcall call him back")(display:"change screen")](display:"go for a smoke back")</div>
+            ]
+        ](else-if:(safeget:$npc,"personality","num",5) <= 5 or _bh_scr_tags contains some of (a:"fuckboy","bully","creepy"))[
+            (set:$smoking_hookup to "true")(set:$trigger to (twirl:"butt","breasts","id"))(set:$pickup to (twirl:"body","dirty"))
+            (if:$given_cig is "true")[
+                (twirl:"He takes the cig and stands there for a second, then he says what he'd obviously planned to.", "He takes the cig, and then reveals the real reason he came over.") 
+                (if:(twist:1,3) is 1)[
+                    (if:(checkdm:$outfit,"sluttiness",">=",9))[ (twirl:"Can't say you're surprised with what you're wearing.","He probably thinks you're asking for it from how you're dressed.","You can tell he was looking for someone slutty to hit on, and your clothes fit the bill.")]
+                    (if:(checkdm:$outfit,"sluttiness","<=",2))[ (twirl:"Looks like your outfit didn't keep him away.","You'd have thought the way you're dressed repelled guys like him.","He's ignoring how modest your clothes look.")]
+                ](nl:2)                
+                (live:1)[(set:_text to (twirl:"before","after"))
+                (if:_text is "before")[]
+                (set:$se to "whistle " + (text:(twist:1,4)))(display:"play sound")
+                (if:$trigger is "butt")[(display:"catcall butt")]
+                (if:$trigger is "breasts")[(display:"catcall breasts")]
+                (if:$trigger is "id" or $trigger is "arousal")[(display:"catcall id")]
+                (if:$pickup is "dirty")[(inc:'gain')]
+                (if:$pickup is "body")[(inc:'gain')]
+                (if:(safeget:$npc,"looks","num",5) > 5)[(inc:'gain')](else-if:(safeget:$npc,"looks","num",5) < 4)[(dec:'gain')]
+                (nl:1)
+                (if:$gain > 0)[<div class='options'>(if:(masc:) > 89)[<mark>(twirl:"You're too masculine for that to arouse you.","You don't gain any arousal.","Your femininity is too low to receive arousal for that.","That doesn't arouse you.","That kind of thing doesn't arouse you.","You don't find that arousing.")</mark>](else:)[(if:(masc:) > 79)[(set:$gain to 1)](else-if:(masc:) > 59)[(set:$gain to $gain*1)](else:)[(set:$gain to (floor:$gain*1.5))](display:"gain arousal")]</div>](else:)[(nl:1)]
+                (display:"catcall reaction")(set:$npc_type to "normal")(stop:)(display:"npc screen update")]
+                (nl:1) 
+            ](else:)[
+                (twirl:"Oh, no, here it comes; of course he didn't really want a smoke.", "He doesn't seem to mind the 'No', as that obviously wasn't what he really wanted, as he continues coming closer.") 
+                (if:(twist:1,3) is 1)[
+                    (if:(checkdm:$outfit,"sluttiness",">=",9))[ (twirl:"Can't say you're surprised with what you're wearing.","He probably thinks you're asking for it from how you're dressed.","You can tell he was looking for someone slutty to hit on, and your clothes fit the bill.")]
+                    (if:(checkdm:$outfit,"sluttiness","<=",2))[ (twirl:"Looks like your outfit didn't keep him away.","You'd have thought the way you're dressed repelled guys like him.","He's ignoring how modest your clothes look.")]
+                ](nl:2)                
+                (live:1)[(set:_text to (twirl:"before","after"))
+                (if:_text is "before")[]
+                (set:$se to "whistle " + (text:(twist:1,4)))(display:"play sound")
+                (if:$trigger is "butt")[(display:"catcall butt")]
+                (if:$trigger is "breasts")[(display:"catcall breasts")]
+                (if:$trigger is "id" or $trigger is "arousal")[(display:"catcall id")]
+                (if:$pickup is "dirty")[(inc:'gain')]
+                (if:$pickup is "body")[(inc:'gain')]
+                (if:(safeget:$npc,"looks","num",5) > 5)[(inc:'gain')](else-if:(safeget:$npc,"looks","num",5) < 4)[(dec:'gain')]
+                (nl:1)
+                (if:$gain > 0)[<div class='options'>(if:(masc:) > 89)[<mark>(twirl:"You're too masculine for that to arouse you.","You don't gain any arousal.","Your femininity is too low to receive arousal for that.","That doesn't arouse you.","That kind of thing doesn't arouse you.","You don't find that arousing.")</mark>](else:)[(if:(masc:) > 79)[(set:$gain to 1)](else-if:(masc:) > 59)[(set:$gain to $gain*1)](else:)[(set:$gain to (floor:$gain*1.5))](display:"gain arousal")]</div>](else:)[(nl:1)]
+                (display:"catcall reaction")(set:$npc_type to "normal")(stop:)(display:"npc screen update")]
+                (nl:1) 
+            ]
+        ](else:)[
+            (if:$given_cig is "true")[
+                "(twirl:"Thanks.","Cheers.")" he says as he walks off. 
+                (nl:2)
+                (twirl:"That was a refreshing interaction. Maybe he's actually worth talking to.","You were expecting him to chat you up... maybe you should give him a chance to do that...","He actually just wanted a cig? Maybe he's actually a good guy...","It feels nice to have an interaction without being hit on, but...")
+                (nl:2)
+                <div class='options'>(link:"Call him back")[(set:$next to "catcall call him back")(display:"change screen")](display:"go for a smoke back")</div>
+            ](else:)[
+                "(twirl:"Oh, okay.","Fair enough.","Okay.")" he says as he walks off. 
+                (nl:2)
+                (twirl:"That was a refreshing interaction. Maybe he's actually worth talking to.","You were expecting him to chat you up... maybe you should give him a chance to do that...","He actually just wanted a cig? Maybe he's actually a good guy...","It feels nice to have an interaction without being hit on, but...")
+                (nl:2)
+                <div class='options'>(link:"Call him back")[(set:$next to "catcall call him back")(display:"change screen")](display:"go for a smoke back")</div>
+            ]
+        ]
+    ]<text|
+}
+
+:: catcall call him back
+{
+    [
+        (set:$smoking_hookup to "true")(set:$trigger to (twirl:"butt","breasts","id"))(set:$pickup to (twirl:"body","dirty"))
+        (if:$given_cig is "true")[
+            (twirl:"He comes back over with a smile.","He looks like he was hoping you'd do this as he comes back over.","He comes back over, somewhat smugly.") 
+            (if:(twist:1,3) is 1)[
+                (if:(checkdm:$outfit,"sluttiness",">=",9))[ (twirl:"Can't say you're surprised with what you're wearing.","He probably thinks you're asking for it from how you're dressed.","You can tell he was looking for someone slutty to hit on, and your clothes fit the bill.")]
+                (if:(checkdm:$outfit,"sluttiness","<=",2))[ (twirl:"Looks like your outfit didn't keep him away.","You'd have thought the way you're dressed repelled guys like him.","He's ignoring how modest your clothes look.")]
+            ](nl:2)                
+            (live:1)[(set:_text to (twirl:"before","after"))
+            (if:_text is "before")[]
+            (set:$se to "whistle " + (text:(twist:1,4)))(display:"play sound")
+            (if:$trigger is "butt")[(display:"catcall butt")]
+            (if:$trigger is "breasts")[(display:"catcall breasts")]
+            (if:$trigger is "id" or $trigger is "arousal")[(display:"catcall id")]
+            (if:$pickup is "dirty")[(inc:'gain')]
+            (if:$pickup is "body")[(inc:'gain')]
+            (if:(safeget:$npc,"looks","num",5) > 5)[(inc:'gain')](else-if:(safeget:$npc,"looks","num",5) < 4)[(dec:'gain')]
+            (nl:1)
+            (if:$gain > 0)[<div class='options'>(if:(masc:) > 89)[<mark>(twirl:"You're too masculine for that to arouse you.","You don't gain any arousal.","Your femininity is too low to receive arousal for that.","That doesn't arouse you.","That kind of thing doesn't arouse you.","You don't find that arousing.")</mark>](else:)[(if:(masc:) > 79)[(set:$gain to 1)](else-if:(masc:) > 59)[(set:$gain to $gain*1)](else:)[(set:$gain to (floor:$gain*1.5))](display:"gain arousal")]</div>](else:)[(nl:1)]
+            (display:"catcall reaction")(set:$npc_type to "normal")(stop:)(display:"npc screen update")]
+            (nl:1) 
+        ](else:)[
+            (twirl:"He comes back over with a smile.","He looks like he was hoping you'd do this as he comes back over.","He comes back over, somewhat smugly.") 
+            (if:(twist:1,3) is 1)[
+                (if:(checkdm:$outfit,"sluttiness",">=",9))[ (twirl:"Can't say you're surprised with what you're wearing.","He probably thinks you're asking for it from how you're dressed.","You can tell he was looking for someone slutty to hit on, and your clothes fit the bill.")]
+                (if:(checkdm:$outfit,"sluttiness","<=",2))[ (twirl:"Looks like your outfit didn't keep him away.","You'd have thought the way you're dressed repelled guys like him.","He's ignoring how modest your clothes look.")]
+            ](nl:2)                
+            (live:1)[(set:_text to (twirl:"before","after"))
+            (if:_text is "before")[]
+            (set:$se to "whistle " + (text:(twist:1,4)))(display:"play sound")
+            (if:$trigger is "butt")[(display:"catcall butt")]
+            (if:$trigger is "breasts")[(display:"catcall breasts")]
+            (if:$trigger is "id" or $trigger is "arousal")[(display:"catcall id")]
+            (if:$pickup is "dirty")[(inc:'gain')]
+            (if:$pickup is "body")[(inc:'gain')]
+            (if:(safeget:$npc,"looks","num",5) > 5)[(inc:'gain')](else-if:(safeget:$npc,"looks","num",5) < 4)[(dec:'gain')]
+            (nl:1)
+            (if:$gain > 0)[<div class='options'>(if:(masc:) > 89)[<mark>(twirl:"You're too masculine for that to arouse you.","You don't gain any arousal.","Your femininity is too low to receive arousal for that.","That doesn't arouse you.","That kind of thing doesn't arouse you.","You don't find that arousing.")</mark>](else:)[(if:(masc:) > 79)[(set:$gain to 1)](else-if:(masc:) > 59)[(set:$gain to $gain*1)](else:)[(set:$gain to (floor:$gain*1.5))](display:"gain arousal")]</div>](else:)[(nl:1)]
+            (display:"catcall reaction")(set:$npc_type to "normal")(stop:)(display:"npc screen update")]
+            (nl:1) 
+        ]
+    ]<text|
+}
+
+:: proposition your name [around]
+{
+    (if:$smoking_hookup is "true")[
+        (set:$name to $character's "name")
+        (set:$npc's "events" to $npc's "events" + (a:"your name"))
+        "(twirl:"Nice to meet you, $name","A pleasure, $name","Well it's nice to meet you, $name","Pleased to meet you, $name","Hi $name","Hello $name","Hi $name").
+        (if:$current_location is "The Broken Drum")[
+            (print:" ")
+            (display:"proposition request")
+        ](else-if:$current_location is "The Electric Pickle")[
+            (print:" ")
+            (display:"proposition request")
+        ](else:)[
+            (unless:(twist:1,4) is 1)[
+                (if:$npc's "personality" < 4 and $npc's "dominance" > 6)[
+                (display:"proposition neg in conversation")
+                ](else:)[
+                (display:(twirl:"proposition brag","proposition joke"))
+                ]
+            ](else:)[
+                (print:" ")(display:"proposition request")
+            ]
+        ]
+    ](else:)[(display:_around)]
+}
+
+:: sex transactional finish [around]
+{
+    <!--
+      This wrapper replaces base's NAVIGATION (its last line) with the post-sex smoke offer,
+      so it has to do base's cleanup itself. Re-synced against 0.25.6: the meter teardown was
+      missing entirely, which leaked the sex meters into the next screen, and ($passage_tags:
+      "sex_finish") was never fired on this branch, so the mod's OWN
+      "post transactional sex smoke event clear [sex_finish]" never ran and "post sex smoke"
+      stayed in $events forever after the first one.
+
+      The guard was also wrong twice over. It read
+      (unless:$events contains "post sex smoke" and <count> > 0), i.e. "not (already-smoked
+      AND have-cigarettes)", so it offered the smoke to a player with an EMPTY pack and let
+      post transactional sex smoke decrement the count below zero. And it indexed
+      $cigarettes's $cigarette_select with no guard, so it threw for every player who had
+      never opened the cigarette inventory, at the end of every transactional scene.
+
+      The "cum" status guard is deliberate and kept: the smoke scene shows the player, and
+      base would otherwise reset the portrait state before it renders.
+    -->
+    <!--
+      $events is the NUMBER 0 outside a sex scene, and "contains" on a number throws
+      ("The number 0 cannot contain any values"). Confirmed in-engine 2026-08-17. Test the
+      type before the membership, and treat a non-array $events as "has not smoked yet".
+    -->
+    (set:_bh_offer_smoke to false)
+    (unless:$cigarette_select is 0)[
+        (if:$cigarettes's $cigarette_select's "count" > 0)[
+            (set:_bh_offer_smoke to true)
+        ]
+    ]
+    (if:_bh_offer_smoke and $events is an array)[
+        (if:$events contains "post sex smoke")[(set:_bh_offer_smoke to false)]
+    ]
+    (if:_bh_offer_smoke)[
+            (remove_meters:"your","pleasure","stamina","control","lubrication")
+            (remove_meters:"npc")
+            ($passage_tags:"sex_finish")
+            (unless:$character's "status" is "cum")[(set:$character's "status" to ($core_female_status:))]
+            (display:"refresh portrait")
+            <!--
+              NAVIGATE to the offer instead of rendering it inline (1.1.3). Some sex
+              scenes end on a torn-down or fullscreen layout; base's tail leaves it
+              immediately, but the inline offer LINGERED on it. At the beach that was a
+              black screen with two smoke links (wild report). Going through the
+              navigator rebuilds the standard panes at every venue.
+            -->
+            (set:$next to "bad habits post sex smoke offer")
+            (display:"next")
+    ](else:)[(display:_around)]
+}
+
+:: bad habits post sex smoke offer [fullscreen]
+{
+    <!--
+      A REAL three-pane screen (1.2.1). The [fullscreen] tag forces the full-rebuild
+      navigation path whatever layout the sex scene left behind, and (screen:) is
+      base's own builder: status sidebar, centre column, and the named right-panel
+      builder. This is what gives the offer its sidebars back after fullscreen scenes
+      (the beach report) and also constrains the media to the centre column.
+    -->
+    (screen:"location and time","bad habits post sex smoke offer body")
+}
+
+:: bad habits post sex smoke offer body
+{
+    [
+        (set:_bh_pts_pic to "")
+        (if:$location_params is a datamap)[(set:_bh_pts_pic to (safeget:$location_params,"sex location pic","string",""))]
+        (unless:_bh_pts_pic is "")[(media:_bh_pts_pic)]
+        (if:$location_params is a datamap)[(set:$ambience to (safeget:$location_params,"ambience","string","none"))]
+        (twirl:"You sit for a moment, and consider having a smoke after that.","After all that activity, you find yourself thinking about the pack of cigarettes in your purse.","Strangely, as your breathing returns to normal, you think about having a smoke.","You think that the only thing that would make this better is a nice smoke.")
+        (nl:2)
+        (if:$current_location is "Your Bedroom")[
+            (twirl:"If your family didn't catch you","If you got away with","If you can get away with") (twirl:"getting fucked","getting railed","having sex","banging that guy","fucking that guy") in your room, (twirl:"a quick smoke should be alright.","then a little smoke should be fine.") You'll air it out overnight.
+        ](else:)[
+            (twirl:"If no one caught you","If you got away with","If it's secluded enough for","If you can get away with") (twirl:"getting fucked","getting railed","having sex","banging that guy","fucking that guy"), (twirl:"it should be fine to smoke here.","you should get away with smoking.","no one should notice you smoking.","a quick smoke should be alright.","then a little smoke should be fine.")
+        ]
+        (nl:1)
+        <!--
+          Base's own tail routes home is "Night" during the day to "advance time"
+          (the Night screen is a real passage but renders for time 4). These links
+          replaced base's navigation, so they must carry that cond too, and safeget
+          rather than throw on a modded venue with no "home" key.
+
+          Navigate with a PLAIN (cs:), exactly like base's finish tail. Routing this
+          through $next/(display:"next") blanks the screen at venues whose "home" is a
+          daytime-activity passage: "Go to the beach" re-enters through (cs:) into
+          "beach scene start", whose own (screen:) rebuilds the layout, but the
+          (cs:$next,"next") full-rebuild path renders it as an empty page (Solaro Bay,
+          reproduced in-engine 2026-08-27 - the 1.2.1 beach black-screen report).
+          The bar tolerated either path; the beach only tolerates base's.
+        -->
+        <div class='options'>(link:"Have a smoke")[(display:"post transactional sex smoke")](link:"Not right now")[
+            (set:_bh_pts_next to "night screen")
+            (if:$location_params is a datamap)[(set:_bh_pts_next to (safeget:$location_params,"home","string","night screen"))]
+            (if:_bh_pts_next is "Night" and $time < 4)[(set:_bh_pts_next to "advance time")]
+            (cs:_bh_pts_next)
+        ]</div>
+    ]<post_sex_smoke_text|
+}
+
+:: post transactional sex smoke
+{
+    (replace:?post_sex_smoke_text)[
+        <!--
+          $events can be the NUMBER 0 here: [sex_finish] cleanup may have reset it between
+          the offer and this click. The offer's own read is type-guarded for exactly that
+          reason, but this unguarded write threw on 0 and killed everything after it in
+          this hook, Finish Up included: the player smoked and had no button to advance.
+          Athena's 1.0.0 playtest report.
+        -->
+        (display:"generic smoker image choice")<div style='max-width:960px;margin:0 auto;'>(pic:"scenes/generic/smoking/" + $smoke_pics + " post sex 1.jpg",(dm:"class","greyborder"))</div>(display:"character smoking picture check")(replace:?portrait)[{(pic:"characters/smoking/" + $character_used + ".jpg",(dm:"aspect-ratio","1/1"))}](if:$events is an array)[(set:$events to it + (a:"post sex smoke"))](else:)[(set:$events to (a:"post sex smoke"))]
+        <div class='options'>(set:$post_sex_smoke to "true")(display:"smoke cigarette")(set:$post_sex_smoke to "false")</div>
+        You have a smoke.(set:$cigarettes's $cigarette_select's "count" to it - 1)(display:"smoke tracks")(if:(is_fem:))[($play:"sound","smoke female")](else:)[($play:"sound","smoke male")]
+        (nl:2)
+        (display:"cigarette pack check")(if:$cigarettes's $cigarette_select's "count" is 0)[That was your last one!(nl:2)]
+    
+        <!--
+          Plain (cs:), same as the offer's "Not right now" and base's own finish tail.
+          The (display:"next") route blanked the screen at the beach - see the comment
+          on the offer body's options block.
+        -->
+        <div class='options'>(link:"Finish Up")[
+            (set:_bh_pts_next to "night screen")
+            (if:$location_params is a datamap)[(set:_bh_pts_next to (safeget:$location_params,"home","string","night screen"))]
+            (if:_bh_pts_next is "Night" and $time < 4)[(set:_bh_pts_next to "advance time")]
+            (cs:_bh_pts_next)
+        ]</div>
+    ]
+}
+
+:: post transactional sex smoke event clear [sex_finish]
+{
+    <!--
+      This never cleared the event. It read (if:$events contains (a:"post sex smoke")): an
+      ARRAY, so it asked whether $events contains an array containing that string, which is
+      always false. Confirmed in-engine 2026-08-17: the event survived the call.
+      It matters now in a way it did not before, because the smoke branch of
+      "sex transactional finish" actually fires [sex_finish] since this pass. Left unfixed,
+      "post sex smoke" would stick in $events and suppress every later post-sex smoke offer.
+      The type guard is for $events being the number 0 outside a scene.
+    -->
+    (if:$events is an array)[
+        (if:$events contains "post sex smoke")[(set:$events to it - (a:"post sex smoke"))]
+    ]
+}
+
+:: girl sex aftermath options [around]
+{
+    <!--
+      Additive only. Base owns the insemination logic, the masculinity maths and, since
+      0.25.x, the "$girl_fuck_context is home invite" branch whose "Walk her out" link runs
+      girl home invite cleanup. The 0.23 fork this replaced skipped all of that whenever the
+      player happened to be carrying a pack, so the home-invite cleanup never ran.
+      post girl sex smoke replaces ?post_sex_smoke_text, i.e. the whole base aftermath, and
+      supplies its own Goodbye.
+    -->
+    [(display:_around)]<post_sex_smoke_text|
+    (unless:$cigarette_select is 0)[
+        (if:$cigarettes_packs > 0 and $cigarettes's $cigarette_select's "count" > 0)[
+            <div class='options'>(link:"Have a smoke")[(display:"post girl sex smoke")]</div>
+        ]
+    ]
+}
+
+:: post girl sex smoke
+{
+    (replace:?post_sex_smoke_text)[
+        (nl:2)(display:"generic smoker image choice")(pic:"scenes/generic/smoking/" + $smoke_pics + " post sex 1.jpg",(dm:"class","greyborder"))(display:"character smoking picture check")(replace:?portrait)[{(pic:"characters/smoking/" + $character_used + ".jpg",(dm:"aspect-ratio","1/1"))}]
+        You have a smoke next to $her_name.(set:$cigarettes's $cigarette_select's "count" to it - 1)(display:"smoke tracks")($play:"sound","smoke male") 
+        (if:$satisfaction <5)[
+            She sits with her arms crossed, clearly wanting you to hurry up and leave.
+            (nl:2)
+            (unless:$npc_smokers contains $npc's "id")[
+                (twirl:"Do you have do that that here?","Ugh, god, I hate the smell of smoke","Yeah, thanks for asking... ugh...","Um, do you mind, like, not smoking...")
+            ]
+        ](if:$satisfaction >=5)[
+            (unless:$npc_smokers contains $npc's "id")[
+                She smiles and breathes softly while you smoke.
+            ](else:)[
+                She smiles and takes a drag when you offer.
+            ]
+        ](else-if:$satisfaction >8)[
+            (unless:$npc_smokers contains $npc's "id")[
+                She smiles and strokes your arm while you smoke, breathing softly while you smoke.
+            ](else:)[            
+                "Good idea!" She says, smiling as she takes out her own cigarette, stroking your arm softly while you smoke together.
+            ]
+        ]
+        (nl:2)
+        <div class='options'>(set:$post_sex_smoke to "true")(display:"smoke cigarette")(set:$post_sex_smoke to "false")</div>
+        (nl:2)
+        (display:"cigarette pack check")(if:$cigarettes's $cigarette_select's "count" is 0)[That was your last one!(nl:2)]
+        <div class='options'>(link:"Goodbye")[(display:"advance time")]</div>
+    ]
+}
+
+:: check nicotine addiction
+{
+    (set:$cigarettes_smoked to $stats's "cigarettes smoked")
+    <!--
+      QUITTING (1.2.0): the ladder reads an EFFECTIVE count, lifetime minus the quit
+      offset, so clean-day stage-downs never falsify the lifetime stat. The old dormant
+      "stopped smoking" block zeroed the count forever once the event was set, which
+      would have made re-addiction impossible; the event is a state marker now, managed
+      by "bad habits cigarette quit tick" and the relapse branch in "smoke cigarette".
+    -->
+    (set:_bh_eff to (max:0, $cigarettes_smoked - $bh_nicotine_offset))
+    (if:_bh_eff > $bh_cig_peak_eff)[(set:$bh_cig_peak_eff to _bh_eff)]
+    <!--
+      $bh_addiction_speed scales the thresholds. Unset reads as Normal, because the setting
+      is never initialised (see "bad habits options"). Off pins you at stage 0, which keeps
+      the brand buffs and the over-limit nausea but retires cravings and withdrawal moods.
+    -->
+    (set:_bh_speed to 1)
+    (if:$bh_addiction_speed is "Nicotine Addiction: Fast")[(set:_bh_speed to 0.5)]
+    (if:$bh_addiction_speed is "Nicotine Addiction: Slow")[(set:_bh_speed to 2)]
+    (set:$nicotine_addiction to "stage 0")
+    (unless:$bh_addiction_speed is "Nicotine Addiction: Off")[
+        (if:_bh_eff >= (10 * _bh_speed))[(set:$nicotine_addiction to "stage 1")]
+        (if:_bh_eff >= (20 * _bh_speed))[(set:$nicotine_addiction to "stage 2")]
+        (if:_bh_eff >= (40 * _bh_speed))[(set:$nicotine_addiction to "stage 3")]
+        (if:_bh_eff >= (80 * _bh_speed))[(set:$nicotine_addiction to "stage 4")]
+        (if:_bh_eff >= (100 * _bh_speed))[(set:$nicotine_addiction to "stage 5")]
+    ]
+}
+
+:: bad habits cigarette quit tick
+{
+    <!--
+      Runs once per day change, BEFORE $smoked_today resets, so yesterday is the day
+      being judged. Three clean days walk the ladder down one stage (Athena's locked
+      pace); the withdrawal moods keep firing at whatever stage remains, which is the
+      cost of quitting, and they ease as you descend.
+    -->
+    (display:"check nicotine addiction")
+    (if:$nicotine_addiction is "stage 0")[
+        (set:$bh_cig_clean_days to 0)
+    ](else-if:$smoked_today > 0)[
+        (set:$bh_cig_clean_days to 0)
+    ](else:)[
+        (set:$bh_cig_clean_days to it + 1)
+        (set:_bh_speed to 1)
+        (if:$bh_addiction_speed is "Nicotine Addiction: Fast")[(set:_bh_speed to 0.5)]
+        (if:$bh_addiction_speed is "Nicotine Addiction: Slow")[(set:_bh_speed to 2)]
+        <!-- Keyed off the PEAK, not the current stage: the stage steps down every three
+             clean days, so nobody is still stage 4 by day seven of a quit. "Held a
+             heavy habit at bay for a week" means the habit WAS heavy. -->
+        (if:$bh_cig_peak_eff >= (80 * _bh_speed) and $bh_cig_clean_days >= 7)[
+            (unless:$global_events contains "bh white knuckles")[(set:$global_events to it + (a:"bh white knuckles"))]
+        ]
+        (if:$bh_cig_clean_days % 3 is 0)[
+            (set:_bh_eff to (max:0, ($stats's "cigarettes smoked") - $bh_nicotine_offset))
+            (set:_bh_thr to 0)
+            (if:_bh_eff >= (100 * _bh_speed))[(set:_bh_thr to 100)](else-if:_bh_eff >= (80 * _bh_speed))[(set:_bh_thr to 80)](else-if:_bh_eff >= (40 * _bh_speed))[(set:_bh_thr to 40)](else-if:_bh_eff >= (20 * _bh_speed))[(set:_bh_thr to 20)](else-if:_bh_eff >= (10 * _bh_speed))[(set:_bh_thr to 10)]
+            (if:_bh_thr > 0)[
+                <!-- Land the effective count one below the current stage's threshold. -->
+                (set:$bh_nicotine_offset to (round:($stats's "cigarettes smoked") - (_bh_thr * _bh_speed) + 1))
+                (display:"check nicotine addiction")
+                (if:$nicotine_addiction is "stage 0")[
+                    (set:$cigarettes_smoked_before to $stats's "cigarettes smoked")
+                    (unless:$global_events contains "stopped smoking")[(set:$global_events to it + (a:"stopped smoking"))]
+                    (if:$bh_cig_peak_eff >= (40 * _bh_speed))[
+                        (unless:$global_events contains "bh quitter")[(set:$global_events to it + (a:"bh quitter"))]
+                    ]
+                    ($notification_still:"No craving this morning. None. You're clean, for as long as you decide to stay that way.")
+                ](else:)[
+                    ($notification_still:"The grip loosens a little. The mornings are getting easier.")
+                ]
+            ]
+        ]
+    ]
+}
+
+:: events smoke times check [advance_time_post]
+{
+    (if:$today_events contains "relieved smoke")[(set:$today_events to it - (a:"relieved smoke"))]
+
+    <!-- Weed decays a tier per time block. This is the ONLY thing that belongs inside this guard. -->
+    (unless:$character's "weed status" is 0)[
+        (set:$character's "weed status" to it - 1)
+    ]
+
+    <!--
+      Nicotine withdrawal. Stages 1, 2 and 3 used to be nested inside the weed-status guard
+      above, so for a player who was not currently high on weed they never fired at all.
+      That is stages 1 through 3 of a 5 stage ladder, i.e. cigarettes 10 through 79, which is
+      most of the ladder and all of the early game. Keep these OUTSIDE the weed guard.
+    -->
+    (display:"check nicotine addiction")
+    (set:_bh_quota to 0)
+    <!-- Guard the index: an out-of-range array position is an error in assignment, not a miss. -->
+    (if:$time >= 1 and $time <= 4)[
+        (if:$nicotine_addiction is "stage 1")[
+            (set:_bh_quota to (a:1,1,2,2)'s $time)
+        ](else-if:$nicotine_addiction is "stage 2")[
+            (set:_bh_quota to (a:1,2,2,3)'s $time)
+        ](else-if:$nicotine_addiction is "stage 3")[
+            (set:_bh_quota to (a:1,2,3,4)'s $time)
+        ](else-if:$nicotine_addiction is "stage 4")[
+            (set:_bh_quota to (a:2,3,5,7)'s $time)
+        ](else-if:$nicotine_addiction is "stage 5")[
+            (set:_bh_quota to (a:2,4,7,10)'s $time)
+        ]
+    ]
+    (if:_bh_quota > 0 and $smoked_today < _bh_quota)[
+        (display:"bad mood smoking")
+    ]
+}
+
+:: next day [around]
+{
+    (display:_around)
+    <!-- QUITTING (1.2.0): judge yesterday BEFORE the counter resets. -->
+    (display:"bad habits cigarette quit tick")
+    (set:$smoked_today to 0)
+}
+
+:: bad mood smoking
+{
+    <!-- QUITTING (1.2.0): the streak shows inside the craving text, so progress is
+         visible exactly when the habit is bothering you (Athena's locked telegraphy). -->
+    (set:_bh_clean_note to "")
+    (if:$bh_cig_clean_days > 0)[(set:_bh_clean_note to " " + (text:$bh_cig_clean_days) + (cond:$bh_cig_clean_days is 1," day"," days") + " clean and counting.")]
+    (if:$nicotine_addiction is "stage 1")[(set:$new_mood to (dm:
+        "mood","touchy",
+        "emoji","😬",
+        "strength",3,
+        "length",5,
+        "cause","because you haven't smoked recently." + _bh_clean_note,
+        "charm buff",-1,
+        "intellect buff",-1,
+        "fitness buff",-1,
+        "smoke status",1,
+    ))(display:"new mood")(display:"refresh stats")]
+    (if:$nicotine_addiction is "stage 2")[(set:$new_mood to (dm:
+        "mood","irritated",
+        "emoji","😤",
+        "strength",5,
+        "length",5,
+        "cause","because you haven't smoked recently." + _bh_clean_note,
+        "charm buff",-1,
+        "intellect buff",-2,
+        "fitness buff",-1,
+        "smoke status",1,
+    ))(display:"new mood")(display:"refresh stats")]
+    (if:$nicotine_addiction is "stage 3")[(set:$new_mood to (dm:
+        "mood","stroppy",
+        "emoji","😠",
+        "strength",7,
+        "length",5,
+        "cause","because everything's annoying when you haven't had a smoke." + _bh_clean_note,
+        "charm buff",-2,
+        "intellect buff",-2,
+        "fitness buff",-1,
+        "smoke status",1,
+    ))(display:"new mood")(display:"refresh stats")]
+    (if:$nicotine_addiction is "stage 4")[(set:$new_mood to (dm:
+        "mood","incendiary",
+        "emoji","😡",
+        "strength",8,
+        "length",5,
+        "cause","and everything's pissing you off because you haven't smoked recently." + _bh_clean_note,
+        "charm buff",-3,
+        "intellect buff",-3,
+        "fitness buff",-1,
+        "smoke status",1,
+    ))(display:"new mood")(display:"refresh stats")]
+    (if:$nicotine_addiction is "stage 5")[(set:$new_mood to (dm:
+        "mood","ready to blow",
+        "emoji","🤬",
+        "strength",10,
+        "length",10,
+        "cause","BECAUSE EVERYTHING'S ANNOYING! YOU NEED A SMOKE! RIGHT NOW!" + _bh_clean_note,
+        "charm buff",-5,
+        "intellect buff",-3,
+        "fitness buff",-1,
+        "smoke status",1,
+    ))(display:"new mood")(display:"refresh stats")]
+}
+
+:: new mood [around]
+{
+    <!--
+      The ONLY thing this mod needs from new mood: the "relieved" post-smoke mood is
+      strength 11, deliberately above every withdrawal mood so it supersedes them. That
+      also means it blocks every unrelated mood until it expires, so its strength is
+      dropped to 0 when something else arrives and base is left to do the rest.
+
+      This used to be a fork of the base body, and it had TWO independent (if:)s rather
+      than an if/else pair, so _around rendered TWICE whenever the current mood was
+      relieved and the incoming one was not: base's comfort modifiers, its centred
+      announcement and its strength arithmetic all ran twice. Keep the guards mutually
+      exclusive here and never reach for (else:).
+    -->
+    (set:_bh_mood_current to (safeget:$mood,"mood","string",""))
+    (set:_bh_mood_incoming to (safeget:$new_mood,"mood","string",""))
+    (if:_bh_mood_current is "relieved" and _bh_mood_incoming is not "relieved")[
+        (set:$mood's "strength" to 0)
+    ]
+    (display:_around)
+}
+
+:: check smoker mood
+{
+    (if:$mood contains "smoke status")[(set:$new_mood to (dm:
+        "mood","relieved",
+        "emoji","😌",
+        "strength",11,
+        "length",1,
+        "cause","after finally having a smoke.",
+        "charm buff",0,
+        "intellect buff",0,
+        "fitness buff",0,
+        ))
+    (display:"new mood")(display:"refresh stats")]
+}
+
+:: smoker ran out arm [nightly]
+{
+    <!--
+      [nightly] fires once per night, guarded by base's own "nightly tags" flag, so this arms
+      at most once a day. It only sets a flag: base's two [nightly] users are both silent
+      state work, and this hook renders inside the night options div, where a page of prose
+      would look wrong.
+    -->
+    (set:$bh_ran_out_pending to "false")
+    (display:"smoker run out at home check")
+}
+
+:: smoker ran out option [night_options]
+{
+    (if:$bh_ran_out_pending is "true")[
+        (color:"bisque")[
+            (link:(twirl:"Hunt for a cigarette","Search for a cigarette","Find a cigarette. Anything."))[
+                (set:$bh_ran_out_pending to "false")
+                (cs:"smoker ran out")
+            ]
+        ]
+    ]
+}
+
+:: smoker run out at home check
+{
+    <!--
+      Called from "smoker ran out arm [nightly]". Decides whether tonight's craving beat is
+      available; it does NOT render the scene, it only arms the option.
+
+      The old guard was (if:$nicotine_addiction is "stage 2" or "stage 3" or "stage 4"),
+      which under X-Lowe 5.0 truthiness parses as (… is "stage 2") or "stage 3" or "stage 4":
+      two non-empty strings, both truthy, so the condition was ALWAYS true. Wired up as
+      written it would have offered the scene at every stage including stage 0.
+    -->
+    (display:"check nicotine addiction")
+    (display:"cigarette pack check")
+    (if:(a:"stage 2","stage 3","stage 4","stage 5") contains $nicotine_addiction)[
+        (if:$cigarettes_packs is 0)[
+            (set:$bh_ran_out_pending to "true")
+        ]
+    ]
+}
+
+:: smoker ran out
+{
+    You open your pack out cigarettes to find it empty. What?! You were sure you had a couple left.
+    (nl:2)
+    Shit. It's too late to go to a shop now, nowhere would be open. Shit.
+    (nl:2)
+    Maybe you dropped one somewhere? You scrabble around your room, frantically searching.
+    (nl:2)
+    Nothing.
+    (nl:2)
+    You want a cig. No, you NEED one. The stress of not being able to do so is making the craving even worse. 
+    You redouble your efforts, flipping cushions and throwing things around.
+    There has to be SOMETHING?! You put your nose to the ground, maybe there's enough tobacco scraps to cobble together something smokeable.
+    (nl:2)
+    (if:$mess is 0)[WHY IS THE HOUSE SO CLEAN?!?](else:)[Try as you might, you can't find anything.]
+    (nl:2)
+    It's useless. You'll just have to go without.
+    <!--
+      This scene had no exit because nothing ever navigated to it. It is reached from
+      "smoker ran out option [night_options]" now, so it has to hand the player back.
+    -->
+    <div class='options'>(link:"Give up")[(cs:"Night")]</div>
+}

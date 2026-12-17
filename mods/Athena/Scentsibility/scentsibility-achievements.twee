@@ -1,0 +1,69 @@
+<!--
+  Scentsibility - achievement triggers.
+
+  Paired with scentsibility-achievements.js. Firing an already-unlocked condition is
+  harmless, so none of these need their own "already earned?" guard.
+
+  Two of the three entry points are called from the mod's own passages rather than from a
+  base passage tag, because the mod already owns the exact moment each achievement
+  describes. The collector check is periodic and hangs off [daily].
+
+  Every temp is _scent_ach_*.
+-->
+
+:: scent achievement apply
+{
+  <!-- Called from the end of "scent apply", where _scent_a_sprays, _scent_a_mystery and
+       _scent_ap_left are all still in scope. (display:) shares the caller's temps. -->
+  (achievement:"scentsibility_first_spray")
+
+  (if:_scent_a_sprays >= 4)[(achievement:"scentsibility_overapplied")]
+  (if:_scent_a_mystery)[(achievement:"scentsibility_mystery")]
+  (if:_scent_ap_left <= 0)[(achievement:"scentsibility_empty")]
+  (if:(safeget:$scent_state,"class","string","normal") is "pheromone")[
+    (achievement:"scentsibility_pheromone")
+  ]
+}
+
+
+:: scent achievement react
+{
+  <!-- Called from "scent react bump", which only runs when a reaction line actually
+       fired. That means these unlock on beats the player SAW, not on beats the engine
+       merely considered. -->
+  (if:_scent_rx_verdict is "signature")[(achievement:"scentsibility_signature")]
+  (if:_scent_rx_verdict is "switch")[(achievement:"scentsibility_switched")]
+  (if:_scent_rx_verdict is "cross")[(achievement:"scentsibility_cross")]
+  <!-- Context fit only ever reads "wrong" in the work and sales contexts, so this is
+       already the office case and needs no extra location test. -->
+  (if:_scent_rx_fit is "wrong")[(achievement:"scentsibility_wrongroom")]
+}
+
+
+:: scent achievement collector [daily]
+{
+  <!-- Owning one bottle from each of the four counters at once. Periodic rather than
+       event driven, because the fourth bottle can arrive by any route. -->
+  (display:"scent active")
+  (if:_scent_on)[
+    (set:_scent_ach_stores to (a:))
+    (if:$scent_bottles is a datamap)[
+      (for: each _scent_ach_id, ...(datanames:$scent_bottles))[
+        (if:(safeget:$scent_bottles,_scent_ach_id,"num",0) > 0)[
+          (if:(datanames:$scent_catalogue) contains _scent_ach_id)[
+            (set:_scent_ach_store to (safeget:$scent_catalogue's _scent_ach_id,"store","string",""))
+            (unless:_scent_ach_stores contains _scent_ach_store)[
+              (set:_scent_ach_stores to it + (a:_scent_ach_store))
+            ]
+          ]
+        ]
+      ]
+    ]
+    (if:_scent_ach_stores contains "scent_bonwit"
+    and _scent_ach_stores contains "scent_pharmacy"
+    and _scent_ach_stores contains "scent_thrift"
+    and _scent_ach_stores contains "scent_mutatio")[
+      (achievement:"scentsibility_collector")
+    ]
+  ]
+}

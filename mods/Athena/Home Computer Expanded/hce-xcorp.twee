@@ -1,0 +1,143 @@
+:: hce xcorp notes
+<!--
+X-Change Inc. Intranet (intranet.sc): the sales floor's corporate portal, on the desktop once you
+have a job there ($sales_job's "status" not "not hired" / "rejected").
+
+DASHBOARD   role and level (base's ROLE_LABELS through the leaderboard), desk level, base pay and
+            commission, lifetime and weekly sales, days worked, the HR file (sexual reputation level,
+            in HR's words).
+LEADERBOARD the weekly board exactly as base ranks it (`(hce_leaderboard:)` reads GE.Leaderboard's
+            display build), you highlighted, PIP warnings and big deals flagged.
+CALENDAR    the DynaPill demo calendar, base's own overlay (GE.DemoCalendar.open, read only, the same
+            link base puts on the computer), plus the scheduled demos as a list.
+DIRECTORY   everyone on the board with role and rank, and Hailey.
+POLICIES    the handbook. Nobody reads the handbook.
+
+State: $hce_xc_tab.
+-->
+
+:: hce xcorp app [hce_apps]
+{
+  (if:(datatype:$sales_job) is datamap)[
+    (unless:$sales_job's "status" is "not hired" or $sales_job's "status" is "rejected")[
+      <span class="hce-app" data-id="xcorp" data-kind="site" data-label="X-Change Intranet" data-icon="🏢"
+            data-url="intranet.sc" data-open="hce xcorp" data-minutes="2" data-desktop="1"
+            data-tooltip="The sales floor's portal: your numbers, the weekly board, the demo calendar, the directory"></span>
+    ]
+  ]
+}
+
+:: hce xcorp
+{
+  (if:$hce_xc_tab is 0)[(set:$hce_xc_tab to "dash")]
+  <div class="hce-rx hce-xc">
+    <div class="hce-rx-appbar">
+      <span class="hce-rx-logo"><i>X</i>X-Change Inc.<small>Sales Division Intranet · internal use only</small></span>
+      <span class="hce-rx-nav">|hcexcnav>[(display:"hce xcorp nav")]</span>
+    </div>
+    <div class="hce-rx-main">|hcexc>[(display:"hce xcorp view")]</div>
+    <div class="hce-rx-foot">Property of X-Change Inc. Activity on this portal is logged, reviewed, and occasionally read aloud at the Friday meeting. Report issues to the IT desk, which is Hailey.</div>
+  </div>
+}
+
+:: hce xcorp nav
+{
+  (for: each _hce_xc_t, "dash", "board", "calendar", "directory", "policies")[
+    (set:_hce_xc_l to (cond:_hce_xc_t is "dash", "My numbers", _hce_xc_t is "board", "Weekly board", _hce_xc_t is "calendar", "Demo calendar", _hce_xc_t is "directory", "Directory", "Handbook"))
+    (if:_hce_xc_t is $hce_xc_tab)[<span class="hce-rx-tab-on">(print:_hce_xc_l)</span>]
+    (else:)[(print:'(link-repeat:"' + _hce_xc_l + '")[(set:$hce_xc_tab to "' + _hce_xc_t + '")(replace:?hcexc)[(display:"hce xcorp view")]]')]
+  ]
+}
+
+:: hce xcorp role
+{
+  <!-- _hce_xc_role out: the board's label for your sales level -->
+  (set:_hce_xc_lvl to (safeget:$sales_job,"sales level","num",1))
+  (set:_hce_xc_role to (cond:_hce_xc_lvl >= 8, "Sales Manager", _hce_xc_lvl is 7, "Team Leader", _hce_xc_lvl is 6, "Senior Salesperson", _hce_xc_lvl is 5, "Account Manager", _hce_xc_lvl is 4, "Specialist", _hce_xc_lvl is 3, "Intermediate Salesperson", _hce_xc_lvl is 2, "Junior Salesperson", "Rookie Salesperson"))
+}
+
+:: hce xcorp view
+{
+  (if:$hce_xc_tab is "board")[(display:"hce xcorp board")]
+  (else-if:$hce_xc_tab is "calendar")[(display:"hce xcorp calendar")]
+  (else-if:$hce_xc_tab is "directory")[(display:"hce xcorp directory")]
+  (else-if:$hce_xc_tab is "policies")[(display:"hce xcorp policies")]
+  (else:)[(display:"hce xcorp dash")]
+}
+
+:: hce xcorp dash
+{
+  (display:"hce xcorp role")
+  (set:_hce_xc_rep to (clamp:(safeget:$sales_job,"sexual reputation level","num",1), 1, 6))
+  <div class="hce-xc-banner"><span class="hce-rx-eyebrow">Employee record</span><h2>(print:$your_name)</h2><p>(print:_hce_xc_role) · desk level (print:(safeget:$sales_job,"desk level","num",1)) · status: (print:(safeget:$sales_job,"status","string","hired"))</p></div>
+  <div class="hce-xb-stats">
+    <div class="hce-xb-stat"><span>Base pay</span><b>(currency:(safeget:$sales_job,"base","num",0))</b><small>per day worked</small></div>
+    <div class="hce-xb-stat"><span>Commission</span><b>(print:(safeget:$sales_job,"commission","num",0))%</b><small>on every close</small></div>
+    <div class="hce-xb-stat"><span>Lifetime sales</span><b>(currency:(safeget:$sales_job,"lifetime sales","num",0))</b><small>(print:(safeget:$sales_job,"sales made","num",0)) closes</small></div>
+    <div class="hce-xb-stat"><span>This week</span><b>(currency:(safeget:$sales_job,"weekly sales","num",0))</b><small>(print:(safeget:$sales_job,"weekly workdays","num",0)) day(if:(safeget:$sales_job,"weekly workdays","num",0) is not 1)[s] on the floor</small></div>
+    <div class="hce-xb-stat"><span>Days worked</span><b>(print:(safeget:$sales_job,"days worked","num",0))</b><small>since hire</small></div>
+    <div class="hce-xb-stat"><span>Earnings</span><b>(currency:(safeget:$sales_job,"earnings","num",0))</b><small>paid to date</small></div>
+  </div>
+  <h3 class="hce-rx-h">HR file<small>the part of the record you are allowed to see</small></h3>
+  <div class="hce-xc-panel">
+    <p><b>Professional standing:</b> (print:_hce_xc_rep of (a:"Totally professional", "Rumours spreading", "Water cooler gossip", "Considered easy", "Office slut", "Office mattress")).</p>
+    <p class="hce-rx-muted">(print:_hce_xc_rep of (a:"Nothing on file. HR would like to keep it that way and does not expect to.", "Two anonymous notes, one about the break room. HR reminds staff that the break room is shared.", "The subject comes up at the water cooler more than the water does. HR has stopped writing it down.", "HR has a folder. The folder has a second folder.", "Performance reviews now include a section HR did not have to invent for anyone else.", "HR has recused itself."))</p>
+    (if:(safeget:$sales_job,"days as secretary","num",0) > 0)[<p class="hce-rx-muted">Secretarial placement on record: (print:(safeget:$sales_job,"days as secretary","num",0)) day(if:(safeget:$sales_job,"days as secretary","num",0) is not 1)[s]. The portal does not comment on how that went.</p>]
+  </div>
+}
+
+:: hce xcorp board
+{
+  (set:_hce_xc_rows to (hce_leaderboard:))
+  <h3 class="hce-rx-h">Weekly sales board<small>review credit decides it; raw sales and closes are the story behind the number</small></h3>
+  (if:(length of _hce_xc_rows) is 0)[<p class="hce-rx-muted">The board has not been posted yet this week. Work a day and it will be.</p>]
+  (else:)[
+    <div class="hce-xb-table">
+      <div class="hce-xb-row head hce-xc-row"><span>#</span><span>Name · role</span><span>Credit</span><span>Sales</span><span>Closes</span></div>
+      (for: each _hce_xc_r, ..._hce_xc_rows)[
+        (print:'<div class="hce-xb-row hce-xc-row' + (cond:_hce_xc_r's "you", " me", "") + '"><span>' + (text:_hce_xc_r's "rank") + '</span><span><b>' + _hce_xc_r's "name" + '</b> <small>' + _hce_xc_r's "role" + '</small>' + (cond:_hce_xc_r's "pip", ' <i class="hce-xc-flag bad">PIP</i>', "") + (cond:_hce_xc_r's "big", ' <i class="hce-xc-flag good">big deal</i>', "") + '</span><span>' + (currency:_hce_xc_r's "credit") + '</span><span>' + (currency:_hce_xc_r's "sales") + '</span><span>' + (text:_hce_xc_r's "closes") + '</span></div>')
+      ]
+    </div>
+    <p class="hce-rx-muted">Top half is safe. The bottom two get a conversation. Promotion attention starts near the top, and management notices the middle only when it stops moving.</p>
+  ]
+}
+
+:: hce xcorp calendar
+{
+  <h3 class="hce-rx-h">DynaPill demo calendar<small>the demos you owe and the days they are booked</small></h3>
+  <div class="hce-xc-panel">
+    (set:_hce_xc_demos to (safeget:$sales_job,"scheduled demos","array",(a:)))
+    (if:(length of _hce_xc_demos) is 0)[<p class="hce-rx-muted">Nothing booked. The calendar on the floor will fill it for you, whether or not you agree.</p>]
+    (else:)[<ul class="hce-xc-list">(for: each _hce_xc_d, ..._hce_xc_demos)[<li>(if:(datatype:_hce_xc_d) is datamap)[(print:(safeget:_hce_xc_d,"day","string",(text:(safeget:_hce_xc_d,"day","num",0)))) · (print:(safeget:_hce_xc_d,"pill","string",(safeget:_hce_xc_d,"demo","string","demo")))](else:)[(print:_hce_xc_d)]</li>]</ul>]
+    (if:(passages: where its name is "work demo calendar bridge")'s length > 0)[
+      <div class="hce-rx-actions">(link-repeat:"Open the full calendar")[(set:$demo_calendar_mode to "readonly")(display:"work demo calendar bridge")(js:"window.GE && window.GE.DemoCalendar && window.GE.DemoCalendar.open({ mode: 'readonly' });")]</div>
+      <p class="hce-rx-muted">Read only from home. Bookings are made on the floor, by you or by somebody who outranks you.</p>
+    ]
+  </div>
+}
+
+:: hce xcorp directory
+{
+  (set:_hce_xc_rows to (hce_leaderboard:))
+  <h3 class="hce-rx-h">Directory<small>the sales floor, by rank</small></h3>
+  <div class="hce-rx-grid hce-xc-grid">
+    <div class="hce-rx-card"><span class="hce-rx-meta"><b>Hailey</b><em>Reception · the desk everything passes</em><span class="hce-rx-muted">Knows where every file is and what is in it. Reports to nobody anyone has met.</span></span></div>
+    (for: each _hce_xc_r, ..._hce_xc_rows)[
+      <div class="hce-rx-card">(if:_hce_xc_r's "you")[<i class="hce-xc-you"></i>]<span class="hce-rx-meta"><b>(print:_hce_xc_r's "name")(if:_hce_xc_r's "you")[ (you)]</b><em>(print:_hce_xc_r's "role") · #(print:_hce_xc_r's "rank") this week</em><span class="hce-rx-muted">(if:_hce_xc_r's "pip")[On a performance plan. Be kind, or do not, it is a sales floor.](else-if:_hce_xc_r's "big")[Closed a big one. Insufferable until Monday.](else:)[(print:(cond:_hce_xc_r's "rank" <= 3, "Top of the board and knows it.", _hce_xc_r's "rank" <= 6, "Middle of the pack, safe, bored.", "Bottom half. Coffee runs are their idea."))]</span></span></div>
+    ]
+  </div>
+  (if:(length of _hce_xc_rows) is 0)[<p class="hce-rx-muted">The floor list posts with the weekly board.</p>]
+}
+
+:: hce xcorp policies
+{
+  <h3 class="hce-rx-h">Employee handbook<small>revision 14, unread</small></h3>
+  <div class="hce-xc-panel hce-xc-handbook">
+    <h4>1. Dress code</h4><p>Business attire appropriate to the body you arrived in. Clothing appropriate to a different body is permitted after a demonstration, and expected after two.</p>
+    <h4>2. Product demonstrations</h4><p>DynaPill demonstrations are a sales tool. Staff may be asked to demonstrate. Staff may ask to demonstrate. Both are recorded on the calendar, and the calendar is not a suggestion.</p>
+    <h4>3. Conduct</h4><p>X-Change Inc. maintains a professional environment. Where the environment is not professional, HR keeps a file, and the file is reviewed at the Friday meeting for morale purposes.</p>
+    <h4>4. The weekly board</h4><p>Review credit is posted every Sunday. The top of the board is congratulated. The bottom of the board is spoken to. The middle of the board should not feel safe, because it is not.</p>
+    <h4>5. Reception</h4><p>Hailey is not your assistant. Hailey is everyone's assistant, which is a different thing, and she has said so.</p>
+    <h4>6. Use of this portal</h4><p>Personal use of the intranet is tolerated. The pharmacy site is bookmarked on every floor machine for reasons the company does not discuss.</p>
+  </div>
+}

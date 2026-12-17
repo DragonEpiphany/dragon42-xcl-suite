@@ -1,0 +1,514 @@
+<!--
+  ═════════════════════════════ MAGIC MUSHROOMS (visual layer) ═════════════════════════════
+
+  The whole drug: supply, dosing, the slow-onset arc, tolerance and the afterglow, plus the
+  two visual layers. Everything is driven by $character's "shroom status" (0-4).
+
+  Mushrooms are deliberately the MIRROR of cocaine. Coke is instant, short, and charges you
+  for it with a crash and a habit that takes money whether or not you score. These take a
+  whole time block to arrive, last the evening, have NO crash, and leave you better off the
+  next day. The cost is the evening you lose, not a punishment.
+
+  Two layers, each doing what the other cannot:
+
+    PORTRAIT   img/characters/shrooms/<gender>/<id> <tier>.jpg
+               Pupils (0.62 -> 1.00 of the iris) plus progressively bloodshot sclera. Local
+               edits at face landmarks, which CSS cannot express. The pupil ramp alone was
+               invisible at portrait size (about a pixel of edge per tier on a 12px iris);
+               the sclera is what makes the tiers readable in play.
+
+    CSS/SVG    bad-habits-trip.js
+               Colour drift, breathing, swelling, fringing, applied live to every image AND
+               video. Animated, so it actually moves, and it costs no files at all.
+
+  They compose: the portrait supplies the eyes, the CSS supplies the world. The portraits are
+  deliberately NOT baked with distortion, or the two would double up.
+-->
+
+:: bad habits shrooms init [initialize init_new]
+{
+    (display:"bad habits shrooms state init")
+}
+
+:: bad habits shrooms state init
+{
+    <!--
+      EXTENSION API (1.1.0): $shrooms is an open registry; add bags with an idempotent
+      (unless:(datanames:$shrooms) contains "<id>") ensure. Record shape:
+        id (= key), name, img, potency 1-4, price, doses,
+        bag doses - doses granted per purchase (default 3),
+        desc      - optional tooltip line (overrides the generic potency text),
+        seller    - dealer id (default "callum").
+    -->
+    (if:$shrooms is 0)[
+        (set:$shrooms to (dm:
+            "liberty caps", (dm:
+                "id","liberty caps",
+                "name","Liberty Caps",
+                "img","ui/items/shrooms/liberty caps.png",
+                "potency",2,
+                "price",90,
+                "doses",0,
+                "bag doses",3,
+                "seller","callum"),
+            "golden teachers", (dm:
+                "id","golden teachers",
+                "name","Golden Teachers",
+                "img","ui/items/shrooms/golden teachers.png",
+                "potency",3,
+                "price",160,
+                "doses",0,
+                "bag doses",3,
+                "seller","callum")
+        ))
+    ]
+    (if:$shrooms is a datamap)[
+        <!-- Backfill the 1.1.0 fields onto base records in pre-1.1.0 saves. -->
+        (if:(datanames:$shrooms) contains "liberty caps")[
+            (unless:(datanames:$shrooms's "liberty caps") contains "seller")[
+                (set:$shrooms's "liberty caps" to it + (dm:"bag doses",3,"seller","callum"))
+                (if:(datanames:$shrooms) contains "golden teachers")[
+                    (set:$shrooms's "golden teachers" to it + (dm:"bag doses",3,"seller","callum"))
+                ]
+            ]
+        ]
+    ]
+    (unless:$character contains "shroom status")[(set:$character's "shroom status" to 0)]
+    (unless:$character contains "shrooms taken")[(set:$character's "shrooms taken" to 0)]
+    (unless:$stats contains "trips taken")[(set:$stats to it + (dm:"trips taken",0))]
+    (if:$shroom_stage is not defined)[(set:$shroom_stage to 0)]
+    (if:$shroom_peak is not defined)[(set:$shroom_peak to 0)]
+    <!-- "is 0" not "is not defined": unset reads 0 anyway, and saves from the $days-era
+         build stored a literal 0, which this heals to the never-tripped sentinel. -->
+    (if:$shroom_last_trip is 0)[(set:$shroom_last_trip to -99)]
+    <!--
+      Portraits shipped 2026-08-17: 80 files, the 10 base PCs in both genders, four tiers
+      each. The CSS layer needs no art flag because it generates its effect at runtime.
+    -->
+    (set:$bh_shroom_portraits to "true")
+    <!--
+      Explicitly false rather than merely unset, matching the coke and ecstasy switches. It
+      was previously never assigned anywhere, so the scene slot it gates could not render and
+      nothing in the code said why. An unset variable reads as an oversight; this reads as a
+      decision waiting on art.
+    -->
+    (set:$bh_shroom_art to "true")
+    (set:$bh_shroom_icons to "true")
+}
+
+:: character shroom picture check
+{
+    <!--
+      Which PCs have tier portraits. Base PCs only, as with cocaine. There are deliberately
+      no generics: an uncovered PC keeps their own face and still gets the full CSS trip,
+      which is the better half of the effect anyway.
+    -->
+    (set:$character_shroom_portrait to 0)
+    (set:_bhs_pool to (a:"alina","cassidy","ella","jade","jia","lana","liya","mia","rae","scarlit"))
+    (if:_bhs_pool contains (safeget:$character,"id","string",""))[
+        (set:$character_shroom_portrait to $character's "id")
+    ]
+}
+
+:: bad habits trip visuals [mod_status]
+{
+    <!--
+      Fires on every sidebar refresh, the same hook the achievement trigger uses, so the
+      filter tracks the trip without needing its own tick. Sober is the cheap path: it
+      clears the classes and injects nothing.
+
+      (js:) is used rather than a <script> block because an unset variable inside a raw
+      <script> is emitted as a bare JS identifier and throws a visible ReferenceError.
+    -->
+    <div style='display:none;'>
+    (set:_bhs_tier to (safeget:$character,"shroom status","num",0))
+    (set:_bhs_mode to "Trip Visuals: Full")
+    (if:$bh_trip_visuals is a string)[(set:_bhs_mode to $bh_trip_visuals)]
+    (js:"if(window.BadHabitsTrip){window.BadHabitsTrip.apply(" + (text:_bhs_tier) + ",'" + _bhs_mode + "');}")
+    </div>
+}
+
+<!-- ─────────────────────────────── SUPPLY ─────────────────────────────── -->
+
+:: bad habits shroom total
+{
+    (set:_bhs_total to 0)
+    (if:$shrooms is a datamap)[
+        (for: each _bhs_g, ...(datanames:$shrooms))[
+            (set:_bhs_total to it + (safeget:$shrooms's _bhs_g,"doses","num",0))
+        ]
+    ]
+}
+
+:: bar buy shrooms
+{
+    [[(pic:"npc/guys/" + (text:"id" of $npc) + "/bar_normal.jpg")]<center_picture|
+    "Oh, dude, YES." (print:$npc's "name") lights up in a way he never quite does about the powder. "(twirl:"These are the good stuff, dude.","Now these I actually rate.","This is proper medicine, dude, not like that other rubbish.")"
+    (nl:2)
+    "(twirl:"They just grow, y'know? Nobody makes them. They're just there, out of the ground.","It's not even a drug really, is it? It's a mushroom. It's a vegetable.","Clear your whole evening though, dude. Don't take these and then try to do stuff.")"
+    (nl:2)
+    <div class='options'>[]<shroom_options|(display:"purchase shrooms")</div>]<text|
+}
+
+:: purchase shrooms
+{
+    (display:"bad habits shrooms state init")
+    <!-- Price line and list are seller-filtered registry loops (default seller callum). -->
+    (set:_bhs_dealer to (safeget:$npc,"id","string","callum"))
+    (set:_bhs_prices to "")
+    (for: each _bhs_g, ...(datanames:$shrooms))[
+        (set:_bhs_rec to $shrooms's _bhs_g)
+        (if:(safeget:_bhs_rec,"seller","string","callum") is _bhs_dealer)[
+            (set:_bhs_line to "$" + (text:(safeget:_bhs_rec,"price","num",0)) + " for the " + (safeget:_bhs_rec,"name","string","bag"))
+            (if:_bhs_prices is "")[(set:_bhs_prices to _bhs_line)](else:)[(set:_bhs_prices to it + ", " + _bhs_line)]
+        ]
+    ]
+    (replace:?shroom_options)[<mark>(print:_bhs_prices). Sold by the bag.[]<shroom_options_display|</mark>(nl:1)
+    (for: each _bhs_g, ...(datanames:$shrooms))[
+        (set:_bhs_rec to $shrooms's _bhs_g)
+        (if:(safeget:_bhs_rec,"seller","string","callum") is _bhs_dealer)[
+        (set:_bhs_price to (safeget:_bhs_rec,"price","num",0))
+        (set:_bhs_name to (safeget:_bhs_rec,"name","string","?"))
+        (if:(money:) >= _bhs_price)[
+            ($show_tooltip:[{
+                (link-repeat:(uppercase:_bhs_name))[{
+                    (set:$shroom_select to _bhs_g)
+                    (display:"purchase shrooms process")
+                }]
+            }],[(display:"shroom info")])
+        ](else:)[
+            <mark>(print:_bhs_name): can't afford it.</mark>(nl:1)
+        ]
+        ]
+    ]
+    (link:"Back")[(set:$next to "bar chat weed dealer")(display:"change screen")]]
+}
+
+:: shroom info
+{
+    <div class='options'>
+        (set:_bhs_img to (safeget:_bhs_rec,"img","string",""))
+        (if:$bh_shroom_icons is "true")[
+            (unless:_bhs_img is "")[(pic:_bhs_img,(dm:"class","noborder","width","128px","aspect-ratio","1/1"))(nl:1)]
+        ]
+        <span class='shadow'>(css:"font-size:1.2em")[(print:(safeget:_bhs_rec,"name","string","?"))]
+        (nl:1)
+        <!-- Registered bags may carry their own "desc"; the potency text is the fallback. -->
+        (set:_bhs_desc to (safeget:_bhs_rec,"desc","string",""))
+        (if:_bhs_desc is not "")[(print:_bhs_desc)]
+        (else:)[
+            (set:_bhs_p to (safeget:_bhs_rec,"potency","num",2))
+            (if:_bhs_p <= 2)[Small, brown and unremarkable. Takes an hour to arrive and then it does not leave.]
+            (else:)[Fat golden caps. Considerably stronger, and not a gentle introduction.]
+        ]
+        (nl:1)
+        (print:(safeget:_bhs_rec,"bag doses","num",3)) doses a bag. (print:(safeget:_bhs_rec,"doses","num",0)) left.
+    </div>
+}
+
+:: purchase shrooms process
+{
+    (replace:?shroom_options)[
+        (set:$se to "kaching")(display:"play sound")
+        <mark>(set:$shrooms's $shroom_select's "doses" to it + (safeget:$shrooms's $shroom_select,"bag doses","num",3))(display:"refresh item inventory")Bag away.</mark>(nl:1)
+        (set:$today_events to it + (a:"bought shrooms"))
+        (link:"Buy more")[(display:"purchase shrooms")]
+        (link:"Back")[(set:$next to "bar chat weed dealer")(display:"change screen")]
+    ]($pay_money:(safeget:$shrooms's $shroom_select,"price","num",0))
+}
+
+<!-- ─────────────────────────────── TAKING THEM ─────────────────────────────── -->
+
+:: shroom inventory
+{
+    (display:"bad habits shrooms state init")
+    (replace:?item_inventory)[
+        (for: each _bhs_g, ...(datanames:$shrooms))[
+            (set:_bhs_rec to $shrooms's _bhs_g)
+            (set:_bhs_n to (safeget:_bhs_rec,"doses","num",0))
+            (if:_bhs_n > 0)[
+                <!-- String label, never (print:) — a command label renders a dead link. -->
+                (set:_bhs_label to (safeget:_bhs_rec,"name","string","?") + " (x" + (text:_bhs_n) + ")")
+                ($show_tooltip:[
+                    (link:_bhs_label)[
+                        (set:$shroom_select to _bhs_g)
+                        (display:"location and time and inventory pick shrooms")
+                    ]
+                ],[(display:"shroom info")])
+            ]
+        ]
+    ]
+}
+
+:: add shrooms to inventory [inventory_items]
+{
+    (display:"bad habits shroom total")
+    (if:_bhs_total > 0)[(link:"Mushrooms")[(display:"shroom inventory")]]
+}
+
+:: location and time and inventory pick shrooms
+{
+    (display:"bad habits location refresh")
+    (replace:?right_pre_options)[<mark>You've picked out the (print:(safeget:$shrooms's $shroom_select,"name","string","?")).</mark>(live:2s)[(display:"bad habits location refresh")(stop:)]]
+}
+
+:: bad habits shroom option available
+{
+    <!-- One trip at a time: no stacking doses mid-arc. -->
+    (set:_bhs_can to false)
+    (unless:$bh_shrooms is "Mushrooms: Disabled")[
+        (if:(safeget:$character,"shroom status","num",0) is 0 and $shroom_stage is 0)[
+            (unless:$shroom_select is 0)[
+                (if:(safeget:$shrooms's $shroom_select,"doses","num",0) > 0)[(set:_bhs_can to true)]
+            ]
+        ]
+    ]
+}
+
+:: shroom options
+{
+    [(link:(twirl:"Eat some mushrooms","Take the mushrooms","Chew them down","Have a trip"))[
+        <!-- Clears the sticky night return before a location scene (1.1.3). -->
+        (display:"bad habits smoke return target")
+        (set:$next to "eat shrooms")
+        (display:"change screen")
+    ]]<shroom_scene_options|
+}
+
+:: night take shrooms [night_options]
+{(set:$bh_smoke_back to "night screen")(display:"bad habits shroom option available")(if:_bhs_can)[(display:"shroom options")]}
+
+:: bar take shrooms [bar_options]
+{(display:"bad habits shroom option available")(if:_bhs_can)[(display:"shroom options")]}
+
+:: club take shrooms [club_options]
+{(display:"bad habits shroom option available")(if:_bhs_can)[(display:"shroom options")]}
+
+:: mall take shrooms [mall_options]
+{(display:"bad habits shroom option available")(if:_bhs_can)[(display:"shroom options")]}
+
+:: gym take shrooms [gym_options]
+{(display:"bad habits shroom option available")(if:_bhs_can)[(display:"shroom options")]}
+
+:: work take shrooms [work_break_options]
+{(display:"bad habits shroom option available")(if:_bhs_can)[(display:"shroom options")]}
+
+:: beach take shrooms [beach_options]
+{(display:"bad habits shroom option available")(if:_bhs_can)[(display:"shroom options")]}
+
+:: eat shrooms
+{
+    (display:"bad habits shrooms state init")
+    (if:$bh_shroom_art is "true")[(pic:"scenes/generic/shrooms/eat 1.jpg",(dm:"class","greyborder"))]
+
+    (set:$shrooms's $shroom_select's "doses" to it - 1)
+    (set:$stats's "trips taken" to it + 1)
+    (set:$time_events to it + (a:"shrooms"))
+
+    <!-- Decide how strong this trip will be, then let it arrive slowly. -->
+    (display:"calculate shroom tolerance")
+    (set:_bhs_raw to (safeget:$shrooms's $shroom_select,"potency","num",2))
+    (set:$shroom_peak to (max:1,(min:4,(round:_bhs_raw * $shroom_tolerance))))
+    (set:$shroom_stage to 1)
+    <!-- $day, not $days: there is no $days in this game, and an unset global reads 0,
+         so the gap computed as 0-0 and every trip counted as "too recent" forever. -->
+    (set:$shroom_last_trip to $day)
+    (set:$character's "shrooms taken" to it + 1)
+
+    You (twirl:"chew through them","get them down","eat the lot"), and they (twirl:"taste of damp earth and old wood","taste like the bottom of a garden","are genuinely unpleasant, earthy and dry").
+    (nl:2)
+    (if:$shroom_tolerance < 0.6)[
+        <!-- Leaves no persistent trace otherwise; the achievement trigger reads this. -->
+        (unless:$global_events contains "bh shroom tolerance")[(set:$global_events to it + (a:"bh shroom tolerance"))]
+        (twirl:"You had these too recently. You can already tell it is going to be a shadow of last time.","Your body remembers this. It will not go nearly as far as you want it to.")
+        (nl:2)
+    ]
+    (twirl:
+        "Nothing happens. Nothing continues to happen. That is the part nobody warns you about.",
+        "For a long while there is nothing at all, and you start to wonder if you were sold a bag of dirt.",
+        "You wait. Nothing. The waiting turns out to be most of it.")
+    (nl:2)
+    ($passage_tags:"drug_shrooms")
+    <div class='options'>(display:"go for a smoke back")</div>
+}
+
+<!-- ─────────────────────────────── THE ARC ─────────────────────────────── -->
+
+:: calculate shroom tolerance
+{
+    <!--
+      Rapid tolerance is the only brake on this drug. There is no addiction ladder and no
+      crash, so what stops you tripping nightly is that it simply stops working. That lets
+      mushrooms be generous without being free.
+
+      A single 3-day window, per Athena: longer brackets quietly flattened every test trip
+      to tier 1, which reads as the arc being stuck. 0.5 keeps a redose visible (Golden
+      Teachers still peak at 2) while clearly weaker. #balance
+    -->
+    (set:_bhs_since to $day - $shroom_last_trip)
+    (set:$shroom_tolerance to 1.0)
+    (if:_bhs_since < 3)[(set:$shroom_tolerance to 0.5)]
+}
+
+:: shroom arc tick [advance_time_post]
+{
+    <!--
+      SLOW ONSET is what makes mushrooms feel unlike anything else in this mod. Cigarettes,
+      weed and cocaine all land the moment you take them. These arrive a whole time block
+      later, peak at the second, and are gone by the fifth, so a dose costs the evening
+      rather than the moment.
+
+        stage 1  taken, nothing yet
+        stage 2  coming up      tier min(peak,2)
+        stage 3  peak           tier peak
+        stage 4  coming down    tier max(1, peak-2)
+        stage 5  over           tier 0, afterglow armed for tomorrow
+    -->
+    (if:$shroom_stage > 0)[
+        (set:$shroom_stage to it + 1)
+        (if:$shroom_stage is 2)[(set:$character's "shroom status" to (min:$shroom_peak,2))(display:"shroom coming up")]
+        (if:$shroom_stage is 3)[(set:$character's "shroom status" to $shroom_peak)(display:"shroom peak")]
+        (if:$shroom_stage is 4)[(set:$character's "shroom status" to (max:1,$shroom_peak - 2))(display:"shroom coming down")]
+        (if:$shroom_stage >= 5)[
+            (set:$character's "shroom status" to 0)
+            (set:$shroom_stage to 0)
+            (set:$shroom_peak to 0)
+            (set:$shroom_afterglow to "true")
+            (display:"shroom trip over")
+        ]
+    ]
+}
+
+:: shroom coming up
+{
+    ($notification_still:(twirl:
+        "The edges of things have started to move.",
+        "Something is happening. The floor has opinions about it.",
+        "Oh. There it is."))
+}
+
+:: shroom peak
+{
+    ($notification_still:(twirl:
+        "You are not going anywhere for a while.",
+        "Everything is enormous and extremely funny and slightly too much.",
+        "You have forgotten what you were going to do, and it does not matter at all."))
+}
+
+:: shroom coming down
+{
+    ($notification_still:(twirl:
+        "It is letting you go, slowly.",
+        "The world is putting itself back where it was.",
+        "You can feel the edges settling."))
+}
+
+:: shroom trip over
+{
+    ($notification_still:(twirl:
+        "That is that. You feel oddly clean.",
+        "It is over, and you are sitting exactly where you started.",
+        "Back in the room, and quietly pleased about it."))
+}
+
+:: shroom buffs [check_buffs]
+{
+    <!--
+      Deliberately not a reason to take them. The penalties are what tripping costs you and
+      the real weight is the action point block in "use action point". The payoff is
+      tomorrow's afterglow, not anything here.
+    -->
+    (if:(checkdm:$character,"shroom status","is",1))[
+        ($buff: "intellect", -1, "-1 while the mushrooms come up.")
+    ](else-if:(checkdm:$character,"shroom status","is",2))[
+        ($buff: "intellect", -2, "-2 while tripping.")
+        ($buff: "charm", -1, "-1 while tripping.")
+    ](else-if:(checkdm:$character,"shroom status","is",3))[
+        ($buff: "intellect", -3, "-3 while tripping hard.")
+        ($buff: "charm", -2, "-2 while tripping hard.")
+    ](else-if:(checkdm:$character,"shroom status","is",4))[
+        ($buff: "intellect", -4, "-4 while completely gone.")
+        ($buff: "charm", -3, "-3 while completely gone.")
+    ]
+    (if:$shroom_afterglow_active is "true")[
+        ($buff: "charm", +1, "+1 from the afterglow.")
+        ($buff: "intellect", +1, "+1 from the afterglow.")
+    ]
+}
+
+:: shroom status [mod_status]
+{
+    (if:(checkdm:$character,"shroom status",">",0))[
+        (print:" ")
+        (set:_bhs_lvl to (safeget:$character,"shroom status","num",0))
+        <!-- Tiers 1-2 occur on the way up AND the way down (and a tolerance-flattened
+             trip sits at 1 the whole way through), so their text must not name a phase:
+             "Coming up" here made a weak trip read as stuck. Tiers 3-4 only ever occur
+             at the peak stage, so "Peaking" is safe. Playtest finding. -->
+        (if:_bhs_lvl is 1)[($show_tooltip:[🍄],[A gentle haze. -1 intellect. Colours are getting ideas.])]
+        (if:_bhs_lvl is 2)[($show_tooltip:[🍄🍄],[Properly tripping. -2 intellect, -1 charm. Action points cost double.])]
+        (if:_bhs_lvl is 3)[($show_tooltip:[🍄🍄🍄],[Peaking. -3 intellect, -2 charm. You are not getting anything done.])]
+        (if:_bhs_lvl is 4)[($show_tooltip:[🍄🍄🍄🍄],[Completely gone. -4 intellect, -3 charm. No action points at all.])]
+    ]
+    (if:$shroom_afterglow_active is "true")[
+        (print:" ")($show_tooltip:[✨],[Afterglow. +1 charm, +1 intellect, and everything feels a bit easier today.])
+    ]
+}
+
+<!-- ─────────────────────────────── THE AFTERGLOW ─────────────────────────────── -->
+
+:: shroom afterglow [advance_day_pre]
+{
+    <!--
+      RESOLVE AN IN-FLIGHT TRIP FIRST. The arc tick lives on [advance_time_post], and
+      slept-through blocks never fire it, so a trip taken in the evening (the intended
+      use!) was stranded at whatever stage bedtime caught it: the in-engine test woke up
+      on day 2 still at tier 2 with the mushrooms in the sidebar and no afterglow ever
+      arming. Sleeping ends the trip: you sleep through the rest of it, and wake into the
+      afterglow it was always going to leave.
+
+      This must run BEFORE the armed-to-active conversion below, so the overnight
+      resolution's glow is live TODAY rather than tomorrow.
+    -->
+    (if:$shroom_stage >= 3)[
+        <!-- Past the peak at bedtime: you sleep through the tail and wake into the glow. -->
+        (set:$shroom_stage to 0)
+        (set:$shroom_peak to 0)
+        (set:$character's "shroom status" to 0)
+        (set:$shroom_afterglow to "true")
+    ]
+    <!--
+      Stage 1-2 at bedtime (ate them late) deliberately does NOT resolve: the trip carries
+      into the morning and keeps ticking, so the player actually experiences the arc they
+      paid an evening... or in this case a morning for. Athena's playtest call: resolving
+      everything overnight meant a late dose was a trip you never saw.
+    -->
+    <!--
+      NO CRASH. That is the design point, and what makes mushrooms the mirror of cocaine
+      rather than another variation on it. The day after a trip is BETTER than an ordinary
+      day, which turns the lost evening into a trade rather than a punishment.
+    -->
+    (if:$shroom_afterglow_active is "true")[
+        (set:$shroom_afterglow_active to "false")
+    ]
+    (if:$shroom_afterglow is "true")[
+        (set:$shroom_afterglow to "false")
+        (set:$shroom_afterglow_active to "true")
+        <!--
+          Mood stat buffs are ZERO: the afterglow's +1 charm / +1 intellect lives in
+          "shroom buffs [check_buffs]", and base applies a mood's own buff keys on top of
+          check_buffs, so carrying them here as well double-counted the bonus.
+        -->
+        <!--
+          Mood emoji is NOT ✨: base shows the mood's emoji in the sidebar and the
+          [mod_status] afterglow indicator is already ✨, which rendered as a duplicated
+          icon pair, the same defect the comedown had with 🪫. Playtest finding.
+        -->
+        (set:$new_mood to (dm:
+            "mood","quietly delighted","emoji","😌","strength",9,"length",8,
+            "cause","and you cannot entirely explain why, but everything seems fine.",
+            "charm buff",0,"intellect buff",0,"fitness buff",0
+        ))
+        (display:"new mood")(display:"refresh stats")
+    ]
+}

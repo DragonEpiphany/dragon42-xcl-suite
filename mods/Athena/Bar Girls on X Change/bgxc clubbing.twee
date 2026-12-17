@@ -1,0 +1,140 @@
+<!--
+Bar Girls on X Change - the clubbing pill tax
+
+She will come to the Electric Pickle with you, but her current pill is nearly out and she is not
+spending a night at the Pickle in the wrong body. Cover the hundred and she is yours for the evening.
+
+Version 1.0.2 did this by replacing `invite girl clubbing`, which in 0.25.6 is a fifteen-line
+pregnancy gate in front of an eighty-nine line `invite girl clubbing execute`. That overwrite took
+the known-pregnant refusal, the Bruce block, the tagalong backfill and `clubbing invite girl fail
+option` with it, and the $100 was never actually charged because the request was zeroed before it
+was subtracted.
+
+This version leaves the phone call entirely alone and puts the ask where it belongs, on the way out
+of the door. `clubbing stepsis check` is the router the "Head out." link navigates to, it is
+seventeen lines long, and nothing else in mods/ advises it.
+-->
+
+
+:: clubbing stepsis check [around]
+{
+    (set:_bgxc_tax to false)
+    (if:(datatype:$tagalong) is datamap)[
+        (if:(datanames:$tagalong) contains "traits")[
+            (if:(datatype:$tagalong's "traits") is array)[
+                (if:$tagalong's "traits" contains "xchange")[
+                    (set:_bgxc_day to (a:))
+                    (if:(datatype:$today_events) is array)[(set:_bgxc_day to $today_events)]
+                    (unless:_bgxc_day contains "bgxc club pill")[(set:_bgxc_tax to true)]
+                ]
+            ]
+        ]
+    ]
+}(if:_bgxc_tax)[(set:$bgxc_club_around to _around)(display:"bgxc club pill ask")](else:)[(display:_around)(set:$bgxc_club_around to 0)]
+
+
+:: bgxc club pill ask
+{
+    (set:$today_events to it + (a:"bgxc club pill"))
+    (set:_bgxc_her to (str:$tagalong's "name"))
+    (set:_bgxc_cost to 100)
+    (set:_bgxc_can_pay to false)
+    (if:(money:) >= _bgxc_cost)[(set:_bgxc_can_pay to true)]
+    (set:$npc_select to (str:$tagalong's "id"))
+    (display:"load relationship")
+    <!-- $npc is not the tagalong here, so read her pill straight off the registry rather than
+         through `bgxc pill of`, which works from the loaded npc. -->
+    (set:_bgxc_her_pill to "Basic")
+    (if:(datatype:$bgxc_pills) is datamap)[
+        (if:(datanames:$bgxc_pills) contains ($tagalong's "id"))[
+            (set:_bgxc_club_rec to $bgxc_pills's ($tagalong's "id"))
+            (if:(datanames:_bgxc_club_rec) contains "pill")[
+                (unless:_bgxc_club_rec's "pill" is "none")[(set:_bgxc_her_pill to _bgxc_club_rec's "pill")]
+            ]
+        ]
+    ]
+}|bgxc_club_gate>[{
+(phonecall:"places/home/phone/phone incoming.jpg","Call from",_bgxc_her)
+(print:_bgxc_her + " rings back before you have got your jacket on.")(nl:2)
+"(twirl:
+    "Tiny thing. My pink one runs out at about eleven and I am not doing the Pickle as a boy. Can you cover the next one? A hundred.",
+    "So, awkward. My X-Change wears off halfway through the night. Spot me for another one and I am all yours.",
+    "Before you go anywhere. My pill is nearly done and the pharmacy is a hundred. You look like you can carry that.",
+    "I am buying another one on the way. Hundred. Say yes so I can stop feeling weird about asking.",
+    "Right, confession. This body is on a timer and the timer runs out tonight. Buy me the refill and I will make it worth it."
+)"(nl:2)
+(if:_bgxc_her_pill is not "Basic")[(print:"\"And before you ask, no, a Basic will not do. I am on a " + _bgxc_her_pill + " and I am not going backwards tonight.\"")(nl:2)]
+<div class='options'>(if:_bgxc_can_pay)[(link:"Cover it. ($100)")[(replace:?bgxc_club_gate)[(display:"bgxc club pill pay")]]](else:)[<mark>You cannot cover a hundred tonight.</mark>](link:"Ask for something else.")[(replace:?bgxc_club_gate)[(display:"bgxc club pill custom")]](link:"Tell her no.")[(replace:?bgxc_club_gate)[(display:"bgxc club pill refuse")]]</div>
+}]
+
+
+<!--
+She is buying a pill tonight either way, so this is the cheapest possible moment to ask for a
+different one: the money is already on the table and the timing answers itself.
+
+`bgxc request menu` needs to know whose gate it is and where to go afterwards. The clubbing call is
+mid-hand-back, holding base's advice in $bgxc_club_around, so it passes "club" and the purchase
+finishes the evening through `bgxc club pill custom done`.
+-->
+:: bgxc club pill custom
+{
+(set:_bgxc_req_id to (str:$tagalong's "id"))
+(set:_bgxc_req_after to "club")
+(set:_bgxc_pill to _bgxc_her_pill)
+}"(twirl:
+    "Something else? I am listening. It is your hundred, or whatever it turns out to be.",
+    "Oh, you have a preference. Go on then, tell me what I am being tonight.",
+    "You want to pick? That is a bit forward. Pick anyway.",
+    "Interesting. Yes, alright, the pharmacy does more than the one kind."
+)"(nl:2)|bgxc_req_gate>[{
+(display:"bgxc request menu")
+}]
+
+
+<!--
+Reached only through a purchase made at the clubbing call. `bgxc request buy` has already charged,
+applied and gained the friendship, so this only records the night and hands base back its evening.
+-->
+:: bgxc club pill custom done
+{
+(achievement:"covered-bgxc")
+(nl:1)(twirl:
+    "\"Give me twenty minutes,\" she says. \"I will meet you there as somebody slightly different.\"",
+    "\"On my way to the pharmacy now. Do not start without me.\"",
+    "\"See you at the Pickle. You are going to want to be looking at the door.\""
+)(nl:2)
+}(display:$bgxc_club_around)(set:$bgxc_club_around to 0)
+
+
+:: bgxc club pill pay
+{
+    ($pay_money:100)
+    (achievement:"covered-bgxc")
+    (set:$gain_friendship to (twist:1,3))
+    (set:$gain_attraction to (twist:1,3))
+    (set:$max_friendship to 14)
+    (display:"change relationship")
+    (twirl:
+        "\"You are a gentleman and I am going to be unbearable about it all night.\" She hangs up happy.",
+        "\"Knew I liked you.\" The line goes dead before you can answer.",
+        "\"Done. I will be pink and perfect by the time you get there.\"",
+        "\"Consider it an investment,\" she says, and you can hear the grin.",
+        "\"You are getting that back in some form. Probably not money.\""
+    )(nl:2)
+}(display:$bgxc_club_around)(set:$bgxc_club_around to 0)
+
+
+:: bgxc club pill refuse
+{
+    (achievement:"hundred-dollars-short-bgxc")
+    (set:$gain_friendship to -1)
+    (set:$gain_attraction to -1)
+    (display:"change relationship")
+    (twirl:
+        "\"Fine. Then I am staying in.\" She hangs up before you can soften it.",
+        "\"Wow. Alright.\" There is a pause, and then nothing.",
+        "\"No? For a hundred?\" She laughs, and it is not a nice laugh. \"Have a lovely evening.\"",
+        "\"Forget it, then. Some other night.\" She does not sound like she means some other night."
+    )(nl:2)
+    (set:$tagalong to "none")
+}(display:$bgxc_club_around)(set:$bgxc_club_around to 0)

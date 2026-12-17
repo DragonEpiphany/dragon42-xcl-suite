@@ -1,0 +1,347 @@
+:: lesbianed bargirl social notes
+<!-- LESBIANED 0.5.0: the female player's bar-girl social layer.
+     Design (Athena, 2026-08-11):
+     - While female, a girl offers the base female options PLUS the male-style ones:
+       "Ask about her" (in the chat submenu) and pickup lines (in the main menu).
+     - Those responses carry ORIENTATION HINTS. A lesbian girl hints, then becomes
+       explicit once rapport is built. A non-lesbian girl hints in an obviously
+       not-fully-lesbian way ("I kissed a girl once in college").
+     - A lesbian girl is more receptive to flirting; successful flirting on a
+       non-lesbian girl erodes her bi-curious attraction penalty, so working on a
+       straight girl is a real path instead of a wall.
+     Built entirely on base tag hooks - no base passage is overwritten:
+       bar_girl_topics             -> contribute a mutual-interests topic
+       bar_girl_interests_female   -> render that topic's Q&A
+       bar_girl_personality        -> render the "lesbian" trait topic
+       girl_pickup_line_success    -> her flirt reaction + the mechanical payoff
+     The base Q&A renderer ("bar girl chat interests question") applies the
+     relationship gains itself once we set $right_answer/$wrong_answer/
+     $right_response/$wrong_response/$question_bonus and $response. -->
+
+
+:: lesbianed bargirl hint stage
+<!-- Sets $lesbianed_hint_stage to "hint" or "open" for the current girl. "open" is
+     reached through flirting or general rapport, and is what turns a lesbian girl's
+     hints into a plain statement. -->
+{
+  (set:$lesbianed_hint_stage to "hint")
+  (set:_lzs_flirts to (lesbianed_flirt_count:))
+  (set:_lzs_rapport to 0)
+  (if:$relationship is a datamap)[
+    (if:(datanames:$relationship) contains "attraction")[
+      (set:_lzs_rapport to $relationship's "attraction" + $relationship's "friendship")
+    ]
+  ]
+  (if:_lzs_flirts >= 2 or _lzs_rapport >= 12)[
+    (set:$lesbianed_hint_stage to "open")
+  ]
+}
+
+
+:: bar girl chat female [around]
+{
+  (display:_around)
+  <!-- Base builds the female chat menu inside its ?contents hook and gives no tag to
+       add to it, so append into that hook in the same render pass. "Ask about her"
+       runs the base personality topics, which describe HER and are listener-neutral;
+       our own orientation topic rides in that same pool via her "lesbian" trait. -->
+  (append:?contents)[
+    <div class='options'>
+      (link:"Ask about her.")[
+        (replace:?contents)[
+          (display:"bar girl chat personality")
+        ]
+      ]
+    </div>
+  ]
+}
+
+
+:: lesbianed bargirl orientation topic [bar_girl_topics]
+<!-- Contribute the orientation topic to the mutual-interests pool. Fires in both the
+     male and female interests passages, so gate on the player being female.
+     Base retires a covered topic (it subtracts (npc:"topics") right after this tag and
+     records the chosen one), which is what we want - but it also means ONE topic name
+     could only ever fire once, so the escalation would be unreachable. Contributing a
+     separate name per stage rides that same bookkeeping: she hints once, and later,
+     once rapport is built, she says it plainly once. A non-lesbian girl never reaches
+     the second stage, which is the point. -->
+{
+  (if:(is_fem:))[
+    (display:"lesbianed bargirl hint stage")
+    (display:"lesbianed orientation value")
+    (if:$lesbianed_orientation is "lesbian" and $lesbianed_hint_stage is "open")[
+      (set:$topics to it + (a:"lesbianed orientation open"))
+    ](else:)[
+      (set:$topics to it + (a:"lesbianed orientation"))
+    ]
+  ]
+}
+
+
+:: lesbianed bargirl orientation question [bar_girl_interests_female]
+<!-- Renders our topic when the base picked it. Sets the variables the base Q&A
+     renderer reads, then flags $response so base draws the two answer buttons and
+     applies the gains. -->
+{
+  (if:$topic is "lesbianed orientation" or $topic is "lesbianed orientation open")[
+    (display:"lesbianed bargirl hint stage")
+    (display:"lesbianed orientation value")
+    (if:$lesbianed_orientation is "lesbian")[
+      (if:$topic is "lesbianed orientation open")[
+        <!-- She has decided to stop being subtle. -->
+        "(twirl:
+          "Okay, I am going to stop being coy about this. I like women. I have been flirting with you since you sat down. Is any of that landing?",
+          "Can I be direct? I am gay, and I have been enjoying this a great deal more than a conversation about the weather. Tell me if I have misread you.",
+          "I am going to say the obvious thing. I am into women, and I am very much into this. Say the word and I will drop it."
+        )"
+        (set:$right_answer to "It's landing")
+        (set:$wrong_answer to "We're just talking")
+        (set:$right_response to (twirl:
+          "Thank god. I was starting to think I was flirting with a very polite wall.",
+          "Good. I was running out of ways to say it without saying it.",
+          "Finally. I have been giving you openings all night."
+        ))
+        (set:$wrong_response to (twirl:
+          "Noted. I will dial it back, then.",
+          "Fair enough. I would rather ask and be wrong than sit here wondering.",
+          "That is alright. I will stop leaning on the subject."
+        ))
+        (set:$question_bonus to 6)
+      ](else:)[
+        <!-- Hint stage: readable if the player is paying attention.
+             NOTE: the base Q&A renderer uses ONE fixed answer pair per topic, so every
+             variant in this bank must be answerable by the same two buttons. Keep them
+             paraphrases of the same question. -->
+        "(twirl:
+          "Can I ask you something a bit personal? When you picture a good night, the really good kind, is there a man in it anywhere?",
+          "Be honest with me. When you imagine an ideal evening, is there a man in it at all?",
+          "Strange question for a bar, but when you think about what you actually want, does it involve a man?"
+        )"
+        (set:$right_answer to "Not always, no")
+        (set:$wrong_answer to "Of course there is")
+        (set:$right_response to (twirl:
+          "Ha. That is a better answer than I usually get. Mine has not had one in it for a long time.",
+          "See, I knew you were quicker than the rest of this room. Mine has not for years, if we are being honest.",
+          "Good. I like talking to someone who does not assume."
+        ))
+        (set:$wrong_response to (twirl:
+          "Sure. Most people say that.",
+          "Right, of course. Everybody says that one.",
+          "Mm. I will take your word for it."
+        ))
+        (set:$question_bonus to 4)
+      ]
+    ](else-if:$lesbianed_orientation is "straight")[
+      <!-- Straight: she answers honestly and without embarrassment, and the honest answer
+           is no. Nothing here is a hint, which is exactly how a player learns to tell her
+           apart from the bi girls above. She is still good company, so the topic is worth
+           spending. -->
+      "(twirl:
+        "Can I ask you something? Have you ever been with a woman? I never have, and I am curious what makes someone sure.",
+        "Odd question for a bar. Do you know what you like? I worked mine out early and never really wondered since.",
+        "Tell me if this is too personal. Have you ever fancied a girl? I have tried to and it has never once landed for me."
+      )"
+      (set:$right_answer to "I know what I like")
+      (set:$wrong_answer to "Still working it out")
+      (set:$right_response to (twirl:
+        "That must be nice. I am the same, for what it is worth, just pointed the other way.",
+        "Good for you. I have always known too. It makes life simpler, if a bit less interesting.",
+        "I envy people who can say that flatly. I can, but I did not have to fight for it."
+      ))
+      (set:$wrong_response to (twirl:
+        "Then you are ahead of most people, who never think about it at all.",
+        "Nothing wrong with that. Better than deciding early and being wrong.",
+        "Fair enough. I would not rush it if I were you."
+      ))
+      (set:$question_bonus to 3)
+    ](else:)[
+      <!-- Bi: the hint is real but clearly bounded. -->
+      "(twirl:
+        "Random question, and you can tell me to mind my own business. Have you ever kissed a girl?",
+        "This is going to sound like a strange thing to ask. Have you ever been with a woman? Even once?",
+        "Do not read too much into this, but have you ever wondered about girls? Even just once, at a party?"
+      )"
+      (set:$right_answer to "Once or twice")
+      (set:$wrong_answer to "Never")
+      (set:$right_response to (twirl:
+        "Okay, same. Once, at a party in college. I have thought about it more often than I expected to, which is a strange thing to admit at a bar.",
+        "Oh good, me too. There was a girl in my halls in second year. It was one night and I still remember it better than most of my boyfriends.",
+        "Same, once. I tell people it did not count. I am not sure that is true."
+      ))
+      (set:$wrong_response to (twirl:
+        "Huh. I did, once, in college. I sort of assumed everybody had.",
+        "Really? I did once, years ago. I assumed it was a fairly standard thing.",
+        "Not once? Interesting. I did, at a party, a long time ago. It stuck with me."
+      ))
+      (set:$question_bonus to 3)
+    ]
+    (set:$response to "true")
+  ]
+}
+
+
+:: lesbianed bargirl personality lesbian [bar_girl_personality]
+<!-- The "lesbian" trait now sits in the "Ask about her" topic pool, and the base
+     chain has NO catch-all branch for unknown topics: without this, drawing it
+     renders SILENCE and the topic is consumed forever (base appends it to her
+     "personality topics" regardless). So this both delivers the hint and closes a
+     hole the trait itself opened, including for a male player. -->
+{
+  <!-- Read the TEMP _topic, not $reveal_topic: base runs "bar girl record reveal"
+       immediately before firing this tag, and that passage ends with
+       (set:$reveal_topic to 0), so a handler reading the global always sees 0 and
+       renders nothing. ($passage_tags:) displays us from inside the personality
+       passage, and (display:) shares the caller's temp namespace, so _topic is in
+       scope here. Guarded with `is defined` so a future base version that fires the
+       tag from elsewhere cannot error. -->
+  (set:$lesbianed_reveal_topic to (cond:_topic is defined, _topic, $reveal_topic))
+  (if:$lesbianed_reveal_topic is "lesbian")[
+    (if:(is_fem:))[
+      (display:"lesbianed bargirl hint stage")
+      (if:$lesbianed_hint_stage is "open")[
+        (twirl:
+          "She tells you plainly that she is a lesbian, and then watches your face to see what you do with that.",
+          "She says she is gay, in the same tone she would use for her job or her postcode, and waits.",
+          "She mentions, without making a production of it, that she only dates women. Then she holds your eye a moment longer than the sentence needed."
+        )
+      ](else:)[
+        (twirl:
+          "She talks about an ex for a while. You notice she gets through the whole story without ever once saying the word he.",
+          "She mentions a wedding she is dreading, and a bridesmaid she is not dreading at all, and moves the subject along before you can ask.",
+          "She says the men in here have stopped bothering her lately, and that it is the single best thing about the place. She smiles at you when she says it.",
+          "She says she is not really looking for a boyfriend, and something in how she says boyfriend suggests the problem is the first half of the word."
+        )
+      ]
+    ](else:)[
+      (twirl:
+        "She says she is not looking for anything with a man, in a way that closes the subject rather than opening it.",
+        "She tells you, politely and completely, that she is not interested in men. The conversation moves on.",
+        "She mentions she does not date men. There is no apology in it, and no invitation to argue."
+      )
+    ]
+  ]
+}
+
+
+:: lesbianed bargirl flirt reaction [girl_pickup_line_success]
+<!-- Our own flirt payoff, on top of the base reaction. Only fires for our banks. -->
+{
+  (if:$lesbianed_flirt_kind is "sweet" or $lesbianed_flirt_kind is "bold")[
+    (display:"lesbianed orientation value")
+    (set:_lzf_lesbian to $lesbianed_orientation is "lesbian")
+    (lesbianed_flirt_record:)
+    (display:"lesbianed bargirl hint stage")
+    (nl:2)
+    (if:_lzf_lesbian)[
+      <!-- More receptive: a bigger swing, and the reaction is the hint. -->
+      (if:$lesbianed_hint_stage is "open")[
+        "(twirl:
+          "Keep going. You are doing very well.",
+          "You are much better at this than the men who try it on me.",
+          "That one worked. I want you to know that it worked."
+        )"
+      ](else:)[
+        "(twirl:
+          "Careful. I might start thinking you mean it.",
+          "Hm. Most girls in here would not have the nerve to say that to another girl.",
+          "You know, when a woman says that to me, I tend to believe her."
+        )"
+      ]
+      (set:$gain_attraction to 2)(set:$max_attraction to 8)
+      (display:"change relationship")
+      (dec:'boredom',3)
+    ](else-if:$lesbianed_orientation is "straight")[
+      <!-- Not interested, and says so kindly. She still warms to being flattered, so the
+           line is not wasted, but she is the hardest of the three to move. Her reaction is
+           the tell: a player who is paying attention can hear the difference between this
+           and the bi bank above. -->
+      "(twirl:
+        "That is sweet. I am going to be honest though, I am not really wired that way.",
+        "You are lovely, and I am going to be no use to you at all, I am afraid.",
+        "I like you. I should say now that I have only ever gone for men."
+      )"
+      (twirl:
+        " She says it gently, and she does not get up to leave.",
+        " There is no edge in it. She seems to want you to take it well.",
+        " She squeezes your arm once, which somehow makes it worse."
+      )
+      (set:$gain_attraction to 1)(set:$max_attraction to 5)
+      (display:"change relationship")
+      (dec:'boredom',1)
+    ](else:)[
+      <!-- Bi: bounded interest, but the wall moves. Dialogue and narration are kept in
+           SEPARATE banks: putting narration inside the quoted bank made her say the
+           stage direction out loud. -->
+      "(twirl:
+        "God, you are smoother than most of the men who try that.",
+        "That should not have worked on me.",
+        "I am not sure what to do with that, honestly."
+      )"
+      (twirl:
+        " She looks at you a second longer than she means to.",
+        " She laughs, and does not move away.",
+        " She is still smiling when she says it."
+      )
+      (set:$gain_attraction to 1)(set:$max_attraction to 7)
+      (display:"change relationship")
+      (dec:'boredom',2)
+    ]
+    (set:$lesbianed_flirt_kind to 0)
+  ]
+}
+
+
+:: lesbianed nice girl pickup lines
+{
+(set:_pickup_lines to (a:
+"I had a whole line ready.","Then you looked over and I forgot every word of it.",
+"Do you believe in love at first sight?","Or should I walk past you again?",
+"I am terrible at this.","But I would rather be terrible at it with you.",
+"Your smile is a problem.","It keeps interrupting my train of thought.",
+"I was going to buy you a drink.","Then I worried it would look like I had an agenda. I do, by the way.",
+"You have the kind of face people write songs about.","Badly, probably, but sincerely.",
+"Is this seat taken?","Because I would like to take it, and possibly your number.",
+"I like your whole thing.","The outfit, the way you stand, the not looking away.",
+"Tell me something true.","I will tell you something truer.",
+"I am not usually this forward.","You are making a very good argument for it.",
+"You looked over twice.","I counted. I am not proud of that.",
+"If I say something charming,","will you pretend I planned it?",
+"I came here for one drink and an early night.","You have ruined a perfectly good plan.",
+"You seem like trouble.","I have decided that I am fine with that.",
+"I have been trying to think of an excuse to come over.","This is the best I could do, and I am standing here anyway."))
+
+($word_game_setup:_pickup_lines)
+<!-- Hand $type back to the base label now that OUR lines are loaded. Base reads $type
+     again in the failure/lose/success/win passages to pick the register of her reaction
+     and the size of the gains, and it compares against these exact strings - a custom
+     value silently lands on the wrong branch (sweet lines drawing the dirty reaction).
+     (display:$type) happens once, at setup, so swapping afterwards is safe.
+     $lesbianed_flirt_kind is what tells our own handler the win belongs to us. -->
+(set:$type to "nice pickup lines")
+}
+
+
+:: lesbianed dirty girl pickup lines
+{
+(set:_pickup_lines to (a:
+"I would offer to buy you a drink,","but I would rather find out what you taste like.",
+"That outfit is doing a great deal of work.","Tell me when it can clock off.",
+"I am very good with my hands.","Ask me what I do with them.",
+"You look like nobody has ever properly ruined you.","I could take care of that.",
+"I do not need a man's help with anything,","and after tonight, neither will you.",
+"Come home with me.","I promise you will be the loudest one there.",
+"I have been thinking about your mouth for ten minutes.","Not about your conversation.",
+"You are going to leave here with somebody.","I am suggesting that it be me.",
+"I like knowing exactly what I am doing.","And I know exactly what I would do to you.",
+"You touch your neck every time I look at you.","I have noticed. I am patient, but not that patient.",
+"I could tell you what I have planned for you,","but I would rather show you.",
+"There is a perfectly good bed going to waste at my place.","It seems irresponsible.",
+"You do not strike me as shy.","Good. I would hate to do all of the talking.",
+"Say the word and we leave.","Say two and I will make the walk worth it.",
+"I am going to be honest about why I came over.","It was not for the conversation."))
+
+($word_game_setup:_pickup_lines)
+<!-- See the note in the sweet bank: hand $type back so base picks the dirty register. -->
+(set:$type to "dirty pickup lines")
+}

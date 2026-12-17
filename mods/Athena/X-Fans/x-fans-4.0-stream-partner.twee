@@ -1,0 +1,239 @@
+:: x-fans stream partner content
+{
+  <!-- §4e PARTNER INVITE.
+
+       Streaming is partnered: you invite a fuckbuddy, and if he agrees the stream is the two of you.
+       That solves the media problem outright (the base position database already ships the footage) and
+       gives the session two pleasure bars instead of an arbitrary turn count.
+
+       Athena's calls, which differ from what I proposed and are the tighter design:
+         - ONE combined ask. He is told what it is for when invited, so he decides before travelling
+           rather than being asked again on the doorstep.
+         - A REFUSAL COSTS THE EVENING. That is what makes the choice weigh something.
+         - NO repeat restriction. The once-a-day stream gate already limits frequency.
+       Because a refusal is expensive, the odds are shown BEFORE committing - the sting should come from
+       losing a gamble you understood, not from a coin flip you could not read. -->
+
+  (set:$xfans_invite_cfg to (dm:
+    "base",        15,
+    "attraction",  2,
+    "friendship",  1,
+    "charm",       2.5,
+    "fame",        0.15,
+    "max",         95,
+    "min",         5,
+    <!-- Band thresholds for the odds label. FIVE bands since 2.0.5, sized so a full cut upgrade
+         (up to +22 points) almost always crosses a boundary: the old three-band split hid the entire
+         effect of offering a third inside one 30-point "might say yes", and a player who then rolled a
+         refusal concluded the men value a third BELOW a fifth (field-reported, measured, and the label
+         genuinely gave them nothing to think otherwise). The exact percentage is now printed beside the
+         label as well, matching the argue figure next to it. -->
+    "keen",        80,
+    "likely",      60,
+    "either",      45,
+    "maybe",       25
+  ))
+
+  (set:$xfans_invite_accept to (a:
+    "\"On camera? Yeah, alright.\" He's already reaching for his keys.",
+    "\"People are going to watch this?\" A pause. \"Okay. Yeah.\"",
+    "\"You want me on your stream.\" It isn't a question. \"Give me twenty minutes.\"",
+    "\"I've seen your account.\" He laughs. \"Course I'm coming.\"",
+    "\"Only if I look good in it.\" He's on his way."
+  ))
+  (set:$xfans_invite_refuse to (a:
+    "\"Live? Where anyone can see?\" A long silence. \"Nah. Sorry.\"",
+    "\"I'm not doing that with my face out there.\"",
+    "\"Some other time. Not on camera.\"",
+    "\"You're asking a lot.\" He isn't angry. He just isn't coming.",
+    "\"That's not really my thing.\" And that's that."
+  ))
+
+  <!-- Mid-stream: he can turn down a request the chat makes and the player accepts. Weighed against his
+       dominance and the position's roughness, so a submissive man balks at rough asks and a dominant one
+       does not - he stays a person with limits rather than a prop that always says yes. -->
+  (set:$xfans_partner_balk to (a:
+    "\"Not that one.\" He shakes his head at the camera.",
+    "He stops. \"That's too much, even for them.\"",
+    "\"You can do that on your own time.\"",
+    "He glances at the lens and doesn't move.",
+    "\"No.\" Chat can hear it as clearly as you can."
+  ))
+}
+
+
+:: x-fans stream partners
+{
+  <!-- §4e Build the invitable list with each man's odds.
+       OUT: $xfans_partners, an array of (dm: id, name, chance, band).
+       Odds come from the SAME numbers the acceptance roll uses, so the label never lies to the player. -->
+  (set:$xfans_partners to (a:))
+  (set:_fb to (a:))
+  (if:(is_fem:))[(set:_fb to (findfuckbuddies:))]
+  (if:_fb is an array and _fb's length > 0)[
+    (set:_cfg to $xfans_invite_cfg)
+    (set:_charm to (get_charm:))
+    (set:_fame to (cond:(datanames:$x_fans) contains "fame", $x_fans's "fame", 0))
+    (for: each _rid, ..._fb)[
+      <!-- relationship keys come through as either "bruce" or "npc bruce" depending on the source -->
+      (set:_bare to _rid)
+      <!-- (substring:), not `_rid's (1 to 4)`: `to` inside a possessive is parsed as a VariableToValue
+           expression, not a slice, and Harlowe rejects it outright. -->
+      (if:_rid's length > 4)[(if:(substring:_rid,1,4) is "npc ")[(set:_bare to (substring:_rid,5,_rid's length))]]
+      (set:_att to 0)(set:_fri to 0)(set:_rowname to "")(set:_rowdom to -1)
+      <!-- NESTED, not `A and B`: Harlowe's `and` does not short-circuit, so the (datanames:) still runs
+           on a non-datamap and errors. Applies to every guard in this file. -->
+      (if:$relationships is a datamap)[(if:(datanames:$relationships) contains _rid)[
+        (set:_r to $relationships's _rid)
+        (if:(datanames:_r) contains "attraction")[(set:_att to _r's "attraction")]
+        (if:(datanames:_r) contains "friendship")[(set:_fri to _r's "friendship")]
+        <!-- §4e GENERATED MEN. A generated NPC's relationship row IS his record: "name", "dom" and
+             friends live right on it, keyed "npc <number>". The picker used to consult only $npcs_men
+             (story men) and fall back to the bare id, so an invited generated fuckbuddy streamed as
+             "83" - field-reported as "83 finishing ends the night." The row is read here and the
+             registry below still wins, so story men are unchanged. -->
+        (if:(datanames:_r) contains "name")[(if:_r's "name" is a string)[(set:_rowname to _r's "name")]]
+        (if:(datanames:_r) contains "dom")[(if:_r's "dom" is a number)[(set:_rowdom to _r's "dom")]]
+      ]]
+      <!-- a name worth showing: the NPC registry first, then the relationship row, then the id -->
+      (set:_nm to (cond:_rowname is not "", _rowname, (upperfirst:_bare)))
+      (set:_dom to (cond:_rowdom >= 0, _rowdom, 5))
+      (if:$npcs_men is a datamap)[(if:(datanames:$npcs_men) contains _bare)[
+        (if:(datanames:$npcs_men's _bare) contains "name")[(set:_nm to $npcs_men's _bare's "name")]
+        <!-- carried so the invite list can quote how much he will argue, not just whether he turns up -->
+        (if:(datanames:$npcs_men's _bare) contains "dominance")[(set:_dom to $npcs_men's _bare's "dominance")]
+      ]]
+      (set:_ch to (_cfg's "base") + _att * (_cfg's "attraction") + _fri * (_cfg's "friendship") + _charm * (_cfg's "charm") + _fame * (_cfg's "fame"))
+      <!-- §4h A private show pays enough that the money does the persuading. It also means an accepted
+           whale demand rarely dies on the doorstep, which would be a miserable way to break a promise. -->
+      (if:$xfans_stream_private is true)[(set:_ch to _ch + ($xfans_stream_cfg's "private_invite_bonus"))]
+      <!-- §4f2b An offered cut makes him easier about all of it, turning up included. Deliberately a
+           smaller lever on the invite than on his behaviour once he is here, so money never trivialises
+           the gamble of asking. -->
+      (set:_ch to _ch + $xfans_stream_cut * ($xfans_stream_cfg's "cut_invite_bonus") / 0.34)
+      (set:_ch to (max:(_cfg's "min"), (min:(_cfg's "max"), (round:_ch))))
+      (set:_band to (cond:_ch >= (_cfg's "keen"), "keen", _ch >= (_cfg's "likely"), "likely", _ch >= (_cfg's "either"), "either", _ch >= (_cfg's "maybe"), "maybe", "longshot"))
+      (set:$xfans_partners to it + (a:(dm:"id",_bare,"rid",_rid,"name",_nm,"chance",_ch,"band",_band,"dom",_dom)))
+    ]
+  ]
+}
+
+
+:: x-fans stream invite
+{
+  <!-- §4e The ask. IN: $xfans_invite_id (bare npc id). OUT: $xfans_invite_result ("yes"/"no") and, on a
+       yes, $xfans_live seeded with the partner before the session opens.
+       The evening is spent either way - that is the whole weight of the decision. -->
+  (set:$xfans_invite_result to "no")
+  (set:$xfans_invite_line to "")
+  (display:"x-fans stream partners")
+  (set:_p to 0)
+  (for: each _c, ...$xfans_partners)[(if:_c's "id" is $xfans_invite_id)[(set:_p to _c)]]
+
+  (if:_p is not 0)[
+    (set:$x_fans's "stream"'s "last_day" to $day)   <!-- the evening goes either way -->
+    (if:(random:1,100) <= (_p's "chance"))[
+      (set:$xfans_invite_result to "yes")
+      (set:$xfans_invite_line to (either:...$xfans_invite_accept))
+      <!-- Dominance decides what he will and will not do on camera, fitness decides what he can
+           physically perform (see "x-fans stream accept" and "x-fans stream positions"). Both resolved
+           HERE, once, rather than re-read mid-session. Stepped rather than written as one (cond:):
+           (cond:) evaluates every argument, so a chained guard would still dereference $npcs_men's record
+           for a fuckbuddy that has no entry - a mod-added man, for instance. -->
+      (set:_pdom to 5)(set:_pfit to 8)
+      <!-- generated men: the relationship row carries "dom" (and sometimes "fitness"); the registry
+           record still wins below, same precedence as the picker's name resolution -->
+      (if:$relationships is a datamap)[(if:(datanames:$relationships) contains (_p's "rid"))[
+        (set:_prow to $relationships's (_p's "rid"))
+        (if:(datanames:_prow) contains "dom")[(if:_prow's "dom" is a number)[(set:_pdom to _prow's "dom")]]
+        (if:(datanames:_prow) contains "fitness")[(if:_prow's "fitness" is a number)[(set:_pfit to _prow's "fitness")]]
+      ]]
+      (if:$npcs_men is a datamap)[(if:(datanames:$npcs_men) contains (_p's "id"))[
+        (set:_prec to $npcs_men's (_p's "id"))
+        (if:(datanames:_prec) contains "dominance")[(set:_pdom to _prec's "dominance")]
+        (if:(datanames:_prec) contains "fitness")[(set:_pfit to _prec's "fitness")]
+      ]]
+      (set:$xfans_stream_partner to (dm:
+        "id", _p's "id",
+        "name", _p's "name",
+        "dominance", _pdom,
+        "fitness", _pfit,
+        "cut", $xfans_stream_cut
+      ))
+    ](else:)[
+      (set:$xfans_invite_line to (either:...$xfans_invite_refuse))
+      (set:$xfans_stream_partner to 0)
+    ]
+  ]
+}
+
+
+:: xf2 screen invite
+{
+  <!-- §4e The invite list. Shows each man's odds BEFORE committing, because a refusal costs the whole
+       evening and a blind loss reads as unfair where a lost bet reads as a gamble. The label is derived
+       from the same number the roll uses, so it cannot mislead. -->
+  <!-- §4f2b The cut is chosen BEFORE the odds are read, because it moves them. Selecting one re-renders
+       the list so both effects - how likely he is to come, and how likely he is to argue - update
+       together and the player can price a difficult man against an easy one. -->
+  (unless:$xfans_stream_cut is a number)[(set:$xfans_stream_cut to 0)]
+  (display:"x-fans stream partners")
+  (set:_cfgB to $xfans_stream_cfg)
+
+  (set:_cuts to "")
+  (for: each _co, ...(_cfgB's "cut_options"))[
+    (set:_clbl to (cond:_co is 0, "Nothing", _co < 0.25, "A fifth", "A third"))
+    (set:_cuts to _cuts + '<span class="xf2-chip' + (cond:_co is $xfans_stream_cut, " acc", "") + '">(link:"' + _clbl + '")[(set:$xfans_stream_cut to ' + (text:_co) + ')(display:"xf2 tabswitch")]</span>')
+  ]
+
+  (set:_rows to "")
+  (for: each _c, ...$xfans_partners)[
+    <!-- 2.0.5: five bands, and the exact chance printed beside the word - the same number the roll
+         uses, same as the argue figure has always done. -->
+    (set:_lbl to (cond:_c's "band" is "keen", "keen", _c's "band" is "likely", "likely", _c's "band" is "either", "could go either way", _c's "band" is "maybe", "unlikely", "long shot") + ' (' + (text:_c's "chance") + '%)')
+    (set:_col to (cond:(a:"keen","likely") contains _c's "band", "var(--xf-good)", _c's "band" is "either", "var(--xf-acc)", "var(--xf-bad)"))
+    <!-- how much he will argue once he is here. This is now the EXACT figure the roll uses, not an
+         estimate, because the balk depends only on his dominance and what you offered him - both known
+         here. Same principle as the invite odds beside it: the card cannot promise a number the roll
+         will not honour. -->
+    (set:_dm2 to _c's "dom")
+    (set:_bk to _dm2 * (_cfgB's "balk_per_dom"))
+    (set:_bk to _bk * (1 - $xfans_stream_cut * (_cfgB's "balk_cut_relief") / 0.34))
+    (set:_bk to (max:0, (min:(_cfgB's "balk_max"), (round:_bk))))
+    <!-- 2.0.5: a fourth band splits the old bottom one, so raising the cut from a fifth to a third
+         changes the WORD as well as the printed number (16% and 7% both read "does as he's told"). -->
+    (set:_bkl to (cond:_bk >= 45, "argues a lot", _bk >= 22, "will push back", _bk >= 10, "mostly easy", "does as he's told"))
+    (set:_bkc to (cond:_bk >= 45, "var(--xf-bad)", _bk >= 22, "var(--xf-acc)", "var(--xf-good)"))
+    (set:_rows to _rows + '<div class="xf2-card"><div class="xf2-row">'
+      + '<div style="flex:1"><div style="font-weight:700;font-size:14px">' + ($xfans_safe_text: _c's "name") + '</div>'
+      + '<div class="xf2-stat"><span style="color:' + _col + '">' + _lbl + '</span> &middot; <span style="color:' + _bkc + '">' + _bkl + ' (' + (text:_bk) + '%)</span></div></div>'
+      + '<span class="xf2-btn">(link:"Ask")[(set:$xfans_invite_id to "' + _c's "id" + '")(display:"x-fans stream invite")(set:$xf2_tab to "invited")(display:"xf2 tabswitch")]</span>'
+      + '</div></div>')
+  ]
+}
+<p class="xf2-eyebrow">Tonight</p><div class="xf2-title">Who are you asking?</div>
+(if:$xfans_stream_private is true)[They'll know one person is paying to watch, and that it goes no further. Asking costs your evening whatever they say.](else:)[They'll know it's going out live. Asking costs your evening whatever they say.]
+
+(if:$xfans_partners's length is 0)[
+<div class="xf2-card"><div class="xf2-stat">Nobody to ask. You need a fuckbuddy before you can stream with someone, and you'll need to be female to invite a guy over.</div></div>
+](else:)[
+(print:'<div class="xf2-card"><div class="xf2-stat">Offer him a share of what you make tonight. A man who is being paid argues less about what chat wants, and turns up more readily. It comes out of your takings.</div><div class="xf2-row" style="gap:6px;margin-top:6px">' + _cuts + '</div></div>')
+(print:_rows)]
+
+<div class="xf2-row" style="margin-top:14px"><div class="xf2-spacer"></div><span class="xf2-btn">(link:"Back")[(set:$xf2_tab to "stream")(display:"xf2 tabswitch")]</span></div>
+
+
+:: xf2 screen invited
+{
+  <!-- §4e The answer. On a yes this is the doorway into the session; on a no the evening is simply gone. -->
+}
+(if:$xfans_invite_result is "yes")[
+<p class="xf2-eyebrow">He's coming</p><div class="xf2-title">(print:($xfans_safe_text: $xfans_stream_partner's "name"))</div>
+(print:'<div class="xf2-card"><div class="xf2-feedtitle">' + ($xfans_safe_text: $xfans_invite_line) + '</div></div>')
+<div class="xf2-row" style="margin-top:14px"><div class="xf2-spacer"></div><span class="xf2-btn">(link:"Go live →")[(display:"x-fans stream start")(set:$xf2_tab to "live")(display:"xf2 tabswitch")]</span></div>
+](else:)[
+<p class="xf2-eyebrow">Turned down</p><div class="xf2-title">Not tonight</div>
+(print:'<div class="xf2-card"><div class="xf2-feedtitle">' + ($xfans_safe_text: $xfans_invite_line) + '</div></div>')
+<div class="xf2-card"><div class="xf2-stat">That's your evening. The room will still be there tomorrow.</div></div>
+<div class="xf2-row" style="margin-top:14px"><div class="xf2-spacer"></div><span class="xf2-btn">(link:"Back to X-Fans")[(set:$xf2_tab to "feed")(display:"xf2 tabswitch")]</span></div>
+]

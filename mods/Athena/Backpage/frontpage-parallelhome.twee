@@ -1,0 +1,260 @@
+:: frontpage parallel home notes
+{
+<!-- ═══════════════ FRONTPAGE — the parallel home (move-in, the morning routine) ═══════════════
+     A his-place morning HUB that mirrors the base free morning: six rooms you navigate ($fp_room), your
+     partner roaming one of them each morning (chat), and a routine. GROOMING reuses the real base
+     engines via their return-hooks — makeup ($after_makeup), nails ($nails_return), hair
+     ($hair_styling_return), mirror ($presentation_return) — all pointed back at `frontpage home`.
+     Shower / breakfast (for you or him) / laundry / TV / weather / yoga are self-contained here (the base
+     versions hardcode a return to the FAMILY home shell, so they can't be reused verbatim). Night: a
+     [night_options] hook adds "take him to bed", and the bedroom offers it too, routed through the
+     intimacy sex engine. $morning_home_active is forced false so reused grooming skips the base clock.
+     Scoping: read $-globals inside hooks; per xlowe-screen-temp-var-and-image-sizing. Art: his_place.jpg
+     for every room until per-room art exists. -->
+}
+
+<!-- Roll which room he's in this morning (once/day): bedroom, kitchen, or living room. -->
+:: frontpage home partner room
+{
+  (if:$fp_partner_room_day is not $day)[
+    (set:$fp_partner_room_day to $day)
+    (set:$fp_partner_room to (either:"bedroom","kitchen","living","bedroom"))
+  ]
+}
+
+<!-- The room hub. Renders $fp_room. -->
+:: frontpage home
+{
+  (display:"frontpage house ensure")
+  (display:"frontpage home partner room")
+  (set:$morning_home_active to false)
+  (set:_bpv_labels to (dm:"bedroom","the main bedroom","bathroom","the bathroom","kitchen","the kitchen","living","the living room","laundry","the laundry","nursery","the nursery"))
+  (set:$current_location to (cond:(datanames:_bpv_labels) contains $fp_room, _bpv_labels's ($fp_room), "home"))
+  (set:_bpv_night to $time >= 3)
+  (screen:"location and time", [{
+    [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+    [
+      <!-- resolve partner (residence) inside the hook -->
+      (set:_bpv_ri to 0)
+      (for:each _i, ...(range:1,(length of $frontpage's "partners")))[(if:$frontpage's "partners"'s (_i)'s "id" is $frontpage's "residence")[(set:_bpv_ri to _i)]]
+      (set:_bpv_name to (cond:_bpv_ri > 0, $frontpage's "partners"'s (_bpv_ri)'s "name", "he"))
+      (set:_bpv_here to $fp_partner_room is $fp_room)
+      (set:_ups to (cond:$frontpage's "house" is a datamap and (datanames:$frontpage's "house") contains "upgrades" and $frontpage's "house"'s "upgrades" is an array, $frontpage's "house"'s "upgrades", (a:)))
+      <h3>(cond:$fp_room is "bedroom","🛏️ The bedroom",$fp_room is "bathroom","🚿 The bathroom",$fp_room is "kitchen","🍳 The kitchen",$fp_room is "living","🛋️ The living room",$fp_room is "laundry","🧺 The laundry",$fp_room is "nursery","🍼 The spare room","🏠 Home")</h3>
+      <small>(cond:
+        $fp_room is "bedroom", "Your bed, your side and his. The window looks out over the city.",
+        $fp_room is "bathroom", "Warm tile, good light, all your things laid out beside his.",
+        $fp_room is "kitchen", "A proper kitchen. A fridge that's actually stocked, for once.",
+        $fp_room is "living", "Soft couch, a big TV, the day waiting on the other side of the glass.",
+        $fp_room is "laundry", "The machine, a basket, the small unglamorous engine of a shared life.",
+        "An empty spare room. One day, maybe, it'll be a nursery. For now it just waits.")</small>
+      (if:_bpv_here)[(nl:2)<small>(print:_bpv_name) is in here with you.</small>]
+    ]<text|
+    [<div class='options'>
+      <!-- partner chat where he is -->
+      (if:_bpv_here)[(link:"Talk with (print:_bpv_name) 💬")[(cs:"frontpage home chat")]]
+      <!-- per-room actions -->
+      (if:$fp_room is "bedroom")[
+        (if:(bp_dosed:) and (_bpv_here or _bpv_night) and $fp_night_sex_day is not $day)[(link:"Take him to bed 🔥")[(cs:"frontpage night sex")]]
+        (link:"Use the mirror 🪞")[(set:$presentation_return to "frontpage home")(cs:"look in mirror","nostop")]
+      ]
+      (if:$fp_room is "bathroom")[
+        (link:"Shower 🚿")[(cs:"frontpage home shower")]
+        (link:"Do your makeup 💄")[(set:$after_makeup to "frontpage home")(cs:"Do your makeup")]
+        (link:"Style your hair 💇")[(set:$hair_styling_return to "frontpage home")(cs:"style hair at home","nostop")]
+        (link:"Do your nails 💅")[(set:$nails_return to "frontpage home")(set:$nails_surface to "choice")(cs:"do nails at home","nostop")]
+        (if:_ups contains "vanity")[(link:"Take your time getting ready ✨")[(cs:"frontpage house lookprep")]]
+      ]
+      (if:$fp_room is "kitchen")[
+        (link:"Make breakfast 🍳")[(cs:"frontpage home breakfast")]
+      ]
+      (if:$fp_room is "living")[
+        (link:"Watch some TV 📺")[(cs:"frontpage home tv")]
+        (link:"Check the weather 🌤️")[(cs:"frontpage home weather")]
+        (link:"Do some yoga 🧘")[(cs:"frontpage home yoga")]
+        (if:_ups contains "gym")[(link:"Work out in the home gym 💪")[(cs:"frontpage house workout")]]
+        (if:_ups contains "studio")[(link:"Film a set in the studio 🎥")[(cs:"frontpage house studio")]]
+        (link:"Look after the place 🛋️")[(cs:"frontpage house")]
+      ]
+      (if:$fp_room is "laundry")[
+        (link:"Do the laundry 🧺")[(cs:"frontpage home laundry")]
+      ]
+      <!-- room navigation -->
+      (nl:1)<small>Move through the house:</small>
+      (if:$fp_room is not "bedroom")[(link:"Bedroom")[(set:$fp_room to "bedroom")(cs:"frontpage home")]]
+      (if:$fp_room is not "bathroom")[(link:"Bathroom")[(set:$fp_room to "bathroom")(cs:"frontpage home")]]
+      (if:$fp_room is not "kitchen")[(link:"Kitchen")[(set:$fp_room to "kitchen")(cs:"frontpage home")]]
+      (if:$fp_room is not "living")[(link:"Living room")[(set:$fp_room to "living")(cs:"frontpage home")]]
+      (if:$fp_room is not "laundry")[(link:"Laundry")[(set:$fp_room to "laundry")(cs:"frontpage home")]]
+      (if:$fp_room is not "nursery")[(link:"Spare room")[(set:$fp_room to "nursery")(cs:"frontpage home")]]
+      (nl:1)(link:(cond:_bpv_night, "Head to bed 😴", "Head out and start your day ▶"))[(cs:"advance time")]
+    </div>]<options|
+  }])
+}
+
+<!-- Partner chat (once/day affection top-up), reused from the wake beat's shape. -->
+:: frontpage home chat
+{
+  (set:_bpv_ri to 0)
+  (for:each _i, ...(range:1,(length of $frontpage's "partners")))[(if:$frontpage's "partners"'s (_i)'s "id" is $frontpage's "residence")[(set:_bpv_ri to _i)]]
+  (if:_bpv_ri is 0)[(cs:"frontpage home")]
+  (unless:_bpv_ri is 0)[
+    (set:$current_location to "Home")
+    (screen:"location and time", [{
+      [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+      [
+        (set:_bpv_gain to $fp_home_chat_day is not $day)
+        (if:_bpv_gain)[(set:$fp_home_chat_day to $day)(set:_bpv_p to $frontpage's "partners"'s (_bpv_ri))(set:_bpv_p's "affection" to (min:100, (cond:_bpv_p's "affection" is a number, _bpv_p's "affection", 0) + 2))(set:_bpv_p's "last_seen" to $day)(set:$frontpage's "partners"'s (_bpv_ri) to _bpv_p)(display:"refresh stats")]
+        (set:_bpv_name to $frontpage's "partners"'s (_bpv_ri)'s "name")
+        <h3>💬 (print:_bpv_name)</h3>
+        (print:(either:
+          "You catch him mid-yawn and he grins, reaching out to tuck a strand of hair behind your ear. Small, easy, domestic.",
+          "You bicker cheerfully about nothing, whose turn it is to buy milk, and it feels absurdly like happiness.",
+          "He tells you a scrap of a plan, a trip, a someday, and includes you in it without thinking. It lands somewhere soft.",
+          "A quiet minute leaning against him, his chin on your head. Neither of you says anything. Nothing needs saying."
+        ))(nl:2)
+        (if:_bpv_gain)[<small>A little closer. 💞</small>](else:)[<small>You've already had your moment together this morning.</small>]
+      ]<text|
+      [<div class='options'>(link:"Back")[(cs:"frontpage home")]</div>]<options|
+    }])
+  ]
+}
+
+<!-- ─────────── Self-contained room actions ─────────── -->
+:: frontpage home shower
+{
+  (set:$current_location to "the bathroom")
+  (screen:"location and time", [{
+    [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+    [
+      (set:_bpv_done to $frontpage's "house"'s "shower_day" is $day)
+      (unless:_bpv_done)[(unless:(datanames:$frontpage's "house") contains "shower_day")[(set:$frontpage's "house"'s "shower_day" to -1)](set:$frontpage's "house"'s "shower_day" to $day)(if:(is_fem:))[(display:"clear face debris")(display:"refresh portrait")]]
+      <h3>🚿 Shower</h3>
+      (if:_bpv_done)[You're already clean and fresh this morning.](else:)[You step under the hot water and let the night sluice off you, coming out pink, clean, and awake. His towels are softer than yours ever were.]
+    ]<text|
+    [<div class='options'>(link:"Back")[(cs:"frontpage home")]</div>]<options|
+  }])
+}
+
+:: frontpage home breakfast
+{
+  (display:"frontpage home partner room")
+  (set:_bpv_ri to 0)
+  (for:each _i, ...(range:1,(length of $frontpage's "partners")))[(if:$frontpage's "partners"'s (_i)'s "id" is $frontpage's "residence")[(set:_bpv_ri to _i)]]
+  (set:_bpv_name to (cond:_bpv_ri > 0, $frontpage's "partners"'s (_bpv_ri)'s "name", "him"))
+  (set:$current_location to "the kitchen")
+  (screen:"location and time", [{
+    [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+    [<h3>🍳 Breakfast</h3>Eggs, coffee, whatever's in the fridge. Who's it for?]<text|
+    [<div class='options'>
+      (link:"Just for yourself")[(cs:"frontpage home breakfast done")]
+      (print:'(link:"For you and ' + _bpv_name + ' 💞")[(set:$fp_bfast_shared to true)(cs:"frontpage home breakfast done")]')
+      (link:"Back")[(cs:"frontpage home")]
+    </div>]<options|
+  }])
+}
+
+:: frontpage home breakfast done
+{
+  (set:_bpv_ri to 0)
+  (for:each _i, ...(range:1,(length of $frontpage's "partners")))[(if:$frontpage's "partners"'s (_i)'s "id" is $frontpage's "residence")[(set:_bpv_ri to _i)]]
+  (set:_bpv_shared to $fp_bfast_shared)
+  (if:_bpv_shared and _bpv_ri > 0)[(set:_bpv_p to $frontpage's "partners"'s (_bpv_ri))(set:_bpv_p's "affection" to (min:100, (cond:_bpv_p's "affection" is a number, _bpv_p's "affection", 0) + 2))(set:$frontpage's "partners"'s (_bpv_ri) to _bpv_p)(display:"refresh stats")]
+  (set:_bpv_name to (cond:_bpv_ri > 0, $frontpage's "partners"'s (_bpv_ri)'s "name", "him"))
+  (set:$fp_bfast_shared to false)
+  (set:$current_location to "the kitchen")
+  (screen:"location and time", [{
+    [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+    [<h3>🍳 Breakfast</h3>(if:_bpv_shared)[You plate up two and carry them through. (print:_bpv_name) makes a happy noise and steals your toast, and you let him. Feeding someone you love is its own small pleasure.(nl:2)<small>(print:_bpv_name) appreciated it. 💞</small>](else:)[You make yourself something quick and eat it standing at the counter, watching the morning happen.]]<text|
+    [<div class='options'>(link:"Back to the kitchen")[(set:$fp_room to "kitchen")(cs:"frontpage home")]</div>]<options|
+  }])
+}
+
+:: frontpage home laundry
+{
+  (set:$current_location to "the laundry")
+  (screen:"location and time", [{
+    [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+    [
+      (set:_bpv_done to $frontpage's "house"'s "laundry_day" is $day)
+      (unless:_bpv_done)[(unless:(datanames:$frontpage's "house") contains "laundry_day")[(set:$frontpage's "house"'s "laundry_day" to -1)](set:$frontpage's "house"'s "laundry_day" to $day)]
+      <h3>🧺 Laundry</h3>
+      (if:_bpv_done)[The washing's already done for today.](else:)[You sort the darks from the lights, his shirts tangled up with your things, and set the machine humming. Domestic and dull and quietly nice.]
+    ]<text|
+    [<div class='options'>(link:"Back")[(cs:"frontpage home")]</div>]<options|
+  }])
+}
+
+:: frontpage home tv
+{
+  (set:$current_location to "the living room")
+  (screen:"location and time", [{
+    [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+    [<h3>📺 Television</h3>(print:(either:
+      "You flick through channels, half-watching a cooking show, feet tucked under you on his couch.",
+      "The morning news drones on. Weather, traffic, a story about the goddess AI's latest civic address. You barely listen.",
+      "You find an old film halfway through and watch the rest of it anyway, the way you can when there's nowhere you have to be."
+    ))]<text|
+    [<div class='options'>(link:"Back")[(cs:"frontpage home")]</div>]<options|
+  }])
+}
+
+:: frontpage home weather
+{
+  (set:$current_location to "the living room")
+  (screen:"location and time", [{
+    [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+    [<h3>🌤️ The forecast</h3>You check the day's weather so you know what to wear out.(nl:2)<small>(if:$is_raining is true)[Rain today. Bring a jacket, and the neon will be beautiful tonight.](else:)[Clear skies over Summer City. A good day to be seen.]</small>]<text|
+    [<div class='options'>(link:"Back")[(cs:"frontpage home")]</div>]<options|
+  }])
+}
+
+:: frontpage home yoga
+{
+  (set:$current_location to "the living room")
+  (screen:"location and time", [{
+    [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+    [
+      (set:_bpv_done to $frontpage's "house"'s "yoga_day" is $day)
+      (unless:_bpv_done)[(unless:(datanames:$frontpage's "house") contains "yoga_day")[(set:$frontpage's "house"'s "yoga_day" to -1)](set:$frontpage's "house"'s "yoga_day" to $day)(gainxp:"fitness", (twist:12,22), "float")]
+      <h3>🧘 Yoga</h3>
+      (if:_bpv_done)[You've already stretched out today.](else:)[You roll out a mat by the window and move through your flow, breath and light and the quiet ache of muscles waking up. You feel loose and clear afterwards.]
+    ]<text|
+    [<div class='options'>(link:"Back")[(cs:"frontpage home")]</div>]<options|
+  }])
+}
+
+<!-- ─────────── Night sex with the resident partner (bedroom option + night hook) ─────────── -->
+:: frontpage night sex
+{
+  <!-- Defensive: never run this scene while off a pill (reverted toward male). -->
+  (if:not (bp_dosed:))[(gt:"night options")]
+  (set:_bpv_ri to 0)
+  (for:each _i, ...(range:1,(length of $frontpage's "partners")))[(if:$frontpage's "partners"'s (_i)'s "id" is $frontpage's "residence")[(set:_bpv_ri to _i)]]
+  (if:_bpv_ri is 0)[(cs:"frontpage home")]
+  (unless:_bpv_ri is 0)[
+    (set:_bpv_p to $frontpage's "partners"'s (_bpv_ri))
+    (set:$fp_date_pid to _bpv_p's "id")
+    (set:$fp_date_name to (cond:_bpv_p's "name" is a string, _bpv_p's "name", "him"))
+    (set:$fp_date_img to (cond:_bpv_p's "img" is a string, _bpv_p's "img", ""))
+    (set:$fp_date_venue_img to "scenes/backpage/dates/his_place.jpg")
+    (set:$fp_intimacy_offer to 3)
+    <!-- Once per day (the option is gated on this in the bedroom + night menu). -->
+    (set:$fp_night_sex_day to $day)
+    (display:"frontpage intimacy npc")
+    (cs:"frontpage sex start")
+  ]
+}
+
+<!-- Inject a "take him to bed" option into the base night options when you live together. -->
+:: frontpage night sex option [night_options]
+{
+  <!-- Only while on a pill — the option must not appear when you've reverted off it (toward male). -->
+  (if:(bp_dosed:) and $frontpage is a datamap and $frontpage's "residence" is not "home" and $fp_night_sex_day is not $day)[
+    (set:_bpv_ri to 0)
+    (for:each _i, ...(range:1,(length of $frontpage's "partners")))[(if:$frontpage's "partners"'s (_i)'s "id" is $frontpage's "residence")[(set:_bpv_ri to _i)]]
+    (if:_bpv_ri > 0)[
+      (print:'(link:"Take ' + $frontpage's "partners"'s (_bpv_ri)'s "name" + ' to bed 🔥")[(cs:"frontpage night sex")]')
+    ]
+  ]
+}

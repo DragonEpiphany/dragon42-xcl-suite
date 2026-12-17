@@ -1,0 +1,56 @@
+:: backpage intro
+{
+  <!-- Our own meeting scene (no reused base location passages). The player has arrived
+       for a booked appointment; $backpage_active holds the booking, $npc is the client. -->
+  (set:$current_location to "A Hotel Room")
+  (set:_bpv_arch to $backpage_active's "archetype")
+  (set:_bpv_act to $backpage_active's "act")
+  <!-- Time of day for this booking, so the greeting/mood/chat prose matches the slot the
+       client actually booked. Street gigs have no "slot" key and are always after dark. -->
+  (set:_bp_slot to "evening")
+  (if:$backpage_active is a datamap)[(if:(datanames:$backpage_active) contains "slot")[(set:_bp_slot to $backpage_active's "slot")]]
+  (screen:"location and time", [{
+    (if:(is_fem:))[
+      (if:(datanames:$npc) contains "img")[(pic:$npc's "img","left")]
+      <mark>(print:$npc's "name")</mark>(if:(datanames:$npc) contains "age")[, (print:$npc's "age"),] is waiting for you.(nl:1)
+      (print:(backpage_intro_greeting: _bpv_arch, _bp_slot))(nl:2)
+      He booked you for <b>(print:(backpage_act_label: _bpv_act))</b> at (currency:$backpage_active's "fee").(nl:1)
+      (print:(backpage_intro_mood: _bpv_arch, _bpv_act, _bp_slot))(nl:2)
+      |bpchat>[]|bptease>[]
+      <div class='options'>
+        (unless:$scene_events_bp contains "chatted")[
+          (link:"Chat and warm him up")[
+            (set:$scene_events_bp to it + (a:"chatted"))
+            (replace:?bpchat)[(nl:1)(print:(backpage_intro_chat: _bpv_arch, _bp_slot))(nl:1)]
+          ]
+        ]
+        (unless:$scene_events_bp contains "teased")[
+          (link:"Tease him a little 😏")[
+            (set:$scene_events_bp to it + (a:"teased"))
+            (replace:?bptease)[(nl:1)(print:(backpage_intro_tease: _bpv_arch))(nl:1)]
+          ]
+        ]
+        (link:(cond:_bpv_act is "bj", "Get to work 💋", "Take him to bed 🛏️"))[
+          (cs:(cond:_bpv_act is "bj", "backpage bj start", "backpage sex start"))
+        ]
+        (link:"Make an excuse and leave")[(cs:"backpage bail")]
+      </div>
+    ]
+    (unless:(is_fem:))[
+      You're not exactly dressed for the part right now. Better to slip out before he notices.(nl:1)
+      <div class='options'>(link:"Leave")[(cs:"backpage bail")]</div>
+    ]
+  }])
+}
+
+:: backpage bail
+{
+  <!-- Backing out of a booked appointment: he's annoyed, word gets around. -->
+  (if:$backpage is a datamap)[(set:$backpage's "rep" to (max:0, $backpage's "rep" - 3))(set:$backpage's "active" to "")]
+  (set:$backpage_active to "")
+  (screen:"location and time", [{
+    You mumble an excuse and slip out. He's not happy about it, and clients talk.(nl:1)
+    <small style='color:#ff6b8a'>Reputation −3.</small>(nl:1)
+    <div class='options'>(link:"Head off")[(cs:"advance time")]</div>
+  }])
+}

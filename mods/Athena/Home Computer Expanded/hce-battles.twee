@@ -1,0 +1,541 @@
+:: hce battles notes
+<!--
+X-Battles.sc: the official site of X-Change Battles (Dragon42 / Shadowspawn's mod), registered only
+when its `battles notice board` passage is in the game.
+
+SHOP    Booster packs (Regular $150, Collector $600, Original $1000, and a box of ten of each),
+        the day's singles from Serendipity's binder ($serendipity_card_inventory, the same stock the
+        counter sells at $30 / $60 / $150 by rarity, refilled every morning), and the four starter
+        decks (bronze $100, silver $1000, gold $5000, platinum $15000) with the counter's own
+        upgrade-only rule.
+        Packs are opened when X-Press delivers, by the mod's own draw passages (regular / collector /
+        original booster pack common, trading card draw rarity, trading card add to pack), so the
+        odds are the counter's and the cards land in $card_inventory. Each pack's pulls are kept in
+        $hce_xb_pulls (last 40) and shown under Orders.
+        A single is reserved at checkout (one copy off $serendipity_card_inventory) and delivered as
+        kind "card". A starter deck sets $battles_you's "deck" on delivery, upgrade only.
+RANKINGS  Your season and lifetime record from $battles_you and $character's battlescardskill; the
+        Summer City league ($Battles_monthly_ranked), national ($battles_national_ranked) and
+        international ($battles_international_ranked) tables. "Update standings" runs the mod's own
+        heavy passages (battles monthly / national / international ranked) and sets its
+        *_processed_once flags, exactly as the notice board does.
+SEASON  The tournament countdowns ($Battles_Monthly_time, $Battles_Regional_time,
+        $Battles_Worlds_time), the season name, your accolades and the past champions.
+
+State: $hce_xb_tab (packs, singles, decks), $hce_xb_view (shop, rankings, season), $hce_xb_rank
+(you, local, national, international), $hce_xb_kind + $hce_xb_pick (the product page), $hce_xb_qty.
+Basket and orders are the framework's (hce-shop.twee), shop key "X-Battles".
+-->
+
+:: hce battles app [hce_apps]
+{
+  (if:(passages: where its name is "battles notice board")'s length > 0)[
+    <span class="hce-app" data-id="battles" data-kind="site" data-label="X-Battles" data-icon="🃏"
+          data-url="x-battles.sc" data-open="hce battles" data-minutes="5" data-desktop="1"
+          data-tooltip="The official X-Change Battles site: booster packs, singles, starter decks, the rankings and the season"></span>
+  ]
+}
+
+:: hce battles ensure
+{
+  (display:"hce shop ensure")
+  (if:$hce_xb_tab is 0)[(set:$hce_xb_tab to "packs")]
+  (if:$hce_xb_view is 0)[(set:$hce_xb_view to "shop")]
+  (if:$hce_xb_rank is 0)[(set:$hce_xb_rank to "you")]
+  (if:$hce_xb_kind is 0)[(set:$hce_xb_kind to "")]
+  (if:$hce_xb_pick is 0)[(set:$hce_xb_pick to "")]
+  (if:$hce_xb_pulls is 0)[(set:$hce_xb_pulls to (a:))]
+  <!-- the binder is drawn the first time anyone looks at it each day, the counter's own way -->
+  (if:$Serendipity_sales_cards_flag is "false")[
+    (if:(passages: where its name is "set serendipity inventory")'s length > 0)[(set:$Serendipity_sales_cards_flag to "true")(css:"display:none")[(display:"set serendipity inventory")]]
+  ]
+  (if:(datatype:$serendipity_card_inventory) is not array)[(set:$serendipity_card_inventory to (a:))]
+}
+
+:: hce battles
+{
+  (display:"hce battles ensure")
+  <div class="hce-rx hce-xb">
+    <div class="hce-rx-appbar">
+      <span class="hce-rx-logo"><i>X</i>X-Battles<small>the official site of X-Change Battles</small></span>
+      <span class="hce-rx-nav">|hcexbnav>[(display:"hce battles nav")]</span>
+    </div>
+    <div class="hce-rx-main">|hcexb>[(display:"hce battles view")]</div>
+    <div class="hce-rx-foot">Packs and singles delivered next morning by <b>X-Press</b>, $15 per order, free over $300. Packs are opened on the doorstep and the cards go straight into your binder. Selling is a counter thing; Serra wants to see the card.</div>
+  </div>
+}
+
+:: hce battles nav
+{
+  (set:_hce_shop to "X-Battles")(display:"hce basket total")
+  (link-repeat:"Shop")[(set:$hce_xb_view to "shop")(replace:?hcexb)[(display:"hce battles shop")]]
+  (link-repeat:"Rankings")[(set:$hce_xb_view to "rankings")(replace:?hcexb)[(display:"hce battles rankings")]]
+  (link-repeat:"Season")[(set:$hce_xb_view to "season")(replace:?hcexb)[(display:"hce battles season")]]
+  (link-repeat:"Basket (" + (text:_hce_count) + ")")[(replace:?hcexb)[(display:"hce battles basket")]]
+  (link-repeat:"Orders")[(replace:?hcexb)[(display:"hce battles orders")]]
+}
+
+:: hce battles refresh nav
+{(replace:?hcexbnav)[(display:"hce battles nav")]}
+
+:: hce battles view
+{
+  (if:$hce_xb_view is "rankings")[(display:"hce battles rankings")]
+  (else-if:$hce_xb_view is "season")[(display:"hce battles season")]
+  (else:)[(display:"hce battles shop")]
+}
+
+:: hce battles pack info
+{
+  <!-- _hce_xb_pack in (regular, collector, original); the pack as the site describes it -->
+  (set:_hce_xb_name to (cond:_hce_xb_pack is "collector", "Collector Booster Pack", _hce_xb_pack is "original", "Original Booster Pack", "Regular Booster Pack"))
+  (set:_hce_xb_price to (cond:_hce_xb_pack is "collector", 600, _hce_xb_pack is "original", 1000, 150))
+  (set:_hce_xb_count to 5)
+  (set:_hce_xb_blurb to (cond:
+    _hce_xb_pack is "collector", "The good foil. Three cards from the everyday run, then two draws from the top of the table, and the second of those can go all the way up. This is the pack the basement talks about.",
+    _hce_xb_pack is "original", "The first print of the base sixty, before the numbering changed. Out of print, hard to find, and the foils were rarer then. Five cards, sealed in the old wrapper.",
+    "Five cards. Four from the everyday run, one from the top draw, which is where the rares live. The pack every deck in Summer City was built from."))
+  (set:_hce_xb_odds to (cond:
+    _hce_xb_pack is "collector", "3 low rarity, 1 high rarity, 1 ultra-high rarity",
+    _hce_xb_pack is "original", "3 low rarity, 1 medium rarity, 1 high rarity, original print",
+    "3 low rarity, 1 medium rarity, 1 high rarity"))
+  (set:_hce_xb_tint to (cond:_hce_xb_pack is "collector", "gold", _hce_xb_pack is "original", "silver", "pink"))
+}
+
+:: hce battles open pack
+{
+  <!-- _hce_xb_pack in: one pack, opened by the mod's own draws (they add each card to $card_inventory);
+       the pull is recorded for the Orders page -->
+  (if:(passages: where its name is "regular booster pack common")'s length > 0)[
+    (set:$Card_Pack to (a:))
+    (if:_hce_xb_pack is "collector")[
+      (display:"collector booster pack common")(display:"collector booster pack common")(display:"collector booster pack common")
+      (set:$card_select to "notcommon")
+      (if:(random:1,2) is 1)[(set:$card_select to "uncommon")]
+      (if:(random:1,4) is 1)[(set:$card_select to "rare")]
+      (if:(random:1,9) is 1)[(set:$card_select to "ultrarare")]
+      (display:"trading card draw rarity")(display:"trading card add to pack")
+      (set:$card_select to "uncommon")
+      (if:(random:1,2) is 1)[(set:$card_select to "rare")]
+      (if:(random:1,4) is 1)[(set:$card_select to "ultrarare")]
+      (if:(random:1,300) is 1)[(set:$card_select to "mythic")]
+      (if:(random:1,1500) is 1)[(set:$card_select to "inconceivable")]
+      (display:"trading card draw rarity")(display:"trading card add to pack")
+    ](else-if:_hce_xb_pack is "original")[
+      (display:"original booster pack common")(display:"original booster pack common")(display:"original booster pack common")(display:"original booster pack common")(display:"original booster pack common")
+    ](else:)[
+      (display:"regular booster pack common")(display:"regular booster pack common")(display:"regular booster pack common")(display:"regular booster pack common")
+      (set:$card_select to "notcommon")
+      (if:(random:1,2) is 1)[(set:$card_select to "uncommon")]
+      (if:(random:1,7) is 1)[(set:$card_select to "rare")]
+      (if:(random:1,15) is 1)[(set:$card_select to "ultrarare")]
+      (display:"trading card draw rarity")(display:"trading card add to pack")
+    ]
+    (if:$hce_xb_pulls is 0)[(set:$hce_xb_pulls to (a:))]
+    (set:$hce_xb_pulls to it + (a:(dm:"day", $day, "pack", _hce_xb_pack, "cards", $Card_Pack)))
+    (if:$hce_xb_pulls's length > 40)[(set:$hce_xb_pulls to (subarray:$hce_xb_pulls, $hce_xb_pulls's length - 39, $hce_xb_pulls's length))]
+  ]
+}
+
+:: hce battles deck info
+{
+  <!-- _hce_xb_deck in (bronze, silver, gold, platinum) -->
+  (set:_hce_xb_dname to (upperfirst:_hce_xb_deck) + " Starter Deck")
+  (set:_hce_xb_dprice to (cond:_hce_xb_deck is "platinum", 15000, _hce_xb_deck is "gold", 5000, _hce_xb_deck is "silver", 1000, 100))
+  (set:_hce_xb_dblurb to (cond:
+    _hce_xb_deck is "platinum", "The deck the pros bring. Gold-bordered, tuned, and the only starter that can stand up to a Nerdvana table without apologising.",
+    _hce_xb_deck is "gold", "A serious deck out of the box. Gold-bordered starters, the good sets, and enough reach to win a monthly if you play it right.",
+    _hce_xb_deck is "silver", "A step up from the loaner. Gold-bordered starter cards with a plan behind them; you will still lose to a real deck, but less.",
+    "A first deck. Gold-bordered starter cards, playable as they come, and a hundred dollars is a hundred dollars."))
+  <!-- the counter's rule: a starter is an upgrade or nothing; these are the decks that outrank each tier -->
+  (set:_hce_xb_dheld to (cond:(datatype:$battles_you) is datamap, (text:$battles_you's "deck"), "loaner"))
+  (set:_hce_xb_dblock to (cond:
+    _hce_xb_deck is "platinum", (a:"mythic","legendary","platinum"),
+    _hce_xb_deck is "gold", (a:"mythic","legendary","platinum","gold","playable"),
+    _hce_xb_deck is "silver", (a:"mythic","legendary","platinum","gold","playable","silver"),
+    (a:"mythic","legendary","platinum","gold","playable","silver","bronze")))
+  (set:_hce_xb_dcan to not (_hce_xb_dblock contains _hce_xb_dheld))
+}
+
+:: hce battles singles
+{
+  <!-- _hce_xb_stock out: today's binder with copies counted and the counter's prices -->
+  (set:_hce_xb_stock to (a:))
+  (set:_hce_xb_seen to (a:))
+  (if:$serendipity_card_inventory's length > 0)[
+    (for: each _hce_xb_c, ...(hce_cards:$serendipity_card_inventory))[
+      (unless:_hce_xb_seen contains _hce_xb_c's "id")[
+        (set:_hce_xb_seen to it + (a:_hce_xb_c's "id"))
+        (set:_hce_xb_sp to (cond:_hce_xb_c's "rarity" is "common", 30, _hce_xb_c's "rarity" is "uncommon", 60, _hce_xb_c's "rarity" is "rare", 150, (max:30, _hce_xb_c's "price")))
+        (set:_hce_xb_stock to it + (a:_hce_xb_c + (dm:"copies", (count:$serendipity_card_inventory, _hce_xb_c's "id"), "price", _hce_xb_sp)))
+      ]
+    ]
+  ]
+}
+
+:: hce battles thumb
+{
+  <!-- _hce_xb_c in: a card face for a grid, video for a foil, the reverse when the art is missing -->
+  (if:_hce_xb_c's "type" is "foil")[(print:'<span class="hce-xb-thumb"><video src="' + _hce_xb_c's "front" + '" autoplay loop muted playsinline poster="img/tc/reverse.png"></video></span>')]
+  (else:)[(print:'<span class="hce-xb-thumb"><img src="' + _hce_xb_c's "front" + '" alt=""></span>')]
+}
+
+:: hce battles shop
+{
+  (display:"hce battles ensure")
+  <div class="hce-xb-hero"><div><span class="hce-rx-eyebrow">Season (print:$Battles_Season) · Summer City</span><h2>Every card in the city, sealed or singles.</h2><p>Booster packs at the counter price, the day's singles from Serendipity's binder, and a starter deck if you have not got one. The rankings are on the same site, so you can see who is above you while you shop.</p></div></div>
+  <div class="hce-rx-tabs">
+  (for: each _hce_xb_t, "packs", "singles", "decks")[
+    (set:_hce_xb_tl to (cond:_hce_xb_t is "packs", "Booster packs", _hce_xb_t is "singles", "Singles", "Starter decks"))
+    (if:_hce_xb_t is $hce_xb_tab)[<span class="hce-rx-tab-on">(print:_hce_xb_tl)</span>]
+    (else:)[(link-repeat:_hce_xb_tl)[(set:$hce_xb_tab to _hce_xb_t)(replace:?hcexb)[(display:"hce battles shop")]]]
+  ]
+  </div>
+  (if:$hce_xb_tab is "singles")[
+    (display:"hce battles singles")
+    <h3 class="hce-rx-h">Singles<small>today's binder, common $30, uncommon $60, rare $150, fresh stock every morning</small></h3>
+    (if:(length of _hce_xb_stock) is 0)[<p class="hce-rx-muted">The binder is empty today. Serra restocks it in the morning.</p>]
+    <div class="hce-rx-grid hce-xb-grid">
+    (for: each _hce_xb_c, ..._hce_xb_stock)[
+      <div class="hce-rx-card">
+        (display:"hce battles thumb")
+        <span class="hce-rx-meta">
+          <b>(print:_hce_xb_c's "name")</b>
+          <em>(currency:_hce_xb_c's "price") · (print:_hce_xb_c's "rarity")(if:_hce_xb_c's "type" is "foil")[ · foil](if:_hce_xb_c's "copies" > 1)[ · (print:_hce_xb_c's "copies") copies]</em>
+          (link-repeat:"View")[(set:$hce_xb_kind to "card")(set:$hce_xb_pick to _hce_xb_c's "id")(replace:?hcexb)[(display:"hce battles product")]]
+        </span>
+      </div>
+    ]
+    </div>
+  ](else-if:$hce_xb_tab is "decks")[
+    <h3 class="hce-rx-h">Starter decks<small>gold-bordered cards, played as they come, no resale value</small></h3>
+    <p class="hce-rx-banner">A starter deck is a step up or nothing. The site will not sell you a deck below the one you hold.</p>
+    <div class="hce-rx-grid hce-xb-grid hce-xb-decks">
+    (for: each _hce_xb_deck, "bronze", "silver", "gold", "platinum")[
+      (display:"hce battles deck info")
+      <div class="hce-rx-card hce-xb-deckcard">
+        (print:'<span class="hce-xb-deckbox hce-xb-' + _hce_xb_deck + '"><b>' + (upperfirst:_hce_xb_deck) + '</b><small>starter deck</small></span>')
+        <span class="hce-rx-meta">
+          <b>(print:_hce_xb_dname)</b>
+          (if:_hce_xb_dheld is _hce_xb_deck)[<em>The deck you hold</em>](else-if:not _hce_xb_dcan)[<em>Below your deck</em>](else:)[<em>(currency:_hce_xb_dprice)</em>]
+          (link-repeat:"View")[(set:$hce_xb_kind to "deck")(set:$hce_xb_pick to _hce_xb_deck)(replace:?hcexb)[(display:"hce battles product")]]
+        </span>
+      </div>
+    ]
+    </div>
+  ](else:)[
+    <h3 class="hce-rx-h">Booster packs<small>five cards a pack, the counter's odds, opened at your door</small></h3>
+    <div class="hce-rx-grid hce-xb-grid">
+    (for: each _hce_xb_pack, "regular", "collector", "original")[
+      (display:"hce battles pack info")
+      <div class="hce-rx-card">
+        (print:'<span class="hce-xb-pack hce-xb-pack-' + _hce_xb_tint + '"><i></i><b>' + _hce_xb_name + '</b><small>' + (text:_hce_xb_count) + ' cards</small></span>')
+        <span class="hce-rx-meta">
+          <b>(print:_hce_xb_name)</b>
+          <em>(currency:_hce_xb_price) · box of ten (currency:_hce_xb_price * 10)</em>
+          (link-repeat:"View")[(set:$hce_xb_kind to "pack")(set:$hce_xb_pick to _hce_xb_pack)(replace:?hcexb)[(display:"hce battles product")]]
+        </span>
+      </div>
+    ]
+    </div>
+    (if:(datatype:$card_inventory) is array)[<p class="hce-rx-muted">Your binder holds (print:$card_inventory's length) cards, (print:(unique:...$card_inventory)'s length) of them different.</p>]
+  ]
+}
+
+:: hce battles product
+{
+  (display:"hce battles ensure")
+  (if:$hce_xb_kind is "pack")[
+    (set:_hce_xb_pack to $hce_xb_pick)(display:"hce battles pack info")
+    <div class="hce-rx-product">
+      (print:'<div class="hce-sd-stage hce-sd-pack" data-pack="' + _hce_xb_pack + '" data-tint="' + _hce_xb_tint + '" data-name="' + _hce_xb_name + '" data-price="' + (currency:_hce_xb_price) + '" data-back="img/XChangeBattles/pics/card_back.jpg"></div>')
+      <div class="hce-rx-leaflet">
+        <span class="hce-rx-eyebrow">X-Change Battles · sealed product</span>
+        <h1>(print:_hce_xb_name)</h1>
+        <div class="hce-rx-price"><b>(currency:_hce_xb_price)</b><span>the counter price, (currency:_hce_xb_price * 10) for a box of ten</span></div>
+        <p class="hce-rx-desc">(print:_hce_xb_blurb)</p>
+        <div class="hce-rx-facts">
+          <div class="hce-rx-fact"><span>Contains</span><b>(print:_hce_xb_odds)</b></div>
+          <div class="hce-rx-fact"><span>Opened</span><b>On delivery, into your binder</b></div>
+        </div>
+        <div class="hce-rx-buy">|hcexbbuy>[(display:"hce battles buy")]</div>
+        <div class="hce-rx-actions">(link-repeat:"◀ Back to the shop")[(replace:?hcexb)[(display:"hce battles shop")]]</div>
+      </div>
+    </div>
+  ](else-if:$hce_xb_kind is "deck")[
+    (set:_hce_xb_deck to $hce_xb_pick)(display:"hce battles deck info")
+    <div class="hce-rx-product">
+      (print:'<div class="hce-xb-deckstage"><span class="hce-xb-deckbox big hce-xb-' + _hce_xb_deck + '"><b>' + (upperfirst:_hce_xb_deck) + '</b><small>starter deck</small></span></div>')
+      <div class="hce-rx-leaflet">
+        <span class="hce-rx-eyebrow">X-Change Battles · starter deck</span>
+        <h1>(print:_hce_xb_dname)</h1>
+        <div class="hce-rx-price">(if:_hce_xb_dheld is _hce_xb_deck)[<b>Yours</b><span>the deck you hold now</span>](else:)[<b>(currency:_hce_xb_dprice)</b><span>played as it comes</span>]</div>
+        <p class="hce-rx-desc">(print:_hce_xb_dblurb)</p>
+        <p class="hce-rx-desc hce-rx-muted">Starter decks are gold-bordered and must be played as they are. The cards are not legal in a built deck and have no resale value.</p>
+        <div class="hce-rx-facts">
+          <div class="hce-rx-fact"><span>You hold</span><b>(print:(upperfirst:_hce_xb_dheld))</b></div>
+          <div class="hce-rx-fact"><span>Delivery</span><b>Tomorrow morning</b></div>
+        </div>
+        <div class="hce-rx-buy">|hcexbbuy>[(display:"hce battles buy")]</div>
+        <div class="hce-rx-actions">(link-repeat:"◀ Back to the shop")[(replace:?hcexb)[(display:"hce battles shop")]]</div>
+      </div>
+    </div>
+  ](else:)[
+    (display:"hce battles singles")
+    (set:_hce_xb_hit to (find: _c where _c's "id" is $hce_xb_pick, ..._hce_xb_stock))
+    (if:(length of _hce_xb_hit) is 0)[(replace:?hcexb)[(display:"hce battles shop")]]
+    (else:)[
+      (set:_hce_xb_c to 1st of _hce_xb_hit)
+      <div class="hce-rx-product">
+        (print:'<div class="hce-sd-stage hce-sd-card" data-front="' + _hce_xb_c's "front" + '" data-back="' + _hce_xb_c's "back" + '" data-price="' + (currency:_hce_xb_c's "price") + '" data-rarity="' + _hce_xb_c's "rarity" + '"></div>')
+        <div class="hce-rx-leaflet">
+          <span class="hce-rx-eyebrow">X-Change Battles · (print:_hce_xb_c's "set") set · single</span>
+          <h1>(print:_hce_xb_c's "name")</h1>
+          <div class="hce-rx-price"><b>(currency:_hce_xb_c's "price")</b><span>(print:_hce_xb_c's "rarity")(if:_hce_xb_c's "type" is "foil")[, animated foil], (print:_hce_xb_c's "copies") in the binder today</span></div>
+          <p class="hce-rx-desc">From Serendipity's binder, priced by rarity the way the counter does it. (if:(datatype:$card_inventory) is array)[(set:_hce_xb_own to (count:$card_inventory, _hce_xb_c's "id"))(if:_hce_xb_own > 0)[You already hold (print:_hce_xb_own) of these.](else:)[Not one in your binder yet.]]</p>
+          <div class="hce-rx-facts">
+            <div class="hce-rx-fact"><span>Card</span><b>(print:_hce_xb_c's "id")</b></div>
+            <div class="hce-rx-fact"><span>Book value</span><b>(currency:_hce_xb_c's "value")</b></div>
+          </div>
+          <div class="hce-rx-buy">|hcexbbuy>[(display:"hce battles buy")]</div>
+          <div class="hce-rx-actions">(link-repeat:"◀ Back to the shop")[(replace:?hcexb)[(display:"hce battles shop")]]</div>
+        </div>
+      </div>
+    ]
+  ]
+}
+
+:: hce battles buy
+{
+  (set:_hce_shop to "X-Battles")(display:"hce basket total")
+  (set:_hce_xb_lines to (a:))(if:$hce_basket contains _hce_shop)[(set:_hce_xb_lines to $hce_basket's (_hce_shop))]
+  (if:$hce_xb_kind is "pack")[
+    (set:_hce_xb_pack to $hce_xb_pick)(display:"hce battles pack info")
+    (set:$hce_xb_qty to "1")
+    (dropdown: bind $hce_xb_qty, "1", "2", "3", "4", "5")
+    (link-repeat:"Add packs")[
+      (set:_hce_kind to "pack")(set:_hce_id to _hce_xb_pack)(set:_hce_label to _hce_xb_name)(set:_hce_qty to (num:$hce_xb_qty))(set:_hce_price to _hce_xb_price)
+      (display:"hce basket add")(display:"hce battles refresh nav")
+      (replace:?hcexbbuy)[<span class="hce-rx-added">Added to basket.</span> (link-repeat:"View basket")[(replace:?hcexb)[(display:"hce battles basket")]] (link-repeat:"Add more")[(replace:?hcexbbuy)[(display:"hce battles buy")]]]
+    ]
+    (link-repeat:"Add a box of ten")[
+      (set:_hce_kind to "pack")(set:_hce_id to _hce_xb_pack + " x10")(set:_hce_label to _hce_xb_name + ", box of ten")(set:_hce_qty to 1)(set:_hce_price to _hce_xb_price * 10)
+      (display:"hce basket add")(display:"hce battles refresh nav")
+      (replace:?hcexbbuy)[<span class="hce-rx-added">A box of ten, added.</span> (link-repeat:"View basket")[(replace:?hcexb)[(display:"hce battles basket")]] (link-repeat:"Add more")[(replace:?hcexbbuy)[(display:"hce battles buy")]]]
+    ]
+  ](else-if:$hce_xb_kind is "deck")[
+    (set:_hce_xb_deck to $hce_xb_pick)(display:"hce battles deck info")
+    (set:_hce_xb_have to (length of (find: _l where _l's "kind" is "starterdeck", ..._hce_xb_lines)))
+    (if:_hce_xb_dheld is _hce_xb_deck)[<span class="hce-rx-muted">You hold this deck already.</span>]
+    (else-if:not _hce_xb_dcan)[<span class="hce-rx-muted">Your current deck is better than this one. The site will not sell you a step down.</span>]
+    (else-if:_hce_xb_have > 0)[<span class="hce-rx-added">A starter deck is already in your basket.</span> (link-repeat:"View basket")[(replace:?hcexb)[(display:"hce battles basket")]]]
+    (else:)[
+      (link-repeat:"Add to basket")[
+        (set:_hce_kind to "starterdeck")(set:_hce_id to _hce_xb_deck)(set:_hce_label to _hce_xb_dname)(set:_hce_qty to 1)(set:_hce_price to _hce_xb_dprice)
+        (display:"hce basket add")(display:"hce battles refresh nav")
+        (replace:?hcexbbuy)[<span class="hce-rx-added">Added to basket.</span> (link-repeat:"View basket")[(replace:?hcexb)[(display:"hce battles basket")]]]
+      ]
+    ]
+  ](else:)[
+    (display:"hce battles singles")
+    (set:_hce_xb_hit to (find: _c where _c's "id" is $hce_xb_pick, ..._hce_xb_stock))
+    (set:_hce_xb_have to 0)
+    (for: each _hce_line, ..._hce_xb_lines)[(if:_hce_line's "kind" is "card" and _hce_line's "id" is $hce_xb_pick)[(set:_hce_xb_have to it + _hce_line's "qty")]]
+    (if:(length of _hce_xb_hit) is 0)[<span class="hce-rx-muted">Gone from the binder.</span>]
+    (else-if:_hce_xb_have >= (1st of _hce_xb_hit)'s "copies")[<span class="hce-rx-added">Every copy is in your basket.</span> (link-repeat:"View basket")[(replace:?hcexb)[(display:"hce battles basket")]]]
+    (else:)[
+      (set:_hce_xb_c to 1st of _hce_xb_hit)
+      (link-repeat:"Add to basket")[
+        (set:_hce_kind to "card")(set:_hce_id to _hce_xb_c's "id")(set:_hce_label to _hce_xb_c's "name" + " (card)")(set:_hce_qty to 1)(set:_hce_price to _hce_xb_c's "price")
+        (display:"hce basket add")(display:"hce battles refresh nav")
+        (replace:?hcexbbuy)[<span class="hce-rx-added">Added to basket.</span> (link-repeat:"View basket")[(replace:?hcexb)[(display:"hce battles basket")]] (link-repeat:"Add another")[(replace:?hcexbbuy)[(display:"hce battles buy")]]]
+      ]
+    ]
+  ]
+}
+
+:: hce battles basket
+{
+  (set:_hce_shop to "X-Battles")(display:"hce basket total")
+  <h3 class="hce-rx-h">Your basket</h3>
+  (if:_hce_count is 0)[
+    <p class="hce-rx-muted">Nothing in it yet.</p>
+    <div class="hce-rx-actions">(link-repeat:"Back to the shop")[(replace:?hcexb)[(display:"hce battles shop")]]</div>
+  ](else:)[
+    <table class="hce-rx-table">
+    (for: each _hce_line, ...($hce_basket's (_hce_shop)))[
+      <tr><td>(print:_hce_line's "qty") x (print:_hce_line's "label")</td><td class="num">(currency:_hce_line's "price" * _hce_line's "qty")</td><td>(link-repeat:"Remove")[(set:_hce_kind to _hce_line's "kind")(set:_hce_id to _hce_line's "id")(display:"hce basket remove")(display:"hce battles refresh nav")(replace:?hcexb)[(display:"hce battles basket")]]</td></tr>
+    ]
+    <tr class="sum"><td>Subtotal</td><td class="num">(currency:_hce_sub)</td><td></td></tr>
+    <tr class="sum"><td>X-Press delivery, tomorrow morning</td><td class="num">(if:_hce_fee is 0)[Free](else:)[(currency:_hce_fee)]</td><td></td></tr>
+    <tr class="total"><td>Total</td><td class="num">(currency:_hce_total)</td><td></td></tr>
+    </table>
+    <div class="hce-rx-actions">
+      (link-repeat:"Place order")[
+        (set:_hce_xb_reserve to (a:))
+        (for: each _hce_line, ...($hce_basket's (_hce_shop)))[(if:_hce_line's "kind" is "card")[(for: each _i, ...(range:1, _hce_line's "qty"))[(set:_hce_xb_reserve to it + (a:_hce_line's "id"))]]]
+        (display:"hce checkout")
+        (set:_hce_paid to _hce_total)
+        (if:_hce_result is "ok")[
+          <!-- reserve the singles: one copy each off the binder now, so the morning refill cannot resell them -->
+          (for: each _hce_xb_id, ..._hce_xb_reserve)[(display:"hce battles take card")]
+        ]
+        (display:"hce battles refresh nav")
+        (replace:?hcexb)[
+          (if:_hce_result is "ok")[<h3 class="hce-rx-h">Order placed</h3><p>Paid (currency:_hce_paid). At your door tomorrow morning. Packs get opened on the doorstep and everything goes straight into your binder; pulls are listed under Orders once they land.</p><div class="hce-rx-actions">(link-repeat:"Orders")[(replace:?hcexb)[(display:"hce battles orders")]] (link-repeat:"Back to the shop")[(replace:?hcexb)[(display:"hce battles shop")]]</div>]
+          (else-if:_hce_result is "poor")[<h3 class="hce-rx-h">Card declined</h3><p>You have (currency:(money:)) and the order is (currency:_hce_paid).</p><div class="hce-rx-actions">(link-repeat:"Back to basket")[(replace:?hcexb)[(display:"hce battles basket")]]</div>]
+          (else:)[(display:"hce battles basket")]
+        ]
+      ]
+      (link-repeat:"Keep shopping")[(replace:?hcexb)[(display:"hce battles shop")]]
+    </div>
+  ]
+}
+
+:: hce battles take card
+{
+  <!-- _hce_xb_id in: takes ONE copy off $serendipity_card_inventory (array minus would take every copy) -->
+  (set:_hce_xb_new to (a:))(set:_hce_xb_done to false)
+  (for: each _hce_xb_x, ...$serendipity_card_inventory)[
+    (if:_hce_xb_x is _hce_xb_id and not _hce_xb_done)[(set:_hce_xb_done to true)]
+    (else:)[(set:_hce_xb_new to it + (a:_hce_xb_x))]
+  ]
+  (set:$serendipity_card_inventory to _hce_xb_new)
+}
+
+:: hce battles orders
+{
+  (display:"hce battles ensure")
+  <h3 class="hce-rx-h">Your orders</h3>
+  (set:_hce_mine to (find: _o where _o's "shop" is "X-Battles", ...$hce_orders))
+  (if:(length of _hce_mine) is 0)[<p class="hce-rx-muted">No orders yet.</p>]
+  (for: each _hce_o, ...(reversed:..._hce_mine))[
+    <div class="hce-rx-order">
+      <span class="id">(print:_hce_o's "id")</span>
+      <span class="when">Ordered day (print:_hce_o's "day")</span>
+      (print:'<span class="status ' + _hce_o's "status" + '">' + (cond:_hce_o's "status" is "delivered", "Delivered day " + (text:_hce_o's "due"), "Arrives tomorrow morning") + '</span>')
+      <span class="lines">(for: each _hce_line, ...(_hce_o's "items"))[(print:_hce_line's "qty") x (print:_hce_line's "label")(nl:1)]</span>
+      <span class="total">(currency:_hce_o's "total")</span>
+    </div>
+  ]
+  (if:$hce_xb_pulls's length > 0)[
+    <h3 class="hce-rx-h">Your pulls<small>every pack X-Press opened at your door, newest first</small></h3>
+    (for: each _hce_xb_p, ...(reversed:...$hce_xb_pulls))[
+      (set:_hce_xb_pack to _hce_xb_p's "pack")(display:"hce battles pack info")
+      <div class="hce-xb-pull">
+        <span class="hce-xb-pullhead"><b>(print:_hce_xb_name)</b><small>opened day (print:_hce_xb_p's "day")</small></span>
+        <span class="hce-xb-pullcards">
+        (for: each _hce_xb_c, ...(hce_cards:_hce_xb_p's "cards"))[
+          <span class="hce-xb-pullcard">(display:"hce battles thumb")<b>(print:_hce_xb_c's "name")</b><em>(print:_hce_xb_c's "rarity")(if:_hce_xb_c's "type" is "foil")[ · foil]</em></span>
+        ]
+        </span>
+      </div>
+    ]
+  ]
+  <div class="hce-rx-actions">(link-repeat:"Back to the shop")[(replace:?hcexb)[(display:"hce battles shop")]]</div>
+}
+
+:: hce battles rankings
+{
+  (display:"hce battles ensure")
+  <div class="hce-rx-tabs">
+  (for: each _hce_xb_r, "you", "local", "national", "international")[
+    (set:_hce_xb_rl to (cond:_hce_xb_r is "you", "Your record", _hce_xb_r is "local", "Summer City league", _hce_xb_r is "national", "National", "International"))
+    (if:_hce_xb_r is $hce_xb_rank)[<span class="hce-rx-tab-on">(print:_hce_xb_rl)</span>]
+    (else:)[(link-repeat:_hce_xb_rl)[(set:$hce_xb_rank to _hce_xb_r)(replace:?hcexb)[(display:"hce battles rankings")]]]
+  ]
+  </div>
+  (if:(datatype:$battles_you) is not datamap)[
+    <p class="hce-rx-banner">The league has not registered you yet. Sleep once with X-Change Battles installed and come back.</p>
+  ](else-if:$hce_xb_rank is "you")[
+    <h3 class="hce-rx-h">Your record<small>season (print:$Battles_Season), then lifetime</small></h3>
+    <div class="hce-xb-stats">
+      <div class="hce-xb-stat"><span>Skill</span><b>(print:(safeget:$character,"battlescardskill","num",1))</b></div>
+      <div class="hce-xb-stat"><span>Season win-loss</span><b>(print:(safeget:$battles_you,"playerwin","num",0)) - (print:(safeget:$battles_you,"playerloss","num",0))</b></div>
+      <div class="hce-xb-stat"><span>Championship points</span><b>(print:(safeget:$battles_you,"score","num",0))</b></div>
+      <div class="hce-xb-stat"><span>Derby points</span><b>(print:(safeget:$battles_you,"points","num",0))</b></div>
+      <div class="hce-xb-stat"><span>Lifetime win-loss</span><b>(print:(safeget:$battles_you,"lifewin","num",0)) - (print:(safeget:$battles_you,"lifeloss","num",0))</b></div>
+      <div class="hce-xb-stat"><span>Lifetime championship</span><b>(print:(safeget:$battles_you,"lifescore","num",0))</b></div>
+      <div class="hce-xb-stat"><span>Lifetime derby</span><b>(print:(safeget:$battles_you,"lifepoints","num",0))</b></div>
+      <div class="hce-xb-stat"><span>World ranking</span><b>(set:_hce_xb_wr to (safeget:$battles_you,"rank","num",1001))(if:_hce_xb_wr > 1000)[Unranked](else:)[#(print:_hce_xb_wr)]</b></div>
+      <div class="hce-xb-stat"><span>Deck</span><b>(print:(upperfirst:(text:$battles_you's "deck")))</b></div>
+      <div class="hce-xb-stat"><span>Binder</span><b>(if:(datatype:$card_inventory) is array)[(print:$card_inventory's length) cards](else:)[Empty]</b></div>
+    </div>
+    <p class="hce-rx-muted">Season points reset when the Worlds are scored; lifetime never does. The world ranking is set once a year, after the Worlds.</p>
+  ](else:)[
+    (set:_hce_xb_title to (cond:$hce_xb_rank is "local", "Summer City league standings", $hce_xb_rank is "national", "National rankings", "International rankings"))
+    (set:_hce_xb_done to (cond:$hce_xb_rank is "local", $battles_local_processed_once is "true", $hce_xb_rank is "national", $battles_national_processed_once is "true", $battles_international_processed_once is "true"))
+    (set:_hce_xb_rows to (cond:$hce_xb_rank is "local", $Battles_monthly_ranked, $hce_xb_rank is "national", $battles_national_ranked, $battles_international_ranked))
+    (if:(datatype:_hce_xb_rows) is not array)[(set:_hce_xb_rows to (a:))]
+    <h3 class="hce-rx-h">(print:_hce_xb_title)<small>rank, name, lifetime win-loss, championship points, derby points</small></h3>
+    (if:$day < 31)[<p class="hce-rx-muted">There have not been any tournaments yet. The first monthly is at the end of the month.</p>]
+    (else:)[
+      <div class="hce-rx-actions hce-xb-update">
+        (if:$hce_xb_rank is "local")[(link-repeat:"Update standings")[(set:$battles_local_processed_once to "true")(display:"battles monthly ranked")(replace:?hcexb)[(display:"hce battles rankings")]]]
+        (else-if:$hce_xb_rank is "national")[(link-repeat:"Update standings (takes about 90 seconds)")[(set:$battles_national_processed_once to "true")(display:"battles national ranked")(replace:?hcexb)[(display:"hce battles rankings")]]]
+        (else:)[(link-repeat:"Update standings (takes about 90 seconds)")[(set:$battles_international_processed_once to "true")(display:"battles international ranked")(replace:?hcexb)[(display:"hce battles rankings")]]]
+        <span class="hce-rx-muted">(if:_hce_xb_done and _hce_xb_rows's length > 0)[Showing the last update. The league recalculates when you ask; the page freezes while it does.](else:)[No standings pulled yet. The league recalculates when you ask; the page freezes while it does.]</span>
+      </div>
+      (if:_hce_xb_done and _hce_xb_rows's length > 0)[(display:"hce battles standings table")]
+    ]
+  ]
+}
+
+:: hce battles standings table
+{
+  <!-- _hce_xb_rows in: the mod's ranked records (name, lifewin, lifeloss, score, points); the top forty and you -->
+  (set:_hce_xb_n to 0)(set:_hce_xb_me to 0)
+  (for: each _hce_xb_row, ..._hce_xb_rows)[(set:_hce_xb_n to it + 1)(if:(safeget:_hce_xb_row,"name","string","") is "YOU")[(set:_hce_xb_me to _hce_xb_n)]]
+  <div class="hce-xb-table">
+    <div class="hce-xb-row head"><span>#</span><span>Player</span><span>W-L</span><span>Champ</span><span>Derby</span></div>
+    (set:_hce_xb_n to 0)
+    (for: each _hce_xb_row, ..._hce_xb_rows)[
+      (set:_hce_xb_n to it + 1)
+      (set:_hce_xb_nm to (safeget:_hce_xb_row,"name","string","?"))
+      (if:_hce_xb_n <= 40 or _hce_xb_nm is "YOU")[
+        (print:'<div class="hce-xb-row' + (cond:_hce_xb_nm is "YOU", " me", "") + '"><span>' + (text:_hce_xb_n) + '</span><span>' + (cond:_hce_xb_nm is "YOU", "You", _hce_xb_nm) + '</span><span>' + (text:(safeget:_hce_xb_row,"lifewin","num",0)) + '-' + (text:(safeget:_hce_xb_row,"lifeloss","num",0)) + '</span><span>' + (text:(safeget:_hce_xb_row,"score","num",0)) + '</span><span>' + (text:(safeget:_hce_xb_row,"points","num",0)) + '</span></div>')
+      ]
+    ]
+  </div>
+  (if:_hce_xb_rows's length > 40)[<p class="hce-rx-muted">Top forty of (print:_hce_xb_rows's length) shown(if:_hce_xb_me > 40)[, and you at (print:_hce_xb_me)].</p>]
+}
+
+:: hce battles season
+{
+  (display:"hce battles ensure")
+  <h3 class="hce-rx-h">Season (print:$Battles_Season)<small>the calendar, your accolades, the champions before you</small></h3>
+  <div class="hce-xb-stats hce-xb-when">
+    <div class="hce-xb-stat"><span>Monthly tournament</span><b>(if:$Battles_Monthly_time is 0)[Today](else:)[In (print:$Battles_Monthly_time) day(if:$Battles_Monthly_time is not 1)[s]]</b><small>Serendipity's basement</small></div>
+    <div class="hce-xb-stat"><span>Regional tournament</span><b>(if:$Battles_Regional_time is 0)[Today](else:)[In (print:$Battles_Regional_time) day(if:$Battles_Regional_time is not 1)[s]]</b><small>every ninety days</small></div>
+    <div class="hce-xb-stat"><span>World Championships</span><b>(if:$Battles_Worlds_time is 0)[Today](else:)[In (print:$Battles_Worlds_time) day(if:$Battles_Worlds_time is not 1)[s]]</b><small>Nerdvana, by invitation</small></div>
+  </div>
+  <p class="hce-rx-muted">Entry is in person: the notice board in Serendipity's basement, or Nerdvana. The site only keeps the calendar.</p>
+  <h3 class="hce-rx-h">Your accolades</h3>
+  <div class="hce-xb-stats">
+    <div class="hce-xb-stat"><span>Serendipity</span><b>(print:$Battles_Winner_Serendipity)</b></div>
+    <div class="hce-xb-stat"><span>Nerdvana</span><b>(print:$Battles_Winner_Nerdvana)</b></div>
+    <div class="hce-xb-stat"><span>Dragon's Lair, day</span><b>(print:$Battles_Winner_DragonLairDay)</b></div>
+    <div class="hce-xb-stat"><span>Dragon's Lair, night</span><b>(print:$Battles_Winner_DragonLairNight)</b></div>
+    <div class="hce-xb-stat"><span>Midnight Masters</span><b>(print:$Battles_Winner_Masters)</b></div>
+    <div class="hce-xb-stat"><span>Monthly</span><b>(print:$Battles_Winner_Monthly)</b></div>
+    <div class="hce-xb-stat"><span>Regional</span><b>(print:$Battles_Winner_Regional)</b></div>
+    <div class="hce-xb-stat"><span>World Champion</span><b>(print:$Battles_Winner_World)</b></div>
+    <div class="hce-xb-stat"><span>Derby titles</span><b>(print:$Battles_Winner_Derby)</b></div>
+  </div>
+  <h3 class="hce-rx-h">Hall of fame<small>world champion and derby winner, season by season</small></h3>
+  (if:(datatype:$Battles_Worlds_Winners) is not array or $Battles_Worlds_Winners's length is 0)[<p class="hce-rx-muted">This is the first season of X-Change Battles. Nobody has won the Worlds yet.</p>]
+  (else:)[
+    <div class="hce-xb-table">
+      <div class="hce-xb-row head"><span>Season</span><span>World champion</span><span>Score</span><span>Derby winner</span><span>Points</span></div>
+      (set:_hce_xb_n to 0)
+      (for: each _hce_xb_w, ...$Battles_Worlds_Winners)[
+        (set:_hce_xb_n to it + 1)
+        (set:_hce_xb_ws to "")(set:_hce_xb_dw to "")(set:_hce_xb_dp to "")
+        (if:(datatype:$Battles_Worlds_Winners_Score) is array and $Battles_Worlds_Winners_Score's length >= _hce_xb_n)[(set:_hce_xb_ws to (text:$Battles_Worlds_Winners_Score's (_hce_xb_n)))]
+        (if:(datatype:$Battles_Derby_Winners) is array and $Battles_Derby_Winners's length >= _hce_xb_n)[(set:_hce_xb_dw to (text:$Battles_Derby_Winners's (_hce_xb_n)))(if:_hce_xb_dw is "YOU")[(set:_hce_xb_dw to "You")]]
+        (if:(datatype:$Battles_Derby_Winners_Points) is array and $Battles_Derby_Winners_Points's length >= _hce_xb_n)[(set:_hce_xb_dp to (text:$Battles_Derby_Winners_Points's (_hce_xb_n)))]
+        (print:'<div class="hce-xb-row' + (cond:(text:_hce_xb_w) is "YOU", " me", "") + '"><span>' + (text:_hce_xb_n) + '</span><span>' + (cond:(text:_hce_xb_w) is "YOU", "You", (text:_hce_xb_w)) + '</span><span>' + _hce_xb_ws + '</span><span>' + _hce_xb_dw + '</span><span>' + _hce_xb_dp + '</span></div>')
+      ]
+    </div>
+  ]
+}

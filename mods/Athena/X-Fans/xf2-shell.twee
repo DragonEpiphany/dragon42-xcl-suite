@@ -1,0 +1,1798 @@
+:: xf2 app
+{
+  <!--
+    X-Fans 2.0 — app shell (Phase 0, grey-box).
+    Custom frame (NOT the base (screen:) macro, per Athena's call): a persistent header + top tab row,
+    with only the content area swapping via (replace:). Tab-switch bakes the tab id into each link at
+    RENDER time (never reads a (for:) loop temp var in the deferred hook — the closure-trap rule), then
+    "xf2 tabswitch" re-renders the bar (for active states) + the content.
+    Screens are grey-box placeholders here; real data/interactivity land in later phases.
+  -->
+  <!-- UI SCALE (2.0.7): apply the player's override, or clear it so the CSS auto buckets take over.
+       Applied on every app render rather than from the options screen, because the options screen lives
+       outside the app and cannot see the CSS this drives; the practical contract is "takes effect when
+       you open the app", which is also when it matters. -->
+  <script>try{
+    var v = (window.Harlowe && Harlowe.variable && Harlowe.variable("$xfans_ui_scale")) || "";
+    var m = String(v).match(/(\d+)%/);
+    if (m) { document.documentElement.style.setProperty("--xf2-zoom", String(parseInt(m[1], 10) / 100)); }
+    else { document.documentElement.style.removeProperty("--xf2-zoom"); }
+  }catch(e){}</script>
+  <!-- Reconcile the $x_fans schema on open: the [initialize] tag can miss on resumed saves, so the init
+       has to be reachable from here to guarantee the 2.0 fields exist when the app reads them.
+
+       But GUARDED, not unconditional. "x-fans init" rebuilds 24 content registries - clip pools, title
+       banks, tag weights, comment banks, the stream and DM content, the collab table - and kicks off
+       rival discovery. Measured at ~340ms of pure reconstruction per call, plus the network probes
+       discovery fires. Running that every time the player opens the app made opening X-Fans cost more
+       than a night of economy simulation, for work whose result is identical every time.
+
+       The same guard the economy and comment entry points already use: re-init when the API is missing
+       (a save that predates 2.0) or the content version has moved (a build with new registry content).
+       Otherwise the registries in the save are already current and rebuilding them is pure waste.
+       PLUS the macro probe: (macro:) values never survive a save while both version numbers do, so on
+       an engine that does not re-run [init_new] on save-load (base 0.25) the version checks alone said
+       "current" over a store of dead macros and the whole app rendered "I can't call the number 0"
+       errors. See the churn guard in x-fans-2.0-economy.twee for the full note. -->
+  (display:"x-fans expected version")(if:$xfans_api_version is not a number or $xfans_capture is not a macro or $xfans_content_version is not $xfans_expected_version)[(display:"x-fans init")]
+  <!-- 2.0.8: repair clip paths poisoned by the 2.0.7 recorder. UNGUARDED, unlike the init above: the
+       damage is in the save rather than in the registries, so a player whose content version already
+       matches would never reach a version-gated heal, and what they would keep instead is a library of
+       black rectangles. Idempotent and cheap enough to run on every open. -->
+  (display:"x-fans heal clip paths")
+  <!-- On first open after a night, show the Overnight report once (consume it), else open to the feed. -->
+  <!-- Only interrupt with an overnight report if something ACTUALLY happened. A brand-new account gets a
+       report built by the first churn before the player has ever slept, and greeting them with "While you
+       slept" and a column of zeros on day one reads as broken. -->
+  (set:_rpt to $x_fans's "report")
+  (set:_worth to false)
+  (if:_rpt is a datamap and (datanames:_rpt) contains "day" and _rpt's "seen" is false)[
+    (if:(datanames:_rpt) contains "total_delta" and (_rpt's "total_delta") is not 0)[(set:_worth to true)]
+    (if:(datanames:_rpt) contains "poacher" and _rpt's "poacher" is a datamap and (datanames:_rpt's "poacher") contains "handle")[(set:_worth to true)]
+    (if:(datanames:_rpt) contains "whale_tip_total" and (_rpt's "whale_tip_total") > 0)[(set:_worth to true)]
+    (if:(datanames:_rpt) contains "bait_lost" and (_rpt's "bait_lost") > 0)[(set:_worth to true)]
+    (if:(datanames:_rpt) contains "comeback")[(if:(_rpt's "comeback") is true)[(set:_worth to true)]]
+    (if:(datanames:_rpt) contains "gfe_income" and (_rpt's "gfe_income") > 0)[(set:_worth to true)]
+    (if:(datanames:_rpt) contains "whales_lost" and _rpt's "whales_lost" is an array and (_rpt's "whales_lost")'s length > 0)[(set:_worth to true)]
+    (if:(datanames:_rpt) contains "gfe_cancelled" and _rpt's "gfe_cancelled" is an array and (_rpt's "gfe_cancelled")'s length > 0)[(set:_worth to true)]
+  ]
+  <!-- §4c A LIVE SESSION OUTRANKS EVERYTHING. Opening the app forces the tab to overnight or feed, which
+       would strand a player who left mid-stream: the session stays active and unreachable, and the
+       once-a-day gate then refuses to let them start another. If they are on air, put them back on air. -->
+  <!-- §5b NO ACCOUNT OUTRANKS EVERYTHING. This chain reassigns $xf2_tab on every open, so a caller that
+       set "signup" had it overwritten and a brand-new player landed on an empty Feed instead of the form.
+       You cannot have a live session or an overnight report before you have an account, so signup wins. -->
+  <!-- §5c A FRESH POST OUTRANKS THE REST (except signup). Posting reloads the app, and this chain
+       reassigns $xf2_tab on every open - so a caller that simply set "posted" had it overwritten and the
+       player was dropped on the Feed instead of their own upload rolling in. Same trap signup hit. The
+       flag is CONSUMED here so a later open goes to the feed as normal. -->
+  (if:$x_fans's "username" is "")[
+    (set:$xf2_tab to "signup")
+  ](else-if:$xfans_just_posted is true)[
+    (set:$xfans_just_posted to false)
+    (set:$xf2_tab to "posted")
+  ](else-if:$xfans_live is a datamap and (datanames:$xfans_live) contains "active" and $xfans_live's "active" is true)[
+    (set:$xf2_tab to "live")
+  ](else-if:_worth)[
+    (set:$xf2_tab to "overnight")
+    (set:$x_fans's "report"'s "seen" to true)
+  ](else:)[
+    (set:$xf2_tab to "feed")
+    <!-- consume a silent report too, so it can't ambush them later -->
+    (if:_rpt is a datamap and (datanames:_rpt) contains "seen")[(set:$x_fans's "report"'s "seen" to true)]
+  ]
+  <!-- §3.1b: always open the DMs tab on the thread LIST, never inside a stale conversation. -->
+  (set:$xfans_dm_openid to "")
+  <!-- Tab registry (order = nav order). Later the extension API lets mods append tabs here. -->
+  (set:$xf2_tabs to (a:
+    (dm:"id","feed","label","Feed","icon","🏠"),
+    (dm:"id","profile","label","Profile","icon","👤"),
+    (dm:"id","analytics","label","Analytics","icon","📊"),
+    (dm:"id","creators","label","Creators","icon","👥"),
+    (dm:"id","upload","label","Upload","icon","⬆️"),
+    (dm:"id","dms","label","DMs","icon","💬"),
+    (dm:"id","stream","label","Stream","icon","📡"),
+    (dm:"id","services","label","Services","icon","🛎️"),
+    (dm:"id","settings","label","Settings","icon","⚙️")
+  ))
+}<style>
+#xf2-app{
+  /* respect the game's active palette (these track the player's chosen theme) */
+  --xf-ink:var(--theme-text-color);
+  --xf-bg:var(--theme-background-color);
+  --xf-surface:color-mix(in srgb, var(--theme-text-color) 9%, var(--theme-background-color));
+  --xf-header:color-mix(in srgb, var(--theme-text-color) 6%, var(--theme-background-color));
+  --xf-muted:color-mix(in srgb, var(--theme-text-color) 60%, transparent);
+  --xf-faint:color-mix(in srgb, var(--theme-text-color) 40%, transparent);
+  --xf-border:var(--theme-table-border-color);
+  --xf-ph:color-mix(in srgb, var(--theme-text-color) 13%, var(--theme-background-color));
+  --xf-phl:color-mix(in srgb, var(--theme-text-color) 28%, transparent);
+  /* Accent: honour a theme accent if the palette sets one; otherwise brighten the (dim, teal) link
+     colour toward the cream text so it actually reads on the purple ground (active tab + accent chips). */
+  --xf-acc:var(--theme-accent-color, color-mix(in srgb, var(--theme-link-color) 55%, var(--theme-text-color)));
+  --xf-accs:color-mix(in srgb, var(--xf-acc) 20%, transparent);
+  --xf-btn:var(--theme-link-color);--xf-btn-text:var(--theme-link-text-color);
+  --xf-good:#57c88a;--xf-bad:#e8836b;
+  /* the header/nav bars stay full-bleed; their inner content + the feed share this centred column */
+  --xf-max:960px;
+  width:100%;margin:0;background:var(--xf-bg);color:var(--xf-ink);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:13px;line-height:1.4;text-align:left;}
+#xf2-app *{box-sizing:border-box}
+/* RESOLUTION SCALING (2.0.7). The app is sized in px against a ~1080p window, so on an unscaled 1440p
+   or 4K monitor it rendered at 60-50% of the intended apparent size - field-reported as too small to
+   read. `zoom` scales text, layout, and media together, and the buckets are keyed to CSS viewport
+   width, which already accounts for OS display scaling (a 4K screen at 200% OS scale reports 1920 and
+   correctly gets 1x). --xf2-zoom is the player's manual override from mod options ("UI Scale"), set on
+   the document root by the app shell each render; when unset, the auto bucket applies. */
+#xf2-app{zoom:var(--xf2-zoom, var(--xf2-zoom-auto, 1))}
+@media (min-width:2200px){ #xf2-app{--xf2-zoom-auto:1.25} }
+@media (min-width:3000px){ #xf2-app{--xf2-zoom-auto:1.5} }
+@media (min-width:3600px){ #xf2-app{--xf2-zoom-auto:2} }
+/* Reset the base game's green button styling on links inside the app (base tw-link uses no !important
+   and only element specificity, so #xf2-app rules win cleanly). Explicit per-property reset, NOT
+   all:unset (which broke the flex tab layout). Specific rules below (.xf2-tab/.xf2-btn/.xf2-bell tw-link,
+   specificity 111) re-apply per context. */
+#xf2-app tw-link{background:transparent;border:none;box-shadow:none;border-radius:0;color:inherit;
+  text-shadow:none;-webkit-text-stroke:0;font:inherit;margin:0;padding:0;text-decoration:none;
+  letter-spacing:normal;cursor:pointer;display:inline}
+#xf2-app tw-link:hover{background:transparent;box-shadow:none;color:inherit}
+#xf2-app .xf2-appbar{background:var(--xf-header);border-bottom:1px solid var(--xf-border)}
+#xf2-app .xf2-appbar-inner{display:flex;align-items:center;gap:9px;padding:11px 16px;max-width:var(--xf-max);margin:0 auto}
+#xf2-app .xf2-brand{display:flex;align-items:center}
+#xf2-app .xf2-logo{height:29px;width:auto;display:block}
+#xf2-app .xf2-spacer{flex:1}
+#xf2-app .xf2-pill{font:600 12px/1 inherit;color:var(--xf-muted);background:var(--xf-ph);border:1px solid var(--xf-border);border-radius:999px;padding:7px 11px}
+#xf2-app .xf2-pill b{color:var(--xf-ink);font-variant-numeric:tabular-nums}
+#xf2-app .xf2-bell tw-link{display:inline-flex;align-items:center;justify-content:center;width:35px;height:35px;border-radius:999px;background:var(--xf-ph);border:1px solid var(--xf-border);font-size:16px}
+#xf2-app .xf2-bell.on tw-link{background:var(--xf-accs);border-color:var(--xf-acc)}
+#xf2-app .xf2-tabsbar{background:var(--xf-header);border-bottom:1px solid var(--xf-border)}
+#xf2-app .xf2-tabs{display:flex;gap:0;overflow-x:auto;padding:0 6px;max-width:var(--xf-max);margin:0 auto}
+#xf2-app .xf2-tab{flex:1 1 0}
+#xf2-app .xf2-tab tw-link{display:block;width:100%;padding:8px 4px 6px;color:var(--xf-muted);font:600 11px/1.4 inherit;border-bottom:2px solid transparent;text-align:center}
+#xf2-app .xf2-tabi{font-size:18px;line-height:1;display:block;margin-bottom:3px}
+#xf2-app .xf2-tab.on tw-link{color:var(--xf-acc);border-bottom-color:var(--xf-acc)}
+#xf2-app .xf2-content{padding:11px;max-width:var(--xf-max);margin:0 auto}
+#xf2-app .xf2-clip{aspect-ratio:16/9;max-height:340px}
+/* Page header: the eyebrow is an accent-coloured kicker over a large bold title, with a hairline rule
+   under the block so each screen opens with a clear, branded masthead instead of two lines of small text. */
+#xf2-app .xf2-eyebrow{font:800 10px/1 inherit;letter-spacing:.16em;text-transform:uppercase;color:var(--xf-acc);margin:2px 0 5px}
+#xf2-app .xf2-title{margin:0 0 3px;font-size:21px;letter-spacing:-.02em;font-weight:800;line-height:1.05}
+#xf2-app .xf2-sub{color:var(--xf-muted);font-size:12px;margin:0 0 13px}
+#xf2-app .xf2-card{background:var(--xf-surface);border:1px solid var(--xf-border);border-radius:11px;padding:9px;margin-bottom:8px}
+#xf2-app .xf2-locked{opacity:.5;filter:grayscale(0.7);border-style:dashed}
+#xf2-app .xf2-ph{background:var(--xf-ph);border:1px dashed var(--xf-phl);border-radius:7px;color:var(--xf-faint);font:600 10px/1 inherit;display:flex;align-items:center;justify-content:center;text-align:center}
+#xf2-app .xf2-line{height:8px;border-radius:5px;background:var(--xf-ph)}
+#xf2-app .xf2-row{display:flex;align-items:center;gap:8px}
+#xf2-app .xf2-chip{font:600 9px/1 inherit;color:var(--xf-muted);background:var(--xf-ph);border:1px solid var(--xf-border);border-radius:999px;padding:4px 7px}
+#xf2-app .xf2-chip.acc{color:var(--xf-acc);background:var(--xf-accs);border-color:transparent}
+#xf2-app .xf2-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+#xf2-app .xf2-stat{font-variant-numeric:tabular-nums;color:var(--xf-muted);font-size:11px}
+#xf2-app .xf2-stat b{color:var(--xf-ink)}
+#xf2-app .xf2-btn tw-link{display:inline-block;border-radius:8px;font:700 11px inherit;padding:7px 11px;background:var(--xf-btn);color:var(--xf-btn-text)}
+#xf2-app .xf2-btn.ghost tw-link{background:var(--xf-ph);color:var(--xf-ink);border:1px solid var(--xf-border)}
+#xf2-app .xf2-grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+#xf2-app .xf2-cgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+#xf2-app .xf2-cgrid .xf2-card{margin:0}
+#xf2-app .xf2-vidgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#xf2-app .xf2-pools{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+/* §4c: the live screen shows THREE stats, which leaves a ragged hole in a 4-column grid.
+   auto-fit lets the row size itself to whatever it is given. */
+#xf2-app .xf2-pools3{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+
+/* ---- §4c LIVE SESSION ----------------------------------------------------------------
+   A streaming screen should look like you are ON AIR, not like a settings page. The video
+   carries its own chrome (live dot, head count) the way every real platform does, the chat
+   is a proper dark panel instead of grey footnotes, and the ask is the loudest thing on the
+   page because it is the only decision being made. */
+#xf2-app .xf2-stage{position:relative;width:100%;max-width:620px;margin:0 auto}
+#xf2-app .xf2-stage video,#xf2-app .xf2-stage img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:13px;background:#000;display:block}
+/* Portrait sources cropped to a 16:9 landscape stage with the default centred position slice a band
+   through the middle and cut the head clean off. Biasing the crop to the top keeps the face in frame,
+   which also happens to be exactly how a webcam frames someone. */
+#xf2-app .xf2-stage img{object-position:50% 12%}
+/* the opening frame, before the first request has been agreed to and there is any footage to show */
+#xf2-app .xf2-stage-idle{width:100%;aspect-ratio:16/9;border-radius:13px;background:#000;color:var(--xf-muted);
+  display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;text-align:center;padding:0 24px}
+#xf2-app .xf2-onair{position:absolute;top:10px;left:10px;display:flex;gap:6px;align-items:center}
+#xf2-app .xf2-pill-dark{background:rgba(0,0,0,.62);color:#fff;padding:4px 10px;border-radius:99px;
+  font-size:11px;font-weight:800;letter-spacing:.04em;display:flex;align-items:center;gap:5px;backdrop-filter:blur(3px)}
+#xf2-app .xf2-dot{width:8px;height:8px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 0 0 rgba(255,77,77,.7);animation:xf2pulse 1.6s infinite}
+@keyframes xf2pulse{70%{box-shadow:0 0 0 7px rgba(255,77,77,0)}100%{box-shadow:0 0 0 0 rgba(255,77,77,0)}}
+@media (prefers-reduced-motion:reduce){#xf2-app .xf2-dot{animation:none}}
+#xf2-app .xf2-tierbadge{position:absolute;top:10px;right:10px;background:rgba(0,0,0,.62);color:#fff;
+  padding:4px 11px;border-radius:99px;font-size:11px;font-weight:800;backdrop-filter:blur(3px)}
+
+/* heat reads as temperature: a thick gauge that warms from the accent through to red */
+#xf2-app .xf2-heat{height:9px;border-radius:99px;background:color-mix(in srgb,#000 22%,var(--xf-bg));overflow:hidden;margin:12px auto 0;max-width:620px}
+#xf2-app .xf2-heatrow{display:flex;align-items:center;gap:8px;max-width:620px;margin:12px auto 0}
+#xf2-app .xf2-heatrow .xf2-heat{flex:1;margin:0;max-width:none}
+#xf2-app .xf2-heatlbl{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--xf-muted);font-weight:700;white-space:nowrap}
+#xf2-app .xf2-edgelbl{color:#e35454;text-transform:none;letter-spacing:.02em}
+#xf2-app .xf2-heat.xf2-edge{animation:xf2heatpulse 0.9s ease-in-out infinite}
+@keyframes xf2heatpulse{0%,100%{box-shadow:0 0 0 0 rgba(227,84,84,0)}50%{box-shadow:0 0 10px 2px rgba(227,84,84,.8)}}
+#xf2-app .xf2-heat-fill{height:100%;border-radius:99px;transition:width .35s ease}
+
+/* A grid cell is a link now, so it keeps its square and carries a comment-count badge. */
+#xf2-app .xf2-gridcell{position:relative;display:block}
+#xf2-app .xf2-gridhit{position:absolute;inset:0;display:block}
+#xf2-app .xf2-gridhit tw-link{display:block;width:100%;height:100%}
+#xf2-app .xf2-gridbadge{position:absolute;bottom:5px;left:5px;background:rgba(0,0,0,.66);color:#fff;
+  font-size:10px;font-weight:800;padding:2px 6px;border-radius:99px;pointer-events:none}
+
+/* §4f the two pleasure bars. Thinner than the heat gauge on purpose: heat is the room, these are the
+   bodies, and the room is what the player is playing against. His fill runs a warning colour because
+   filling it ends the night. */
+#xf2-app .xf2-bars{max-width:620px;margin:10px auto 0;display:flex;flex-direction:column;gap:5px}
+#xf2-app .xf2-barrow{display:flex;align-items:center;gap:9px}
+#xf2-app .xf2-barlbl{flex:0 0 78px;font-size:11px;font-weight:800;color:var(--xf-muted);
+  text-transform:uppercase;letter-spacing:.03em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#xf2-app .xf2-barrow .xf2-bar{flex:1;height:7px}
+/* a whale's @handle is a name, not a label: uppercasing it is wrong and 78px truncates it to "@QUIETB…" */
+#xf2-app .xf2-barlbl.handle{flex:0 0 116px;text-transform:none;font-size:10.5px}
+#xf2-app .xf2-bar-him{background:#e8834d}
+
+/* chat is the heart of the loop, so it gets real estate and real contrast */
+#xf2-app .xf2-chatbox{max-width:620px;margin:12px auto 0;background:color-mix(in srgb,#000 26%,var(--xf-bg));
+  border:1px solid color-mix(in srgb,var(--xf-ink) 8%,transparent);border-radius:11px;padding:11px 13px;
+  min-height:112px;display:flex;flex-direction:column;gap:6px;justify-content:flex-end}
+#xf2-app .xf2-cl{font-size:12.5px;line-height:1.4}
+#xf2-app .xf2-cl b{color:var(--xf-acc);font-weight:700}
+#xf2-app .xf2-cl-you{font-style:italic;color:var(--xf-ink);border-left:2px solid var(--xf-acc);padding-left:9px}
+#xf2-app .xf2-cl-tip{color:var(--xf-good);font-weight:700}
+#xf2-app .xf2-cl-room{color:var(--xf-muted);font-weight:600}
+
+/* the ask: unmissable, because it is the whole decision */
+#xf2-app .xf2-ask{max-width:620px;margin:12px auto 0;border:2px solid var(--xf-acc);border-radius:13px;
+  padding:13px 15px;background:var(--xf-accs)}
+#xf2-app .xf2-ask-who{font-size:11px;font-weight:800;color:var(--xf-acc);letter-spacing:.03em}
+#xf2-app .xf2-ask-txt{font-size:17px;font-weight:800;line-height:1.28;margin-top:3px}
+
+/* weighted actions: yes is loud, no is quiet, leaving is quieter still */
+#xf2-app .xf2-acts{max-width:620px;margin:14px auto 0;display:flex;gap:9px;align-items:center}
+#xf2-app .xf2-do tw-link{display:block;background:var(--xf-acc);color:var(--theme-background-color);
+  padding:11px 22px;border-radius:10px;font-weight:800;font-size:15px}
+#xf2-app .xf2-no tw-link{display:block;border:1px solid var(--xf-border);color:var(--xf-muted);
+  padding:11px 18px;border-radius:10px;font-weight:700;font-size:14px}
+#xf2-app .xf2-no tw-link:hover{color:var(--xf-ink)}
+/* §4f2 the two goal actions: outlined in the accent so they read as deliberate plays rather than as the
+   plain yes, but quieter than "Do it" so the default stays obvious. They carry their odds in the label. */
+#xf2-app .xf2-go tw-link{display:block;border:1px solid var(--xf-acc);color:var(--xf-acc);
+  padding:11px 16px;border-radius:10px;font-weight:800;font-size:13.5px;white-space:nowrap}
+#xf2-app .xf2-go tw-link:hover{background:var(--xf-accs)}
+#xf2-app .xf2-acts{flex-wrap:wrap}
+#xf2-app .xf2-quit tw-link{display:block;color:var(--xf-faint);font-size:12px;text-decoration:underline}
+#xf2-app .xf2-quit tw-link:hover{color:var(--xf-bad)}
+#xf2-app .xf2-actshint{max-width:620px;margin:7px auto 0}
+
+/* §4c2 THE LIVE VIEW GOES TWO-COLUMN ON A DESKTOP WINDOW.
+   Stacked, the session runs stage (16:9) + heat + bars + chat + ask + actions, which is around 720px
+   before the app's own header and the game's chrome. At 1080p that puts "Do it" and the rest below the
+   fold, so the player had to scroll away from the video to answer the ask they were looking at
+   (field-reported). Chat moves to the right, everything you act on stacks under the video on the left,
+   and the whole thing gets wider instead of taller.
+
+   CSS-ONLY, no markup change. The six blocks are already siblings in one container, so the container
+   becomes the grid and each block is placed by name. That matters here: an unclosed <div> in one
+   (print:) is auto-closed before the next one runs, so the view CANNOT be wrapped in a container across
+   the prints that build it - the wrapper renders empty and every block lands outside it. Verified in
+   the engine before writing this.
+
+   The parent is matched with :has(> .xf2-livestage) rather than by tag, because it is a bare tw-hook
+   here and a plain div under (display:). The child combinator means only the immediate parent matches,
+   never an ancestor.
+
+   IT KEYS ON A MARKER CLASS, NOT .xf2-stage, AND THAT IS THE WHOLE POINT. This first shipped keyed on
+   .xf2-stage under a comment asserting that class "exists only on this screen". It does not:
+   "xf2 screen video" uses it for the clip on a posted video's detail page. So this entire grid applied
+   there too, and nothing on that page has a grid-area, so the title, tag card and comments were
+   auto-placed into implicit tracks and the comments column collapsed to roughly one character wide.
+   Field-reported with a screenshot, and it got through the 2.0.9 compatibility sweep because that
+   checked screens for ERRORS, and a squeezed column raises none.
+   The live view tags its stage .xf2-livestage, and nothing else may ever use that name. */
+@media (min-width:1000px){
+  #xf2-app *:has(> .xf2-livestage){
+    display:grid;
+    grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);
+    grid-template-areas:"stage chat" "heat chat" "bars chat" "ask chat" "acts chat" "hint chat";
+    grid-template-rows:auto auto auto auto auto 1fr;
+    gap:9px 15px;
+    align-items:start;
+  }
+  /* Harlowe injects a <br> between source lines. Left alone they become phantom grid items and get
+     auto-placed into the named areas, shunting the real blocks out of position. */
+  #xf2-app *:has(> .xf2-livestage) > br,
+  #xf2-app *:has(> .xf2-livestage) > tw-consecutive-br{display:none}
+
+  #xf2-app *:has(> .xf2-livestage) > .xf2-livestage{grid-area:stage}
+  #xf2-app *:has(> .xf2-livestage) > .xf2-heatrow{grid-area:heat}
+  #xf2-app *:has(> .xf2-livestage) > .xf2-bars{grid-area:bars}
+  #xf2-app *:has(> .xf2-livestage) > .xf2-ask{grid-area:ask}
+  #xf2-app *:has(> .xf2-livestage) > .xf2-acts{grid-area:acts}
+  #xf2-app *:has(> .xf2-livestage) > .xf2-actshint{grid-area:hint}
+  #xf2-app *:has(> .xf2-livestage) > .xf2-chatbox{grid-area:chat}
+
+  /* every block is centred at 620px when stacked; in a column that cap would leave it floating */
+  #xf2-app *:has(> .xf2-livestage) > div{max-width:none;margin-left:0;margin-right:0;margin-top:0}
+
+  /* The chat fills the column beside the video and scrolls rather than stretching the page. It keeps
+     justify-content:flex-end from the base rule on purpose: newest line at the bottom of a tall box is
+     how a live chat reads, and it is why the box is bottom-aligned when stacked too. */
+  #xf2-app *:has(> .xf2-livestage) > .xf2-chatbox{align-self:stretch;min-height:0;overflow-y:auto}
+}
+
+/* SHORT WINDOWS: the video gives up the space, not the buttons.
+   Two columns alone fixes 1080p, but a 1366x768 laptop is only ~640px of viewport once browser chrome
+   is taken out, and the left column (16:9 stage + heat + bars + ask + actions) still overran it. Cap the
+   stage WIDTH so its height follows the aspect ratio down: the constant is the vertical space the rest
+   of the column needs, so the video is only ever as large as what is left. It never binds at 1080p,
+   where the column's own width is the smaller limit.
+   Bounded above at 2199px because the §2.0.7 zoom buckets start at 2200px, and vh inside a zoomed
+   element resolves against the viewport and is then scaled - a 4K screen is tall enough not to need
+   this anyway. */
+@media (min-width:1000px) and (max-width:2199px) and (max-height:860px){
+  #xf2-app *:has(> .xf2-livestage) > .xf2-livestage{max-width:calc((100vh - 400px) * 16 / 9)}
+}
+#xf2-app .xf2-avatar{width:30px;height:30px;border-radius:50%;background:var(--xf-ph);border:1px solid var(--xf-phl);flex:0 0 auto;overflow:hidden}
+#xf2-app .xf2-avimg{width:100%;height:100%;object-fit:cover;display:block}
+#xf2-app .xf2-avgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:8px}
+#xf2-app .xf2-avopt tw-link{display:block;line-height:0}
+#xf2-app .xf2-avthumb{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;display:block;border:2px solid transparent}
+#xf2-app .xf2-avopt.on .xf2-avthumb, #xf2-app .xf2-avopt.on .xf2-avnone{border-color:var(--xf-acc)}
+#xf2-app .xf2-avnone{width:100%;aspect-ratio:1;border-radius:8px;display:flex;align-items:center;justify-content:center;background:var(--xf-ph);border:2px solid transparent;font:600 10px/1 inherit;color:var(--xf-faint);text-align:center}
+#xf2-app .xf2-rival{font:700 9px/1 inherit;letter-spacing:.08em;text-transform:uppercase;color:var(--xf-bad);border:1px solid var(--xf-bad);border-radius:4px;padding:2px 4px;opacity:.9}
+#xf2-app .xf2-kv{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid var(--xf-border);font-size:12px}
+#xf2-app .xf2-kv:last-child{border-bottom:none}
+/* price stepper: −  $9.99  +  with tappable round buttons flanking the value */
+#xf2-app .xf2-step{display:inline-flex;align-items:center;gap:10px;font-size:12px}
+#xf2-app .xf2-step b{min-width:52px;text-align:center;font-weight:800}
+#xf2-app .xf2-step tw-link{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:999px;background:var(--xf-ph);border:1px solid var(--xf-border);color:var(--xf-ink);font-weight:800;line-height:1}
+#xf2-app .xf2-step tw-link:hover{background:var(--xf-accs);border-color:var(--xf-acc)}
+/* §3.1 DMs: thread list rows, message bubbles, tappable reply chips */
+#xf2-app .xf2-dmav{width:38px;height:38px;border-radius:999px;background:var(--xf-ph);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:15px;color:var(--xf-muted);flex:none}
+#xf2-app .xf2-dmprev{font-size:11px;color:var(--xf-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#xf2-app .xf2-dot{width:8px;height:8px;border-radius:999px;background:var(--xf-acc);flex:none}
+#xf2-app .xf2-moodbar{height:4px;border-radius:999px;background:var(--xf-ph);overflow:hidden;margin-top:6px}
+#xf2-app .xf2-moodfill{height:100%;border-radius:999px;background:var(--xf-acc)}
+#xf2-app .xf2-thread{display:flex;flex-direction:column;gap:7px;margin:10px 0;max-height:50vh;overflow-y:auto;padding-right:3px}
+#xf2-app .xf2-bub{max-width:78%;padding:7px 11px;border-radius:14px;font-size:12px;line-height:1.35;word-wrap:break-word}
+#xf2-app .xf2-bub-them{align-self:flex-start;background:var(--xf-surface);border:1px solid var(--xf-border);border-bottom-left-radius:4px}
+#xf2-app .xf2-bub-you{align-self:flex-end;background:var(--xf-acc);color:var(--theme-background-color);border-bottom-right-radius:4px}
+#xf2-app .xf2-dmchips{display:flex;flex-direction:column;gap:7px;margin-top:10px}
+#xf2-app .xf2-dmchip tw-link{display:block;padding:9px 12px;border:1px solid var(--xf-border);border-radius:10px;background:var(--xf-surface);font-size:12px;color:var(--xf-ink)}
+#xf2-app .xf2-dmchip tw-link:hover{border-color:var(--xf-acc);background:var(--xf-accs)}
+/* §3.3 dick ratings: the 1-10 score picker */
+#xf2-app .xf2-raterow{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#xf2-app .xf2-ratebtn tw-link{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:8px;background:var(--xf-surface);border:1px solid var(--xf-border);font-weight:800;color:var(--xf-ink)}
+#xf2-app .xf2-ratebtn tw-link:hover{border-color:var(--xf-acc);background:var(--xf-accs)}
+/* §3.4b thumbnail picker: the lead still, and the row of captured frames to choose from */
+/* §3.4c: the card leads with a large looping preview of the clip currently chosen, so you can see what
+   your post will actually open with before committing to it. Capped rather than full-bleed so it stays
+   sane on a wide window, and percentage-width so it shrinks on a narrow one. */
+#xf2-app .xf2-lead{display:block;width:100%;max-width:620px;aspect-ratio:16/9;height:auto;object-fit:cover;border-radius:9px;background:#000;margin-left:auto;margin-right:auto}
+/* §3.4c: real scene clips in the feed and on the profile grid, in place of the old grey boxes. */
+#xf2-app .xf2-clipimg{display:block;width:100%;max-width:520px;max-height:340px;object-fit:cover;border-radius:12px;margin:10px auto;background:#000}
+#xf2-app .xf2-gridimg{width:100%;aspect-ratio:1;object-fit:cover;border-radius:7px;display:block;background:#000}
+/* §3.4c: the picker shows PREVIEW CLIPS, not thumbnails. You are choosing which moment of the scene
+   leads the post, so each option has to be big enough to actually judge, and it loops silently so you
+   can see the motion. Sized in a 16:9 box; an explicit width is required because a percentage against
+   an unsized parent falls back to the clip's intrinsic 960x540 and swallows the card. */
+#xf2-app .xf2-thumb video{width:190px;aspect-ratio:16/9;height:auto;object-fit:cover;border-radius:5px;display:block;background:#000}
+#xf2-app .xf2-feedtitle{font-weight:700;font-size:13px;margin-top:9px;line-height:1.35}
+#xf2-app .xf2-thumbs{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
+#xf2-app .xf2-thumb tw-link{display:block;border:2px solid transparent;border-radius:6px;padding:0;line-height:0}
+#xf2-app .xf2-thumb img{width:54px;height:40px;object-fit:cover;border-radius:4px;display:block}
+#xf2-app .xf2-thumb.on tw-link{border-color:var(--xf-acc)}
+#xf2-app .xf2-thumb tw-link:hover{border-color:var(--xf-accs)}
+#xf2-app .xf2-up{color:var(--xf-good)} #xf2-app .xf2-down{color:var(--xf-bad)}
+#xf2-app .xf2-spark{height:44px;border-radius:6px;overflow:hidden}
+#xf2-app .xf2-sparksvg{width:100%;height:100%;display:block}
+#xf2-app .xf2-sparkgrid{stroke:color-mix(in srgb,var(--theme-text-color) 10%,transparent);stroke-width:1px;vector-effect:non-scaling-stroke}
+#xf2-app .xf2-sparkarea{fill:color-mix(in srgb,var(--xf-acc) 20%,transparent);stroke:none}
+#xf2-app .xf2-sparkline{fill:none;stroke:var(--xf-acc);stroke-width:2px;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
+/* §1.5 tap-a-pool accordion + leaderboard */
+#xf2-app .xf2-pool-accs{display:flex;flex-direction:column;gap:7px}
+#xf2-app .xf2-pool-acc{border:1px solid var(--xf-border);border-radius:11px;background:var(--xf-surface);overflow:hidden}
+#xf2-app .xf2-pool-sum{display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;list-style:none;user-select:none}
+#xf2-app .xf2-pool-sum::-webkit-details-marker{display:none}
+#xf2-app .xf2-pool-head{display:flex;align-items:baseline;gap:8px;flex:1;min-width:0;flex-wrap:wrap}
+#xf2-app .xf2-pool-name{font-weight:800;font-size:14px}
+#xf2-app .xf2-pool-subs{font-weight:800;font-size:16px;font-variant-numeric:tabular-nums}
+#xf2-app .xf2-pool-spark{width:72px;height:26px;flex:0 0 auto;border-radius:5px;overflow:hidden}
+#xf2-app .xf2-pool-sum::after{content:"\25B8";color:var(--xf-faint);font-size:12px;flex:0 0 auto;transition:transform .15s ease}
+#xf2-app .xf2-pool-acc[open] .xf2-pool-sum::after{transform:rotate(90deg)}
+#xf2-app .xf2-pool-acc[open] .xf2-pool-sum{border-bottom:1px solid var(--xf-border)}
+#xf2-app .xf2-rank-list{padding:6px 10px 8px}
+#xf2-app .xf2-rank-row{display:flex;align-items:center;gap:9px;padding:6px 4px;border-bottom:1px solid var(--xf-border)}
+#xf2-app .xf2-rank-row:last-child{border-bottom:none}
+#xf2-app .xf2-rank-row.you{background:var(--xf-accs);border-radius:8px;border-bottom-color:transparent;padding:6px 8px;margin:2px 0}
+#xf2-app .xf2-rank-row.free{opacity:.7}
+#xf2-app .xf2-rank-n{width:18px;text-align:center;font-weight:800;font-size:12px;color:var(--xf-muted);flex:0 0 auto}
+#xf2-app .xf2-rank-av{width:30px;height:30px;border-radius:50%;overflow:hidden;background:var(--xf-ph);border:1px solid var(--xf-phl);flex:0 0 auto;display:flex;align-items:center;justify-content:center;font-size:14px}
+#xf2-app .xf2-rank-free{border-style:dashed}
+#xf2-app .xf2-rank-main{flex:1;min-width:0}
+#xf2-app .xf2-rank-name{font-weight:700;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:4px}
+#xf2-app .xf2-bar{height:6px;border-radius:999px;background:var(--xf-ph);overflow:hidden}
+#xf2-app .xf2-bar-fill{height:100%;border-radius:999px;background:var(--xf-acc)}
+#xf2-app .xf2-rank-row.you .xf2-bar-fill{background:var(--xf-good)}
+#xf2-app .xf2-bar-free{background:color-mix(in srgb,var(--xf-faint) 55%,transparent)}
+#xf2-app .xf2-rank-figs{flex:0 0 auto;text-align:right;min-width:66px}
+#xf2-app .xf2-rank-subs{font-weight:800;font-size:13px;font-variant-numeric:tabular-nums}
+#xf2-app .xf2-hint{color:var(--xf-faint);font-size:10px;font-style:italic;margin-top:6px}
+/* CONTRAST + ELEVATION PASS (verified in-engine): the flat theme derives every surface from the same
+   purple at low %, so cards/text/bars barely separated. This layer deepens the ground, darkens the
+   header/nav into a distinct app bar, lifts cards with a soft shadow, strengthens muted text, and turns
+   the media placeholders into dark "wells" — all still derived from the palette (no hard-coded hues). */
+#xf2-app{background:color-mix(in srgb,var(--theme-background-color) 88%,#000);
+  --xf-muted:color-mix(in srgb,var(--theme-text-color) 74%,transparent);
+  --xf-faint:color-mix(in srgb,var(--theme-text-color) 54%,transparent)}
+#xf2-app .xf2-appbar{background:color-mix(in srgb,var(--theme-background-color) 78%,#000);border-bottom:1px solid color-mix(in srgb,var(--theme-text-color) 12%,transparent)}
+#xf2-app .xf2-tabsbar{background:color-mix(in srgb,var(--theme-background-color) 78%,#000);border-bottom:1px solid color-mix(in srgb,#000 30%,transparent);box-shadow:0 6px 16px rgba(0,0,0,.18)}
+#xf2-app .xf2-card{background:color-mix(in srgb,var(--theme-text-color) 17%,var(--theme-background-color));border:1px solid color-mix(in srgb,var(--theme-text-color) 17%,transparent);box-shadow:0 1px 2px rgba(0,0,0,.18),0 8px 20px rgba(0,0,0,.10)}
+#xf2-app .xf2-clip{background:color-mix(in srgb,#000 30%,var(--theme-background-color));border:1px solid color-mix(in srgb,var(--theme-text-color) 10%,transparent);max-height:300px;color:color-mix(in srgb,var(--theme-text-color) 55%,transparent);max-width:520px;margin-left:auto;margin-right:auto;border-radius:12px}
+#xf2-app .xf2-chip{background:color-mix(in srgb,var(--theme-text-color) 11%,var(--theme-background-color));border:1px solid color-mix(in srgb,var(--theme-text-color) 16%,transparent);color:color-mix(in srgb,var(--theme-text-color) 82%,transparent)}
+#xf2-app .xf2-tab tw-link{color:color-mix(in srgb,var(--theme-text-color) 62%,transparent);border-bottom-width:3px}
+#xf2-app .xf2-tab.on tw-link{color:var(--theme-text-color);border-bottom-color:var(--xf-acc);background:color-mix(in srgb,var(--theme-text-color) 7%,transparent)}
+#xf2-app .xf2-ph,#xf2-app .xf2-line,#xf2-app .xf2-spark{background:color-mix(in srgb,#000 16%,var(--theme-background-color))}
+/* FULL-SCREEN TAKEOVER: hide the base game's sidebars + let the center fill the width while the app is
+   shown. These GLOBAL rules live in this passage's <style>, so they vanish the moment you (cs:) away,
+   which is what restores the sidebars on exit (no cleanup code). Selectors from the base #default-layout. */
+tw-hook[name="status"], .top_right{display:none !important}
+#scrollable-content.center_screen{max-width:none !important;width:100% !important;padding:0 !important}
+/* kill the base passage/layout spacing so the app sits at the very top-left, full-bleed */
+#default-layout{margin:0 !important}
+tw-passage{padding:0 !important}
+</style><div id="xf2-app">|xf2_bar>[(display:"xf2 bar")]<div class="xf2-content">|xf2_content>[(display:"xf2 screen " + $xf2_tab)]</div></div>
+
+
+:: xf2 bar
+<!-- Whole passage wrapped in a { } collapse so no stray newlines become <br>s (there are NO curly braces
+     anywhere in this passage, so the collapse can safely span it). This is what makes the appbar and the
+     tab row sit flush with no purple gap between them. -->
+{
+<div class="xf2-appbar"><div class="xf2-appbar-inner"><div class="xf2-brand"><img class="xf2-logo" src="img/xfans/logo.png" alt="X-Fans"></div><div class="xf2-spacer"></div><div class="xf2-pill">💰 <b>$(print:$x_fans's "money")</b></div><div class="xf2-pill">@<b>(verbatim-print:(cond:$x_fans's "username" is "","yourhandle",$x_fans's "username"))</b></div>(print: '<span class="' + (cond: $xf2_tab is "notifs", "xf2-bell on", "xf2-bell") + '">(link:"🔔")[(set:$xf2_tab to "notifs")(display:"xf2 tabswitch")]</span>')<span class="xf2-bell">(link:"✕")[(cs:"use computer")]</span></div></div>
+<!-- DEV close (✕) above removes before release. Build the ENTIRE tab row as ONE string and (print:) it once,
+     so the <span> tabs are DIRECT children of .xf2-tabs (a per-tab (print:) wraps each in its own
+     <tw-expression>, which would become the flex item and break flex:1). Class baked as a literal because a
+     macro in a raw HTML attribute isn't evaluated by X-Lowe. -->
+(set:_tabs to "")
+<!-- §3.1b: the DMs tab carries an unread count so new fan messages get noticed. -->
+(set:_dmunread to 0)
+(if:(datanames:$x_fans) contains "dms" and $x_fans's "dms" is an array)[(set:_dmunread to (find: _d where _d's "unread" is true, ...$x_fans's "dms")'s length)]
+(for: each _t, ...$xf2_tabs)[
+  (set:_lbl to _t's "label")
+  (if:_t's "id" is "dms" and _dmunread > 0)[(set:_lbl to _lbl + " (" + (text:_dmunread) + ")")]
+  (set:_tabs to _tabs + '<span class="' + (cond: $xf2_tab is _t's "id", "xf2-tab on", "xf2-tab") + '">(link:"<span class=xf2-tabi>' + _t's "icon" + '</span><br>' + _lbl + '")[(set:$xf2_tab to "' + _t's "id" + '")(display:"xf2 tabswitch")]</span>')
+]
+<!-- §5b No account yet means nothing to browse, so the tab row would be nine dead ends. -->
+(if:$x_fans's "username" is not "")[(print: '<div class="xf2-tabsbar"><div class="xf2-tabs">' + _tabs + '</div></div>')]
+}
+
+
+:: xf2 tabswitch
+<!-- Re-render the bar (updates the active tab + bell) and swap only the content. Dynamic target
+     "xf2 screen "+$xf2_tab resolves to the "xf2 screen ..." passages; the checker's MISSING TARGET on it is a
+     known false positive (same as BAS's dynamic (display:)). -->
+(replace:?xf2_bar)[(display:"xf2 bar")]
+(replace:?xf2_content)[(display:"xf2 screen " + $xf2_tab)]
+
+
+:: xf2 set avatar
+<!-- Applies the avatar staged by a picker link ($xf2_setavatar, a simple var so its %20-encoded path bakes
+     cleanly into the built link without apostrophe/quote clashes) then re-renders the current screen. -->
+(set:$x_fans's "avatar" to $xf2_setavatar)(display:"xf2 tabswitch")
+
+
+:: xf2 screen feed
+<p class="xf2-eyebrow">Home</p><div class="xf2-title">Feed</div>
+<p class="xf2-sub">Your posts and rival creators', newest first. Climax clip shown, no autoplay.</p>
+{<!-- The handle goes into a (print:)ed markup string, so underscores would be read as temp-var sigils
+     ("danny_after_dark" rendering a "no temp variable named _after_dark" error). Underscores are the most
+     common character in a handle, so escape rather than forbid them. -->
+(set:_handle to ($xfans_safe_text: (cond:$x_fans's "username" is "","yourhandle",$x_fans's "username")))
+(set:_pav to ($xfans_player_avatar:))
+(set:_posted to $x_fans's "posted")
+<!-- collect feed items (player posts + rival latest posts) with a sortable day, then order newest-first.
+     GUARD the count: with 0 posts, (min:5,0) is 0 and (range:1,0) COUNTS DOWN to (a:1,0) rather than
+     being empty, so the loop would read _posted's 1 on an empty array. Only iterate when there's a post. -->
+(set:_items to (a:))
+<!-- 25 player posts, not 5: the feed is paginated now (5 cards per page), so the cap only bounds how
+     deep the archive reaches, not what renders. Rendering was the cost that motivated the old cap -
+     every card is a <video> element - and that is what the pagination below fixes. -->
+(if:_posted's length > 0)[
+  (for: each _i, ...(range:1, (min:25, _posted's length)))[
+    (set:_v to _posted's (_i))
+    (set:_pd to 0)(if:(datanames:_v) contains "posted_day")[(set:_pd to _v's "posted_day")]
+    (set:_items to it + (a:(dm:"kind","p","day",_pd,"v",_v)))
+  ]
+]
+(for: each _r, ...$x_fans's "rivals")[
+  (if:(datanames:_r) contains "last_post")[(set:_items to it + (a:(dm:"kind","r","day",(_r's "last_post"'s "day"),"r",_r)))]
+]
+(if:_items's length > 1)[(set:_items to (sorted: via (its "day") * -1, ..._items))]
+<!-- PAGINATION, 5 cards per page. Every card carries a <video controls preload=metadata> element, and a
+     full rival roster plus the player's posts put a dozen of them on one screen at once - which is what
+     ran low-end machines into the ground. Page state survives the re-render each button causes; the
+     clamp both bounds the buttons and heals a stale page number after the item count changes. -->
+(unless:$xf2_feed_page is a number)[(set:$xf2_feed_page to 1)]
+(set:_fpages to (max:1, (ceil: _items's length / 5)))
+(set:$xf2_feed_page to (max:1, (min:_fpages, $xf2_feed_page)))
+(if:_items's length > 0)[
+  (set:_fstart to ($xf2_feed_page - 1) * 5 + 1)
+  (set:_fend to (min:_items's length, $xf2_feed_page * 5))
+  (set:_items to (subarray: _items, _fstart, _fend))
+]
+(set:_feed to "")
+(for: each _it, ..._items)[
+  (if:_it's "kind" is "p")[
+    (set:_v to _it's "v")
+    (set:_lc to (cond:(datanames:_v) contains "lifecycle", _v's "lifecycle", "fresh"))
+    (set:_lcbadge to (cond:_lc is "viral","🔥 viral", _lc is "evergreen","🌿 evergreen","🌱 fresh"))
+    (set:_vw to 0)(if:(datanames:_v) contains "stats" and _v's "stats" is a datamap and (datanames:_v's "stats") contains "views")[(set:_vw to _v's "stats"'s "views")]
+    <!-- §3.4b: show the still the player chose as the lead frame, and the title they chose for it. Both fall
+         back cleanly for legacy videos posted before frames/titles existed. -->
+    (set:_th to (cond:(datanames:_v) contains "thumb" and _v's "thumb" is a string, _v's "thumb", ""))
+    <!-- §3.4c: the feed plays the clip the player chose to lead with. controls + no autoplay matches the
+         screen's own promise ("Climax clip shown, no autoplay"). -->
+    (set:_clip to (cond:_th is not "", '<video class="xf2-clipimg" src="' + _th + '" preload="metadata" controls loop playsinline></video>', '<div class="xf2-ph xf2-clip" style="margin:10px auto">▷ climax clip (tap to play)</div>'))
+    (set:_ttl to "")
+    (if:(datanames:_v) contains "title" and _v's "title" is a string and _v's "title" is not "")[(set:_ttl to '<div class="xf2-feedtitle">' + _v's "title" + '</div>')]
+    <!-- §3.4c: show the post's REAL tags, not just its type. Capture already records the full set
+         (creator gender, act, race, pill, kinks) and the pool scoring runs off them, so the player should
+         be able to see what their video is actually tagged as. The type stays first and accented. -->
+    (set:_chips to '<span class="xf2-chip acc">' + _v's "type" + '</span>')
+    (set:_vtags to (cond:(datanames:_v) contains "tags" and _v's "tags" is an array, _v's "tags", (a:)))
+    <!-- §5c Same rule as the rival cards below: a tag that only restates the accented type chip is the
+         same fact twice ("Female Solo" beside "solo-female"), so it is dropped. -->
+    (set:_typw to (sorted:...(words:(lowercase:(str-replaced:"-"," ",_v's "type")))))
+    (for: each _tg, ..._vtags)[
+      (unless:(sorted:...(words:(lowercase:(str-replaced:"-"," ",_tg)))) is _typw)[
+        <!-- "pill:Basic" reads like a database key; show it as the pill it is. -->
+        (set:_lbl to (cond: _tg contains "pill:", "💊 " + (str-replaced:"pill:", "", _tg), _tg))
+        (set:_chips to _chips + '<span class="xf2-chip">' + _lbl + '</span>')
+      ]
+    ]
+    (set:_feed to _feed + '<div class="xf2-card"><div class="xf2-row"><div class="xf2-avatar">' + (cond:_pav is "", "", '<img class=xf2-avimg src="img/' + _pav + '">') + '</div><div><div style="font-weight:700;font-size:13px">@' + _handle + '</div><div class="xf2-stat">' + _v's "type" + ' · ' + (text:_v's "quality") + '★ · ' + _lcbadge + ' · 👁 ' + (text:_vw) + (cond:(datanames:_v) contains "posted_day", ' · Day ' + (text:_v's "posted_day") + (cond:(datanames:_v) contains "posted_at", ' ' + _v's "posted_at", ''), '') + '</div></div></div>' + _clip + _ttl + '<div class="xf2-chips">' + _chips + '</div></div>')
+  ](else:)[
+    (set:_r to _it's "r")(set:_lp to _r's "last_post")
+    <!-- §3.5: rivals with real footage play it, same treatment as the player's own posts. Creators who
+         have no clip assigned yet keep the placeholder rather than showing a broken player. -->
+    (set:_rclip to (cond:(datanames:_lp) contains "clip" and _lp's "clip" is a string and _lp's "clip" is not "", _lp's "clip", ""))
+    <!-- A post's media can be a STILL: the "own" fallback lane serves the sex engine's orgasm cut-in
+         JPGs for girls with no partner-lane videos. A jpg inside a <video> tag renders a black box, so
+         branch on the extension. -->
+    (set:_rvid to (cond:
+      _rclip is "", '<div class="xf2-ph xf2-clip" style="margin:10px auto">▷ rival clip</div>',
+      (lowercase:_rclip) contains ".jpg", '<img class="xf2-clipimg" src="' + _rclip + '">',
+      '<video class="xf2-clipimg" src="' + _rclip + '" preload="metadata" controls loop playsinline></video>'))
+    <!-- §3.5: a rival with real footage carries a real caption, so show that. The legacy generic promo
+         line is only for rivals with no content system yet - showing both would contradict itself, since
+         the promo is generated from a description chosen BEFORE the clip and no longer matches it. -->
+    <!-- §3.5: rivals get the same tag chips the player's own posts do. They carry a type plus one content
+         tag parsed from the clip filename; the type resolves to a tag through $xfans_type_tag. Showing
+         them means a player can read WHY a rival is pulling the pool they are pulling, instead of the
+         competition being an opaque number. Duplicates and blanks are skipped. -->
+    (set:_rtags to (a:))
+    (if:(datanames:_lp) contains "tag" and _lp's "tag" is a string and _lp's "tag" is not "")[(set:_rtags to _rtags + (a:_lp's "tag"))]
+    (if:_lp's "content" is a string and (datanames:$xfans_type_tag) contains (_lp's "content"))[
+      (set:_rtt to $xfans_type_tag's (_lp's "content"))
+      (if:(_rtags contains _rtt) is false)[(set:_rtags to _rtags + (a:_rtt))]
+    ]
+    <!-- §5c DROP A TAG THAT ONLY RESTATES THE TYPE. The type leads the row accented and the tags follow,
+         but the type's own derived tag is frequently the same fact twice: "Blowjob" beside "blowjob",
+         "Female Solo" beside "solo-female". Compared as a set of words, lowercased with hyphens read as
+         spaces, so it catches the reworded pairs and not the genuinely different ones - "Sex with a guy"
+         still keeps "straight", which says something the type does not. -->
+    (set:_rtypw to (sorted:...(words:(lowercase:(str-replaced:"-"," ",_lp's "content")))))
+    (set:_rchips to '<span class="xf2-chip acc">' + _lp's "content" + '</span>')
+    (for: each _rg, ..._rtags)[
+      (unless:(sorted:...(words:(lowercase:(str-replaced:"-"," ",_rg)))) is _rtypw)[
+        (set:_rchips to _rchips + '<span class="xf2-chip">' + _rg + '</span>')
+      ]
+    ]
+    (set:_rchips to '<div class="xf2-chips" style="margin-top:8px">' + _rchips + '</div>')
+    (set:_rttl to "")(set:_rpromo to '<div class="xf2-stat" style="margin-top:8px">💬 <b>' + _r's "handle" + '</b> ' + _lp's "promo" + '</div>')
+    (if:(datanames:_lp) contains "title" and _lp's "title" is a string and _lp's "title" is not "")[
+      (set:_rttl to '<div class="xf2-feedtitle">' + ($xfans_safe_text: _lp's "title") + '</div>')
+      (set:_rpromo to "")
+    ]
+    (set:_feed to _feed + '<div class="xf2-card"><div class="xf2-row"><div class="xf2-avatar">' + (cond:_r's "avatar" is "", "", '<img class=xf2-avimg src="img/' + _r's "avatar" + '">') + '</div><div><div class="xf2-row" style="gap:6px"><span style="font-weight:700;font-size:13px">' + _r's "handle" + '</span><span class="xf2-rival">rival</span></div><div class="xf2-stat">' + _r's "niche" + ' · ' + _lp's "content" + (cond:(datanames:_lp) contains "day", ' · Day ' + (text:_lp's "day") + (cond:(datanames:_lp) contains "posted_at", ' ' + _lp's "posted_at", ''), '') + '</div></div></div>' + _rvid + _rttl + _rchips + _rpromo + '<div class="xf2-chips" style="margin-top:8px"><span class="xf2-stat"><b>♥ ' + (text:_lp's "likes") + '</b></span><span class="xf2-stat"><b>👁 ' + (text:_lp's "views") + '</b></span></div></div>')
+  ]
+]
+(if:_items's length is 0)[(set:_feed to '<div class="xf2-hint">Your feed is quiet. Post something, and check back after a night for rival activity.</div>')]}
+(print:_feed)
+{(if:_fpages > 1)[
+  (print:'<div class="xf2-row" style="margin-top:10px">'
+    + (cond:$xf2_feed_page > 1, '<span class="xf2-btn">(link:"← Newer")[(set:$xf2_feed_page to it - 1)(display:"xf2 tabswitch")]</span>', '')
+    + '<div class="xf2-spacer"></div><span class="xf2-stat">Page ' + (text:$xf2_feed_page) + ' of ' + (text:_fpages) + '</span><div class="xf2-spacer"></div>'
+    + (cond:$xf2_feed_page < _fpages, '<span class="xf2-btn">(link:"Older →")[(set:$xf2_feed_page to it + 1)(display:"xf2 tabswitch")]</span>', '')
+    + '</div>')
+]}
+<div class="xf2-hint">Your posts + what rivals are putting out, newest first. Rival posts refresh each night.</div>
+
+
+:: xf2 screen profile
+<p class="xf2-eyebrow">You</p><div class="xf2-title">Profile</div>
+{(set:_myrank to ($xfans_rank_of: $x_fans's "subscribers"))}<div class="xf2-card">
+  <div class="xf2-row"><div class="xf2-avatar" style="width:56px;height:56px">(print:'<img class=xf2-avimg src="img/' + ($xfans_player_avatar:) + '">')</div>
+  <div><div style="font-weight:800;font-size:16px">@(verbatim-print:(cond:$x_fans's "username" is "","yourhandle",$x_fans's "username"))</div>
+  <div class="xf2-row" style="gap:16px;margin-top:6px"><span class="xf2-stat"><b>(print:$x_fans's "subscribers")</b> subs</span><span class="xf2-stat"><b>#(print:_myrank)</b> rank</span><span class="xf2-stat"><b>(print:$x_fans's "fame")</b> fame</span></div></div></div>
+</div>
+<p class="xf2-eyebrow">Your skills</p>
+{(set:_cost to (cond:(datanames:$xfans_cfg) contains "train_cost", $xfans_cfg's "train_cost", 50))(set:_af to (round:($xfans_skill_factor:"acting")*100))(set:_lf to (round:($xfans_skill_factor:"livestream")*100))}
+<div class="xf2-card"><div class="xf2-row" style="align-items:center"><div style="flex:1"><b>🎭 Acting</b> <span class="xf2-stat">lvl (print:(xfans_skill_level:"acting"))/(print:(xfans_skill_max:"acting"))</span>(print:'<div class="xf2-bar" style="margin-top:5px"><div class="xf2-bar-fill" style="width:'+(text:_af)+'%"></div></div>')</div><div style="flex:0 0 auto;margin-left:12px">(if:(xfans_skill_level:"acting") >= (xfans_skill_max:"acting"))[<span class="xf2-stat">Maxed</span>](else-if:$x_fans's "acting"'s "trained_day" is $day)[<span class="xf2-stat">Trained today</span>](else:)[<span class="xf2-btn">(link:"Train $"+(text:_cost))[(if:(money:) >= ($xfans_cfg's "train_cost"))[(set:_l0 to (xfans_skill_level:"acting"))($pay_money: $xfans_cfg's "train_cost")($xfans_gain_skill: "acting", $xfans_cfg's "train_xp")(set:$x_fans's "acting"'s "trained_day" to $day)(if:(xfans_skill_level:"acting") > _l0)[<b>(print:(str-replaced:"{skill}","acting",(either: ...$xfans_train_levelup)))</b>](else:)[(print:(str-replaced:"{skill}","acting",(either: ...$xfans_train_msgs)))]](else:)[*Not enough money.*]]</span>]</div></div></div>
+<div class="xf2-card"><div class="xf2-row" style="align-items:center"><div style="flex:1"><b>📡 Livestreaming</b> <span class="xf2-stat">lvl (print:(xfans_skill_level:"livestream"))/(print:(xfans_skill_max:"livestream"))</span>(print:'<div class="xf2-bar" style="margin-top:5px"><div class="xf2-bar-fill" style="width:'+(text:_lf)+'%"></div></div>')</div><div style="flex:0 0 auto;margin-left:12px">(if:(xfans_skill_level:"livestream") >= (xfans_skill_max:"livestream"))[<span class="xf2-stat">Maxed</span>](else-if:$x_fans's "livestream"'s "trained_day" is $day)[<span class="xf2-stat">Trained today</span>](else:)[<span class="xf2-btn">(link:"Train $"+(text:_cost))[(if:(money:) >= ($xfans_cfg's "train_cost"))[(set:_l0 to (xfans_skill_level:"livestream"))($pay_money: $xfans_cfg's "train_cost")($xfans_gain_skill: "livestream", $xfans_cfg's "train_xp")(set:$x_fans's "livestream"'s "trained_day" to $day)(if:(xfans_skill_level:"livestream") > _l0)[<b>(print:(str-replaced:"{skill}","livestreaming",(either: ...$xfans_train_levelup)))</b>](else:)[(print:(str-replaced:"{skill}","livestreaming",(either: ...$xfans_train_msgs)))]](else:)[*Not enough money.*]]</span>]</div></div></div>
+
+<p class="xf2-eyebrow">Your videos (<span>(print:$x_fans's "videos_uploaded")</span>)</p>
+{(set:_posted to $x_fans's "posted")}(if:_posted's length is 0)[<div class="xf2-hint">No videos yet. Record a scene, then post it from the Upload tab.</div>](else:)[{(set:_vg to "")(for: each _i, ...(range:1, (min:9, _posted's length)))[
+  <!-- §3.4b: the grid is the player's back catalogue, so show their chosen lead frames rather than grey boxes. -->
+  (set:_pv to _posted's (_i))
+  (set:_pth to (cond:(datanames:_pv) contains "thumb" and _pv's "thumb" is a string, _pv's "thumb", ""))
+  <!-- Tappable: opens "xf2 screen video", which is where the comment thread and its interactive rows
+       (accept a commission, unmask a commenter, confront them) live. Those used to be reachable ONLY
+       from the legacy "x-fans video detail" screen, so the grid was decorative. -->
+  (set:_inner to (cond:_pth is not "", '<video class="xf2-gridimg" src="' + _pth + '" preload="metadata" muted></video>', '<div class="xf2-ph" style="aspect-ratio:1">▷</div>'))
+  (set:_ncom to (cond:(datanames:_pv) contains "comments", _pv's "comments"'s length, 0))
+  <!-- The clip is rendered as a SIBLING and the link is a transparent overlay on top of it.
+       It cannot be the link's label: the label is a double-quoted Harlowe string and the <video> tag
+       carries double-quoted HTML attributes, so the label terminated at the first inner quote and the
+       whole cell mis-parsed - which left the tab stuck and the grid empty. Same trap as an apostrophe
+       inside a single-quoted string, from the other direction. -->
+  (set:_vg to _vg + '<span class="xf2-gridcell">' + _inner
+    + '<span class="xf2-gridhit">(link:"&nbsp;")[(set:$xfans_view_id to "' + (text:_pv's "id") + '")(set:$xf2_tab to "video")(display:"xf2 tabswitch")]</span>'
+    + (cond:_ncom > 0, '<span class="xf2-gridbadge">💬 ' + (text:_ncom) + '</span>', '') + '</span>')
+]}(print:'<div class="xf2-vidgrid">' + _vg + '</div>')]
+
+
+:: xf2 screen signup
+{
+  <!-- §5b SIGNUP, in the app.
+       Creating an account used to happen on the legacy dashboard, so the very first thing a new player
+       ever saw of X-Fans was the old UI - and it was also the screen that printed the handle unescaped,
+       which is how an underscore in a name produced a Harlowe error on day one. This is the same form in
+       the app's own chrome, and "xf2 bar" hides the tab row while there is no account to browse.
+       The field starts EMPTY: "Type name..." used to be the input's real value rather than a placeholder,
+       so a player who clicked and typed ended up called "Type name...danny" for the rest of the run. -->
+  (set:$x_fans_username_temp to "")
+}
+<p class="xf2-eyebrow">Welcome</p><div class="xf2-title">Set up your account</div>
+<p class="xf2-sub">Post what you film, build an audience, and get paid for it.</p>
+<div class="xf2-card">
+  <div class="xf2-stat" style="margin-bottom:6px">Your handle</div>
+  (input: 2bind $x_fans_username_temp)
+  <div class="xf2-stat" style="margin-top:8px">Letters, numbers and underscores. This is how everyone on X-Fans will know you.</div>
+</div>
+<div class="xf2-row" style="margin-top:14px"><div class="xf2-spacer"></div><span class="xf2-btn">(link:"Create account")[
+  (if:(trimmed:$x_fans_username_temp) is not "")[
+    <!-- Nothing legitimate can be in the inbox before an account exists (every spawn path needs one), so
+         anything here is a leftover of the pre-fix nightly leak that ran whales and DMs without a signup.
+         Cleared at the exact moment the account becomes real - which also covers a resumed session that
+         skipped the same cleanup in "x-fans init". -->
+    (set:$x_fans's "whales" to (a:))
+    (set:$x_fans's "dms" to (a:))
+    (set:$x_fans's "username" to (trimmed:$x_fans_username_temp))
+    (set:$x_fans's "subscribers" to 1)
+    (set:$x_fans's "sub_pools"'s "male" to 1)
+    (set:$xf2_tab to "feed")
+    (display:"xf2 tabswitch")
+  ](else:)[(set:$xfans_signup_err to true)(display:"xf2 tabswitch")]
+]</span></div>
+(if:$xfans_signup_err is true)[<div class="xf2-card" style="border-color:var(--xf-bad);margin-top:10px"><div class="xf2-stat">Pick a handle first.</div></div>]
+
+
+:: xf2 screen posted
+{
+  <!-- §5c POST-UPLOAD, in the app. The last legacy page.
+       It also fixes what that page always got wrong: it rendered the first THREE comments, and the LLM
+       merge appends its comments AFTER the coded ones (pool = coded.concat(llm)), so the AI comments were
+       structurally unreachable there - you only ever saw them by opening the video afterwards. This shows
+       the whole thread, so whatever actually arrived is what you read. -->
+  (set:_v to 0)
+  (if:(datanames:$x_fans) contains "posted")[
+    (if:$x_fans's "posted"'s length > 0)[(set:_v to $x_fans's "posted"'s 1st)]
+  ]
+  (set:_seed to 0)
+  (if:(datanames:$x_fans) contains "first_post_seed")[(set:_seed to $x_fans's "first_post_seed")]
+  (set:_tips to 0)
+  (if:$xfans_co_tips is a number)[(set:_tips to $xfans_co_tips)]
+}
+(if:_v is 0)[
+<p class="xf2-eyebrow">Studio</p><div class="xf2-title">Nothing posted</div>
+](else:)[
+<p class="xf2-eyebrow">Posted</p><div class="xf2-title">(print:($xfans_safe_text: _v's "title"))</div>
+(print:'<div class="xf2-card"><div class="xf2-stat">' + (_v's "type") + ' &middot; <b>' + (text:_v's "quality") + '&#9733;</b>'
+  + (cond:(datanames:_v) contains "likes", ' &middot; &hearts; ' + (text:_v's "likes"), '') + '</div></div>')
+
+(if:_seed > 0)[
+(print:'<div class="xf2-card" style="border-color:var(--xf-good)"><div class="xf2-row"><span style="font-size:18px">🎉</span><div><b>Your first post found an audience.</b><div class="xf2-stat">+' + (text:_seed) + ' subscribers.</div></div></div></div>')
+{(set:$x_fans's "first_post_seed" to 0)}
+]
+<!-- §5.1 Where the subscribers went. A collab is the only thing in X-Fans that moves subscribers
+     between two named creators, so it has to be legible - otherwise the number just quietly changes
+     overnight and reads as noise. Says who, how many, and which direction. -->
+(if:$xfans_collab_moved is a number and $xfans_collab_moved > 0)[
+(print:'<div class="xf2-card" style="border-color:var(--xf-' + (cond:$xfans_collab_dir is "gained","good","bad") + ')"><div class="xf2-row"><span style="font-size:18px">🤝</span><div><b>'
+  + (cond:$xfans_collab_dir is "gained",
+      "You picked up " + (text:$xfans_collab_moved) + " of their subscribers.",
+      "You lent " + (text:$xfans_collab_moved) + " of yours to them.")
+  + '</b><div class="xf2-stat">'
+  + (cond:$xfans_collab_dir is "gained",
+      "Appearing next to a bigger name puts you in front of people who had never heard of you.",
+      "You were the bigger name here. Some of your audience followed them home.")
+  + '</div></div></div></div>')
+{(set:$xfans_collab_moved to 0)}
+]
+(if:_tips > 0)[
+(print:'<div class="xf2-card" style="border-color:var(--xf-good)"><div class="xf2-row"><span style="font-size:18px">💸</span><div><b>$' + (text:_tips) + ' in tips</b><div class="xf2-stat">Left on the video by people who watched it. Already in your balance.</div></div></div></div>')
+]
+<!-- §6 THE COMMISSION FEE. Requests were previously undeliverable, so a player never saw this at all;
+     now that they can be filled, the fee has to be visible or the delivery is indistinguishable from an
+     ordinary post. Cleared on render, like every other card here. -->
+(if:$xfans_commission_paid is a number and $xfans_commission_paid > 0)[
+(print:'<div class="xf2-card" style="border-color:var(--xf-good)"><div class="xf2-row"><span style="font-size:18px">📩</span><div><b>Commission delivered</b><div class="xf2-stat">$' + (text:$xfans_commission_paid) + ' paid for filling the request. The video counts as a normal post on top.</div></div></div></div>')
+{(set:$xfans_commission_paid to 0)}
+]
+<!-- §6.3 THE COMPULSION PAID OUT. The X-Fans Starlet habit grants +1 action point regen when you feed it,
+     and the base announces that with an inline notification - which the upload path destroys, because it
+     navigates straight here afterwards. So the upload records what happened and this says it, in the same
+     card language as the other post-upload outcomes. Cleared on render: it is news about this post, and it
+     would be a lie on the next one. -->
+(if:$xfans_ap_notice is a string and $xfans_ap_notice is not "")[
+(print:'<div class="xf2-card" style="border-color:var(--xf-good)"><div class="xf2-row"><span style="font-size:18px">⚡</span><div><b>Your fans keep you sharp</b><div class="xf2-stat">' + $xfans_ap_notice + '</div></div></div></div>')
+{(set:$xfans_ap_notice to "")}
+]
+
+(if:$xfans_comments_setting is not "Video Comments: Off")[
+<p class="xf2-eyebrow" style="margin-top:14px">The comments roll in</p>
+{
+  <!-- The LLM enriches asynchronously AFTER this renders, so hold on a spinner until the video's
+       llm_status leaves "pending". Poll only the cheap scalar signal the helper sets in every terminal
+       case (success, parse failure, timeout, unavailable) - a (live:) cannot see the JS by-reference
+       write into the nested comments array, which is why the signal is a plain string. 70 ticks (~28s)
+       is a hard backstop past the 20s request timeout, so it can never hang. -->
+  (set:$xfans_roll_id to _v's "id")
+  (set:$xfans_comment_signal to "")
+  (set:$xfans_roll_ticks to 0)
+}
+<div class="xf2-card">|xfroll>[(display:"xf2 posted comments")]</div>
+(live:0.4s)[
+  (set:$xfans_roll_ticks to it + 1)
+  (if:(text:$xfans_comment_signal) is (text:$xfans_roll_id) or $xfans_roll_ticks >= 70)[
+    (replace:?xfroll)[(display:"xf2 posted comments")]
+    (stop:)
+  ]
+]
+]
+]
+<div class="xf2-row" style="margin-top:14px"><div class="xf2-spacer"></div><span class="xf2-btn">(link:"Done")[<!-- Where posting drops you, per the player's setting. Feed is the default and the old behaviour; Uploads suits a player working through a backlog, who otherwise had to walk back to the tab after every single post. -->(set:$xf2_tab to (cond:$xfans_post_return is "After Posting: Uploads", "upload", "feed"))(display:"xf2 tabswitch")]</span></div>
+
+
+:: xf2 posted comments
+{
+  <!-- Renders the freshly-posted video's whole comment thread. DETAIL mode, so the family comments carry
+       their 👤 marker and their "do I know them?" control - those are the interesting ones and hiding them
+       behind a second click was why nobody found them. Limit 0 = show everything, which is the fix for the
+       AI comments being unreachable behind a 3-comment cap. -->
+  (set:_rv to (find: _pv where (text:_pv's "id") is (text:$xfans_roll_id), ...$x_fans's "posted"))
+  (if:_rv's length > 0)[
+    (set:_rv to _rv's 1st)
+    (set:_st to "done")(if:(datanames:_rv) contains "llm_status")[(set:_st to _rv's "llm_status")]
+  ]
+}
+(if:_rv's length is 0)[<div class="xf2-stat">No comments.</div>](else:)[
+(if:_st is "pending")[<span class='xf-loading'>your subscribers are watching…</span>](else:)[
+{(set:$xfans_view_vid to _rv)(set:$xfans_render_limit to 0)(set:$xfans_render_mode to "detail")(display:"x-fans render comments")}
+]
+]
+
+:: xf2 screen video
+{
+  <!-- §5b VIDEO DETAIL, in the app.
+       Replaces the legacy "x-fans video detail". That screen was the ONLY route to three real mechanics
+       buried in the comment thread - accepting a fan's commission, working out which NPC is behind an
+       anonymous commenter, and confronting them about it - so deleting it outright would have quietly
+       removed a Phase 3 feature. It renders through the same "x-fans render comments" in detail mode, so
+       the interactive rows behave exactly as they always did. -->
+  (set:_v to 0)
+  (if:(datanames:$x_fans) contains "posted")[
+    (set:_m to (find: _c where (text:_c's "id") is (text:$xfans_view_id), ...$x_fans's "posted"))
+    (if:_m's length > 0)[(set:_v to _m's 1st)]
+  ]
+  (set:_thumb to "")
+  (set:_meta to "")
+  (set:_chips to "")
+  (if:_v is not 0)[
+    (if:(datanames:_v) contains "thumb")[(if:_v's "thumb" is a string)[(set:_thumb to _v's "thumb")]]
+    (set:_meta to (_v's "type") + " &middot; <b>" + (text:_v's "quality") + "&#9733;</b>")
+    (if:(datanames:_v) contains "likes")[(set:_meta to _meta + " &middot; &hearts; " + (text:_v's "likes"))]
+    (if:(datanames:_v) contains "stats")[(set:_meta to _meta + " &middot; 👁 " + (text:_v's "stats"'s "views"))]
+    (if:(datanames:_v) contains "posted_day")[(set:_meta to _meta + " &middot; Day " + (text:_v's "posted_day") + (cond:(datanames:_v) contains "posted_at", " " + _v's "posted_at", ""))]
+    (if:(datanames:_v) contains "scene_tags")[
+      (for: each _t, ..._v's "scene_tags")[
+        (set:_lbl to _t)
+        (if:_t contains "pill:")[(set:_lbl to "💊 " + (str-replaced:"pill:", "", _t))]
+        (set:_chips to _chips + '<span class="xf2-chip">' + _lbl + '</span>')
+      ]
+    ]
+  ]
+}
+(if:_v is 0)[
+<p class="xf2-eyebrow">Gone</p><div class="xf2-title">Video not found</div>
+<div class="xf2-card"><div class="xf2-stat">That post has dropped out of your recent history. Videos fall off the list once the back catalogue fills up.</div></div>
+](else:)[
+<p class="xf2-eyebrow">Your post</p><div class="xf2-title">(print:($xfans_safe_text: _v's "title"))</div>
+(if:_thumb is not "")[(print:'<div class="xf2-stage" style="margin-bottom:10px"><video src="' + _thumb + '" controls loop muted playsinline></video></div>')]
+(print:'<div class="xf2-card"><div class="xf2-stat">' + _meta + '</div>' + (cond:_chips is not "", '<div class="xf2-chips" style="margin-top:8px">' + _chips + '</div>', '') + '</div>')
+
+<p class="xf2-eyebrow" style="margin-top:14px">Comments</p>
+<div class="xf2-card">{(set:$xfans_view_vid to _v)(set:$xfans_render_limit to 0)(set:$xfans_render_mode to "detail")(display:"x-fans render comments")}</div>
+]
+<div class="xf2-row" style="margin-top:14px"><div class="xf2-spacer"></div><span class="xf2-btn">(link:"Back")[(set:$xf2_tab to "profile")(display:"xf2 tabswitch")]</span></div>
+
+
+:: xf2 screen promote
+{
+  <!-- §5b PROMOTION, in the app, and rebuilt to obey the economy.
+       The legacy version did `sub_pools's "male" to it + (random:5,15)` - it MINTED subscribers out of
+       nothing. Phase 1's whole model is a finite pool war (Total = slice x N_capable, conserved, with
+       Free as the unclaimed remainder), so paying cash for subscribers bypassed the entire system and
+       could push held subscribers past the pool total.
+
+       Advertising now converts FREE audience - people in that pool not watching anybody yet - into yours.
+       That is what an ad campaign actually does, it keeps conservation intact, and it stops working once
+       a pool is tapped out, which is a far better pressure than an infinite money-to-subscribers tap. -->
+  (set:_pools to (a:
+    (dm:"key","male","label","Mass audience","blurb","Straight men. The biggest pool and the hardest to hold."),
+    (dm:"key","female","label","Women watching","blurb","They want male performers. Smaller, and loyal."),
+    (dm:"key","gooners","label","Gooners","blurb","Compulsive. They watch everything, repeatedly."),
+    (dm:"key","fetishists","label","Fetishists","blurb","Niche taste, deep pockets, and they know what they want.")
+  ))
+  (set:_cost to (cond:(datanames:$xfans_cfg) contains "promo_cost", $xfans_cfg's "promo_cost", 100))
+  (set:_take to (cond:(datanames:$xfans_cfg) contains "promo_take", $xfans_cfg's "promo_take", 0.12))
+  (set:_rows to "")
+  (for: each _p, ..._pools)[
+    (set:_k to _p's "key")
+    (set:_free to 0)
+    (if:(datanames:$x_fans) contains "pools_meta")[
+      (if:(datanames:$x_fans's "pools_meta") contains _k)[(set:_free to (max:0, $x_fans's "pools_meta"'s _k's "free"))]
+    ]
+    (set:_gain to (round: _free * _take))
+    (set:_btn to '<span class="xf2-stat">nobody left to reach</span>')
+    (if:_gain > 0)[
+      (set:_btn to '<span class="xf2-btn">(link:"Run ads $' + (text:_cost) + '")[(set:$xfans_promo_pool to "' + _k + '")(display:"x-fans run promo")(display:"xf2 tabswitch")]</span>')
+    ]
+    (set:_rows to _rows + '<div class="xf2-card"><div class="xf2-row"><div style="flex:1">'
+      + '<div style="font-weight:700;font-size:14px">' + (_p's "label") + '</div>'
+      + '<div class="xf2-stat">' + (_p's "blurb") + '</div>'
+      + '<div class="xf2-stat" style="margin-top:4px">Not watching anyone: <b>' + (text:_free) + '</b>'
+      + (cond:_gain > 0, ' &middot; ads would reach about <b>' + (text:_gain) + '</b>', '') + '</div></div>'
+      + _btn + '</div></div>')
+  ]
+}
+<p class="xf2-eyebrow">Marketing</p><div class="xf2-title">Run some ads</div>
+An ad campaign reaches people who aren't watching anyone yet. It can't take subscribers off a rival, and once a pool is tapped out there's nobody left for it to find.
+(if:$xfans_promo_result is a string)[(if:$xfans_promo_result is not "")[
+(print:'<div class="xf2-card" style="border-color:var(--xf-acc)"><div class="xf2-stat">' + ($xfans_safe_text: $xfans_promo_result) + '</div></div>')
+]]
+(print:_rows)
+<div class="xf2-row" style="margin-top:14px"><div class="xf2-spacer"></div><span class="xf2-btn">(link:"Back")[(set:$xfans_promo_result to "")(set:$xf2_tab to "analytics")(display:"xf2 tabswitch")]</span></div>
+
+
+:: x-fans run promo
+{
+  <!-- Convert a slice of a pool's FREE audience into subscribers. Conserved: what you gain, Free loses. -->
+  (set:_k to $xfans_promo_pool)
+  (set:_cost to (cond:(datanames:$xfans_cfg) contains "promo_cost", $xfans_cfg's "promo_cost", 100))
+  (set:_take to (cond:(datanames:$xfans_cfg) contains "promo_take", $xfans_cfg's "promo_take", 0.12))
+  (set:$xfans_promo_result to "Not enough money.")
+  (if:(money:) >= _cost)[
+    (set:_free to 0)
+    (if:(datanames:$x_fans) contains "pools_meta")[
+      (if:(datanames:$x_fans's "pools_meta") contains _k)[(set:_free to (max:0, $x_fans's "pools_meta"'s _k's "free"))]
+    ]
+    (set:_gain to (round: _free * _take))
+    (if:_gain > 0)[
+      ($pay_money: _cost)
+      (set:$x_fans's "sub_pools"'s _k to ($x_fans's "sub_pools"'s _k) + _gain)
+      (set:$x_fans's "pools_meta"'s _k's "free" to (max:0, _free - _gain))
+      (set:$x_fans's "subscribers" to ($x_fans's "sub_pools"'s "male" + $x_fans's "sub_pools"'s "female" + $x_fans's "sub_pools"'s "gooners" + $x_fans's "sub_pools"'s "fetishists"))
+      ($xfans_gain_fame: 1)
+      (set:$xfans_promo_result to "Your ads reached " + (text:_gain) + " people who weren't watching anyone.")
+    ](else:)[(set:$xfans_promo_result to "Nobody left to reach in that pool.")]
+  ]
+}
+
+
+:: xf2 screen analytics
+<p class="xf2-eyebrow">The pool war</p><div class="xf2-title">Analytics</div>
+<p class="xf2-sub">Your slice of each finite pool, and how it moved last night. Tap a pool to see who you are up against.</p>
+{(set:_trend to $x_fans's "trends"'s "current")(set:_teff to 1)(if:_trend's "trait" is not "")[(set:_teff to ($xfans_trend_mult: (a:_trend's "trait")))]}<div class="xf2-card" style="background:var(--xf-accs);border-color:transparent">
+  <div class="xf2-row"><span style="font-size:18px">🔥</span><div>(if:_trend's "trait" is "")[<b>No trend running.</b> Post whatever fits your pools.](else:)[<b>This week trending:</b> (print:_trend's "trait") <span class="xf2-chip acc">×(print:(round:_teff * 10) / 10) reach</span> (if:_teff < ((_trend's "mult") - 1) * 0.5 + 1)[<span class="xf2-stat">cooling off, everyone's piled on</span>](else:)[<span class="xf2-stat">still hot, jump on it</span>]]</div></div>
+</div>
+{(set:_pools to (a: (a:"Male","male"), (a:"Female","female"), (a:"Gooners","gooners"), (a:"Fetishists","fetishists")))
+(set:_rep to $x_fans's "report")
+(set:_hasd to (_rep is a datamap and (datanames:_rep) contains "deltas"))
+(set:_hasHist to (datanames:$x_fans) contains "history")
+(set:_ph to "")
+(for: each _p, ..._pools)[
+  (set:_pk to _p's 2nd)
+  (set:_d to 0)(if:_hasd)[(set:_d to _rep's "deltas"'s _pk)]
+  (set:_dcls to (cond:_d > 0, "xf2-up", _d < 0, "xf2-down", "xf2-stat"))
+  (set:_dtxt to (cond:_d > 0, "▲ +" + (text:_d), _d < 0, "▼ " + (text:(abs:_d)), "▬ 0"))
+  (set:_spark to "")(if:_hasHist)[(set:_spark to ($xfans_sparkline: $x_fans's "history"'s _pk))]
+  (set:_rank to ($xfans_pool_ranking: _pk))
+  (set:_ph to _ph + '<details class="xf2-pool-acc"><summary class="xf2-pool-sum"><div class="xf2-pool-head"><div class="xf2-pool-name">' + (_p's 1st) + '</div><div class="xf2-pool-subs">' + (text:$x_fans's "sub_pools"'s _pk) + '</div><div class="' + _dcls + '" style="font-size:11px;font-weight:700">' + _dtxt + '</div><div class="xf2-stat">of ' + (text:$x_fans's "pools_meta"'s _pk's "total") + '</div></div><div class="xf2-pool-spark">' + _spark + '</div></summary><div class="xf2-rank-list">' + _rank + '</div></details>')
+]}
+(print:'<div class="xf2-pool-accs">' + _ph + '</div>')
+<div class="xf2-hint" style="margin-top:12px">Tap any pool to see the creators fighting over that audience, your share, and how much is still unclaimed.</div>
+{(set:_wh to (cond:(datanames:$x_fans) contains "whales" and $x_fans's "whales" is an array, $x_fans's "whales", (a:)))
+(set:_wtot to 0)(set:_top to (dm:))(set:_topspend to -1)
+(for: each _w, ..._wh)[(set:_wtot to it + (_w's "spend_total"))(if:(_w's "spend_total") > _topspend)[(set:_topspend to _w's "spend_total")(set:_top to _w)]]}
+(if:_wh's length > 0)[<p class="xf2-eyebrow" style="margin-top:16px">Big spenders</p>
+<div class="xf2-card">
+  <div class="xf2-row" style="gap:16px">
+    <div style="flex:1"><div class="xf2-stat">Whales</div><div style="font-weight:800;font-size:18px">(print:_wh's length)</div></div>
+    <div style="flex:1"><div class="xf2-stat">Top fan</div><div style="font-weight:700">(print:(cond:_topspend > 0, _top's "handle", "–"))</div></div>
+    <div style="flex:1"><div class="xf2-stat">Total tipped</div><div style="font-weight:700">$(print:_wtot)</div></div>
+  </div>
+  <div class="xf2-stat" style="margin-top:6px">Your biggest fans tip on top of their subscription. Keep posting and growing your fame to attract more.</div>
+</div>]
+
+<!-- §5b Promotion lives here rather than on its own tab: it acts on the pools this screen shows, and its
+     whole point now is that it can only take from what this screen tells you is unclaimed. -->
+<div class="xf2-row" style="margin-top:14px"><div class="xf2-spacer"></div><span class="xf2-btn">(link:"Run ads →")[(set:$xfans_promo_result to "")(set:$xf2_tab to "promote")(display:"xf2 tabswitch")]</span></div>
+:: xf2 screen creators
+<p class="xf2-eyebrow">The competition</p><div class="xf2-title">Other creators</div>
+<p class="xf2-sub">Everyone sharing your audience. Tap a card to browse their videos or pitch a collab.</p>
+{
+<!-- §5.1: work out who is pitchable BEFORE building the cards, so each card knows whether to carry a
+     collab button. Also surfaces a booking that is already standing, because the one thing worse than
+     not being able to pitch is not being told why. -->
+(display:"x-fans collab state")
+(display:"x-fans collab eligible")
+(set:_cbk to $x_fans's "collab")
+(set:_booked to (cond:(_cbk's "partner") is not "", _cbk's "partner", ""))
+(set:_canPitch to (a:))
+(for: each _e, ...$xfans_collab_list)[(set:_canPitch to it + (a:_e's "id"))]
+(set:_html to "")
+<!-- Always render in rank order (highest total subs first), so the list re-sorts itself as subs change. -->
+(set:_ordered to (sorted: via (its "subs_by_pool"'s "male" + its "subs_by_pool"'s "female" + its "subs_by_pool"'s "gooners" + its "subs_by_pool"'s "fetishists")*-1, ...$x_fans's "rivals"))
+(for: each _c, ..._ordered)[
+  (set:_subs to ($xfans_pool_sum: _c's "subs_by_pool"))
+  <!-- §5.3 TRAJECTORY, shown next to the niche. The design's promise is that a declining rival is prey
+       and a rising one is a threat, and neither of those is a decision the player can make from a number
+       they cannot see. Plateaued renders nothing: a chip on every card all the time would be wallpaper,
+       and the two states worth acting on should be the ones that catch the eye. "steady" is the legacy
+       seeded value and is treated as plateaued. -->
+  (set:_traj to "")
+  (if:(datanames:_c) contains "trajectory")[
+    (set:_traj to (cond:
+      _c's "trajectory" is "rising",    '<span class="xf2-chip">rising</span>',
+      _c's "trajectory" is "declining", '<span class="xf2-chip">declining</span>',
+      _c's "trajectory" is "comeback",  '<span class="xf2-chip">comeback</span>',
+      ""))
+  ]
+  <!-- §3.5g Last night's fame movement, in the same arrow language the player's own pools use. Rival
+       fame moves a point or two a night by design, so without this the entire feature is invisible
+       unless the player memorises numbers between mornings. Nothing renders on a flat night: an arrow
+       on every card every day would stop meaning anything.
+       Inlined rather than made a stored macro on purpose. A cosmetic arrow is not worth another entry
+       in the macro registry: stored macros are the things that die on a resumed save and take a whole
+       screen down with them (see the 2.0.4 upload-screen heal), and this is repeated exactly twice. -->
+  (set:_fdel to 0)
+  (if:(datanames:_c) contains "fame_delta")[(if:_c's "fame_delta" is a number)[(set:_fdel to _c's "fame_delta")]]
+  (set:_fmv to "")
+  (if:_fdel > 0)[(set:_fmv to ' <span class="xf2-up">&#9650;' + (text:_fdel) + '</span>')]
+  (if:_fdel < 0)[(set:_fmv to ' <span class="xf2-down">&#9660;' + (text:0 - _fdel) + '</span>')]
+  (set:_html to _html + '<div class="xf2-card"><div class="xf2-row"><div class="xf2-avatar" style="width:44px;height:44px">' + (cond:_c's "avatar" is "", "", '<img class=xf2-avimg src="img/' + _c's "avatar" + '">') + '</div><div style="flex:1"><div style="font-weight:700;font-size:14px">' + _c's "handle" + ' <span class="xf2-rival">rival</span></div><div class="xf2-stat">rank #' + (text:($xfans_rank_of: _subs)) + ' · <b>' + (text:_subs) + '</b> subs · <b>' + (text:_c's "fame") + '</b> fame' + _fmv + '</div><div class="xf2-chips"><span class="xf2-chip">' + _c's "niche" + '</span>' + _traj + '</div></div></div><div class="xf2-row" style="gap:8px;margin-top:10px"><span class="xf2-btn ghost">' + '(link:"View videos")[(set:$xfans_rival_id to "' + _c's "id" + '")(set:$xf2_tab to "rival")(display:"xf2 tabswitch")]' + '</span>'
+    <!-- §5.1 the collab button. Three states, and each says something different: you already have a
+         booking (with anyone), you can pitch to this creator, or this creator is not someone you can
+         work with. Silence would read as a missing feature, so the last case still renders. -->
+    + (cond:
+        _booked is not "", '<span class="xf2-stat" style="align-self:center">collab booked</span>',
+        _canPitch contains (_c's "id"), '<span class="xf2-btn">(link:"Pitch a collab")[(set:$xfans_collab_pick to "' + _c's "id" + '")(cs:"x-fans collab pitch")]</span>',
+        '')
+    + '</div></div>')
+]}
+(print:'<div class="xf2-cgrid">' + _html + '</div>')
+<div class="xf2-hint">Tap a creator to see who watches them and what they have been putting out.</div>
+
+
+:: xf2 screen rival
+{
+  <!-- §5c A RIVAL'S PROFILE. The Creators tab could always tell you a rival's rank and subs, but its two
+       card actions were dead stubs, so the competition was a leaderboard row and nothing else. This is the
+       other side of it: the same profile the player has, for the creator taking their audience.
+       $xfans_rival_id is set by the card that opened it. -->
+  (set:_c to 0)
+  (if:$xfans_rival_id is a string and $xfans_rival_id is not "")[
+    (set:_hit to (find: _r where _r's "id" is $xfans_rival_id, ...$x_fans's "rivals"))
+    (if:_hit's length > 0)[(set:_c to _hit's 1st)]
+  ]
+}
+(if:_c is 0)[
+<p class="xf2-eyebrow">Creators</p><div class="xf2-title">Creator not found</div>
+](else:)[
+{
+  (set:_subs to ($xfans_pool_sum: _c's "subs_by_pool"))
+  (set:_rank to ($xfans_rank_of: _subs))
+  (set:_av to (cond:_c's "avatar" is "", "", '<img class=xf2-avimg src="img/' + _c's "avatar" + '">'))
+
+  <!-- Which pools they actually hold, biggest first. This is the answer to "why is this one hurting me",
+       and it is the same four-pool language the player's own Audience screen uses. -->
+  (set:_pl to (a:(dm:"k","male","l","Men"),(dm:"k","female","l","Women"),(dm:"k","gooners","l","Gooners"),(dm:"k","fetishists","l","Fetishists")))
+  (set:_prows to "")
+  (for: each _pp, ...(sorted: via (_c's "subs_by_pool"'s (its "k")) * -1, ..._pl))[
+    (set:_pv to _c's "subs_by_pool"'s (_pp's "k"))
+    (if:_pv > 0)[
+      (set:_pd to 0)
+      (if:(datanames:_c) contains "last_delta" and (datanames:_c's "last_delta") contains (_pp's "k"))[(set:_pd to _c's "last_delta"'s (_pp's "k"))]
+      (set:_dtxt to (cond:_pd > 0, '<span style="color:var(--xf-bad)">&#9650; ' + (text:_pd) + '</span>', _pd < 0, '<span style="color:var(--xf-good)">&#9660; ' + (text:_pd * -1) + '</span>', '<span class="xf2-stat">holding</span>'))
+      (set:_prows to _prows + '<div class="xf2-row" style="gap:8px;margin-top:6px"><span style="font-size:12px;min-width:72px">' + (_pp's "l") + '</span><b style="font-size:12px">' + (text:_pv) + '</b><div class="xf2-spacer"></div>' + _dtxt + '</div>')
+    ]
+  ]
+
+  <!-- Their back catalogue, newest first. Only fills up as nights pass, so a fresh save shows the one
+       post the nightly has generated so far rather than an empty page. -->
+  (set:_hist to (a:))
+  (if:(datanames:_c) contains "posts" and _c's "posts" is an array)[(set:_hist to _c's "posts")]
+  (if:_hist's length is 0 and (datanames:_c) contains "last_post")[
+    (if:(datanames:_c's "last_post") contains "clip")[(set:_hist to (a:_c's "last_post"))]
+  ]
+  (set:_vids to "")
+  (for: each _lp, ..._hist)[
+    (set:_lclip to (cond:(datanames:_lp) contains "clip" and _lp's "clip" is a string, _lp's "clip", ""))
+    (if:_lclip is not "")[
+      (set:_ltl to (cond:(datanames:_lp) contains "title" and _lp's "title" is a string and _lp's "title" is not "", ($xfans_safe_text: _lp's "title"), _lp's "content"))
+      <!-- "Day N 4:59pm", matching the feed cards; posts from before timestamps existed fall back to
+           the old relative label rather than showing a bare day with no time context. -->
+      (set:_lag to (cond:(datanames:_lp) contains "day", $day - (_lp's "day"), 0))
+      (set:_when to (cond:_lag <= 0, "today", _lag is 1, "yesterday", (text:_lag) + " days ago"))
+      (if:(datanames:_lp) contains "day")[
+        (set:_when to "Day " + (text:_lp's "day") + (cond:(datanames:_lp) contains "posted_at", " " + _lp's "posted_at", ""))
+      ]
+      <!-- Same chip treatment as the Feed: the type first and accented, then the content tag parsed from
+           the clip. Where a clip yields no tag, fall back to the type's own tag through $xfans_type_tag so
+           a card is never chip-less and the player can always read what pool it is aimed at. -->
+      (set:_lchips to '<span class="xf2-chip acc">' + _lp's "content" + '</span>')
+      (set:_ltag to "")
+      (if:(datanames:_lp) contains "tag" and _lp's "tag" is a string)[(set:_ltag to _lp's "tag")]
+      (if:_ltag is "")[
+        (if:$xfans_type_tag is a datamap and (datanames:$xfans_type_tag) contains (_lp's "content"))[(set:_ltag to $xfans_type_tag's (_lp's "content"))]
+      ]
+      <!-- §5c ...and dropped when it only restates the type, same rule as the other two chip rows. -->
+      (if:_ltag is not "")[
+        (unless:(sorted:...(words:(lowercase:(str-replaced:"-"," ",_ltag)))) is (sorted:...(words:(lowercase:(str-replaced:"-"," ",_lp's "content")))))[
+          (set:_lchips to _lchips + '<span class="xf2-chip">' + _ltag + '</span>')
+        ]
+      ]
+      <!-- same still-vs-video branch as the feed card: the "own" lane serves jpgs -->
+      (set:_vids to _vids + '<div class="xf2-card">' + (cond:(lowercase:_lclip) contains ".jpg", '<img class="xf2-clipimg" src="' + _lclip + '">', '<video class="xf2-clipimg" src="' + _lclip + '" preload="metadata" controls loop playsinline></video>')
+        + '<div class="xf2-feedtitle">' + _ltl + '</div>'
+        + '<div class="xf2-chips" style="margin-top:6px">' + _lchips + '</div>'
+        + '<div class="xf2-chips" style="margin-top:8px"><span class="xf2-stat"><b>&hearts; ' + (text:_lp's "likes") + '</b></span><span class="xf2-stat"><b>&#128065; ' + (text:_lp's "views") + '</b></span><span class="xf2-stat">' + _when + '</span></div></div>')
+    ]
+  ]
+<!-- §3.5g Same overnight fame arrow the Creators list carries, so opening a creator never shows less
+     than the card the player tapped to get here. -->
+(set:_fdel to 0)
+(if:(datanames:_c) contains "fame_delta")[(if:_c's "fame_delta" is a number)[(set:_fdel to _c's "fame_delta")]]
+(set:_fmv to "")
+(if:_fdel > 0)[(set:_fmv to ' <span class="xf2-up">&#9650;' + (text:_fdel) + '</span>')]
+(if:_fdel < 0)[(set:_fmv to ' <span class="xf2-down">&#9660;' + (text:0 - _fdel) + '</span>')]
+}
+<p class="xf2-eyebrow">Creator</p>
+(print:'<div class="xf2-card"><div class="xf2-row"><div class="xf2-avatar" style="width:56px;height:56px">' + _av + '</div><div style="flex:1">'
+  + '<div class="xf2-row" style="gap:6px"><span style="font-weight:700;font-size:16px">' + _c's "handle" + '</span><span class="xf2-rival">rival</span></div>'
+  + '<div class="xf2-stat">rank #' + (text:_rank) + ' &middot; <b>' + (text:_subs) + '</b> subs &middot; <b>' + (text:_c's "fame") + '</b> fame' + _fmv + '</div>'
+  + '<div class="xf2-chips"><span class="xf2-chip">' + _c's "niche" + '</span></div></div></div></div>')
+
+<p class="xf2-eyebrow" style="margin-top:14px">Who watches them</p>
+(if:_prows is "")[<div class="xf2-hint">Nobody is watching them right now.</div>](else:)[(print:'<div class="xf2-card">' + _prows + '</div>')<div class="xf2-hint">Arrows show last night. Their gain is your pool getting smaller.</div>]
+
+<p class="xf2-eyebrow" style="margin-top:14px">Their videos</p>
+(if:_vids is "")[<div class="xf2-hint">Nothing posted yet. Check back after a night.</div>](else:)[(print:_vids)]
+
+<div class="xf2-row" style="margin-top:14px"><span class="xf2-btn ghost">(link:"Back")[(set:$xf2_tab to "creators")(display:"xf2 tabswitch")]</span><div class="xf2-spacer"></div></div>
+]
+
+
+:: xf2 screen upload
+{(set:_pendAll to (cond:(datanames:$x_fans) contains "pending_content" and $x_fans's "pending_content" is an array, $x_fans's "pending_content", (a:)))
+<!-- THE FILLABLE MATRIX (2.0.3). This screen used to answer "can video V settle request R?" in three
+     separate places - the Commissions card, the pending-queue annotation pass, and each rendered card's
+     commission button - each running its own requests x pending sweep of (display:"x-fans request
+     fillable"). On a 40-deep queue with 3 open requests that was ~250 display calls per render, re-run
+     on every chip click. One pass here answers every pair once; everything below reads the results.
+     _reqready: request id -> true when ANY pending video can settle it (the Commissions card's question).
+     _vidreq/_vidrew: video id -> the FIRST open request it can fill, and that request's reward (the
+     card button's question - outer loop order preserves first-request-wins semantics exactly). -->
+(set:_reqready to (dm:))
+(set:_vidreq to (dm:))
+(set:_vidrew to (dm:))
+(if:(datanames:$x_fans) contains "requests" and $x_fans's "requests" is an array and _pendAll's length > 0)[
+  (for: each _fmr, ...$x_fans's "requests")[
+    (if:(datatype:_fmr) is datamap)[
+      (set:_fmrid to (text:_fmr's "id"))
+      (for: each _fmv, ..._pendAll)[
+        (set:$xfans_mreq to _fmr)(set:$xfans_mvid to _fmv)(display:"x-fans request fillable")
+        (if:$xfans_mok is true)[
+          (set:_reqready's (_fmrid) to true)
+          (set:_fmvid to (text:_fmv's "id"))
+          (unless:(datanames:_vidreq) contains _fmvid)[
+            (set:_vidreq's (_fmvid) to _fmrid)
+            (set:_vidrew's (_fmvid) to (cond:(datanames:_fmr) contains "reward", _fmr's "reward", 0))
+          ]
+        ]
+      ]
+    ]
+  ]
+]}<p class="xf2-eyebrow">Studio</p><div class="xf2-title">Upload</div>
+<p class="xf2-sub">Auto-captured scenes waiting to post. Pick one, set thumbnail and title.</p>
+
+{
+  <!-- §5b RECORD, in the app. Filming a solo scene used to exist ONLY as a link on the legacy dashboard,
+       so the app could show you a Studio with no way to put anything in it. The gate is the same one the
+       old screen used: you need a camera, and which camera depends on where you are. -->
+  <!-- "At home" has to be decided by the SAME rule ($xfans_gear_ceiling:) uses, or the card contradicts
+       itself. This was an exact match on "Your Bedroom" while the macro tests for Bedroom/Home/House/
+       Apartment/Room, so standing in "Your House" made the card name the handheld and then print the
+       standard camera's 5★ ceiling next to it. -->
+  <!-- A location naming no real place cannot veto the fact that this app only opens on the home
+       computer - see the "use computer" wrap. A location that DOES name home still passes below on its
+       own, so nothing here depends on the stamp being present. -->
+  (set:_atHome to ($xfans_at_computer is true))
+  (if:$current_location is a string)[
+    (if:$current_location contains "Bedroom" or $current_location contains "Home" or $current_location contains "House" or $current_location contains "Apartment" or $current_location contains "Room")[(set:_atHome to true)]
+  ]
+  <!-- _cam is the camera's TIER (1-3), used only as an owned/not-owned gate. The star ceiling it buys is
+       a separate mapping (tier 1 -> 2★, 2 -> 4★, 3 -> 5★), so printing the tier as "N★ ceiling" understated
+       every camera: a tier-3 standard promised 3★ and actually captured at 5★. Ask the macro that the
+       capture pipeline itself uses, so the card can never disagree with what you get. -->
+  <!-- §2.5/route 4a: the Record card is a HOME feature - it films on the standard camera, from the
+       upload screen, at home, full stop. It used to also offer itself away from home on the handheld,
+       which teleported the player into their bedroom masturbation scene from wherever they stood; solo
+       filming outside the house is route 4b, the film button inside the public masturbation scenes. -->
+  (set:_cam to $x_fans's "gear"'s "standard")
+  (set:_recRow to "")
+  (if:_atHome is false)[
+    (set:_recRow to '<div class="xf2-card"><div class="xf2-row"><span style="font-size:18px">🎥</span><div><b>Not filming from here.</b><div class="xf2-stat">Solo sessions are filmed at home on the standard camera. Out and about, film yourself from the scene itself with your handheld.</div></div></div></div>')
+  ](else-if:_cam is 0)[
+    (set:_recRow to '<div class="xf2-card"><div class="xf2-row"><span style="font-size:18px">🎥</span><div><b>No camera for here.</b><div class="xf2-stat">A standard camera films indoors, studio quality. Radio Shack, in the mall.</div></div></div></div>')
+  ](else:)[
+    (set:_recRow to '<div class="xf2-card"><div class="xf2-row"><span style="font-size:18px">🔴</span><div style="flex:1"><b>Record a solo session</b><div class="xf2-stat">Films on your standard camera &middot; ' + (text:($xfans_gear_ceiling:)) + '★ ceiling.</div></div><span class="xf2-btn">(link:"Record")[(cs:"x-fans record solo")]</span></div></div>')
+  ]
+}
+(print:_recRow)
+
+{
+  <!-- §5b COMMISSIONS. A fan who commissions a video in DMs creates a real request, and until now the
+       only place to see it was the legacy Requests screen - so a player living in the app had work owed
+       and no way to know. It belongs here because this is where they will fulfil it. -->
+  (set:_reqs to (cond:(datanames:$x_fans) contains "requests" and $x_fans's "requests" is an array, $x_fans's "requests", (a:)))
+  (set:_rq to "")
+  (for: each _r, ..._reqs)[
+    (if:(datatype:_r) is datamap)[
+      (set:_rtype to (cond:(datanames:_r) contains "type", _r's "type", "a video"))
+      (set:_rdesc to (cond:(datanames:_r) contains "description", _r's "description", _rtype))
+      (set:_rrew to (cond:(datanames:_r) contains "reward", _r's "reward", 0))
+      <!-- Does anything in the pending pile already satisfy it? Asked through the SAME test the posted
+           screen uses, so this can never promise a fill the other half refuses - it used to compare type
+           only, which ignored the pill and the Custom-U build code the request was actually asking for. -->
+      <!-- answered by the fillable matrix at the top of the screen; no per-request sweep -->
+      (set:_ready to (cond:(datanames:_reqready) contains (text:_r's "id"), 1, 0))
+      (set:_state to (cond:_ready is 1,
+        '<span class="xf2-chip acc">you have one ready to post</span>',
+        '<span class="xf2-stat">film a ' + _rtype + ' scene to fill this</span>'))
+      <!-- DECLINE. Requests occupy one of only three slots and there was no way to refuse one, so a
+           commission the player never intended to film sat there crowding out ones they would. The id is
+           baked into the link as a literal (the loop-temp closure trap); a request from a very old save
+           without an id simply gets no button rather than a broken one. -->
+      (set:_rid to (text:(cond:(datanames:_r) contains "id", _r's "id", "")))
+      (set:_decl to (cond:_rid is "", "",
+        '<span class="xf2-btn ghost">(link:"Decline")[(set:$xfans_del_req to "' + _rid + '")(display:"x-fans delete request")(display:"xf2 tabswitch")]</span>'))
+      (set:_rq to _rq + '<div class="xf2-card"><div class="xf2-row"><span style="font-size:18px">📩</span><div style="flex:1">'
+        + '<div style="font-weight:700;font-size:14px">' + ($xfans_safe_text: _rdesc) + '</div>'
+        + '<div class="xf2-stat">Pays <b>$' + (text:_rrew) + '</b> on delivery</div>'
+        + '<div style="margin-top:5px">' + _state + '</div></div>' + _decl + '</div></div>')
+    ]
+  ]
+}
+(if:_rq is not "")[<p class="xf2-eyebrow" style="margin-top:14px">Commissions</p>(print:_rq)]
+
+<p class="xf2-eyebrow">Pending content</p>
+{(set:_pend to $x_fans's "pending_content")}(if:_pend's length is 0)[<div class="xf2-hint">Nothing captured yet. Recorded scenes show up here, ready to post.</div>](else:)[{(set:_ph to "")
+<!-- Show the PROJECTED final star rating, computed with the same maths the post-time reshape uses, not the
+     raw scene performance. The card used to print the raw number, so a 4-performance clip advertised "4★"
+     and posted as 2★, which reads as the game lying to you. Performance is still shown separately, next to
+     what is capping it, so the player learns that gear and acting are the levers. -->
+<!-- PAGINATION, 5 cards per page, same pattern as the feed - and for a harsher version of the same
+     reason. Every card mounts a playing lead video plus a frame-picker row, and a player who hoards
+     captures (a field save arrived with 40 pending videos, 269 frames) got 260+ simultaneously playing
+     <video> elements from ONE render: a 4-5 GB tab. The queue shows newest first, so today's captures
+     are on page 1 rather than buried behind the backlog; reversal is a prepend loop because order in
+     "pending_content" itself must not change (Post/Delete/thumb links target ids, but the upload flow
+     and delete rebuild the array, and the save should keep its stable capture order). -->
+<!-- FILTERS + SORT (2.0.3). One pass annotates every pending video with its type, its projected stars
+     and whether it can settle an open commission RIGHT NOW (the same matcher the card's own button
+     uses, so the chip and the button can never disagree). The chip row filters, the toggle sorts, and
+     pagination applies to the RESULT. Filter, sort and page all persist across re-renders; the page
+     clamp and the filter self-heal keep a stale selection from stranding the player on an empty view.
+     Chip labels BAKE their type string at build time - a loop temp read from a click hook would hold
+     its last value instead (see the vault's loop-temp gotcha). -->
+(unless:$xf2_up_filter is a string)[(set:$xf2_up_filter to "")]
+(unless:$xf2_up_sort is a string)[(set:$xf2_up_sort to "new")]
+(unless:$xf2_up_page is a number)[(set:$xf2_up_page to 1)]
+(set:_upq to (a:))
+(set:_uptypes to (dm:))
+(set:_upfillcount to 0)
+(for: each _upv, ..._pend)[
+  (set:_upt to (cond:(datanames:_upv) contains "type", _upv's "type", "?"))
+  (set:_upceil to (cond:(datanames:_upv) contains "gear_ceiling" and (_upv's "gear_ceiling") > 0, _upv's "gear_ceiling", 5))
+  <!-- PRE-DEFAULT, then compute. ($xfans_quality:) is a save-stored macro and saves can hand back a
+       dead one (see the Gotchas vault note) - on such a save the (set:) below errors, and an unset
+       _upp then killed every record's annotation in turn until the empty queue hit the subarray and
+       the whole screen died with "no videos appearing" (field-reported, reproduced exactly). With the
+       default in place a failing macro costs one inline error and a flat projection, not the screen.
+       The quality guard also keeps a legacy record with a missing or non-numeric quality out of the
+       num-typed macro entirely. -->
+  (set:_upp to 1)
+  (if:(datanames:_upv) contains "quality")[(if:_upv's "quality" is a number)[
+    (set:_upp to ($xfans_quality: _upceil, (max:0,(min:1,((_upv's "quality") - 1) / 4))))
+  ]]
+  (if:(datanames:_uptypes) contains _upt)[(set:_uptypes's (_upt) to it + 1)](else:)[(set:_uptypes's (_upt) to 1)]
+  <!-- fillability comes off the matrix; the wrapper carries the matched request so the card's
+       commission button needs no sweep of its own -->
+  (set:_upvid to (text:_upv's "id"))
+  (set:_upfill to ((datanames:_vidreq) contains _upvid))
+  (if:_upfill)[(set:_upfillcount to it + 1)]
+  (set:_upq to (a:(dm:"v",_upv,"t",_upt,"p",_upp,"fill",_upfill,
+    "creq",(cond:_upfill, _vidreq's (_upvid), ""),
+    "crew",(cond:_upfill, _vidrew's (_upvid), 0))) + _upq)
+]
+<!-- The prepend above already put newest first; "best" re-sorts by projected stars. -->
+(if:$xf2_up_sort is "best")[(set:_upq to (sorted: via (its "p") * -1, ..._upq))]
+(set:_uptotal to _upq's length)
+(set:_upall to _upq)
+(if:$xf2_up_filter is "commission")[(set:_upq to (find: _upit where _upit's "fill" is true, ..._upq))](else-if:$xf2_up_filter is not "")[(set:_upq to (find: _upit where _upit's "t" is $xf2_up_filter, ..._upq))]
+(if:_upq's length is 0 and $xf2_up_filter is not "")[(set:$xf2_up_filter to "")(set:_upq to _upall)]
+(set:_upshown to _upq's length)
+<!-- The chip row: All, one chip per type present (with counts), commission-ready when any qualify,
+     and the sort toggle. Selecting a filter resets to page 1. -->
+(set:_upchips to '<span class="xf2-chip' + (cond:$xf2_up_filter is "", " acc", "") + '">(link:"All (' + (text:_uptotal) + ')")[(set:$xf2_up_filter to "")(set:$xf2_up_page to 1)(display:"xf2 tabswitch")]</span>')
+(for: each _upt, ...(datanames:_uptypes))[
+  (set:_upchips to it + '<span class="xf2-chip' + (cond:$xf2_up_filter is _upt, " acc", "") + '">(link:"' + _upt + ' (' + (text:_uptypes's (_upt)) + ')")[(set:$xf2_up_filter to "' + _upt + '")(set:$xf2_up_page to 1)(display:"xf2 tabswitch")]</span>')
+]
+(if:_upfillcount > 0)[
+  (set:_upchips to it + '<span class="xf2-chip' + (cond:$xf2_up_filter is "commission", " acc", "") + '">(link:"🪙 Commission-ready (' + (text:_upfillcount) + ')")[(set:$xf2_up_filter to "commission")(set:$xf2_up_page to 1)(display:"xf2 tabswitch")]</span>')
+]
+(set:_upchips to it + '<span class="xf2-chip">(link:"Sort: ' + (cond:$xf2_up_sort is "best", "Best first", "Newest first") + '")[(set:$xf2_up_sort to (cond:$xf2_up_sort is "best", "new", "best"))(display:"xf2 tabswitch")]</span>')
+(set:_ph to _ph + '<div class="xf2-chips" style="margin-bottom:10px">' + _upchips + '</div>')
+(set:_uppages to (max:1, (ceil: _upq's length / 5)))
+(set:$xf2_up_page to (max:1, (min:_uppages, $xf2_up_page)))
+<!-- GUARD the slice: (subarray:) rejects an end of 0, so an empty queue - which the annotation
+     self-heal should prevent but broken save data once produced - must never reach it. -->
+(if:_upq's length > 0)[(set:_upq to (subarray: _upq, ($xf2_up_page - 1) * 5 + 1, (min:_upq's length, $xf2_up_page * 5)))]
+(for: each _upit, ..._upq)[
+  (set:_v to _upit's "v")
+  <!-- same defensive shape as the annotation pass above: pre-default, guard the record's fields, and
+       treat the save-stored macros as allowed to fail without taking the card down. A missing quality
+       also must not inherit the PREVIOUS card's _raw (temps persist across loop iterations). -->
+  (set:_raw to (cond:(datanames:_v) contains "quality" and _v's "quality" is a number, _v's "quality", 1))
+  (set:_perf to (max:0,(min:1,(_raw - 1) / 4)))
+  (set:_ceil to (cond:(datanames:_v) contains "gear_ceiling" and (_v's "gear_ceiling") > 0, _v's "gear_ceiling", 5))
+  (set:_proj to 1)(set:_af to 1)
+  (set:_proj to ($xfans_quality: _ceil, _perf))
+  (set:_af to ($xfans_acting_factor:))
+  (set:_cap to (cond: _ceil < 5 and _proj >= _ceil, 'gear caps ' + (text:_ceil) + '★', _af < 0.5, 'acting is holding it back', ''))
+  <!-- §3.4b: real thumbnail picker. Frames were snapshotted from the scene at capture time, so the player
+       chooses the actual still their post leads with. Selected frame gets the .on outline. -->
+  <!-- §6 COMMISSION MATCH: first open request this video can actually fill wins; a video only ever
+       fills one. Since 2.0.3 the match is computed once per render in the fillable matrix at the top
+       of the screen and carried on the wrapper - this line, the Commissions card, and the filter chip
+       all read the same pass, so they cannot drift apart. -->
+  (set:_creq to _upit's "creq")(set:_crew to _upit's "crew")
+  (set:_vid to (text:_v's "id"))
+  (set:_frames to (cond:(datanames:_v) contains "frames" and _v's "frames" is an array, _v's "frames", (a:)))
+  (set:_thumb to (cond:(datanames:_v) contains "thumb", _v's "thumb", ""))
+  <!-- §3.4c: frames are CLIP paths now, complete and playable, so render them as muted video. preload
+       "metadata" is enough to paint the first frame as the poster without pulling the whole file. -->
+  <!-- .xf2-preview marks it for the JS playback pump (x-fans-clips.js), which restarts previews after
+       every re-render. autoplay stays on the tag as a first-paint hint; the pump is what keeps it going. -->
+  (set:_lead to (cond:_thumb is not "", '<video class="xf2-lead xf2-preview" src="' + _thumb + '" autoplay loop muted playsinline></video>', '<div class="xf2-ph" style="width:100%;max-width:620px;aspect-ratio:16/9;margin:0 auto">▷ no footage</div>'))
+  (set:_pick to "")
+  (if:_frames's length > 1)[
+    (for: each _fr, ..._frames)[
+      <!-- src MUST be quoted: clip paths contain spaces ("w 1.mp4"), and an unquoted HTML attribute
+           terminates at the first space, silently truncating the path. -->
+      <!-- NO autoplay and NO .xf2-preview here (the JS pump force-plays that class): preload=metadata
+           paints each clip's first frame as a still, and only the SELECTED clip plays - as the card's
+           lead above. A row of autoplaying loops per frame was the other half of the 4-5 GB Upload tab:
+           playing videos hold decoders and buffers; dormant metadata stills hold almost nothing. -->
+      (set:_pick to _pick + '<span class="xf2-thumb' + (cond:_fr is _thumb, " on", "") + '">(link:"<video class=\'xf2-still\' src=\'' + _fr + '\' preload=\'metadata\' muted playsinline></video>")[(set:$xfans_thumb_vid to "' + _vid + '")(set:$xfans_thumb_path to "' + _fr + '")(display:"x-fans set thumb")(display:"xf2 tabswitch")]</span>')
+    ]
+    (set:_pick to '<div class="xf2-stat" style="margin-top:8px">Lead with:</div><div class="xf2-thumbs">' + _pick + '</div>')
+  ]
+  <!-- §3.4c: what this video is tagged as. The tags decide which audience pools it reaches, so the player
+       should be able to read them before deciding to post, not discover them afterwards on the feed. -->
+  (set:_tagrow to "")
+  (set:_stags to (cond:(datanames:_v) contains "scene_tags" and _v's "scene_tags" is an array, _v's "scene_tags", (a:)))
+  (if:_stags's length > 0)[
+    (for: each _tg, ..._stags)[
+      (set:_lbl to (cond: _tg contains "pill:", "💊 " + (str-replaced:"pill:", "", _tg), _tg))
+      (set:_tagrow to _tagrow + '<span class="xf2-chip">' + _lbl + '</span>')
+    ]
+    (set:_tagrow to '<div class="xf2-stat" style="margin-top:8px">Tagged:</div><div class="xf2-chips">' + _tagrow + '</div>')
+  ]
+  <!-- §6.5d THE SIGNATURE, and this row IS the discovery mechanism. Combos are never listed anywhere for
+       the player to optimise against; they find out one exists by seeing a video fire one, right next to the
+       tags that caused it, and work backwards from there. Shown before posting so it can inform the choice
+       of what to post rather than being a receipt.
+       Remembered in "combos_found" so the same signature reads as familiar the second time and the player
+       can tell a new discovery from one they already knew. -->
+  (if:_stags's length > 0 and $xfans_combos_hit is a macro)[
+    (set:_hits to ($xfans_combos_hit: _stags))
+    (if:_hits's length > 0)[
+      (unless:(datanames:$x_fans) contains "combos_found")[(set:$x_fans's "combos_found" to (a:))]
+      (set:_sigrow to "")
+      (for: each _hn, ..._hits)[
+        (set:_isnew to (not ($x_fans's "combos_found" contains _hn)))
+        (if:_isnew)[(set:$x_fans's "combos_found" to it + (a:_hn))]
+        (set:_sigrow to _sigrow + '<span class="xf2-chip">' + (cond:_isnew, "✨ ", "") + _hn + '</span>')
+      ]
+      (set:_tagrow to _tagrow + '<div class="xf2-stat" style="margin-top:8px">'
+        + (cond:_hits's length > 1, "Signatures", "Signature") + ':</div><div class="xf2-chips">' + _sigrow + '</div>')
+    ]
+  ]
+  <!-- §3.4b: how you frame it. Higher bait front-loads reach and costs retention afterwards. -->
+  (set:_curstyle to (cond:(datanames:_v) contains "style", _v's "style", "honest"))
+  (set:_bait to (cond:(datanames:_v) contains "bait", _v's "bait", 0))
+  (set:_sty to "")
+  (if:$xfans_title_styles is an array)[
+    (for: each _st, ...$xfans_title_styles)[
+      (set:_sty to _sty + '<span class="xf2-chip' + (cond:_st's "key" is _curstyle, " acc", "") + '">(link:"' + _st's "label" + '")[(set:$xfans_thumb_vid to "' + _vid + '")(set:$xfans_title_key to "' + _st's "key" + '")(display:"x-fans set title")(display:"xf2 tabswitch")]</span>')
+    ]
+    (set:_sty to '<div class="xf2-stat" style="margin-top:8px">Framing: ' + (cond:_bait is 0, 'honest, slower but they stick', _bait is 1, 'a little bait', _bait is 2, 'baity, they will not all stay', 'pure clickbait, big spike then bleed') + '</div><div class="xf2-row" style="gap:6px;margin-top:5px;flex-wrap:wrap">' + _sty + '</div>')
+  ]
+  <!-- Preview first, then the details row. The clip is the thing you are actually judging here, so it
+       leads the card rather than sitting beside the text as a stamp. -->
+  (set:_ph to _ph + '<div class="xf2-card">' + _lead + '<div class="xf2-row" style="margin-top:10px"><div style="flex:1"><div style="font-weight:700;font-size:14px">' + _v's "title" + '</div><div class="xf2-stat">' + _v's "type" + ' · <b>' + (text:_proj) + '★</b></div><div class="xf2-stat" style="opacity:.8">' + (text:_proj) + '★ = gear ' + (text:_ceil) + '★ ceiling × performance ' + (text:_raw) + '/5 × acting ' + (text:(round:_af * 100)) + '%' + (cond:_cap is "", "", ' · <b>' + _cap + '</b>') + '</div></div><span class="xf2-btn">(link:"Post")[(set:$x_fans_upload_vid to "' + _vid + '")(set:$x_fans_upload_quality to ' + (text:_raw) + ')(set:$x_fans_upload_type to "' + _v's "type" + '")(cs:"x-fans process standard upload")]</span>'
+    + (cond:_creq is not "",
+        '<span class="xf2-btn">(link:"Post as commission (+$' + (text:_crew) + ')")[(set:$x_fans_upload_vid to "' + _vid + '")(set:$x_fans_upload_quality to ' + (text:_raw) + ')(set:$x_fans_upload_type to "' + _v's "type" + '")(set:$x_fans_upload_req_id to "' + _creq + '")(set:$x_fans_upload_reward to ' + (text:_crew) + ')(cs:"x-fans process standard upload")]</span>',
+        '')
+    <!-- DELETE. A capture the player never wants to post used to sit in the queue forever - the only
+         way out was posting it. One click, no confirm: it is a discarded take, not a save wipe. -->
+    + '<span class="xf2-btn ghost">(link:"Delete")[(set:$xfans_del_vid to "' + _vid + '")(display:"x-fans delete pending")(display:"xf2 tabswitch")]</span>'
+    + '</div>' + _tagrow + _pick + _sty + '</div>')
+]}(print:_ph){
+(if:_uppages > 1)[
+  (print:'<div class="xf2-row" style="margin-top:10px;gap:8px;justify-content:center;align-items:center">'
+    + (cond:$xf2_up_page > 1, '<span class="xf2-btn">(link:"← Newer")[(set:$xf2_up_page to it - 1)(display:"xf2 tabswitch")]</span>', '')
+    + '<span class="xf2-stat">Page ' + (text:$xf2_up_page) + ' of ' + (text:_uppages) + ' · ' + (cond:_upshown is _uptotal, (text:_uptotal) + ' pending', (text:_upshown) + ' of ' + (text:_uptotal) + ' pending') + '</span>'
+    + (cond:$xf2_up_page < _uppages, '<span class="xf2-btn">(link:"Older →")[(set:$xf2_up_page to it + 1)(display:"xf2 tabswitch")]</span>', '')
+    + '</div>')
+]
+}]
+<!-- §3.4b: the old grey-box "Compose post" placeholder (dead thumbnail picker, dead title field, dead Post
+     button) is gone. Thumbnail selection now lives on each pending card above, against real captured frames.
+     Title styles land here in the next chunk. -->
+<div class="xf2-row" style="margin-top:12px;gap:8px"><span class="xf2-chip">Sub $(print:$x_fans's "sub_price")/mo</span></div>
+
+
+:: x-fans delete pending
+{
+  <!-- Discard a captured take from the Upload queue. IN: $xfans_del_vid (the id as text, baked into the
+       card's Delete link at render time). Compared as TEXT on both sides, same as the upload path: older
+       saves minted numeric ids and Harlowe's "is" does not coerce. Nothing else references a pending
+       video by id, so dropping the record is the whole job - the clip recorder consumed its take at
+       capture and the frames are only paths. -->
+  (if:$x_fans is a datamap)[(if:(datanames:$x_fans) contains "pending_content")[
+    (if:$x_fans's "pending_content" is an array)[
+      (set:$x_fans's "pending_content" to (find: _v where (text:_v's "id") is not (text:$xfans_del_vid), ...$x_fans's "pending_content"))
+    ]
+  ]]
+  (set:$xfans_del_vid to "")
+}
+
+
+:: x-fans delete request
+{
+  <!-- Decline a fan request outright, freeing one of the three slots. IN: $xfans_del_req (the id as
+       text, baked into the card's link). A DM-commissioned request needs no extra bookkeeping here:
+       "x-fans dm delivery check" already treats a request that vanished unfulfilled as "quietly drop
+       it" and clears the thread's req_id, so the fan stops waiting the next time DMs are opened or the
+       nightly runs, and can ask for something else later. -->
+  (if:$x_fans is a datamap)[(if:(datanames:$x_fans) contains "requests")[
+    (if:$x_fans's "requests" is an array)[
+      (set:$x_fans's "requests" to (find: _r where (text:_r's "id") is not (text:$xfans_del_req), ...$x_fans's "requests"))
+    ]
+  ]]
+  (set:$xfans_del_req to "")
+}
+
+
+:: xf2 screen dms
+{<!-- §3.1b DMs. Two views in one screen: the thread LIST, or an open CONVERSATION when
+      $xfans_dm_openid points at a live thread. Rows and reply chips are baked as strings and (print:)ed
+      (the shell's tab pattern) so each link carries its own id/index, dodging the deferred-hook closure
+      trap, and so no macro ever sits inside a raw HTML attribute. -->
+(display:"x-fans dm init")
+<!-- §3.1c: react to any commissioned video delivered since the screen was last opened. -->
+(display:"x-fans dm delivery check")
+(set:_dms to (cond:(datanames:$x_fans) contains "dms" and $x_fans's "dms" is an array, $x_fans's "dms", (a:)))
+(set:_open to "")
+(if:$xfans_dm_openid is not "")[
+  (set:_hit to (find: _x where _x's "id" is $xfans_dm_openid, ..._dms))
+  (if:_hit's length > 0)[(set:_open to $xfans_dm_openid)]
+]}
+(if:_open is "")[<p class="xf2-eyebrow">Messages</p><div class="xf2-title">DMs</div>
+(if:_dms's length is 0)[<p class="xf2-sub">Nothing here yet.</p>
+<div class="xf2-hint">Keep posting. As your following grows, subscribers start sliding into your DMs. Every fan wants something different, and how you answer decides whether they warm to you, tip, or drift away.</div>
+](else:)[<p class="xf2-sub">Read what each fan is really asking for, then answer them in the register they respond to.</p>
+{(set:_rows to "")
+(set:_unr to (find: _t where _t's "unread" is true, ..._dms))
+(set:_rd to (find: _t where _t's "unread" is not true, ..._dms))
+(for: each _t, ...(_unr + _rd))[
+  (set:_msgs to _t's "messages")
+  (set:_prev to "")
+  (if:_msgs's length > 0)[(set:_prev to (cond:(_msgs's last)'s "from" is "you", "You: ", "") + (_msgs's last)'s "text")]
+  (set:_ini to "@")(if:(_t's "user")'s length > 1)[(set:_ini to (_t's "user")'s 2nd)]
+  (set:_hnt to "")
+  (if:$xfans_dm_personalities is a datamap and (datanames:$xfans_dm_personalities) contains (_t's "personality"))[(set:_hnt to ($xfans_dm_personalities's (_t's "personality"))'s "hint")]
+  <!-- §3.2: whales carry their parasocial state as a chip so the player can read the relationship. -->
+  (set:_kind to (cond:_t's "kind" is "whale", '<span class="xf2-chip acc">whale</span>', ''))
+  (if:_t's "kind" is "whale" and (datanames:_t) contains "whale_id" and (datanames:$x_fans) contains "whales")[
+    (set:_wm to (find: _w where _w's "id" is (_t's "whale_id"), ...$x_fans's "whales"))
+    (if:_wm's length > 0 and (_wm's 1st's "state") is not "new")[(set:_kind to _kind + '<span class="xf2-chip">' + (_wm's 1st's "state") + '</span>')]
+  ]
+  <!-- §3.3c/d: paying arrangements are flagged so the player can see which threads earn -->
+  (if:_t's "kind" is "sexting")[(set:_kind to _kind + '<span class="xf2-chip acc">paying</span>')]
+  (if:(datanames:_t) contains "gfe" and _t's "gfe" is true)[(set:_kind to _kind + '<span class="xf2-chip acc">girlfriend</span>')]
+  (set:_dot to (cond:_t's "unread" is true, '<span class="xf2-dot"></span>', ''))
+  (set:_rows to _rows + '<div class="xf2-card"><div class="xf2-row"><div class="xf2-dmav">' + _ini + '</div><div style="flex:1;min-width:0"><div class="xf2-row" style="gap:6px"><span style="font-weight:700;font-size:13px">(link:"`' + _t's "user" + '`")[(set:$xfans_dm_openid to "' + _t's "id" + '")(display:"xf2 tabswitch")]</span><span class="xf2-chip">' + _hnt + '</span>' + _kind + '<div class="xf2-spacer"></div>' + _dot + '</div><div class="xf2-dmprev">' + _prev + '</div><div class="xf2-moodbar"><div class="xf2-moodfill" style="width:' + (text:_t's "mood") + '%"></div></div></div></div></div>')
+]}(print:_rows)]
+](else:)[{(set:_t to (find: _x where _x's "id" is _open, ..._dms)'s 1st)
+(set:_pers to _t's "personality")
+(set:_hnt to "")
+(if:$xfans_dm_personalities is a datamap and (datanames:$xfans_dm_personalities) contains _pers)[(set:_hnt to ($xfans_dm_personalities's _pers)'s "hint")]
+(set:_mood to _t's "mood")
+(set:_moodw to (cond:_mood >= 75, "into you", _mood >= 50, "warming up", _mood >= 30, "cooling off", "losing interest"))
+<!-- opening the thread marks it read -->
+(if:_t's "unread" is true)[
+  (set:_tr to _t + (dm:"unread", false))
+  (set:$x_fans's "dms" to (altered: _x via (cond:_x's "id" is _open, _tr, _x), ...$x_fans's "dms"))
+]}<span class="xf2-btn">(link:"← Back")[(set:$xfans_dm_openid to "")(display:"xf2 tabswitch")]</span>
+{(set:_wst to "")
+(if:_t's "kind" is "whale" and (datanames:_t) contains "whale_id" and (datanames:$x_fans) contains "whales")[
+  (set:_wm to (find: _w where _w's "id" is (_t's "whale_id"), ...$x_fans's "whales"))
+  (if:_wm's length > 0)[(set:_wst to _wm's 1st's "state")]
+]}<p class="xf2-eyebrow" style="margin-top:12px">(print:_hnt)(if:_t's "kind" is "whale")[ · whale(if:_wst is not "" and _wst is not "new")[ · (print:_wst)]]</p>
+<div class="xf2-title">(print:"`" + _t's "user" + "`")</div>
+<div class="xf2-stat">(print:_moodw)</div>
+{(print:'<div class="xf2-moodbar" style="max-width:190px"><div class="xf2-moodfill" style="width:' + (text:_mood) + '%"></div></div>')
+<!-- §3.1c: outstanding commission banner -->
+(if:(datanames:_t) contains "req_id" and _t's "req_id" is not "")[
+  (set:_rdesc to (cond:(datanames:_t) contains "req_desc", _t's "req_desc", "a custom video"))
+  (set:_rrew to (cond:(datanames:_t) contains "req_reward", _t's "req_reward", 0))
+  (print:'<div class="xf2-card" style="margin-top:10px"><div class="xf2-row"><span style="font-size:16px">📩</span><div style="flex:1"><div style="font-weight:700;font-size:12px">They commissioned a video</div><div class="xf2-stat">' + _rdesc + ' · $' + (text:_rrew) + ' on delivery. Film it, then post it from Upload.</div></div></div></div>')
+]
+(set:_bub to "")
+(for: each _m, ..._t's "messages")[
+  (set:_bub to _bub + '<div class="' + (cond:_m's "from" is "you", "xf2-bub xf2-bub-you", "xf2-bub xf2-bub-them") + '">' + _m's "text" + '</div>')
+]}(print:'<div class="xf2-thread">' + _bub + '</div>')
+<!-- Autoscroll to the newest message. The thread box is a fixed-height scroll container
+     (max-height:50vh), so a long conversation opened cold sat at the TOP and the player had to scroll
+     down themselves after every reply. Direct assignment plus a 0ms retry: the div precedes this script
+     in the same render so it exists already, and the retry covers any layout settling. Bubbles are pure
+     text, so the height is final immediately - no image-load wait needed. -->
+<script>try{
+  var xfScrollThread = function(){
+    var els = document.querySelectorAll('.xf2-thread');
+    for (var i = 0; i < els.length; i++){ els[i].scrollTop = els[i].scrollHeight; }
+  };
+  xfScrollThread();
+  setTimeout(xfScrollThread, 0);
+}catch(e){}</script>
+(if:_t's "awaiting" is true)[{(set:_exs to (cond:$xfans_dm_exchanges is a datamap and (datanames:$xfans_dm_exchanges) contains _pers, $xfans_dm_exchanges's _pers, (a:)))
+(set:_ch to "")
+<!-- §3.2: a whale demand overrides the library beat and its chips carry accept/deflect weight. -->
+(set:_chips to (a:))
+(if:(datanames:_t) contains "special" and _t's "special" is a datamap)[(set:_chips to (_t's "special")'s "chips")]
+(else-if:_t's "cur_ex" >= 1 and (_t's "cur_ex") <= _exs's length)[(set:_chips to (_exs's (_t's "cur_ex"))'s "chips")]
+(if:_chips's length > 0)[
+  (for: each _i, ...(range:1, _chips's length))[
+    (set:_ch to _ch + '<div class="xf2-dmchip">(link:"' + (_chips's (_i))'s "text" + '")[(set:$xfans_dm_chip to ' + (text:_i) + ')(display:"x-fans dm reply")(display:"xf2 tabswitch")]</div>')
+  ]
+]}(if:(datanames:_t) contains "special" and _t's "special" is a datamap)[<div class="xf2-hint" style="margin-top:10px">They are asking you for something. What you say here matters more than usual.</div>]
+(print:'<div class="xf2-dmchips">' + _ch + '</div>')
+](else:)[<div class="xf2-hint">You are all caught up with them for now. They will pick the conversation back up on their own.</div>]
+]
+
+
+:: xf2 screen services
+<p class="xf2-eyebrow">Fan-facing monetization</p><div class="xf2-title">Services</div>
+<p class="xf2-sub">Monetize individual fans. Premium services unlock as your fame grows.</p>
+{(display:"x-fans services init")
+(set:_fame to (cond:(datanames:$x_fans) contains "fame", $x_fans's "fame", 0))
+(set:_rows to "")
+(for: each _sk, ...(datanames:$xfans_service_registry))[
+  (set:_sd to $xfans_service_registry's _sk)
+  (set:_st to $x_fans's "services"'s _sk)
+  (set:_req to (cond:(datanames:_sd) contains "fame_req", _sd's "fame_req", 0))
+  (set:_q to (_st's "queue")'s length)
+  (if:_sk is "private_show")[
+    <!-- NOT LISTED (Athena's call). A private show is a whale demand answered in DMs and run from the
+         Stream tab: there is nothing on this screen to toggle or price, and the old placeholder card
+         ("Arrives with live streaming", an honest gate from before Phase 4 shipped) read as a missing
+         feature. The registry row stays - the whale demand machinery is registered there. -->
+  ](else-if:_fame < _req)[
+    (set:_rows to _rows + '<div class="xf2-card xf2-locked"><div class="xf2-row"><span style="font-size:18px">🔒</span><div style="flex:1"><div style="font-weight:700;font-size:13px">' + _sd's "label" + '</div><div class="xf2-stat">Unlocks at ' + (text:_req) + ' fame</div></div></div></div>')
+  ](else:)[
+    (set:_on to _st's "enabled" is true)
+    <!-- Per-service price band, baked into the stepper below as literals. Registry-declared min/max
+         when present; the same derivation the clamp migration uses otherwise, so the stepper and the
+         migration can never disagree about what a legal price is. -->
+    (set:_pbase to (cond:(datanames:_sd) contains "price", _sd's "price", 25))
+    (set:_pmin to (cond:(datanames:_sd) contains "min", _sd's "min", (max:1, (ceil:_pbase / 5))))
+    (set:_pmax to (cond:(datanames:_sd) contains "max", _sd's "max", _pbase * 5))
+    (set:_qtxt to (cond:_q > 0, ' · <b>' + (text:_q) + '</b> waiting', ''))
+    (set:_open to (cond:_sk is "dick_ratings" and _q > 0, '<span class="xf2-btn">(link:"Open queue")[(set:$xfans_service_open to "dick_ratings")(display:"xf2 tabswitch")]</span>', ''))
+    <!-- The status dot says what IS; the button says what tapping DOES. The old button was labelled
+         with the current state ("Off"), which reads equally well as the action it performs - so a
+         player could not tell whether their service was running. -->
+    (set:_rows to _rows + '<div class="xf2-card"><div class="xf2-row"><span style="font-size:18px">' + _sd's "icon" + '</span><div style="flex:1"><div style="font-weight:700;font-size:13px">' + _sd's "label" + '</div><div class="xf2-stat">' + (cond:_on, '🟢 On', '🔴 Off') + ' · ' + (text:_st's "completed") + ' done · $' + (text:_st's "earned") + ' earned' + _qtxt + '</div></div>' + _open + '<span class="xf2-btn">(link:"' + (cond:_on,"Turn off","Turn on") + '")[(set:$x_fans' + "'s " + '"services"' + "'s " + '"' + _sk + '"' + "'s " + '"enabled" to ' + (cond:_on,"false","true") + ')(display:"xf2 tabswitch")]</span></div>' +
+      '<div class="xf2-kv" style="margin-top:6px"><span>Your price ($' + (text:_pmin) + ' to $' + (text:_pmax) + ')</span><span class="xf2-step">(link:"−")[(set:$xfans_service_open to "")(set:$x_fans' + "'s " + '"services"' + "'s " + '"' + _sk + '"' + "'s " + '"price" to (max:' + (text:_pmin) + ', it - 5))(display:"xf2 tabswitch")]<b>$' + (text:_st's "price") + '</b>(link:"+")[(set:$xfans_service_open to "")(set:$x_fans' + "'s " + '"services"' + "'s " + '"' + _sk + '"' + "'s " + '"price" to (min:' + (text:_pmax) + ', it + 5))(display:"xf2 tabswitch")]</span></div></div>')
+  ]
+]}
+(if:$xfans_service_open is "dick_ratings")[(display:"xf2 dickrating")](else:)[(print:_rows)
+<div class="xf2-hint" style="margin-top:12px">Turn a service on to start attracting orders overnight. Charging above the guide price brings fewer but richer customers. Custom Video orders arrive through your DMs.</div>]
+
+
+:: xf2 screen notifs
+{(set:_rep to (cond:$x_fans's "report" is a datamap, $x_fans's "report", (dm:)))
+(set:_wt to (cond:(datanames:_rep) contains "whale_tips" and _rep's "whale_tips" is an array, _rep's "whale_tips", (a:)))
+(set:_hasPoach to _rep's "poacher" is a datamap and (datanames:_rep's "poacher") contains "handle")}
+<p class="xf2-eyebrow">The pulse</p><div class="xf2-title">Alerts</div>
+(if:_wt's length > 0)[(for: each _t, ..._wt)[<div class="xf2-card"><div class="xf2-row"><span>💰</span><div style="flex:1"><b>(print:_t's "handle")</b> tipped $(print:_t's "amount")</div><span class="xf2-stat">overnight</span></div></div>]]
+(if:_hasPoach)[<div class="xf2-card"><div class="xf2-row"><span>📉</span><div style="flex:1"><b>(print:_rep's "poacher"'s "handle")</b> poached (print:_rep's "poacher"'s "amount") of your (print:_rep's "poacher"'s "pool")</div><span class="xf2-stat">overnight</span></div></div>]
+(if:_wt's length is 0 and not _hasPoach)[<div class="xf2-card"><div class="xf2-stat">No new alerts. Post content and grow your pools, and your biggest fans will start showing up here.</div></div>]
+
+
+:: xf2 screen settings
+{(set:_proj to ($xfans_daily_income:))
+(set:_mode to "Balanced")(set:_es to (cond:$xfans_income_scale is a string, $xfans_income_scale, ""))
+(if:_es contains "Grounded")[(set:_mode to "Grounded")](else-if:_es contains "Ambitious")[(set:_mode to "Ambitious")](else-if:_es contains "Whale")[(set:_mode to "Whale")]}
+<p class="xf2-eyebrow">Account</p><div class="xf2-title">Settings</div>
+<p class="xf2-eyebrow" style="margin-top:2px">Pricing</p>
+<div class="xf2-card">
+  <div class="xf2-kv"><span>Subscription price / month</span><span class="xf2-step">(link:"−")[(set:$x_fans's "sub_price" to (round:(max:2.99, it - 1) * 100) / 100)(display:"xf2 tabswitch")]<b>$(print:$x_fans's "sub_price")</b>(link:"+")[(set:$x_fans's "sub_price" to (round:(min:29.99, it + 1) * 100) / 100)(display:"xf2 tabswitch")]</span></div>
+  <div class="xf2-stat" style="margin-top:6px">Higher prices earn more per fan but thin your paying base. Projected at this price: <b class="acc">$(print:_proj)/day</b>. <span class="xf2-chip">(print:_mode) mode</span></div>
+</div>
+<p class="xf2-eyebrow" style="margin-top:14px">Earnings</p>
+<div class="xf2-card">
+  <div class="xf2-row" style="gap:16px">
+    <div style="flex:1"><div class="xf2-stat">X-Fans balance</div><div style="font-weight:800;font-size:18px">$(print:(round:$x_fans's "money"))</div></div>
+    <div style="flex:1"><div class="xf2-stat">Last payout</div><div style="font-weight:700">$(print:$x_fans's "last_income")</div></div>(if:(datanames:$x_fans) contains "report")[(if:(datanames:$x_fans's "report") contains "catalogue_income")[(if:($x_fans's "report"'s "catalogue_income") > 0)[<div style="flex:1"><div class="xf2-stat">Back catalogue</div><div style="font-weight:700">$(print:$x_fans's "report"'s "catalogue_income")</div></div>]]]
+    <div style="flex:1"><div class="xf2-stat">Lifetime</div><div style="font-weight:700">$(print:$x_fans's "lifetime_earned")</div></div>
+  </div>
+  <div class="xf2-row" style="margin-top:10px;align-items:center">(if:(round:$x_fans's "money") >= 1)[<div class="xf2-stat" style="flex:1">Move your X-Fans balance into your wallet.</div><span class="xf2-btn">(link:"Cash out $" + (text:(round:$x_fans's "money")))[($gain_money:(round:$x_fans's "money"))(set:$x_fans's "money" to 0)(display:"xf2 tabswitch")]</span>](else:)[<div class="xf2-stat">Post content to start earning. Your daily payout lands here each night.</div>]</div>
+</div>
+<p class="xf2-eyebrow" style="margin-top:14px">Account</p>
+<div class="xf2-card">
+  <!-- A handle used to be permanent from the moment you typed it, so anyone who fumbled signup was stuck
+       with the mistake for the whole run. Creators rebrand; let them. -->
+  <div class="xf2-kv"><span>Your handle</span><span>@(verbatim-print:(cond:$x_fans's "username" is "","yourhandle",$x_fans's "username"))</span></div>
+  (if:$xf2_renaming is true)[
+    (set:$x_fans_username_temp to $x_fans's "username")
+    <div style="margin-top:8px">(input: 2bind $x_fans_username_temp)</div>
+    <div class="xf2-row" style="gap:8px;margin-top:8px">
+      <span class="xf2-btn">(link:"Save")[
+        (if:(trimmed:$x_fans_username_temp) is not "")[
+          (set:$x_fans's "username" to (trimmed:$x_fans_username_temp))
+          (set:$xf2_renaming to false)
+          (display:"xf2 tabswitch")
+        ](else:)[(alert:"Pick a handle first.")]
+      ]</span>
+      <span class="xf2-btn">(link:"Cancel")[(set:$xf2_renaming to false)(display:"xf2 tabswitch")]</span>
+    </div>
+  ](else:)[
+    <div style="margin-top:8px"><span class="xf2-btn">(link:"Change handle")[(set:$xf2_renaming to true)(display:"xf2 tabswitch")]</span></div>
+  ]
+</div>
+
+<p class="xf2-eyebrow" style="margin-top:14px">Preferences</p>
+<div class="xf2-card">
+  <!-- READ-ONLY, and styled to say so. These rendered as chips with a "▸" affordance, which reads as
+       tappable; both values actually live in the Mod Options menu outside the app, so tapping did
+       nothing. Muted plain values now, plus the pointer. The difficulty also displays the REAL setting:
+       it was hardcoded "Relaxed" regardless of what the player picked. -->
+  <div class="xf2-kv"><span>Video comments</span><span class="xf2-stat">(print:(cond:$xfans_comments_setting is a string and $xfans_comments_setting contains "Off","Off","On"))</span></div>
+  <div class="xf2-kv"><span>Difficulty</span><span class="xf2-stat">(print:(cond:$xfans_difficulty is a string and $xfans_difficulty contains "Relaxed","Relaxed","Standard"))</span></div>
+  <div class="xf2-hint" style="margin-top:8px">Set from Mod Options in the game menu.</div>
+</div>
+<p class="xf2-eyebrow" style="margin-top:14px">Your avatar</p>
+<div class="xf2-card">
+  <div class="xf2-row"><div class="xf2-avatar" style="width:48px;height:48px">(print:'<img class=xf2-avimg src="img/' + ($xfans_player_avatar:) + '">')</div><div class="xf2-stat">How you show up across X-Fans. "Default" follows your current look; the rest are your looks as a guy or a girl.</div></div>
+  {(set:_cid to (text:$character's "id"))(set:_cur to $x_fans's "avatar")(set:_looks to (a:))(if:$portrait_combo is a datamap and (datanames:$portrait_combo) contains "looks")[(set:_looks to $portrait_combo's "looks")](if:_looks's length is 0)[(set:_looks to (a:"basic everyday","beach babe","bimbo barbie","bimbo lite","bold rich red","boyfriend blush","bridal","clean girl latte","douyin doll","e-girl","electric pop","festival gems","fresh and natural","grunge smudge","no makeup","office professional","petal pink","soft glam","trad goth","vintage pinup","y2k frost"))](set:_avg to "")
+  (set:_avg to _avg + '<span class="xf2-avopt' + (cond:_cur is "", " on", "") + '">(link:"<div class=xf2-avnone>Default</div>")[(set:$xf2_setavatar to "")(display:"xf2 set avatar")]</span>')
+  (set:_mp to "characters/male/" + _cid + ".jpg")(set:_avg to _avg + '<span class="xf2-avopt' + (cond:_cur is _mp, " on", "") + '">(link:"<img class=xf2-avthumb src=img/' + _mp + '>")[(set:$xf2_setavatar to "' + _mp + '")(display:"xf2 set avatar")]</span>')
+  (for: each _lk, ..._looks)[(set:_fp to (str-replaced:" ","%20","characters/combo/" + _cid + "/" + _lk + ".jpg"))(set:_avg to _avg + '<span class="xf2-avopt' + (cond:_cur is _fp, " on", "") + '">(link:"<img class=xf2-avthumb src=img/' + _fp + '>")[(set:$xf2_setavatar to "' + _fp + '")(display:"xf2 set avatar")]</span>')]
+  (print:'<div class="xf2-avgrid">' + _avg + '</div>')}
+</div>
+
+
+:: xf2 dickrating
+{<!-- §3.3b Dick Ratings. Three states in one screen: the QUEUE, an open JOB (real photo + the stats your
+      intellect check let you read + his brief), and the RESULT. Two skills decide the payout: how close your
+      score lands to his true rating, and whether you gave him the treatment he actually asked for. -->
+(set:_svc to $x_fans's "services"'s "dick_ratings")}
+<span class="xf2-btn">(link:"← Services")[(set:$xfans_service_open to "")(set:$xfans_rating_job to 0)(set:$xfans_rating_result to 0)(display:"xf2 tabswitch")]</span>
+(if:$xfans_rating_result is a datamap)[{(set:_r to $xfans_rating_result)}
+<p class="xf2-eyebrow" style="margin-top:12px">Rated</p><div class="xf2-title">(print:"`" + _r's "handle" + "`")</div>
+<div class="xf2-thread"><div class="xf2-bub xf2-bub-you">(print:_r's "sent")</div><div class="xf2-bub xf2-bub-them">(print:_r's "reaction")</div></div>
+<div class="xf2-card">
+  <div class="xf2-row" style="gap:16px">
+    <div style="flex:1"><div class="xf2-stat">You said</div><div style="font-weight:800;font-size:18px">(print:_r's "gave")/10</div></div>
+    <div style="flex:1"><div class="xf2-stat">Actually</div><div style="font-weight:800;font-size:18px">(print:_r's "true_rating")/10</div></div>
+    <div style="flex:1"><div class="xf2-stat">Read</div><div style="font-weight:700">(print:(cond:_r's "match", "nailed it", "misjudged"))</div></div>
+    <div style="flex:1"><div class="xf2-stat">Paid</div><div style="font-weight:800;font-size:18px">$(print:_r's "pay")</div></div>
+  </div>
+  <div class="xf2-stat" style="margin-top:6px">Accuracy: (print:_r's "accuracy"). (if:_r's "match")[You gave him exactly the treatment he was after.](else:)[He wanted something else from you.]</div>
+</div>
+<div class="xf2-row" style="margin-top:12px"><div class="xf2-spacer"></div><span class="xf2-btn">(link:"Next")[(set:$xfans_rating_result to 0)(display:"xf2 tabswitch")]</span></div>
+](else-if:$xfans_rating_job is a datamap)[{(set:_j to $xfans_rating_job)}
+<p class="xf2-eyebrow" style="margin-top:12px">Rating request</p><div class="xf2-title">(print:"`" + _j's "handle" + "`")</div>
+<div class="xf2-card"><div class="xf2-bub xf2-bub-them" style="max-width:100%">(print:_j's "brief")</div></div>
+{(print:'<div class="xf2-card" style="text-align:center"><img src="' + _j's "img" + '" style="max-width:100%;max-height:240px;border-radius:10px"></div>')}
+<div class="xf2-card">
+  <div class="xf2-stat">What you can tell from the photo</div>
+  <div class="xf2-row" style="gap:14px;margin-top:6px">
+    <div style="flex:1"><div class="xf2-stat">Length</div><div style="font-weight:700">(print:_j's "shown_length")/10</div></div>
+    <div style="flex:1"><div class="xf2-stat">Girth</div><div style="font-weight:700">(print:_j's "shown_fat")/10</div></div>
+    <div style="flex:1"><div class="xf2-stat">Balls</div><div style="font-weight:700">(print:_j's "shown_balls")/10</div></div>
+  </div>
+  <div class="xf2-stat" style="margin-top:6px">(print:_j's "desc"), (print:_j's "tip") tip, (print:_j's "ballsdesc") balls.</div>
+</div>
+(if:$xfans_rating_score < 1)[<p class="xf2-eyebrow" style="margin-top:12px">Score it</p>
+<div class="xf2-stat">Trust your eye. If you are not sharp enough to read a photo, you may be judging it wrong and never know.</div>
+{(set:_sc to "")(for: each _n, ...(range:1,10))[(set:_sc to _sc + '<span class="xf2-ratebtn">(link:"' + (text:_n) + '")[(set:$xfans_rating_score to ' + (text:_n) + ')(display:"xf2 tabswitch")]</span>')]}
+(print:'<div class="xf2-raterow">' + _sc + '</div>')
+](else:)[<p class="xf2-eyebrow" style="margin-top:12px">You scored it (print:$xfans_rating_score)/10. Now how do you tell him?</p>
+{(set:_ag to "")
+(for: each _ak, ...(datanames:$xfans_rating_angles))[
+  (set:_ad to $xfans_rating_angles's _ak)
+  (set:_ag to _ag + '<div class="xf2-dmchip">(link:"' + _ad's "icon" + ' ' + _ad's "label" + '")[(set:$xfans_rating_angle to "' + _ak + '")(display:"x-fans dick rating resolve")(set:$xfans_rating_score to 0)(display:"xf2 tabswitch")]</div>')
+]}(print:'<div class="xf2-dmchips">' + _ag + '</div>')
+]
+](else:)[<p class="xf2-eyebrow" style="margin-top:12px">Queue</p><div class="xf2-title">Dick Ratings</div>
+(if:(_svc's "queue")'s length is 0)[<div class="xf2-hint">Nothing waiting. Keep the service switched on and requests come in overnight.</div>
+](else:)[{(set:_qh to "")
+(for: each _o, ..._svc's "queue")[
+  (set:_qh to _qh + '<div class="xf2-card"><div class="xf2-row"><span style="font-size:18px">🍆</span><div style="flex:1;min-width:0"><div style="font-weight:700;font-size:13px">(link:"`' + _o's "from_handle" + '`")[(set:$xfans_rating_open_id to "' + _o's "id" + '")(display:"x-fans dick rating open")(set:$xfans_rating_score to 0)(display:"xf2 tabswitch")]</div><div class="xf2-dmprev">' + _o's "brief" + '</div></div><span class="xf2-chip acc">$' + (text:_o's "reward") + '</span></div></div>')
+]}(print:_qh)]
+]
+
+
+:: xf2 screen overnight
+{(set:_rep to $x_fans's "report")
+(set:_ok to _rep is a datamap and (datanames:_rep) contains "day" and (datanames:_rep) contains "total_delta")
+(set:_td to (cond:_ok, _rep's "total_delta", 0))
+(set:_rankd to (cond:_ok and (datanames:_rep) contains "prev_rank" and (datanames:_rep) contains "rank", (_rep's "prev_rank") - (_rep's "rank"), 0))}
+(if:not _ok)[<p class="xf2-eyebrow">Overnight</p><div class="xf2-title">Nothing to report yet</div>
+<div class="xf2-hint">Your first night on the platform has not happened yet. Sleep, and you will wake up to how your pools moved.</div>
+<div class="xf2-row" style="margin-top:14px"><div class="xf2-spacer"></div><span class="xf2-btn">(link:"Continue to X-Fans →")[(set:$xf2_tab to "feed")(display:"xf2 tabswitch")]</span></div>
+](else:)[
+<p class="xf2-eyebrow">Overnight</p><div class="xf2-title">While you slept</div>
+<p class="xf2-sub">Day (print:_rep's "day") on X-Fans. Here's how your pools moved overnight.</p>
+<div class="xf2-card">
+  <div class="xf2-row" style="gap:20px">
+    <div style="flex:1"><div class="xf2-stat">Total subscribers</div>(print:'<div class="' + (cond:_td > 0,"xf2-up",_td < 0,"xf2-down","") + '" style="font-weight:800;font-size:22px">' + (cond:_td >= 0,"▲ +" + (text:_td),"▼ " + (text:_td)) + '</div>')<div class="xf2-stat">now (print:$x_fans's "subscribers")</div></div>
+    <div style="flex:1"><div class="xf2-stat">Rank</div><div style="font-weight:800;font-size:22px">#(print:_rep's "rank")</div><div class="xf2-stat">(print:(cond:_rankd > 0,'▲ up ' + (text:_rankd),_rankd < 0,'▼ down ' + (text:0 - _rankd),'no change'))</div></div>
+  </div>
+</div>
+{(set:_pd to "")
+(for: each _p, ...(a: (a:"Male","male"), (a:"Female","female"), (a:"Gooners","gooners"), (a:"Fetishists","fetishists")))[
+  (set:_d to _rep's "deltas"'s (_p's 2nd))
+  (set:_cls to (cond:_d > 0, "xf2-up", _d < 0, "xf2-down", "xf2-stat"))
+  (set:_txt to (cond:_d > 0, "▲ +" + (text:_d), _d < 0, "▼ " + (text:_d), "– 0"))
+  (set:_pd to _pd + '<div class="xf2-card" style="margin:0"><div class="xf2-stat">' + (_p's 1st) + '</div><div class="' + _cls + '" style="font-weight:800;font-size:18px">' + _txt + '</div></div>')
+]}
+(print:'<div class="xf2-pools">' + _pd + '</div>')
+(if:_rep's "poacher" is a datamap and (datanames:_rep's "poacher") contains "handle")[<div class="xf2-card" style="margin-top:8px"><div class="xf2-row"><span style="font-size:18px">📉</span><div><b>(print:_rep's "poacher"'s "handle")</b> poached (print:_rep's "poacher"'s "amount") of your (print:_rep's "poacher"'s "pool") subscribers</div></div></div>]
+<!-- §3.5g RIVAL FAME EVENTS. Only ever crossings and collapses, never "who moved the most": fame steps
+     a point or two a night by design, so a magnitude line would be noise every morning and a threshold
+     would go silent for weeks. Someone passing you is news on whatever night it happens. The events
+     array is capped at two upstream, so this cannot flood the screen. -->
+(if:(datanames:_rep) contains "fame_events")[(if:_rep's "fame_events" is an array)[
+  (for: each _fe, ..._rep's "fame_events")[
+    (if:_fe's "kind" is "overtook")[<div class="xf2-card" style="margin-top:8px;border-color:#e8836b"><div class="xf2-row"><span style="font-size:18px">📈</span><div><b>(print:_fe's "handle")</b> is a bigger name than you now. Whatever they have been putting out, it is landing.</div></div></div>]
+    (else-if:_fe's "kind" is "passed")[<div class="xf2-card" style="margin-top:8px;border-color:var(--xf-good)"><div class="xf2-row"><span style="font-size:18px">👑</span><div>You are a bigger name than <b>(print:_fe's "handle")</b> now. That one is going to sting.</div></div></div>]
+    (else-if:_fe's "kind" is "floored")[<div class="xf2-card" style="margin-top:8px"><div class="xf2-row"><span style="font-size:18px">🕳️</span><div><b>(print:_fe's "handle")</b> has bottomed out. Nobody is talking about them, and their audience is there for the taking.</div></div></div>]
+  ]
+]]
+<!-- §1.7 THE COMEBACK BEAT. Deliberately the first card on the screen: it fires on the night the player
+     has been losing subscribers for days and has bottomed out, so it is the one piece of good news they
+     should see before the damage report. -->
+(if:(datanames:_rep) contains "comeback")[(if:_rep's "comeback" is true)[<div class="xf2-card" style="margin-top:8px;border-color:var(--xf-good)"><div class="xf2-row"><span style="font-size:18px">💚</span><div><b>Your core stuck around.</b> The people who were always going to stay are still here, and they're talking about you again. Whatever that slump was, the bottom of it was last night.</div></div></div>]]
+(if:(datanames:_rep) contains "bait_lost" and _rep's "bait_lost" > 0)[<div class="xf2-card" style="margin-top:8px"><div class="xf2-row"><span style="font-size:18px">🪝</span><div><b>(print:_rep's "bait_lost")</b> subscribers left. They came for the title and stayed for nothing.</div></div></div>]
+(if:(datanames:_rep) contains "gfe_income" and _rep's "gfe_income" > 0)[<div class="xf2-card" style="margin-top:8px"><div class="xf2-row"><span style="font-size:18px">💞</span><div>Your girlfriend tier paid out <b>$(print:_rep's "gfe_income")</b> overnight.</div></div></div>]
+(if:(datanames:_rep) contains "gfe_cancelled" and _rep's "gfe_cancelled" is an array and _rep's "gfe_cancelled"'s length > 0)[(for: each _gc, ..._rep's "gfe_cancelled")[<div class="xf2-card" style="margin-top:8px;border-color:#e8836b"><div class="xf2-row"><span style="font-size:18px">💔</span><div><b>(print:_gc)</b> cancelled the girlfriend tier. You stopped keeping them warm.</div></div></div>]]
+(if:(datanames:_rep) contains "whales_lost" and _rep's "whales_lost" is an array and _rep's "whales_lost"'s length > 0)[(for: each _wl, ..._rep's "whales_lost")[<div class="xf2-card" style="margin-top:8px;border-color:#e8836b"><div class="xf2-row"><span style="font-size:18px">💔</span><div><b>(print:_wl's "handle")</b> is done with you. They unsubscribed, took (print:_wl's "lost") of your (print:_wl's "pool") with them, and your fame took a hit.</div></div></div>]]
+(if:(datanames:_rep) contains "whale_tip_total" and _rep's "whale_tip_total" > 0)[<div class="xf2-card" style="background:var(--xf-accs);border-color:transparent;margin-top:8px"><div class="xf2-row"><span style="font-size:18px">💰</span><div>{(set:_wt to _rep's "whale_tips")(set:_wn to (cond:_wt is an array, _wt's length, 0))(if:_wn is 1)[<b>(print:_wt's 1st's "handle")</b> tipped you $(print:_wt's 1st's "amount")](else-if:_wn > 1)[<b>(print:_wn) big fans</b> tipped you $(print:_rep's "whale_tip_total") overnight](else:)[<b>Tips</b> landed: $(print:_rep's "whale_tip_total")]}</div></div></div>]
+<div class="xf2-card" style="background:var(--xf-accs);border-color:transparent;margin-top:8px"><div class="xf2-row"><span style="font-size:18px">🔥</span><div>(if:_rep's "trend" is "")[<b>No trend running.</b> Post whatever fits your pools.](else:)[<b>This week trending:</b> (print:_rep's "trend")]</div></div></div>
+<div class="xf2-row" style="margin-top:14px"><div class="xf2-spacer"></div><span class="xf2-btn">(link:"Continue to X-Fans →")[(set:$xf2_tab to "feed")(display:"xf2 tabswitch")]</span></div>
+]
+
+:: x-fans record solo
+{
+  <!-- The Record button's body, in a passage rather than baked into the card's printed string.
+
+       It used to be inlined, and because the card is built as a SINGLE-QUOTED Harlowe string the
+       apostrophe in $x_fans's had to be written as &apos;. That entity is not decoded before Harlowe
+       parses the link body, so `(set:$x_fans&apos;s "recording_active" to true)` silently did nothing -
+       no error, and the statement after it ran fine, which is what made it invisible. The player pressed
+       Record, played the whole scene, and got no video, because recording was never armed.
+
+       Nothing here needs escaping now, so the trap cannot come back. -->
+  (set:$x_fans's "recording_active" to true)
+  <!-- "solo" context + take mark: only the solo capture may consume this arm, and the footage starts at
+       the button press (route 4a: filming happens because the player pressed Record, from here). -->
+  (set:$xfans_take_ctx to "solo")
+  (display:"x-fans mark take")(set:$xfans_take_public to false)
+  (set:$masturbation_type to (cond:$morning_home_active is true, "morning", "night"))
+  (cs:"masturbate")
+}
+
+:: x-fans request fillable
+{
+  <!-- CAN THIS VIDEO FILL THIS REQUEST?  in: $xfans_mreq (request), $xfans_mvid (video)  out: $xfans_mok
+       Globals rather than temps on purpose: both callers ask from inside collapsed hooks, and temps set
+       in a hook are not reliably readable outside it.
+
+       §6.6b THE REQUIREMENT IS READ AGAIN. Matching on "type" alone meant a request naming a pill - or a
+       specific Custom-U build code - was filled by ANY video of that type. Requests still generated, still
+       printed a real code, and could still be completed, so nothing errored and nothing looked broken;
+       req_pill was simply written in two places and consumed in none. Restored from the 1.5.7 rule:
+         req_pill "None"/"none"/absent -> unrestricted
+         req_pill "Any"                -> any pill, but not bare skin
+         otherwise                     -> the video's player_pill must match
+       Plus what 1.5.7 could not do: when the request names a Custom-U build, the video must carry that
+       build. $pill_taken only ever reads as the BASE, so the code is the only thing that can tell a
+       commissioned build from any other pill of the same base. -->
+  (set:$xfans_mok to false)
+  (if:(datatype:$xfans_mreq) is datamap and (datatype:$xfans_mvid) is datamap)[
+    (if:(datanames:$xfans_mreq) contains "type" and ($xfans_mreq's "type") is ($xfans_mvid's "type"))[
+      (set:_vpill to (cond:(datanames:$xfans_mvid) contains "player_pill", $xfans_mvid's "player_pill", "None"))
+      (set:_rpill to (cond:(datanames:$xfans_mreq) contains "req_pill", $xfans_mreq's "req_pill", "None"))
+      (set:_okpill to false)
+      (if:_rpill is "None" or _rpill is "none" or _rpill is "")[(set:_okpill to true)]
+      (else-if:_rpill is "Any")[(set:_okpill to (_vpill is not "None" and _vpill is not "none"))]
+      (else-if:_rpill is _vpill)[(set:_okpill to true)]
+
+      (set:_okcode to true)
+      (set:_rcode to (cond:(datanames:$xfans_mreq) contains "req_code", $xfans_mreq's "req_code", ""))
+      (if:(datatype:_rcode) is string and _rcode is not "")[
+        (set:_vcode to (cond:(datanames:$xfans_mvid) contains "custom_u_code", $xfans_mvid's "custom_u_code", ""))
+        (set:_okcode to false)
+        <!-- NO CUSTOM-U INSTALLED: do not validate the code at all.
+             X-Fans only ever offers a Custom-U request when __mods__ mentions "Custom U Machine", so a
+             request carrying a req_code without the mod present means it was UNINSTALLED after the request
+             was created. Enforcing the code then would be unfillable by construction: $cuM_active_code no
+             longer exists, so every video stamps "", and the request would sit in the player's list
+             forever with no way to clear it. Ignoring the code lets the pill requirement alone decide,
+             which is the 1.5.7 behaviour and degrades gracefully.
+             Gated on the normaliser passage rather than the mod name, so an older Custom-U that predates
+             it also falls back instead of failing. -->
+        (if:(passage:"cuM code normalise") is 0)[
+          (set:_okcode to true)
+        ](else:)[
+          <!-- Normalised, so a pill rebuilt by hand with the same ingredients in a different order counts:
+               importing a code preserves its order, clicking the effects yourself does not. -->
+          (set:$cuM_code_in to _rcode)(display:"cuM code normalise")(set:_rn to $cuM_code_out)
+          (set:$cuM_code_in to (cond:(datatype:_vcode) is string, _vcode, ""))(display:"cuM code normalise")(set:_vn to $cuM_code_out)
+          (if:_rn is not "" and _rn is _vn)[(set:_okcode to true)]
+        ]
+      ]
+      (if:_okpill and _okcode)[(set:$xfans_mok to true)]
+    ]
+  ]
+}

@@ -1,0 +1,336 @@
+<!--
+Bar Girls on X Change - core
+
+Some of the bar girls are on X-Change themselves. They never said what kind of pill it was.
+
+This file owns the flag and nothing else. Every other file reads
+    (npc:"traits") contains "xchange"
+and never writes it.
+
+Two things changed since 1.0.2 and both are handled here.
+
+1. The flag used to be stamped from a single [initialize init_new] pass. That tag is skipped on
+   auto-resume, and a mod installed after a save was made never ran it at all. `bgxc ensure` is
+   idempotent and is called from four places instead.
+
+2. In 2023 the bar pool was four girls. On a modded 0.25.6 install it is fifty or more, and about
+   forty of those carry the `pill` trait, so flagging every one of them made X-Change universal
+   rather than a thing some girls do. The decision is now a roll, taken once per girl and recorded
+   in $bgxc_decided so it never re-rolls, at a rate the player sets.
+-->
+
+
+:: bgxc settings init [initialize init_new]
+{
+    (unless:$bgxc_frequency is a string)[
+        (set:$bgxc_frequency to (get_storage:"local","bgxc_frequency","X-Change Bar Girls: Half"))
+    ]
+    <!-- Every one of these MUST come out of storage rather than being set to a literal, or the
+         player's choice silently reverts to the default on the next new game. -->
+    (unless:$bgxc_odds_basic is a string)[
+        (set:$bgxc_odds_basic to (get_storage:"local","bgxc_odds_basic","Basic pills: Very common"))
+    ]
+    (unless:$bgxc_odds_breeder is a string)[
+        (set:$bgxc_odds_breeder to (get_storage:"local","bgxc_odds_breeder","Breeder pills: Rare"))
+    ]
+    (unless:$bgxc_odds_bimbo is a string)[
+        (set:$bgxc_odds_bimbo to (get_storage:"local","bgxc_odds_bimbo","Bimbo pills: Uncommon"))
+    ]
+    (unless:$bgxc_odds_compliant is a string)[
+        (set:$bgxc_odds_compliant to (get_storage:"local","bgxc_odds_compliant","Compliant pills: Uncommon"))
+    ]
+    (unless:$bgxc_odds_showoff is a string)[
+        (set:$bgxc_odds_showoff to (get_storage:"local","bgxc_odds_showoff","Show-Off pills: Uncommon"))
+    ]
+    (if:(datatype:$bgxc_decided) is not array)[(set:$bgxc_decided to (a:))]
+}
+
+
+:: bgxc options [mod_options]
+{
+    (css:"color: #ff8ad8; font-weight: bold; padding: 2px;")[Bar Girls on X Change] Settings:(nl:1)
+    (_setting_button:
+        "$bgxc_frequency",(a:
+            "X-Change Bar Girls: Half",
+            "X-Change Bar Girls: Few",
+            "X-Change Bar Girls: Most",
+            "X-Change Bar Girls: All",
+            "X-Change Bar Girls: None"
+        ), "How many of the women on birth control are actually on X-Change. Each girl is decided once and then keeps that answer. Setting this to None clears every girl, so turning it back on rolls a fresh set."
+    )
+    (nl:1)
+    (css:"color: #ff8ad8; padding: 2px;")[Which pill she is on:](nl:1)
+    (_setting_button:
+        "$bgxc_odds_basic",(a:
+            "Basic pills: Very common",
+            "Basic pills: Common",
+            "Basic pills: Uncommon",
+            "Basic pills: Rare",
+            "Basic pills: Off"
+        ), "How often a girl rolls an ordinary Basic. This is the only pill that actually protects her, it lasts a single day, and it is what makes her ring you for a refill. Default is Very common."
+    )
+    (_setting_button:
+        "$bgxc_odds_breeder",(a:
+            "Breeder pills: Rare",
+            "Breeder pills: Off",
+            "Breeder pills: Uncommon",
+            "Breeder pills: Common",
+            "Breeder pills: Very common"
+        ), "How often a girl rolls a Breeder. She cannot come until you finish inside her, she is the most fertile thing in the game, and she is not quiet about either. Default is Rare."
+    )
+    (_setting_button:
+        "$bgxc_odds_bimbo",(a:
+            "Bimbo pills: Uncommon",
+            "Bimbo pills: Rare",
+            "Bimbo pills: Off",
+            "Bimbo pills: Common",
+            "Bimbo pills: Very common"
+        ), "How often a girl rolls a Bimbo. She gains the bimbo trait while it lasts, which base gates a great deal of her dialogue and her makeup on. Default is Uncommon."
+    )
+    (_setting_button:
+        "$bgxc_odds_compliant",(a:
+            "Compliant pills: Uncommon",
+            "Compliant pills: Rare",
+            "Compliant pills: Off",
+            "Compliant pills: Common",
+            "Compliant pills: Very common"
+        ), "How often a girl rolls a Compliant. She will not turn you down when you ask her to go home with you. Default is Uncommon."
+    )
+    (_setting_button:
+        "$bgxc_odds_showoff",(a:
+            "Show-Off pills: Uncommon",
+            "Show-Off pills: Rare",
+            "Show-Off pills: Off",
+            "Show-Off pills: Common",
+            "Show-Off pills: Very common"
+        ), "How often a girl rolls a Show-Off. A bolder face, and she takes much longer to get bored of you. Default is Uncommon."
+    )
+    (nl:1)
+    //These change what the NEXT girl rolls. Nobody is re-rolled early, so a girl keeps the pill she is on until it runs out. Turning all five off leaves everyone on Basic.//
+}
+
+
+<!--
+Idempotent. Safe to call as often as you like.
+
+Eligibility is the 1.0.2 rule: she takes a pill, and she is not religious about it. The bar
+exclusion list keeps the story characters out, which is where mariselle, alexia and hailey go.
+-->
+:: bgxc ensure
+{
+    (if:(datatype:$bgxc_decided) is not array)[(set:$bgxc_decided to (a:))]
+    (unless:$bgxc_frequency is a string)[(set:$bgxc_frequency to "X-Change Bar Girls: Half")]
+
+    (if:$bgxc_frequency is "X-Change Bar Girls: None")[
+        (display:"bgxc clear all")
+    ](else-if:(datatype:$npcs) is datamap)[
+        (set:_bgxc_rate to (cond:
+            $bgxc_frequency is "X-Change Bar Girls: Few",25,
+            $bgxc_frequency is "X-Change Bar Girls: Most",75,
+            $bgxc_frequency is "X-Change Bar Girls: All",100,
+            50
+        ))
+        (set:_bgxc_skip to (a:))
+        (if:(datatype:$excluded_npcs_from_bar) is array)[
+            (set:_bgxc_skip to $excluded_npcs_from_bar)
+        ]
+        (for: each _bgxc_gid, ...(datanames:$npcs))[
+            (unless:_bgxc_skip contains _bgxc_gid or $bgxc_decided contains _bgxc_gid)[
+                (set:_bgxc_girl to $npcs's _bgxc_gid)
+                (if:(datatype:_bgxc_girl) is datamap)[
+                    (if:(datanames:_bgxc_girl) contains "traits")[
+                        (set:_bgxc_traits to _bgxc_girl's "traits")
+                        (if:(datatype:_bgxc_traits) is array)[
+                            (if:_bgxc_traits contains "pill")[
+                                (unless:_bgxc_traits contains "religious")[
+                                    (set:$bgxc_decided to it + (a:_bgxc_gid))
+                                    (if:(twist:1,100) <= _bgxc_rate)[
+                                        (unless:_bgxc_traits contains "xchange")[
+                                            (set:$npcs's _bgxc_gid's "traits" to _bgxc_traits + (a:"xchange"))
+                                        ]
+                                    ]
+                                ]
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+        ]
+    ]
+}
+
+
+<!--
+Turning the mod off. Only touches girls this mod decided on, so a trait another mod happened to
+write is left where it is, and clearing $bgxc_decided means turning it back on rolls a fresh set.
+-->
+:: bgxc clear all
+{
+    (if:(datatype:$npcs) is datamap)[
+        (for: each _bgxc_gid, ...$bgxc_decided)[
+            (if:(datanames:$npcs) contains _bgxc_gid)[
+                (set:_bgxc_girl to $npcs's _bgxc_gid)
+                (if:(datatype:_bgxc_girl) is datamap)[
+                    (if:(datanames:_bgxc_girl) contains "traits")[
+                        (if:(datatype:_bgxc_girl's "traits") is array)[
+                            (set:$npcs's _bgxc_gid's "traits" to _bgxc_girl's "traits" - (a:"xchange"))
+                        ]
+                    ]
+                ]
+            ]
+        ]
+    ]
+    (set:$bgxc_decided to (a:))
+}
+
+
+<!-- Whichever way `bgxc ensure` was reached, a girl who has just been flagged needs a pill before
+     anything asks her about it. `bgxc pill ensure` is idempotent and skips anyone still in date. -->
+:: bgxc ensure with pills
+{
+    (display:"bgxc ensure")
+    (display:"bgxc pill ensure")
+}
+
+
+<!--
+Strip the `xchange` flag from every girl, everywhere. NEW GAME ONLY.
+
+`bgxc revoke everything` hands back the pill traits, but the flag itself is one level up and survives
+independently — and a mod-added girl is not rebuilt on a New Game, so she walks into the new
+character still flagged. `bgxc ensure` only ever ADDS, so re-deciding her cannot take it away: she
+would keep the previous character's answer no matter what the new roll said.
+
+The blunt sweep across all of `$npcs` is correct here and nowhere else. At this moment no legitimate
+`xchange` can exist — base rebuilds its own girls, and every mod girl's flag was written by this mod
+for the character being left behind. `bgxc clear all` is the wrong tool because it only walks
+`$bgxc_decided`, which misses a girl flagged in a session whose decided list was already cleared.
+-->
+:: bgxc unflag everything
+{
+    (if:(datatype:$npcs) is datamap)[
+        (for: each _bgxc_ug, ...(datanames:$npcs))[
+            (set:_bgxc_ugirl to $npcs's _bgxc_ug)
+            (if:(datatype:_bgxc_ugirl) is datamap)[
+                (if:(datanames:_bgxc_ugirl) contains "traits")[
+                    (if:(datatype:_bgxc_ugirl's "traits") is array)[
+                        (if:_bgxc_ugirl's "traits" contains "xchange")[
+                            (set:$npcs's _bgxc_ug's "traits" to it - (a:"xchange"))
+                        ]
+                    ]
+                ]
+            ]
+        ]
+    ]
+}
+
+
+<!-- Net 1 and 2: a new character, and the saved-game migration pass. -->
+:: bgxc ensure on init [initialize init_new]
+(display:"bgxc ensure with pills")
+
+
+<!-- Net 3: every time a bar girl is loaded for a chat. Catches saves that auto-resumed past
+     init_new, mod girls whose mod was installed after the save, and a setting the player has
+     just changed. -->
+:: bgxc ensure on bar load [bar_girl_load]
+(display:"bgxc ensure with pills")
+
+
+<!-- Net 4: once a day, so a girl reachable outside the bar chat is covered too. -->
+:: bgxc ensure daily [daily]
+(display:"bgxc ensure with pills")
+
+
+<!--
+Relationship nudges for the two things she can do to you. Both are called from the greeting on the
+first bar visit after the event, and both clear their marker so the line fires once.
+-->
+:: bgxc she spiked you
+{
+    (set:$gain_friendship to (twist:0,1))
+    (set:$gain_dom to 1)
+    (set:$gain_respect to -1)
+    (display:"change relationship")
+    (npc_remove:"events","bgxc pill spike")
+    (npc_add_unique:"events","bgxc spike acknowledged")
+    (display:"save npc")
+}
+
+
+:: bgxc she gifted you
+{
+    (set:$gain_friendship to 1)
+    (set:$gain_respect to 1)
+    (set:$gain_attraction to (twist:0,1))
+    (display:"change relationship")
+    (npc_remove:"events","bgxc pill gift")
+    (npc_add_unique:"events","bgxc gift acknowledged")
+    (display:"save npc")
+}
+
+
+<!--
+A NEW GAME MUST MEAN NEW GIRLS.
+
+Base's "clear variables" only clears base variables, and it also runs nightly and on save-load, so it
+can never be a mod's reset hook. Every one of this mod's registries is deliberately guarded so that
+loading a save never wipes it. The gap is the same one X-Fans documented: load a save, go back to the
+title, start a New Game in the same session, and all of it survives into day 1.
+
+Measured before this passage existed: a brand new character inherited 21 decided girls, 9 pill
+records, and the achievement bookkeeping. It is worse here than it is for a self-contained mod,
+because `$npcs` IS rebuilt on New Game with freshly rolled traits — so a girl who was flagged in the
+previous run may not even be on the pill in this one, while `$bgxc_decided` still says she has been
+decided and `$bgxc_pills` still holds a pill for her, with a granted-trait ledger pointing at the
+old records.
+
+This passage runs exactly once per New Game click from the title, covers both the creator and the
+surprise-start routes, and never fires on load or nightly. Clearing here lets the guarded init
+rebuild everything against the new character's girls.
+
+$bgxc_frequency is deliberately KEPT: it is the player's setting, not the character's state, and it
+is restored from localStorage anyway.
+
+> The revoke has to happen BEFORE the clear, and this is not theoretical. Base rebuilds its own four
+> girls on a New Game, but a **mod-added** girl is registered from her own guarded
+> `[initialize init_new]` and is therefore NOT rebuilt if she is already in `$npcs` — her record, and
+> anything written onto it, survives into the new character. Dropping `$bgxc_pills` on its own would
+> strand every `bimbo` and `pill sabotaged` this mod had granted her, permanently, with no ledger
+> left to take them back. Caught by an orphan sweep after a real New Game: two mod girls were still
+> carrying `pill sabotaged` with no record to explain it. This passage runs before the new
+> character's init, so `$npcs` still holds exactly the records that will survive.
+-->
+:: start new game from title [around]
+{
+    (display:"bgxc revoke everything")
+    (display:"bgxc unflag everything")
+    (set:$bgxc_decided to (a:))
+    (set:$bgxc_pills to (dm:))
+    (set:$bgxc_owed to (a:))
+    (set:$bgxc_spiked_by to (a:))
+    (set:$bgxc_around to 0)
+    (set:$bgxc_club_around to 0)
+    (set:$bgxc_spiking to false)
+    (set:$bgxc_bred_keeping to false)
+}(display:_around)
+
+
+<!--
+Hand back every trait this mod is holding, across every girl it has a record for. Used by the New
+Game reset; safe to call at any time, because it only ever removes what the ledger claims.
+
+Note this deals with the *pill* traits only. The `xchange` flag is a separate concern with a separate
+sweep below, because the two have different safety rules: pill traits are revoked from the ledger, and
+`xchange` has no ledger because this mod is the only thing that ever writes it.
+-->
+:: bgxc revoke everything
+{
+    (if:(datatype:$bgxc_pills) is datamap)[
+        (if:(datatype:$npcs) is datamap)[
+            (for: each _bgxc_pg, ...(datanames:$bgxc_pills))[
+                (display:"bgxc pill revoke")
+            ]
+        ]
+    ]
+}

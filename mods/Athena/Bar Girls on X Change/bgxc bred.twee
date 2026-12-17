@@ -1,0 +1,194 @@
+<!--
+Bar Girls on X Change - when a Breeder girl actually gets pregnant
+
+`pill sabotaged` is what makes a Breeder girl fertile, and it works: base's `npc pregnancy inseminate
+logic` rolls on her, base's memory system rings you two to four weeks later, and base's phone call
+runs. The problem is that every line of that call assumes she did not want it. "Remember when you
+came inside me even though I said not to?" is the opening of nine of its ten variants, and the pay
+reaction is "this wasn't ideal and it's not how I saw myself becoming a mother". For a woman who
+paid five hundred dollars for the pill and spent the night begging for exactly this, that is the
+one thing she would never say.
+
+Reported by a player, and they were right.
+
+Three seams, all [around], nothing overwritten:
+
+    npc pregnancy inseminate logic        stamp `bgxc bred` on her the moment it happens, and give
+                                          a Breeder the fertility the pill promises
+    npc pregnancy phone call initial text her call, in her voice
+    npc pregnancy phone call result       her reaction to whether you step up
+
+The stamp has to be written AT CONCEPTION. Her pill lapses in four to seven days and the call comes
+in fourteen to twenty-eight, so by the time she rings, $bgxc_pills no longer knows she was ever on
+a Breeder. Her events array does.
+
+She is NOT forced to keep it. Base rolls one in four for the birth path against the LifeBubble, and
+that roll is left alone on purpose: a woman who bought the pill for the week and is practical about
+the rest of her life is a real character, and a better one than a woman the mod decides for. The
+text branches on which way base sent her instead.
+-->
+
+
+<!-- ============================ conception ============================ -->
+
+<!--
+Reads nothing new. `_around` is base's roll, and it is guarded on her not already being pregnant,
+so displaying it more than once is safe: it simply rolls again.
+
+THAT is the fertility boost. The Breeder description says "greatly increases fertility", and
+switching `pill sabotaged` on only gave her base's ordinary six to ten percent. A Breeder now gets
+three independent rolls instead of one, which is roughly triple, and it scales with base's own
+balls-size formula because base's own code is doing the rolling. Nothing about conception is
+duplicated here, so if base changes how a pregnancy is recorded, this keeps working. #balance
+-->
+:: npc pregnancy inseminate logic [around]
+{
+(display:"bgxc pill of")
+(set:_bgxc_preg_before to false)
+(if:(npc:"traits") contains "pregnant")[(set:_bgxc_preg_before to true)]
+(display:_around)
+(if:_bgxc_pill is "Breeder")[
+    (unless:(npc:"traits") contains "pregnant")[(display:_around)]
+    (unless:(npc:"traits") contains "pregnant")[(display:_around)]
+    (if:(npc:"traits") contains "pregnant")[
+        (unless:_bgxc_preg_before)[
+            (unless:(npc:"events") contains "bgxc bred")[(npc_append:"events","bgxc bred")]
+        ]
+    ]
+]
+}
+
+
+<!-- ============================ the call ============================ -->
+
+<!--
+`_end_type` is set by the screen that displays this ("birth" or "early") and, because a displayed
+passage shares its caller's temps, it is readable here. $price is base's, already discounted for a
+rich girl, and the city bill is twice it exactly as base prints.
+
+Everyone who is not bred hands straight back to base.
+-->
+:: npc pregnancy phone call initial text [around]
+{
+(set:_bgxc_bred to false)
+(if:(npc:"events") contains "bgxc bred")[(set:_bgxc_bred to true)]
+(set:_bgxc_keeping to false)
+(if:_end_type is "birth")[(set:_bgxc_keeping to true)]
+<!-- Stashed for the result screen, which is a separate (cs:) and cannot see _end_type. $memory
+     is no help there either: at that point it is still the PRE-call memory, and base's new one
+     carrying "birth" has been written to the list, not loaded. -->
+(set:$bgxc_bred_keeping to _bgxc_keeping)
+<!-- Computed once and concatenated in, rather than written inside the (twirl:) strings, so it
+     does not matter whether a macro inside a twirled string is evaluated or printed literally. -->
+(set:_bgxc_bill to (currency:$price*2))
+}(unless:_bgxc_bred)[(display:_around)](if:_bgxc_bred)[(if:_bgxc_keeping)[(twirl:
+"\"So the doctor rang,\" she says, and you can hear that she is smiling. \"Do you want to guess, or shall I just say it? Pregnant. Yours, they checked. And before you ask, yes, I am keeping it. That was rather the point of the five hundred dollars.\"
+
+\"I...\"
+
+\"You do not have to say anything clever. You did exactly what I asked you to, and it worked, and I am thrilled. I want that on the record before we talk about the boring part.\"
+
+\"The boring part?\"
+
+\"The city makes you pay half regardless of how it happened. It is " + _bgxc_bill + " all in, and your half is the half. Honestly I would have let you off. But I rather like the idea of you having a stake in this.\"",
+"\"Hi. It is me. Sit down if you are standing.\" A pause, and then a laugh she does not try to hide. \"It took. I am pregnant, it is yours, the doctor did the test twice because I asked her to. And I am having it.\"
+
+\"Are you... is this good?\"
+
+\"I bought a Breeder and asked you to finish inside me, repeatedly, in words. What did you think I was hoping for?\"
+
+\"Fair.\"
+
+\"The city has a rule about the father chipping in. " + _bgxc_bill + ", split down the middle. I am telling you because I have to. I am asking you because I would like you to want to.\"",
+"\"Guess who is knocked up,\" she says, cheerfully, instead of hello. \"No, guess. Fine, it is me. It is yours. I am keeping it and I have already told my mother, so there is no version of this conversation where you talk me out of it.\"
+
+\"I was not going to.\"
+
+\"Good boy. Now, the tedious bit: Summer City says you owe half of " + _bgxc_bill + ". I would not normally ask a man for money after he did precisely what he was told, but rules are rules, and I want you in this.\""
+)](unless:_bgxc_keeping)[(twirl:
+"\"So it worked,\" she says, and she sounds pleased with herself rather than with you. \"Pregnant. Yours, before you wonder. And no, I am not keeping it, do not do the face. The pill was for the week. It was a very good week.\"
+
+\"Right.\"
+
+\"The LifeBubble people are lovely and I have an appointment. The city still makes you pay half, " + _bgxc_bill + " all in, because the city does not care what anybody intended. Consider it the price of the week.\"",
+"\"Hello, father,\" she says, and laughs at her own joke. \"Relax. The doctor says pregnant, the doctor says yours, and I say LifeBubble. I got what I wanted out of the Breeder and it was not a nursery.\"
+
+\"Okay. Okay, that is... okay.\"
+
+\"It is more than okay. Now, the bit neither of us enjoys: the city bill is " + _bgxc_bill + " and you owe half. I did ask you to do this, so I am not going to pretend it is all on you. But the law is the law.\"",
+"\"Good news and paperwork,\" she says. \"The good news is that the pill did exactly what it says on the box and I have never felt more like a woman in my life. The paperwork is that I am not keeping it, I have a LifeBubble appointment, and the city wants you for half of " + _bgxc_bill + ".\"
+
+\"You are not keeping it?\"
+
+\"I wanted to be bred. I did not want to be a mother. Those are different things and I know the difference. Are you helping with the bill or not?\""
+)]]
+
+
+<!-- ============================ her reaction ============================ -->
+
+<!--
+A clone of base's result screen, same shape and same exit, with her own words and her own numbers.
+Base's screen is (screen:"npc screen update location",[pic, relationship change, text, Next]).
+
+Paying is warmer than base and refusing is less catastrophic than base's -30/-30, because she chose
+this and knows it. It still costs: she asked you for one thing and you gave it to her, and walking
+away from the part with paperwork is exactly the man she hoped you were not. #balance
+-->
+:: npc pregnancy phone call result [around]
+{
+(set:_bgxc_bred to false)
+(if:(npc:"events") contains "bgxc bred")[(set:_bgxc_bred to true)]
+(set:_bgxc_keeping to false)
+(if:$bgxc_bred_keeping is true)[(set:_bgxc_keeping to true)]
+}(unless:_bgxc_bred)[(display:_around)](if:_bgxc_bred)[(screen:"npc screen update location",[(pic:$npc_pregnancy_img, "left"){
+(if:$choice is "Don't pay.")[
+    (set:$gain_attraction to -8, $gain_friendship to -15, $gain_respect to -20)
+](else:)[
+    (pay_money:$preg_cost_share)
+    (set:$gain_attraction to 4, $gain_friendship to 5, $gain_respect to 6)
+]
+(display:"change relationship")
+}(if:$choice is "Don't pay.")[(twirl:
+"\"No?\" A long pause. \"I asked you for one thing. Out loud, more than once, and you gave it to me, and I thanked you for it. And now there is a form with your name on it and you have gone quiet.\"
+
+\"It is not that I...\"
+
+\"It is exactly that. Do not worry, I will manage. I always was going to manage. I just thought you were the other kind.\"
+
+She hangs up, and she does not slam it.",
+"\"Right,\" she says, very evenly. \"Then I have learned something about you, and it only cost me a phone call.\"
+
+\"Look...\"
+
+\"No, it is fine. Really. The pill was mine, the choice was mine, the week was wonderful. The bill is also apparently mine. I will not be calling again.\"
+
+The line goes dead."
+)](else:)[(if:_bgxc_keeping)[(twirl:
+"\"Oh, good,\" she says, and there is real warmth in it. \"I hoped you would. Not for the money, honestly, I would have found the money. For the being in it.\"
+
+\"I am in it.\"
+
+\"Then come and see me. Not tonight. Soon. I want you to watch this happen.\"
+
+You talk for a long time, and when she hangs up she is laughing.",
+"\"Knew it,\" she says. \"Knew I picked right. Thank you. That is the last time I say thank you about this, by the way, from here on it is your privilege.\"
+
+\"Understood.\"
+
+\"Good boy. I will send you the scan.\"
+
+You end the call on the best terms you have ever been on with anyone."
+)](unless:_bgxc_keeping)[(twirl:
+"\"Thank you,\" she says, brisk and fond. \"That was easier than I expected, and I expected it to be easy. You are a decent man and a very good week.\"
+
+\"Any time.\"
+
+\"Careful,\" she laughs. \"I might take you up on that.\"
+
+You chat for a few more minutes and end the call on a friendly note.",
+"\"There. Done. Painless.\" She sounds relieved and not at all sorry. \"I would do the whole thing again, for the record. Not the pregnancy. The rest.\"
+
+\"Noted.\"
+
+\"Noted,\" she repeats, amused, and lets you go."
+)]]($centered:[(link:"Next.")[(display:"events")]])])]

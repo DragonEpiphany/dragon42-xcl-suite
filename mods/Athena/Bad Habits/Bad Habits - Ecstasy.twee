@@ -1,0 +1,621 @@
+<!--
+  ═══════════════════════════════════ ECSTASY ═══════════════════════════════════
+
+  The fourth drug, and deliberately the least like the other three.
+
+  Cigarettes and cocaine are about DEPENDENCY: a habit that takes money whether or not you
+  score. Mushrooms are about a slow arc you cannot steer once it starts. Ecstasy is neither.
+  It is not physically addictive, so there is no craving and no withdrawal here on purpose.
+  What it has instead is TOLERANCE and a COMEDOWN: take it often and it stops working, and
+  every roll is paid for over the following two days.
+
+  That is the honest model and it is also the more interesting one. The cost is not "you
+  need it now", it is "you spent Wednesday and Thursday to have Tuesday night".
+
+  Sold by Cash at the club. His buy option is gated on $ecstasy existing rather than on a
+  setting, so it has been dark since he shipped and lights up on its own the moment this
+  file loads.
+
+  Three systems get touched, each through the least invasive hook available:
+    * reluctance   suppressed by a tracked DELTA, never an absolute write
+    * arousal      granted per time block while rolling
+    * relationship gains multiplied by an [around] on "change relationship"
+-->
+
+:: bad habits ecstasy init [initialize init_new]
+{
+    (display:"bad habits ecstasy state init")
+}
+
+:: bad habits ecstasy state init
+{
+    <!--
+      Idempotent, and called from every entry point rather than only from [initialize].
+      [init_new] is NOT fired on an auto-resume, so a page refresh on a save made before
+      this file existed would otherwise leave every key below missing while the old keys
+      looked fine. That asymmetry is the fingerprint of the bug and this is the fix.
+    -->
+    <!--
+      EXTENSION API (1.1.0): $ecstasy is an open registry. Other mods add pills with an
+      idempotent (unless:(datanames:$ecstasy) contains "<id>") ensure from their own choke
+      point. Record shape (all reads are safeget-guarded downstream):
+        id (= key), name, singular, img, strength 1-3, price, pills,
+        blurb   - one dealer line spoken at the buy screen,
+        warn    - "true" to get the dealer's leave-it-alone warning,
+        desc    - optional tooltip line (overrides the generic strength text),
+        seller  - dealer id this is sold by (default "cash").
+      The (if:$ecstasy is 0) guard only fires on unset saves, so registered records
+      survive it; the field backfill below migrates saves from before these fields.
+    -->
+    (if:$ecstasy is 0)[
+        (set:$ecstasy to (dm:
+            "dolphins", (dm:
+                "id","dolphins",
+                "name","Blue Dolphins",
+                "singular","Dolphin",
+                "img","ui/items/ecstasy/dolphins.png",
+                "strength",1,
+                "price",25,
+                "pills",0,
+                "blurb","Dolphins are the gentle ones.",
+                "warn","false",
+                "seller","cash"),
+            "supermans", (dm:
+                "id","supermans",
+                "name","Pink Supermans",
+                "singular","Superman",
+                "img","ui/items/ecstasy/supermans.png",
+                "strength",2,
+                "price",45,
+                "pills",0,
+                "blurb","Supermans are the standard.",
+                "warn","false",
+                "seller","cash"),
+            "teslas", (dm:
+                "id","teslas",
+                "name","Teslas",
+                "singular","Tesla",
+                "img","ui/items/ecstasy/teslas.png",
+                "strength",3,
+                "price",80,
+                "pills",0,
+                "blurb","",
+                "warn","true",
+                "seller","cash")
+        ))
+    ]
+    (if:$ecstasy is a datamap)[
+        <!-- Backfill the 1.1.0 fields onto base records in pre-1.1.0 saves. -->
+        (if:(datanames:$ecstasy) contains "dolphins")[
+            (unless:(datanames:$ecstasy's "dolphins") contains "singular")[
+                (set:$ecstasy's "dolphins" to it + (dm:"singular","Dolphin","blurb","Dolphins are the gentle ones.","warn","false","seller","cash"))
+                (if:(datanames:$ecstasy) contains "supermans")[
+                    (set:$ecstasy's "supermans" to it + (dm:"singular","Superman","blurb","Supermans are the standard.","warn","false","seller","cash"))
+                ]
+                (if:(datanames:$ecstasy) contains "teslas")[
+                    (set:$ecstasy's "teslas" to it + (dm:"singular","Tesla","blurb","","warn","true","seller","cash"))
+                ]
+            ]
+        ]
+    ]
+    (unless:$character contains "ecstasy status")[(set:$character's "ecstasy status" to 0)]
+    (unless:$character contains "ecstasy taken")[(set:$character's "ecstasy taken" to 0)]
+    (unless:$stats contains "pills dropped")[(set:$stats to it + (dm:"pills dropped",0))]
+    (if:$ecstasy_comedown is 0)[(set:$ecstasy_comedown to 0)]
+    (if:$ecstasy_reluctance_applied is 0)[(set:$ecstasy_reluctance_applied to 0)]
+    (if:$ecstasy_last_day is 0)[(set:$ecstasy_last_day to -99)]
+
+    <!--
+      Portraits shipped with the mechanic; scene art has not. Split for the same reason the
+      cocaine switches are split: flipping them together would 404 the scenes.
+    -->
+    (set:$bh_ecstasy_portraits to "true")
+    (set:$bh_ecstasy_art to "true")
+    (set:$bh_ecstasy_icons to "true")
+}
+
+:: character ecstasy picture check
+{
+    <!--
+      Which PCs have wired art, same contract as the coke and shroom checks: resolve the id
+      or leave it 0. An uncovered PC keeps their own portrait rather than wearing a
+      stranger's face, so there are deliberately no generics. The consuming branch lives in
+      the single "get portrait [around]" in the marijuana file, because that wrapper does not
+      call _around on an override and a second wrapper on the same passage would never run.
+      Add an id here when its art lands.
+    -->
+    (set:$character_ecstasy_portrait to 0)
+    (set:_bhe_pool to (a:"alina","cassidy","ella","jade","jia","lana","liya","mia","rae","scarlit"))
+    (if:_bhe_pool contains (safeget:$character,"id","string",""))[
+        (set:$character_ecstasy_portrait to $character's "id")
+    ]
+}
+
+:: bad habits ecstasy total
+{
+    (display:"bad habits ecstasy state init")
+    (set:_bhe_total to 0)
+    (for: each _bhe_g, ...(datanames:$ecstasy))[
+        (set:_bhe_total to it + (safeget:$ecstasy's _bhe_g,"pills","num",0))
+    ]
+}
+
+<!-- ─────────────────────────────── BUYING ─────────────────────────────── -->
+
+:: buy ecstasy
+{
+    (display:"bad habits dealer chat passage")
+    (display:"bad habits ecstasy state init")
+    [[(pic:"npc/guys/" + (text:"id" of $npc) + "/bar_normal.jpg")]<center_picture|
+    "(twirl:"Pills I've got plenty of.","Pills, yeah. Always.","That I can do.")" (print:$npc's "name") says. "(twirl:"Everyone in here's on something. Might as well be mine.","Half this room bought from me tonight.","You'll be in good company.")"
+    (nl:2)
+    <!--
+      Built from the registry so registered pills introduce themselves. blurb lines run
+      together as his patter; each warn pill gets its own tap-and-warning sentence.
+    -->
+    (set:_bhe_dealer to (safeget:$npc,"id","string","cash"))
+    (set:_bhe_patter to "")(set:_bhe_warns to "")
+    (for: each _bhe_g, ...(datanames:$ecstasy))[
+        (set:_bhe_rec to $ecstasy's _bhe_g)
+        (if:(safeget:_bhe_rec,"seller","string","cash") is _bhe_dealer)[
+            (set:_bhe_b to (safeget:_bhe_rec,"blurb","string",""))
+            (unless:_bhe_b is "")[
+                (if:_bhe_patter is "")[(set:_bhe_patter to _bhe_b)](else:)[(set:_bhe_patter to it + " " + _bhe_b)]
+            ]
+            (if:(safeget:_bhe_rec,"warn","string","false") is "true")[
+                (set:_bhe_w to "And leave the " + (safeget:_bhe_rec,"name","string","those") + " alone unless you know what you're doing.")
+                (if:_bhe_warns is "")[(set:_bhe_warns to _bhe_w)](else:)[(set:_bhe_warns to it + " " + _bhe_w)]
+            ]
+        ]
+    ]
+    He sets the pills out on the table, one of each.(if:_bhe_patter is not "")[ "(print:_bhe_patter)"](if:_bhe_warns is not "")[ He taps the strong ones. "(print:_bhe_warns)"]
+    (nl:2)
+    <div class='options'>[]<ecstasy_options|(display:"purchase ecstasy")</div>]<text|
+}
+
+:: purchase ecstasy
+{
+    (display:"bad habits ecstasy state init")
+    <!-- Price line and the list itself are seller-filtered registry loops. -->
+    (set:_bhe_dealer to (safeget:$npc,"id","string","cash"))
+    (set:_bhe_prices to "")
+    (for: each _bhe_g, ...(datanames:$ecstasy))[
+        (set:_bhe_rec to $ecstasy's _bhe_g)
+        (if:(safeget:_bhe_rec,"seller","string","cash") is _bhe_dealer)[
+            (set:_bhe_line to "$" + (text:(safeget:_bhe_rec,"price","num",0)) + " a " + (safeget:_bhe_rec,"singular","string",(safeget:_bhe_rec,"name","string","pill")))
+            (if:_bhe_prices is "")[(set:_bhe_prices to _bhe_line)](else:)[(set:_bhe_prices to it + ", " + _bhe_line)]
+        ]
+    ]
+    (replace:?ecstasy_options)[<mark>(print:_bhe_prices). Sold by the pill.[]<ecstasy_options_display|</mark>(nl:1)
+    (for: each _bhe_g, ...(datanames:$ecstasy))[
+        (set:_bhe_rec to $ecstasy's _bhe_g)
+        <!-- No (continue:) in this engine: the seller filter wraps the whole body. -->
+        (if:(safeget:_bhe_rec,"seller","string","cash") is _bhe_dealer)[
+        (set:_bhe_price to (safeget:_bhe_rec,"price","num",0))
+        (set:_bhe_name to (safeget:_bhe_rec,"name","string","?"))
+        (if:(money:) >= _bhe_price)[
+            ($show_tooltip:[{
+                (link-repeat:(uppercase:_bhe_name))[{
+                    (set:$ecstasy_select to _bhe_g)
+                    (display:"purchase ecstasy process")
+                }]
+            }],[(display:"ecstasy info")])
+        ](else:)[
+            <!--
+              Same broke gate as the wraps. Reaching for a pill she cannot afford is what
+              opens Cash's offer, and $bh_cash_debt becomes exactly that pill's price.
+            -->
+            (set:_bhk_offer to false)
+            (if:(safeget:$npc,"id","string","") is "cash")[
+                (unless:$bh_cash is "Club Dealer: Disabled")[(set:_bhk_offer to true)]
+            ]
+            (if:_bhk_offer)[
+                (link-repeat:(uppercase:_bhe_name) + " (can't afford)")[
+                    (set:$bh_cash_debt to _bhe_price)
+                    (set:$bh_cash_want to _bhe_g)
+                    (set:$bh_cash_want_name to _bhe_name)
+                    (set:$bh_cash_want_kind to "ecstasy")
+                    (set:$next to "cash offer")
+                    (display:"change screen")
+                ](nl:1)
+            ](else:)[
+                <mark>(print:_bhe_name): can't afford it.</mark>(nl:1)
+            ]
+        ]
+        ]
+    ]
+    (link:"Back")[(set:$next to $bh_dealer_chat)(display:"change screen")]]
+}
+
+:: ecstasy info
+{
+    <!-- Tooltip body. _bhe_rec comes from the caller's loop; a displayed passage shares its temps. -->
+    <div class='options'>
+        (set:_bhe_img to (safeget:_bhe_rec,"img","string",""))
+        (if:$bh_ecstasy_icons is "true" and _bhe_img is not "")[(pic:_bhe_img,(dm:"class","noborder","width","128px","aspect-ratio","1/1"))(nl:1)]
+        <span class='shadow'>(css:"font-size:1.2em")[(print:(safeget:_bhe_rec,"name","string","?"))]
+        (nl:1)
+        <!-- Registered pills may carry their own "desc"; the strength text is the fallback. -->
+        (set:_bhe_desc to (safeget:_bhe_rec,"desc","string",""))
+        (if:_bhe_desc is not "")[(print:_bhe_desc)]
+        (else:)[
+            (set:_bhe_s to (safeget:_bhe_rec,"strength","num",1))
+            (if:_bhe_s is 1)[Weak, and honest about it. A gentle lift and not much of a hangover.]
+            (if:_bhe_s is 2)[The standard. Comes up in an hour and takes two days back off you.]
+            (if:_bhe_s is 3)[Far too strong for what you paid. Everything is louder, and so is Thursday.]
+        ]
+        (nl:1)
+        (print:(safeget:_bhe_rec,"pills","num",0)) left.
+    </div>
+}
+
+:: purchase ecstasy process
+{
+    (replace:?ecstasy_options)[
+        (set:$se to "kaching")(display:"play sound")
+        <mark>(set:$ecstasy's $ecstasy_select's "pills" to it + 1)(display:"refresh item inventory")Pill pocketed.</mark>(nl:1)
+        (set:$today_events to it + (a:"bought ecstasy"))
+        (set:_bhe_seen to "bh tried " + $ecstasy_select)
+        (unless:$global_events contains _bhe_seen)[(set:$global_events to it + (a:_bhe_seen))]
+        (if:$global_events contains "bh tried dolphins" and $global_events contains "bh tried supermans" and $global_events contains "bh tried teslas")[
+            (unless:$global_events contains "bh all pills")[(set:$global_events to it + (a:"bh all pills"))]
+        ]
+        (link:"Buy more")[(display:"purchase ecstasy")]
+        (link:"Back")[(set:$next to $bh_dealer_chat)(display:"change screen")]
+    ]($pay_money:(safeget:$ecstasy's $ecstasy_select,"price","num",0))
+}
+
+<!-- ─────────────────────────────── USING IT ─────────────────────────────── -->
+
+:: ecstasy inventory
+{
+    (display:"bad habits ecstasy state init")
+    (replace:?item_inventory)[
+        (for: each _bhe_g, ...(datanames:$ecstasy))[
+            (set:_bhe_rec to $ecstasy's _bhe_g)
+            (set:_bhe_n to (safeget:_bhe_rec,"pills","num",0))
+            (if:_bhe_n > 0)[
+                <!-- String label, never (print:) — a command label renders a dead link. -->
+                (set:_bhe_label to (safeget:_bhe_rec,"name","string","?") + " (x" + (text:_bhe_n) + ")")
+                ($show_tooltip:[
+                    (link:_bhe_label)[
+                        (set:$ecstasy_select to _bhe_g)
+                        (display:"location and time and inventory pick ecstasy")
+                    ]
+                ],[(display:"ecstasy info")])
+            ]
+        ]
+    ]
+}
+
+:: add ecstasy to inventory [inventory_items]
+{
+    (display:"bad habits ecstasy total")
+    (if:_bhe_total > 0)[(link:"Pills")[(display:"ecstasy inventory")]]
+}
+
+:: location and time and inventory pick ecstasy
+{
+    (display:"bad habits location refresh")
+    (replace:?right_pre_options)[<mark>You've picked out the (print:(safeget:$ecstasy's $ecstasy_select,"name","string","?")).</mark>(live:2s)[(display:"bad habits location refresh")(stop:)]]
+}
+
+:: ecstasy options
+{
+    [(link:(twirl:"Drop a pill","Take a pill","Neck one","Swallow it"))[
+        (if:$bh_ecstasy is "Ecstasy: Disabled")[
+            (replace:?ecstasy_scene_options)[Not tonight.]
+        ](else:)[
+            <!-- Clears the sticky night return before a location scene (1.1.3). -->
+            (display:"bad habits smoke return target")
+            (set:$next to "drop a pill")
+            (display:"change screen")
+        ]
+    ]]<ecstasy_scene_options|
+}
+
+:: bad habits ecstasy option available
+{
+    <!-- out: _bhe_can. Shared gate for every location contribution. -->
+    (set:_bhe_can to false)
+    (unless:$bh_ecstasy is "Ecstasy: Disabled")[
+        (unless:$ecstasy_select is 0)[
+            (if:(safeget:$ecstasy's $ecstasy_select,"pills","num",0) > 0)[(set:_bhe_can to true)]
+        ]
+    ]
+}
+
+:: bar drop a pill [bar_options]
+{(display:"bad habits ecstasy option available")(if:_bhe_can)[(display:"ecstasy options")]}
+
+:: club drop a pill [club_options]
+{(display:"bad habits ecstasy option available")(if:_bhe_can)[(display:"ecstasy options")]}
+
+:: mall drop a pill [mall_options]
+{(display:"bad habits ecstasy option available")(if:_bhe_can)[(display:"ecstasy options")]}
+
+:: gym drop a pill [gym_options]
+{(display:"bad habits ecstasy option available")(if:_bhe_can)[(display:"ecstasy options")]}
+
+:: beach drop a pill [beach_options]
+{(display:"bad habits ecstasy option available")(if:_bhe_can)[(display:"ecstasy options")]}
+
+:: work drop a pill [work_break_options]
+{(display:"bad habits ecstasy option available")(if:_bhe_can)[(display:"ecstasy options")]}
+
+:: night drop a pill [night_options]
+{(set:$bh_smoke_back to "night screen")(display:"bad habits ecstasy option available")(if:_bhe_can)[(display:"ecstasy options")]}
+
+:: drop a pill
+{
+    (display:"bad habits ecstasy state init")
+    (if:$bh_ecstasy_art is "true")[(pic:"scenes/generic/ecstasy/pill 1.jpg",(dm:"class","greyborder"))]
+
+    (set:$ecstasy's $ecstasy_select's "pills" to it - 1)
+    (set:$stats's "pills dropped" to it + 1)
+    (set:$today_events to it + (a:"dropped a pill"))
+    (display:"refresh item inventory")
+
+    (set:_bhe_s to (safeget:$ecstasy's $ecstasy_select,"strength","num",1))
+    (display:"calculate ecstasy tolerance")
+    (set:$character's "ecstasy taken" to it + (round:_bhe_s * $ecstasy_tolerance_mult))
+
+    You swallow it dry with the last of somebody else's drink.
+    (nl:2)
+    (if:$ecstasy_tolerance_mult < 1)[
+        (unless:$global_events contains "bh ecstasy tolerance")[(set:$global_events to it + (a:"bh ecstasy tolerance"))]
+        You have done this too recently and you know it. Whatever is left of you that responds to this is still worn out from last time.
+        (nl:2)
+    ](else:)[
+        Then nothing, for a long time, which is the part nobody warns you about. Twenty minutes of wondering whether you were sold an aspirin.
+        (nl:2)
+    ]
+    <!-- $day, not $days: $days does not exist (reads 0), which froze the gap at 0 and
+         made every pill count as "too recent" forever. Same defect the shrooms had. -->
+    (set:$ecstasy_last_day to $day)
+    (display:"apply ecstasy effects")
+    (display:"refresh stats")
+    (nl:1)
+    <!--
+      "go for a smoke back", the shared exit every other drug scene uses. The first
+      version's (link:"Wait for it") displayed the location refresh, which re-renders
+      nothing visible from inside a scene screen: the click did nothing. Found in
+      Athena's playtest.
+    -->
+    <div class='options'>(display:"go for a smoke back")</div>
+}
+
+:: calculate ecstasy tolerance
+{
+    <!--
+      Sets $ecstasy_tolerance_mult from days since the last pill. Ecstasy is the one drug
+      here with no addiction arc, so tolerance IS the cost curve: roll two nights running
+      and the second night barely happens. Serotonin does not come back overnight and the
+      mechanic should not pretend otherwise. #balance
+    -->
+    (set:_bhe_gap to $days - $ecstasy_last_day)
+    (set:$ecstasy_tolerance_mult to (cond:
+        _bhe_gap < 2, 0.25,
+        _bhe_gap < 5, 0.5,
+        _bhe_gap < 10, 0.75,
+        1
+    ))
+    <!-- Three tiers, three thresholds, on accumulated strength rather than pill count. -->
+    (set:$character's "ecstasy tolerance" to (a:1,3,5))
+}
+
+:: apply ecstasy effects
+{
+    (set:_bhe_t to (safeget:$character,"ecstasy taken","num",0))
+    (set:_bhe_th to $character's "ecstasy tolerance")
+    (set:_bhe_lvl to 0)
+    (if:_bhe_t >= 1st of _bhe_th)[(set:_bhe_lvl to 1)]
+    (if:_bhe_t >= 2nd of _bhe_th)[(set:_bhe_lvl to 2)]
+    (if:_bhe_t >= 3rd of _bhe_th)[(set:_bhe_lvl to 3)]
+    (set:$character's "ecstasy status" to _bhe_lvl)
+    (display:"ecstasy reluctance apply")
+    (if:_bhe_lvl is 1)[
+        ($show_tooltip:[Coming up. (display:"ecstasy emoji")],[+1 charm, -1 intellect.
+        Your jaw is doing something you did not ask it to, and everyone here seems fine.])
+    ]
+    (if:_bhe_lvl is 2)[
+        ($show_tooltip:[Rolling. (display:"ecstasy emoji")(display:"ecstasy emoji")],[+2 charm, -2 intellect.
+        Reluctance heavily suppressed. Arousal climbs on its own. People like you twice as fast.])
+    ]
+    (if:_bhe_lvl is 3)[
+        ($show_tooltip:[Peaking. (display:"ecstasy emoji")(display:"ecstasy emoji")(display:"ecstasy emoji")],[+3 charm, -3 intellect.
+        Reluctance almost gone. You would agree to most things and mean it at the time.])
+    ]
+}
+
+:: ecstasy buffs [check_buffs]
+{
+    (if:(checkdm:$character,"ecstasy status","is",1))[
+        ($buff: "charm", +1, "+1 from coming up.")
+        ($buff: "intellect", -1, "-1 from coming up.")
+    ](else-if:(checkdm:$character,"ecstasy status","is",2))[
+        ($buff: "charm", +2, "+2 from rolling.")
+        ($buff: "intellect", -2, "-2 from rolling.")
+    ](else-if:(checkdm:$character,"ecstasy status","is",3))[
+        ($buff: "charm", +3, "+3 from peaking.")
+        ($buff: "intellect", -3, "-3 from peaking.")
+    ]
+    <!-- The comedown is the price, and it is a real one: two full days of it. -->
+    (if:$ecstasy_comedown > 0)[
+        ($buff: "charm", -2, "-2 from the comedown.")
+        ($buff: "intellect", -1, "-1 from the comedown.")
+    ]
+}
+
+:: ecstasy status [mod_status]
+{
+    (if:(checkdm:$character,"ecstasy status",">",0))[
+        (print:" ")
+        (set:_bhe_lvl to (safeget:$character,"ecstasy status","num",0))
+        (if:_bhe_lvl is 1)[($show_tooltip:[(display:"ecstasy emoji")],[Coming up. +1 charm, -1 intellect.])]
+        (if:_bhe_lvl is 2)[($show_tooltip:[(display:"ecstasy emoji")(display:"ecstasy emoji")],[Rolling. +2 charm, -2 intellect. Reluctance suppressed, arousal climbing, relationships gaining twice as fast.])]
+        (if:_bhe_lvl is 3)[($show_tooltip:[(display:"ecstasy emoji")(display:"ecstasy emoji")(display:"ecstasy emoji")],[Peaking. +3 charm, -3 intellect. Reluctance almost gone.])]
+    ](else-if:$ecstasy_comedown > 0)[
+        (print:" ")
+        ($show_tooltip:[🪫],[Comedown, (print:$ecstasy_comedown) (if:$ecstasy_comedown is 1)[day](else:)[days] left. -2 charm, -1 intellect.])
+    ]
+}
+
+:: ecstasy emoji
+{
+    (if:$bh_ecstasy_icons is "true")[<img src="img/ui/stats/128Ecstasy.png" style="width:1.3em; height:1.3em;">](else:)[💗]
+}
+
+<!-- ─────────────────────────────── THE THREE SYSTEMS ─────────────────────────────── -->
+
+:: ecstasy reluctance apply
+{
+    <!--
+      RELUCTANCE SUPPRESSION, AS A TRACKED DELTA. Never an absolute write.
+
+      $character's "reluctance" has other owners: base lowers it through "lower reluctance",
+      the bimbo path pins it to 3, and scenes adjust it. Stashing the old value and restoring
+      it wholesale would silently undo anything that happened during the high, which can be
+      hours of play. Recording only what THIS drug subtracted, and giving back exactly that,
+      composes with every other writer.
+    -->
+    (set:_bhe_lvl to (safeget:$character,"ecstasy status","num",0))
+    (set:_bhe_want to (cond:_bhe_lvl is 1, 2, _bhe_lvl is 2, 4, _bhe_lvl is 3, 6, 0))
+    (set:_bhe_cur to (safeget:$character,"reluctance","num",0))
+    <!-- Never push below zero, and never take more than is there. -->
+    (set:_bhe_want to (min:_bhe_want,_bhe_cur + $ecstasy_reluctance_applied))
+    (set:_bhe_delta to _bhe_want - $ecstasy_reluctance_applied)
+    (if:_bhe_delta is not 0)[
+        (set:$character's "reluctance" to (max:0,_bhe_cur - _bhe_delta))
+        (set:$ecstasy_reluctance_applied to _bhe_want)
+    ]
+}
+
+:: ecstasy reluctance release
+{
+    <!-- Give back exactly what was taken, and only that. -->
+    (if:$ecstasy_reluctance_applied > 0)[
+        (set:$character's "reluctance" to (safeget:$character,"reluctance","num",0) + $ecstasy_reluctance_applied)
+        (set:$character's "typical reluctance" to $character's "reluctance")
+        (set:$ecstasy_reluctance_applied to 0)
+    ]
+}
+
+:: change relationship [around]
+{
+    <!--
+      RELATIONSHIP BOOST. Multiplies the gains BEFORE the base body runs, so base's own
+      min/max clamping still applies to the boosted number and nothing can overshoot a cap.
+      Wrapping rather than reimplementing is what keeps this correct when base changes the
+      clamp rules.
+
+      Rolling only. Coming up does not get it: the point of tier 2 is that it is where the
+      drug starts doing something to other people as well as to you.
+    -->
+    <!--
+      Tier 1 boosts too (x1.5), because one Dolphin IS tier 1 and a first pill that did
+      nothing social read as broken in the playtest. Rolling proper doubles. #balance
+    -->
+    (if:(checkdm:$character,"ecstasy status",">=",2))[
+        (if:$gain_friendship > 0)[(set:$gain_friendship to (round:$gain_friendship * 2))]
+        (if:$gain_attraction > 0)[(set:$gain_attraction to (round:$gain_attraction * 2))]
+    ](else-if:(checkdm:$character,"ecstasy status","is",1))[
+        (if:$gain_friendship > 0)[(set:$gain_friendship to (round:$gain_friendship * 1.5))]
+        (if:$gain_attraction > 0)[(set:$gain_attraction to (round:$gain_attraction * 1.5))]
+    ]
+    (display:_around)
+}
+
+:: ecstasy decay [advance_time_post]
+{
+    <!--
+      SLOW decay: one tier a block against cocaine's two. A roll is supposed to own your
+      evening, and a drug you have to re-dose every block would just be cocaine with a
+      different emoji. Arousal accrues per block while it lasts. #balance
+    -->
+    (if:(checkdm:$character,"ecstasy status",">",0))[
+        (set:_bhe_lvl to (safeget:$character,"ecstasy status","num",0))
+        ($gain_arousal:_bhe_lvl)
+        (set:$character's "ecstasy taken" to (max:0,$character's "ecstasy taken" - 1))
+        (display:"apply ecstasy effects")
+        (if:(checkdm:$character,"ecstasy status","is",0))[
+            (display:"ecstasy reluctance release")
+            (set:$ecstasy_comedown to 2)
+            (display:"ecstasy come down")
+        ]
+    ]
+}
+
+:: ecstasy come down
+{
+    ($notification_still:"It's leaving you. The next two days are going to be flat.")
+    (display:"ecstasy comedown mood")
+    (display:"refresh stats")
+}
+
+:: ecstasy comedown mood
+{
+    <!--
+      $mood is a DATAMAP with buff keys, set through $new_mood + (display:"new mood"),
+      never written directly. The first version did (set:$mood to "drained") with a bare
+      string, and base's (check_charm_buffs:) calls $mood.get(...), so every stat tooltip
+      in the game threw "s.get is not a function" from the moment the comedown started.
+      Found live in the in-engine test.
+
+      The stat buffs here are ZERO on purpose: the comedown's -2 charm / -1 intellect
+      lives in "ecstasy buffs [check_buffs]", and a mood that also carried them would
+      apply them twice.
+    -->
+    <!--
+      The mood emoji must NOT be 🪫: base shows a mood's emoji in the sidebar, and the
+      [mod_status] comedown indicator is already 🪫, so the pair rendered as a duplicated
+      icon (playtest finding). The mood gets its own face; the battery stays the
+      mechanic's indicator.
+    -->
+    (set:$new_mood to (dm:
+        "mood","drained","emoji","🌫️","strength",8,"length",8,
+        "cause","because everything is fine and nothing is good.",
+        "charm buff",0,"intellect buff",0,"fitness buff",0
+    ))
+    (display:"new mood")
+}
+
+:: next day [around]
+{
+    <!--
+      TWO DAYS, counted down here rather than derived from a timestamp, so a day skipped by
+      any other means still burns one. Runs BEFORE the base body so the mood it sets is the
+      one the morning reads.
+    -->
+    (display:"bad habits ecstasy state init")
+    (if:$ecstasy_comedown > 0)[
+        (set:$ecstasy_comedown to it - 1)
+        (if:$ecstasy_comedown > 0)[
+            ($notification_still:"Day one of the comedown. Everything is fine and nothing is good.")
+            (display:"ecstasy comedown mood")
+        ](else:)[
+            ($notification_still:"The comedown has passed. You feel like yourself again.")
+            (unless:$global_events contains "bh ecstasy comedown survived")[
+                (set:$global_events to it + (a:"bh ecstasy comedown survived"))
+            ]
+        ]
+    ]
+    <!--
+      RESOLVE AN IN-FLIGHT ROLL. The decay lives on [advance_time_post] and slept-through
+      blocks never fire it (the same trap the shroom arc hit), so a pill dropped in the
+      evening, the intended use, woke up still rolling at breakfast and the comedown
+      never armed on time. Sleep ends the roll. This sits AFTER the countdown above so
+      the comedown armed here is not burned down the same morning: a night roll pays the
+      full two flat days, which is the design's whole price. Soak-test finding.
+    -->
+    (if:(checkdm:$character,"ecstasy status",">",0))[
+        (set:$character's "ecstasy taken" to 0)
+        (display:"apply ecstasy effects")
+        (display:"ecstasy reluctance release")
+        (set:$ecstasy_comedown to 2)
+        ($notification_still:"You went to sleep rolling and woke up without it. The flat part starts now.")
+        (display:"ecstasy comedown mood")
+        (display:"refresh stats")
+    ]
+    (display:_around)
+}

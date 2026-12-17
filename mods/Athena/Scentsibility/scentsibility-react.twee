@@ -1,0 +1,348 @@
+<!--
+  Scentsibility - who notices, and what they say about it.
+
+  Three surfaces, each with its own proximity threshold. Sillage decides who is close
+  enough to register anything: a man passing you in the street needs you to be wearing
+  a lot, a girl you are already talking to needs much less, and in bed the question does
+  not arise. That is the whole reason intensity is a number rather than a flag.
+
+  Every temp here is _scent_rx_* or _scent_bx_*. [mod_status] passages from every
+  installed mod run on every screen refresh through the same shared temp namespace, and
+  (display:) gives a passage no temp scope of its own.
+
+  Prose rules: second person, present tense, no em dashes.
+-->
+
+:: scent react resolve
+{
+  <!-- Expects _scent_rx_id (the npc id), _scent_rx_surface ("street", "girl" or "sex").
+       Sets _scent_rx_on, and when on, _scent_rx_verdict plus the display values. -->
+  (set:_scent_rx_on to false)
+  (set:_scent_rx_verdict to "none")
+  (display:"scent active")
+  (unless:_scent_on)[(set:_scent_rx_on to false)]
+
+  (if:_scent_on)[
+    (set:_scent_rx_scent to (safeget:$scent_state,"scent","string","none"))
+    (set:_scent_rx_int to (safeget:$scent_state,"intensity","num",0))
+    (set:_scent_rx_family to (safeget:$scent_state,"family","string","none"))
+    (set:_scent_rx_label to (safeget:$scent_state,"label","string",""))
+
+    <!-- Proximity. The same scent reads as nothing at all across a room and as a
+         statement at kissing distance. -->
+    (set:_scent_rx_min to (cond:
+      _scent_rx_surface is "street",6,
+      _scent_rx_surface is "girl",4,
+      2
+    ))
+
+    (if:_scent_rx_scent is not "none" and _scent_rx_int >= _scent_rx_min)[
+      (set:_scent_rx_on to true)
+    ]
+  ]
+
+  (if:_scent_rx_on)[
+    <!-- Exposure history for this npc and this bottle. -->
+    (set:_scent_rx_count to 0)
+    (set:_scent_rx_sig to "none")
+    (set:_scent_rx_all to (safeget:$scent_state,"exposure","datamap",(dm:)))
+    (if:(datanames:_scent_rx_all) contains _scent_rx_id)[
+      (set:_scent_rx_mine to _scent_rx_all's _scent_rx_id)
+      (set:_scent_rx_count to (safeget:_scent_rx_mine,_scent_rx_scent,"num",0))
+    ]
+    (set:_scent_rx_sigs to (safeget:$scent_state,"signature","datamap",(dm:)))
+    (if:(datanames:_scent_rx_sigs) contains _scent_rx_id)[
+      (set:_scent_rx_sig to _scent_rx_sigs's _scent_rx_id)
+    ]
+
+    <!-- Taste and context. -->
+    (set:_scent_t_id to _scent_rx_id)
+    (display:"scent npc taste")
+    (set:_scent_c_family to _scent_rx_family)
+    (set:_scent_c_id to _scent_rx_scent)
+    (display:"scent context fit")
+    (set:_scent_rx_fit to _scent_c_fit)
+
+    <!-- Verdict, in priority order. A man wearing perfume outranks everything else he
+         could possibly be wearing it wrong about. -->
+    (set:_scent_rx_cross to false)
+    (set:_scent_rx_as to (safeget:$scent_state,"applied_as","string","none"))
+    (if:_scent_rx_as is "female" and (is_male:))[(set:_scent_rx_cross to true)]
+    (if:_scent_rx_as is "male" and (is_fem:))[(set:_scent_rx_cross to true)]
+
+    (set:_scent_rx_verdict to (cond:
+      _scent_rx_cross,"cross",
+      (safeget:$scent_state,"overapplied","boolean",false),"over",
+      _scent_rx_sig is not "none" and _scent_rx_sig is not _scent_rx_scent,"switch",
+      _scent_rx_count >= 5,"signature",
+      _scent_rx_count is 0,"new",
+      _scent_rx_family is _scent_t_likes,"like",
+      _scent_rx_family is _scent_t_dislikes,"dislike",
+      "neutral"
+    ))
+
+    <!-- Once it has become your signature they mostly stop remarking on it, which is
+         the point of a signature. Silence here is the mechanic working. -->
+    (if:_scent_rx_verdict is "signature" and (twist:1,3) is not 1)[
+      (set:_scent_rx_on to false)
+    ]
+  ]
+}
+
+
+:: scent react bump
+{
+  <!-- Records that this npc met this scent, and promotes it to their signature at five.
+       Only ever called when a line actually fired, so exposure counts encounters that
+       the player saw, not encounters the engine merely considered. -->
+  (set:_scent_bx_all to (safeget:$scent_state,"exposure","datamap",(dm:)))
+  (if:(datanames:_scent_bx_all) contains _scent_rx_id)[
+    (set:_scent_bx_mine to _scent_bx_all's _scent_rx_id)
+  ](else:)[
+    (set:_scent_bx_mine to (dm:))
+    (dm-add:_scent_bx_all,_scent_rx_id,_scent_bx_mine)
+  ]
+  (set:_scent_bx_n to (safeget:_scent_bx_mine,_scent_rx_scent,"num",0) + 1)
+  (dm-add:_scent_bx_mine,_scent_rx_scent,_scent_bx_n)
+  (set:$scent_state's "exposure" to _scent_bx_all)
+
+  (set:_scent_bx_sigs to (safeget:$scent_state,"signature","datamap",(dm:)))
+  (if:_scent_bx_n >= 5)[
+    (dm-add:_scent_bx_sigs,_scent_rx_id,_scent_rx_scent)
+  ]
+  <!-- A noticed switch retires the old signature immediately, so they only get to be
+       surprised by the change once. -->
+  (if:_scent_rx_verdict is "switch")[
+    (dm-add:_scent_bx_sigs,_scent_rx_id,_scent_rx_scent)
+  ]
+  (set:$scent_state's "signature" to _scent_bx_sigs)
+
+  <!-- Fired from here rather than from the resolver, so an achievement only unlocks on a
+       reaction the player actually read. -->
+  (display:"scent achievement react")
+}
+
+
+<!--
+  ===================================================================
+  The banks. One per surface, branching on the verdict.
+  ===================================================================
+-->
+
+:: scent line street
+{
+  <!-- A stranger in public. He has no history with you and no manners, so he is blunt,
+       and at this range he is only smelling you because there is a lot of it. -->
+  (set:_scent_rx_text to (cond:
+
+    _scent_rx_verdict is "cross",(twirl:
+      "He gets a lungful of you as he comes up and something behind his eyes stalls. He looks at your face, then somewhere past your shoulder, working out a question he has decided not to ask.",
+      "Whatever he was expecting you to smell like, it was not that. He hesitates for a beat too long, and you can see him deciding to let it go.",
+      "He catches it and grins, delighted and not remotely subtle about why. Some men would find that off putting. This one has clearly found his evening."
+    ),
+
+    _scent_rx_verdict is "over",(twirl:
+      "He walks into the cloud of you and physically leans back out of it, blinking.",
+      "You watch him take one breath of you and abandon whatever he had lined up to say.",
+      "He gets close, gets a noseful, and his eyes water in a way he tries very hard to hide."
+    ),
+
+    _scent_rx_verdict is "switch",(twirl:
+      "He starts to say something about how you smell, stops, and looks faintly thrown, like a room he knows with the furniture moved.",
+      "There is a flicker of recognition that does not land. Whatever he was expecting on you, it is not what is on you tonight."
+    ),
+
+    _scent_rx_verdict is "signature",(twirl:
+      "He knows you before he sees you. You can tell by the way he arrives already smiling.",
+      "He does not comment on it. He does not need to. He came over on the strength of it."
+    ),
+
+    _scent_rx_verdict is "new",(twirl:
+      "His head turns before the rest of him does, and he arrives looking like a man following a thought he cannot name.",
+      "Something reaches him a second before you do, and it is the reason he is standing here at all.",
+      "He is close enough to catch what you are wearing, and it is clearly doing the work."
+    ),
+
+    _scent_rx_verdict is "like",(twirl:
+      "He gets a proper breath of you and something in his face opens up. Whatever you have on, it is aimed squarely at him.",
+      "You can see the exact moment it lands. He was going to talk to you anyway. Now he is committed."
+    ),
+
+    _scent_rx_verdict is "dislike",(twirl:
+      "He catches what you are wearing and his enthusiasm dips a fraction, without him ever knowing why.",
+      "Something about you does not agree with him. He keeps talking, but there is half a step of distance in it now."
+    ),
+
+    (twirl:
+      "He notices what you are wearing without having any opinion about it worth the trouble.",
+      "You catch him registering the scent, filing it, and moving straight on."
+    )
+  ))
+}
+
+
+:: scent line girl
+{
+  <!-- Close range and already in conversation, so she gets to be specific, and she has
+       a history with you that a stranger does not. -->
+  <!-- Names and dialogue are CONCATENATED, never embedded as macros inside the string.
+       (twirl:) picks a string and (print:) re-renders it, so an embedded macro would be
+       evaluated in a second pass against temps that may no longer mean what they did.
+       (quote:) simply returns a double quote character, which is the house idiom. -->
+  (set:_scent_rx_name to (safeget:$npc,"name","string","She"))
+  (set:_scent_q to (quote:))
+  (set:_scent_rx_text to (cond:
+
+    _scent_rx_verdict is "cross",(twirl:
+      _scent_rx_name + " leans in to say something and stops, nose barely moving. " + _scent_q + "Hang on. Is that perfume?" + _scent_q + " She does not sound disgusted. She sounds extremely interested.",
+      _scent_rx_name + " catches it mid sentence and her eyebrows climb. " + _scent_q + "That is not yours," + _scent_q + " she says, which is not a question, and she is enjoying herself far too much.",
+      _scent_rx_name + " works out what she is smelling and decides, visibly, not to make it weird. She files it away for later instead, which is worse."
+    ),
+
+    _scent_rx_verdict is "over",(twirl:
+      _scent_rx_name + " hugs you hello and pulls back a little faster than usual. " + _scent_q + "Wow. That is a lot of you." + _scent_q,
+      _scent_rx_name + " gets one breath of you and her eyes go glassy. " + _scent_q + "Did the bottle break, or..." + _scent_q,
+      _scent_rx_name + " waves a hand in front of her face before she can stop herself, then looks apologetic about it."
+    ),
+
+    _scent_rx_verdict is "switch",(twirl:
+      _scent_rx_name + " leans in, then frowns. " + _scent_q + "You changed it. I liked the other one." + _scent_q + " She says it lightly, but she noticed instantly.",
+      _scent_rx_name + " stops mid greeting. " + _scent_q + "That is new." + _scent_q + " She takes another breath of you, deciding. " + _scent_q + "Yeah. That is new." + _scent_q
+    ),
+
+    _scent_rx_verdict is "signature",(twirl:
+      _scent_rx_name + " hugs you and holds it a second longer than she needs to. She does not say anything about it. She does not have to.",
+      _scent_q + "You always smell like this," + _scent_q + " " + _scent_rx_name + " says, into your shoulder, entirely content about it."
+    ),
+
+    _scent_rx_verdict is "new",(twirl:
+      _scent_rx_name + " gets within a foot of you and her chin lifts. " + _scent_q + "Okay, what are you wearing?" + _scent_q,
+      _scent_q + "Hold on," + _scent_q + " says " + _scent_rx_name + ", leaning in for a second breath of you. " + _scent_q + "That is nice. What is that?" + _scent_q
+    ),
+
+    _scent_rx_verdict is "like",(twirl:
+      _scent_rx_name + " breathes you in and makes a small, involuntary noise of approval. " + _scent_q + "God, that is good on you." + _scent_q,
+      _scent_rx_name + " tilts her head towards your neck without particularly meaning to, and stays there a moment."
+    ),
+
+    _scent_rx_verdict is "dislike",(twirl:
+      _scent_rx_name + " catches it and her smile stays exactly where it is, which is how you know.",
+      _scent_q + "That is very..." + _scent_q + " " + _scent_rx_name + " searches for a kind word, does not find one, and gives up. " + _scent_q + "It is very you." + _scent_q
+    ),
+
+    (twirl:
+      _scent_rx_name + " notices you are wearing something and says nothing about it.",
+      "There is a flicker of attention as " + _scent_rx_name + " registers the scent, and then she is back to whatever she was saying."
+    )
+  ))
+}
+
+
+:: scent line sex
+{
+  <!-- Skin contact, so there is no threshold to speak of and no pretending not to notice.
+       This is where the base game's own prose already gestures at smell. -->
+  (set:_scent_q to (quote:))
+  (set:_scent_rx_text to (cond:
+
+    _scent_rx_verdict is "cross",(twirl:
+      "He gets his face into your neck and stops. Whatever he is smelling, it does not belong on the body he thinks he is holding, and it takes him a second to decide he does not care.",
+      "He breathes you in at the throat and makes a sound that is half laugh. " + _scent_q + "You smell like a girl," + _scent_q + " he says, and does not slow down."
+    ),
+
+    _scent_rx_verdict is "over",(twirl:
+      "This close there is nothing else to breathe. He turns his face out of your neck for air and tries to make it look deliberate.",
+      "He gets a mouthful of it and coughs against your shoulder, laughing, eyes streaming."
+    ),
+
+    _scent_rx_verdict is "switch",(twirl:
+      "He puts his face in your neck out of habit and pauses at what he finds there, recalibrating.",
+      _scent_q + "Different," + _scent_q + " he says into your skin, without deciding out loud whether he minds."
+    ),
+
+    _scent_rx_verdict is "signature",(twirl:
+      "He goes straight for your throat and breathes in like a man arriving somewhere familiar.",
+      "He does not comment. He just keeps going back to your neck for it."
+    ),
+
+    _scent_rx_verdict is "new",(twirl:
+      "He drags his mouth up your throat and stops to breathe you in properly, which was not what you expected to undo him.",
+      _scent_q + "What is that," + _scent_q + " he says against your jaw, not really asking, and takes another breath of it."
+    ),
+
+    _scent_rx_verdict is "like",(twirl:
+      "He keeps coming back to the side of your neck like there is something there he cannot finish, and the grip he has on you tightens every time.",
+      "Whatever you put on is doing something to him at close range that neither of you planned for."
+    ),
+
+    _scent_rx_verdict is "dislike",(twirl:
+      "He turns his face away from your neck and finds your mouth instead, which you suspect is not entirely about wanting your mouth.",
+      "He stays up near your ear rather than your throat, and does not explain why."
+    ),
+
+    (twirl:
+      "He breathes you in somewhere along your collarbone and carries on.",
+      "The scent is in everything at this distance, and he takes it as read."
+    )
+  ))
+}
+
+
+<!--
+  ===================================================================
+  The three hooks. Each resolves, prints, and records.
+  ===================================================================
+-->
+
+:: scent street react [male_npc_approach]
+{
+  <!-- Fires after the man is generated and before the approach prose, which is the only
+       hook the whole catcall flow offers. That ordering is deliberate here: the line
+       reads as the reason he is walking over, not as an afterthought. -->
+  (set:_scent_rx_id to (safeget:$npc,"id","string","stranger"))
+  (set:_scent_rx_surface to "street")
+  (display:"scent react resolve")
+  (if:_scent_rx_on)[
+    (display:"scent line street")
+    (print:_scent_rx_text)(nl:2)
+    (display:"scent react bump")
+  ]
+}
+
+
+:: scent girl react [girl_approach]
+{
+  <!-- Fires at the end of her greeting block, after her own lines and the relationship
+       status, so the reaction lands where a real one would. -->
+  (set:_scent_rx_id to (safeget:$npc,"id","string","girl"))
+  (set:_scent_rx_surface to "girl")
+  (display:"scent react resolve")
+  (if:_scent_rx_on)[
+    (display:"scent line girl")
+    (nl:1)(print:_scent_rx_text)
+    (display:"scent react bump")
+  ]
+}
+
+
+:: scent sex react [sex_insert]
+{
+  <!-- The only usable sex hook. [sex_finish] is immediately followed by a (cs:), so
+       anything printed there is never seen, and the position and orgasm tags are stat
+       computation passages rather than prose surfaces.
+
+       APPEND INTO ?text, never print in place. The whole of "sex transactional insert
+       check" is wrapped in (replace:?options)[{ ... }], and the tag fires inside it, so a
+       bare (print:) lands in the OPTIONS box under the buttons rather than in the scene.
+       ?text is the narration hook the scene shell creates and the same passage writes to
+       12 times. Read off the code, not guessed: this was the placement risk flagged when
+       the hook was chosen. -->
+  (set:_scent_rx_id to (safeget:$npc,"id","string","him"))
+  (set:_scent_rx_surface to "sex")
+  (display:"scent react resolve")
+  (if:_scent_rx_on)[
+    (display:"scent line sex")
+    (append:?text)[(nl:1)(print:_scent_rx_text)]
+    (display:"scent react bump")
+  ]
+}

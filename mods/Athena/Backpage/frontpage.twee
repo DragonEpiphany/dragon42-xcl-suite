@@ -1,0 +1,155 @@
+:: frontpage notes
+{
+<!-- ═══════════════════════ FRONTPAGE — PHASE 6.1 FOUNDATION ═══════════════════════
+     The relational track (design: EXPANSION.md §9; build spec: FRONTPAGE-SCOPE.md). Ships INSIDE the
+     backpage mod. Phase 6.1 = the scaffolding only: state + migration, the public API (frontpage event
+     + the JS query macros), the affection/suspicion engine, and the sidebar heart. NO dating yet — poke
+     it with the dev harness (frontpage-dev.twee).
+
+     $frontpage is TWEE-OWNED, SINGLE-WRITER. Never write it from JS (the X-Fans dual-writer trap). The
+     JS layer (frontpage.js) only READS it for the query macros. -->
+}
+
+<!-- Single source of truth for Frontpage state. Created once on a new game; on load, missing keys are
+     back-filled so old saves upgrade cleanly (the Backpage/X-Fans pattern). -->
+:: frontpage init [initialize init_new]
+{
+  <!-- Transient scratch (top-level, never persisted): the mutate-hook payload. Always defined so a
+       caller's (display:"frontpage event") is safe even if they forget to set it. -->
+  (unless:$fp_event is a datamap)[(set:$fp_event to "")]
+  <!-- One-time scrub of stale dev/POC test state ("Morning at Marcus's") that can linger in old test saves
+       from the redirect-experiment dev button. Only runs on already-initialised saves (base activity vars are
+       guaranteed defined there); fresh games never have this residue. -->
+  (if:$frontpage_init is true)[
+    (if:$morning_activity is a string and $morning_activity contains "Marcus")[(set:$morning_activity to "Free morning")]
+    (if:$activity_selected is a string and $activity_selected contains "Marcus")[(set:$activity_selected to "Nothing")]
+    (if:$current_activity is a string and $current_activity contains "Marcus")[(set:$current_activity to "Nothing")]
+    (if:$morning_activity_message is a string and $morning_activity_message contains "Marcus")[(set:$morning_activity_message to "none")]
+    (if:$morning_activity_force is a string and $morning_activity_force contains "Marcus")[(set:$morning_activity_force to "none")]
+    (if:$morning_activities is an array and $morning_activities contains "Morning at Marcus's")[(set:$morning_activities to $morning_activities - (a:"Morning at Marcus's"))]
+  ]
+  <!-- Date-mode flag: true only while a Frontpage date is running the shared GFE engine, so the engine
+       can branch its finish/fail to affection instead of the escort payout. Must always be defined
+       (Backpage's own GFE dates read it too). -->
+  (unless:$fp_date_active is a boolean)[(set:$fp_date_active to false)]
+  (unless:$fp_date_pid is a string)[(set:$fp_date_pid to "")]
+  (unless:$fp_date_venue_img is a string)[(set:$fp_date_venue_img to "scenes/backpage/dates/bar_rooftop.jpg")]
+  (unless:$fp_date_img is a string)[(set:$fp_date_img to "")]
+  <!-- Breakup routing scratch: reason + which partner (by id). Id empty => the breakup hook falls back
+       to the ACTIVE partner, so existing callers (frontpage event) keep working unchanged. -->
+  (unless:$fp_breakup_reason is a string)[(set:$fp_breakup_reason to "")]
+  (unless:$fp_breakup_id is a string)[(set:$fp_breakup_id to "")]
+  <!-- Move-in scratch: whether the current date finish should trigger the move-in ask, and a day-gate
+       on the once-a-day "slow morning" affection top-up while living together. -->
+  (unless:$fp_movein_offer is a boolean)[(set:$fp_movein_offer to false)]
+  (unless:$fp_home_chat_day is a number)[(set:$fp_home_chat_day to -1)]
+  <!-- Intimacy level offered at the end of the current date (0 none / 1 kiss / 2 bj / 3 sex). -->
+  (unless:$fp_intimacy_offer is a number)[(set:$fp_intimacy_offer to 0)]
+  <!-- House-purchase scratch: what's being bought (upgrade|theme), which item, cost, and who pays. -->
+  (unless:$fp_buy_kind is a string)[(set:$fp_buy_kind to "")]
+  (unless:$fp_buy_item is a string)[(set:$fp_buy_item to "")]
+  (unless:$fp_buy_cost is a number)[(set:$fp_buy_cost to 0)]
+  (unless:$fp_buy_by is a string)[(set:$fp_buy_by to "self")]
+  <!-- Parallel-home hub: which room you're in ($fp_room) and which room he's roaming this morning. -->
+  (unless:$fp_room is a string)[(set:$fp_room to "bedroom")]
+  (unless:$fp_partner_room is a string)[(set:$fp_partner_room to "bedroom")]
+  (unless:$fp_partner_room_day is a number)[(set:$fp_partner_room_day to -1)]
+  <!-- Once-a-day gate for sex with the resident partner (morning bedroom + night menu). -->
+  (unless:$fp_night_sex_day is a number)[(set:$fp_night_sex_day to -1)]
+  <!-- Saved $disable_caught for the safe his-place sex scene; false = nothing parked to restore. -->
+  (unless:$fp_saved_disable_caught is a string)[(set:$fp_saved_disable_caught to false)]
+  <!-- Did we inject "stepsis sleepover" to block the base thunder event while moved in? Tracked so we
+       only ever undo our own injection, never a sleepover the player legitimately earned. -->
+  (unless:$fp_stepsis_thunder_blocked is true or $fp_stepsis_thunder_blocked is false)[(set:$fp_stepsis_thunder_blocked to false)]
+  <!-- Partner's once-a-day tidy-up request: the day it's active (-1 = none) and whether it's been fulfilled. -->
+  (unless:$fp_chore_request_day is a number)[(set:$fp_chore_request_day to -1)]
+  (unless:$fp_chore_request_done is true or $fp_chore_request_done is false)[(set:$fp_chore_request_done to false)]
+  <!-- Day-gate for the moved-in partner's pill supply (§16.7), so it offers at most once per morning. -->
+  (unless:$fp_pill_offered_day is a number)[(set:$fp_pill_offered_day to -1)]
+  <!-- 6.3 the read: the most recent leaked hint (shown on the date-finish screen); "" = none this date. -->
+  (unless:$fp_hint_leaked is a string)[(set:$fp_hint_leaked to "")]
+  <!-- Which partner the Read journal / the ask are currently focused on (by id). -->
+  (unless:$fp_read_pid is a string)[(set:$fp_read_pid to "")]
+  <!-- 6.3d — the ask/gamble: whether a date should route to his fantasy ask, and the chosen outcome. -->
+  (unless:$fp_ask_offer is true or $fp_ask_offer is false)[(set:$fp_ask_offer to false)]
+  (unless:$fp_ask_result is a string)[(set:$fp_ask_result to "")]
+  <!-- Scratch for committing a read from the journal (which pill you think he wants). -->
+  (unless:$fp_read_guess is a string)[(set:$fp_read_guess to "")]
+  <!-- Conversation sidebar portrait/name (set per-open by frontpage convo; the custom sidebar reads them). -->
+  (unless:$fp_convo_img is a string)[(set:$fp_convo_img to "")]
+  (unless:$fp_convo_name is a string)[(set:$fp_convo_name to "")]
+  (unless:$frontpage_init is true)[
+    (set:$frontpage to (dm:
+      "unlocked",      false,
+      "partners",      (a:),
+      "active",        "",
+      "roster",        (a:),
+      "residence",     "home",
+      "house",         (dm:),
+      "wedding_days",  -1,
+      "wedding_pid",   "",
+      "history",       (a:),
+      "ended",         false,
+      "last_seen_day", 0
+    ))
+    (set:$frontpage_init to true)
+  ]
+
+  <!-- MIGRATION: back-fill any key added after a save was made. -->
+  (if:$frontpage_init is true and $frontpage is a datamap)[
+    (unless:(datanames:$frontpage) contains "unlocked")[(set:$frontpage's "unlocked" to false)]
+    (unless:(datanames:$frontpage) contains "partners")[(set:$frontpage's "partners" to (a:))]
+    (unless:(datanames:$frontpage) contains "active")[(set:$frontpage's "active" to "")]
+    (unless:(datanames:$frontpage) contains "roster")[(set:$frontpage's "roster" to (a:))]
+    (unless:(datanames:$frontpage) contains "residence")[(set:$frontpage's "residence" to "home")]
+    (unless:(datanames:$frontpage) contains "house")[(set:$frontpage's "house" to (dm:))]
+    (unless:(datanames:$frontpage) contains "wedding_days")[(set:$frontpage's "wedding_days" to -1)]
+    (unless:(datanames:$frontpage) contains "wedding_pid")[(set:$frontpage's "wedding_pid" to "")]
+    (unless:(datanames:$frontpage) contains "history")[(set:$frontpage's "history" to (a:))]
+    (unless:(datanames:$frontpage) contains "ended")[(set:$frontpage's "ended" to false)]
+    (unless:(datanames:$frontpage) contains "last_seen_day")[(set:$frontpage's "last_seen_day" to 0)]
+    <!-- Per-partner: back-fill last_seen (used by neglect decay) from met_day for pre-6.2c partners. -->
+    (if:(length of $frontpage's "partners") > 0)[(for:each _mi, ...(range:1,(length of $frontpage's "partners")))[
+      (set:_bpv_mp to $frontpage's "partners"'s (_mi))
+      (unless:(datanames:_bpv_mp) contains "last_seen")[(set:_bpv_mp's "last_seen" to (cond:_bpv_mp's "met_day" is a number, _bpv_mp's "met_day", $day))(set:$frontpage's "partners"'s (_mi) to _bpv_mp)]
+    ]]
+  ]
+}
+
+<!-- Resolver: sets _fp_active_idx to the 1-based index of the active partner in $frontpage's "partners"
+     (0 if single / not found). Temp vars set in a displayed passage are visible to the caller, so any
+     passage can (display:"frontpage active") then read _fp_active_idx. Nested guards, not eager `and`. -->
+:: frontpage active
+{
+  (set:_fp_active_idx to 0)
+  (if:$frontpage is a datamap)[(if:(datanames:$frontpage) contains "active")[(if:$frontpage's "active" is not "")[
+    (if:(datanames:$frontpage) contains "partners")[
+      (if:(length of $frontpage's "partners") > 0)[
+        (for:each _i, ...(range:1,(length of $frontpage's "partners")))[
+          (if:$frontpage's "partners"'s (_i)'s "id" is $frontpage's "active")[(set:_fp_active_idx to _i)]
+        ]
+      ]
+    ]
+  ]]]
+}
+
+<!-- Sidebar heart: a SEPARATE Frontpage icon by the name (like the pill / Strain / blessing icons).
+     Only while partnered. The heart reflects affection; a hover tooltip gives the fuzzy read (never raw
+     numbers). A climbing suspicion adds a 👁️ warning icon — he's watching. -->
+:: frontpage status [mod_status]
+{
+  (display:"frontpage active")
+  (if:_fp_active_idx > 0)[
+    (set:_bpv_p to $frontpage's "partners"'s (_fp_active_idx))
+    (set:_bpv_aff to (cond:_bpv_p's "affection" is a number, _bpv_p's "affection", 0))
+    (set:_bpv_sus to (cond:_bpv_p's "suspicion" is a number, _bpv_p's "suspicion", 0))
+    (set:_bpv_stage to (cond:_bpv_p's "stage" is a string, _bpv_p's "stage", "dating"))
+    (set:_bpv_name to (cond:_bpv_p's "name" is a string, _bpv_p's "name", "your partner"))
+    (set:_bpv_heart to (cond:_bpv_aff >= 70, "💗", _bpv_aff >= 30, "❤️", "🩶"))
+    (set:_bpv_affword to (cond:_bpv_aff >= 80, "smitten", _bpv_aff >= 55, "warm", _bpv_aff >= 30, "cooling", _bpv_aff >= 1, "distant", "gone"))
+    (set:_bpv_susword to (cond:_bpv_sus >= 70, "about to confront you", _bpv_sus >= 45, "openly suspicious", _bpv_sus >= 20, "a little wary", "none"))
+    (print:" ")
+    (show_tooltip:[(print:_bpv_heart)],[(print:_bpv_name) · (print:(upperfirst:_bpv_stage)) · affection: (print:_bpv_affword) · suspicion: (print:_bpv_susword)])
+    (if:_bpv_sus >= 45)[(print:" ")(show_tooltip:[👁️],[(print:_bpv_name) senses something is off. Their suspicion is climbing toward a confrontation.])]
+  ]
+}

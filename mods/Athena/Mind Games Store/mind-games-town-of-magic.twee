@@ -1,0 +1,119 @@
+<!-- Town of Magic: the fourth bespoke Mind Games minigame. Frame, skip links, keyboard, (live:)
+     bridge and win / lose hand-back all come from the arcade harness.
+
+     The record designed this one too. Celica is a novice at the Red Phoenix Guild in Agnaror, the
+     monsters are "for some weird reason sexually attracted to you", and every lose text across all
+     three parts is a variation on being overwhelmed and brought to orgasm - never on being killed.
+     So the fail meter is AROUSAL, not health, the same way Behold the Eyes' "you got lost" made the
+     fail meter light.
+
+     "parts" is 3 and the three parts are not flavour, they are three different threats:
+       1  the wood at night   sexual slimes        numbers, and they split if you hit them wrong
+       2  the northwood       giant horny hornets  venom, which drains the resource itself
+       3  the beach           tentacled jellyfish  paralysis, which steals your turn
+
+     $mg_part is already set by "play videogames select" from the record's "current part", and the
+     per-part prose already exists in "textgen Town of Magic". Both predate this file. -->
+:: play videogames town of magic
+{
+  (set:$blackjack_params to (dm:
+    "challenge","Agnaror, and whatever is out there tonight.",
+    "skill check","intellect",
+    "skill check difficulty",(cond:$game's "difficulty" is "easy",30,$game's "difficulty" is "medium",50,$game's "difficulty" is "hard",80,50),
+    "bad icon","💗",
+    "good icon","🔥",
+    "good action","hold them off",
+    "bad action","get overwhelmed",
+    "difficulty factor","your intellect, and whether you pick the right shape of spell",
+    "result passage","play videogames result"
+  ))
+  <!-- Intellect previews next turn's spawn lane. Same contract as the other three: useful, never
+       required, and it is the stat the skill check already advertises. -->
+  (set:$mg_tom_config to (dm:
+    "part",(cond:$mg_part > 0, $mg_part, 1),
+    "turns",(cond:$game's "difficulty" is "easy",12,$game's "difficulty" is "hard",16,14),
+    "intellect",(safeget:$character,"effective intellect","number",(safeget:$character,"intellect","number",4))
+  ))
+  (cs:"mind games town of magic initialize")
+}
+
+
+:: mind games town of magic initialize
+{
+<style id="mgtom-style">
+  .mg-arcade-town-of-magic {
+    background: radial-gradient(ellipse at 50% 0%, #2a0f3a 0%, #170a24 55%, #0a0410 100%);
+  }
+  .mg-arcade-town-of-magic #mg-arcade-title {
+    letter-spacing:0.14em;
+    background:linear-gradient(180deg,#ffd0f0 0%,#e06ec0 55%,#8a2f6a 100%);
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+  }
+
+  .mgtom-status { display:flex; justify-content:space-between; gap:0.6em; flex-wrap:wrap;
+    font-size:0.82rem; margin-bottom:0.35em; opacity:0.92; }
+  .mgtom-bar { height:0.55em; border-radius:999px; background:rgba(0,0,0,0.5); overflow:hidden; margin-bottom:0.4em; }
+  .mgtom-bar > i { display:block; height:100%; border-radius:999px; transition:width 0.3s ease; }
+  .mgtom-arousal > i { background:linear-gradient(90deg,#a8306e,#ff8ad8); }
+  .mgtom-arousal.mgtom-high > i { background:linear-gradient(90deg,#ff3b8d,#ffc2e6); box-shadow:0 0 12px rgba(255,90,180,0.8); }
+  .mgtom-focus > i { background:linear-gradient(90deg,#3a6ed0,#8ec7ff); }
+
+  .mgtom-lanes { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0.5em; margin:0.5em 0; }
+  .mgtom-lane {
+    border:2px solid rgba(220,150,220,0.28); border-radius:var(--border-radius-xcl-sm);
+    background:linear-gradient(180deg, rgba(60,20,70,0.55), rgba(25,8,35,0.55));
+    padding:0.35em 0.25em; min-height:9.5em;
+    display:flex; flex-direction:column-reverse; align-items:center; gap:0.25em;
+  }
+  .mgtom-lane.mgtom-warded { border-color:#8ec7ff; box-shadow:inset 0 0 14px rgba(120,190,255,0.4); }
+  .mgtom-lane.mgtom-target { border-color:#ffd166; box-shadow:0 0 12px rgba(255,210,100,0.5); cursor:pointer; }
+  .mgtom-slot { height:1.7em; display:flex; align-items:center; justify-content:center; font-size:1.1rem; }
+  .mgtom-mob {
+    padding:0.05em 0.5em; border-radius:999px; font-weight:800; font-size:0.9rem;
+    border:1px solid rgba(255,255,255,0.3);
+  }
+  .mgtom-slime { background:rgba(80,200,120,0.3); color:#b6f7cf; }
+  .mgtom-hornet { background:rgba(230,180,40,0.3); color:#ffe6a1; }
+  .mgtom-jelly { background:rgba(150,120,240,0.32); color:#d8ccff; }
+  .mgtom-mob.mgtom-latched { background:rgba(255,60,140,0.4); color:#ffd9ec; box-shadow:0 0 12px rgba(255,60,140,0.7); }
+  .mgtom-celica { font-weight:800; letter-spacing:0.08em; color:#ffd0f0; text-shadow:0 0 12px rgba(255,150,220,0.7); }
+
+  .mgtom-log { min-height:3.1em; margin:0.45em 0; font-size:0.9rem; line-height:1.35;
+    display:flex; flex-direction:column; justify-content:center; gap:0.12em; }
+  .mgtom-log .mgtom-good { color:#8ef58e; }
+  .mgtom-log .mgtom-bad  { color:#ff9ac6; }
+  .mgtom-log .mgtom-tell { color:#ffd166; font-weight:700; }
+  .mgtom-log .mgtom-dim  { opacity:0.7; font-style:italic; }
+
+  .mgtom-spells { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0.4em; margin-top:0.5em; }
+  @media (max-width: 520px) { .mgtom-spells { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  .mgtom-btn {
+    font-size:clamp(0.78rem,2.1vmin,0.95rem); font-weight:700; padding:0.5em 0.3em; cursor:pointer;
+    border-radius:var(--border-radius-xcl-sm); color:#ffe6f7;
+    border:2px solid rgba(220,150,220,0.45);
+    background:linear-gradient(180deg,#4a1a55 0%,#280c33 100%);
+    transition:transform 0.08s ease, filter 0.12s ease;
+  }
+  .mgtom-btn:hover:not(:disabled) { transform:translateY(-2px); filter:brightness(1.3); }
+  .mgtom-btn:disabled { cursor:default; opacity:0.35; }
+  .mgtom-btn.mgtom-armed { border-color:#ffd166; box-shadow:0 0 14px rgba(255,210,100,0.55); }
+  .mgtom-btn small { display:block; font-weight:500; opacity:0.7; font-size:0.72em; }
+  .mgtom-keyhint { text-align:center; font-size:0.74rem; opacity:0.55; margin-top:0.5em; }
+
+  /* The escalation and loss art. Hidden unless a file actually loads, so the game ships and plays
+     identically with no media at all. */
+  .mgtom-art { margin:0.5em auto 0 auto; display:block; max-width:min(100%, 26em);
+    border-radius:var(--border-radius-xcl-sm); border:2px solid rgba(255,140,210,0.45);
+    box-shadow:0 6px 20px rgba(0,0,0,0.55); }
+</style>
+
+  (set:$mg_arcade to (dm:
+    "id","town-of-magic",
+    "title","TOWN OF MAGIC",
+    "subtitle","THE RED PHOENIX GUILD",
+    "hint","They come down three lanes and they want to get hold of you. Bolt one lane, Wave them all back, Ward a lane shut, Purge what is already on you. Keys 1 2 3 pick a lane.",
+    "enter","Go out tonight",
+    "win achievement","Mind Games Celica Trigger"
+  ))
+  (display:"mind games arcade frame")
+}

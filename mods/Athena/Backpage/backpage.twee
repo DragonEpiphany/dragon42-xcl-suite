@@ -1,0 +1,579 @@
+:: backpage init [initialize init_new]
+{
+  <!-- Single source of truth for Backpage state. Created once on a new game; on load,
+       missing keys are back-filled so old saves upgrade cleanly (X-Fans pattern). -->
+  <!-- Transient per-scene flag (top-level, not in $backpage): true only while a maid-shift guest gig
+       is running, so the shared act payout returns to the floor. Always defined; reset every load. -->
+  (set:$bp_maid_gig to false)
+  (unless:$backpage_init is true)[
+    (set:$backpage to (dm:
+      "handle", "",
+      "rates", (dm: "bj", 40, "sex", 120, "gfe", 300),
+      "offers", (dm: "bj", true, "sex", true, "gfe", true),
+      "tier", 1,
+      "rep", 0,
+      "rating", 0,
+      "gigs_done", 0,
+      "earnings_total", 0,
+      "heat", 0,
+      "street_cred", 0,
+      "exposure", 0,
+      "corruption", 0,
+      "condoms", 0,
+      "strain", false,
+      "strain_last", 0,
+      "strain_known", false,
+      "strain_fx", (a:),
+      "det_stage", 0,
+      "det_heat", 0,
+      "det_day", 0,
+      "met_raven", false,
+      "raven_bond", 0,
+      "raven_stage", 0,
+      "raven_talk_day", 0,
+      "club_open", false,
+      "club_stake", 0,
+      "pro", false,
+      "blessing", false,
+      "heard_downtown", false,
+      "coffee_day", 0,
+      "wings_day", 0,
+      "jog_day", 0,
+      "divebar_girls_day", -1,
+      "street_day", -1,
+      "street_word", 1,
+      "girls_standing", 0,
+      "girls_hung_day", -1,
+      "girls_present", (a:),
+      "girls_present_day", -1,
+      "tier_intros", (a:),
+      "limits", (dm:),
+      "pending", (a:),
+      "scheduled", (a:),
+      "regulars", (a:),
+      "tokens", 0,
+      "tickets", 0,
+      "trinkets", (a:),
+      "active", ""
+    ))
+    <!-- Restore the player's persisted choice; a hard default here defeats the _setting_button storage-restore
+         (which only fires when the var is 0), reverting the setting on every new game. -->
+    (set:$backpage_gig_freq to (get_storage:"local","backpage_gig_freq","Backpage Requests: Normal"))
+    (set:$backpage_strain_days to (get_storage:"local","backpage_strain_days","The Strain: 7 Days (Default)"))
+    (set:$backpage_last_gen_day to 0)
+    (set:$backpage_init to true)
+  ]
+
+  <!-- MIGRATION: back-fill any key added after a player's save was made. -->
+  (if:$backpage_init is true and $backpage is a datamap)[
+    (unless:(datanames:$backpage) contains "handle")[(set:$backpage's "handle" to "")]
+    (unless:(datanames:$backpage) contains "rates")[(set:$backpage's "rates" to (dm: "bj", 40, "sex", 120, "gfe", 300))]
+    (unless:(datanames:$backpage) contains "offers")[(set:$backpage's "offers" to (dm: "bj", true, "sex", true, "gfe", false))]
+    (unless:(datanames:$backpage) contains "tier")[(set:$backpage's "tier" to 1)]
+    (unless:(datanames:$backpage) contains "rep")[(set:$backpage's "rep" to 0)]
+    (unless:(datanames:$backpage) contains "rating")[(set:$backpage's "rating" to 0)]
+    (unless:(datanames:$backpage) contains "gigs_done")[(set:$backpage's "gigs_done" to 0)]
+    (unless:(datanames:$backpage) contains "earnings_total")[(set:$backpage's "earnings_total" to 0)]
+    (unless:(datanames:$backpage) contains "heat")[(set:$backpage's "heat" to 0)]
+    (unless:(datanames:$backpage) contains "street_cred")[(set:$backpage's "street_cred" to 0)]
+    (unless:(datanames:$backpage) contains "exposure")[(set:$backpage's "exposure" to 0)]
+    (unless:(datanames:$backpage) contains "corruption")[(set:$backpage's "corruption" to 0)]
+    (unless:(datanames:$backpage) contains "condoms")[(set:$backpage's "condoms" to 0)]
+    (unless:(datanames:$backpage) contains "strain")[(set:$backpage's "strain" to false)]
+    (unless:(datanames:$backpage) contains "strain_last")[(set:$backpage's "strain_last" to 0)]
+    (unless:(datanames:$backpage) contains "strain_known")[(set:$backpage's "strain_known" to false)]
+    (unless:(datanames:$backpage) contains "strain_fx")[(set:$backpage's "strain_fx" to (a:))]
+    (unless:(datanames:$backpage) contains "det_stage")[(set:$backpage's "det_stage" to 0)]
+    (unless:(datanames:$backpage) contains "det_heat")[(set:$backpage's "det_heat" to 0)]
+    (unless:(datanames:$backpage) contains "det_day")[(set:$backpage's "det_day" to 0)]
+    (unless:(datanames:$backpage) contains "met_raven")[(set:$backpage's "met_raven" to false)]
+    (unless:(datanames:$backpage) contains "raven_bond")[(set:$backpage's "raven_bond" to 0)]
+    (unless:(datanames:$backpage) contains "raven_stage")[(set:$backpage's "raven_stage" to 0)]
+    (unless:(datanames:$backpage) contains "raven_talk_day")[(set:$backpage's "raven_talk_day" to 0)]
+    (unless:(datanames:$backpage) contains "club_open")[(set:$backpage's "club_open" to false)]
+    (unless:(datanames:$backpage) contains "club_stake")[(set:$backpage's "club_stake" to 0)]
+    (unless:(datanames:$backpage) contains "pro")[(set:$backpage's "pro" to false)]
+    (unless:(datanames:$backpage) contains "blessing")[(set:$backpage's "blessing" to false)]
+    (unless:(datanames:$backpage) contains "heard_downtown")[(set:$backpage's "heard_downtown" to false)]
+    (unless:(datanames:$backpage) contains "coffee_day")[(set:$backpage's "coffee_day" to 0)]
+    (unless:(datanames:$backpage) contains "wings_day")[(set:$backpage's "wings_day" to 0)]
+    (unless:(datanames:$backpage) contains "jog_day")[(set:$backpage's "jog_day" to 0)]
+    (unless:(datanames:$backpage) contains "divebar_girls_day")[(set:$backpage's "divebar_girls_day" to -1)]
+    (unless:(datanames:$backpage) contains "street_day")[(set:$backpage's "street_day" to -1)]
+    (unless:(datanames:$backpage) contains "street_word")[(set:$backpage's "street_word" to 1)]
+    (unless:(datanames:$backpage) contains "girls_standing")[(set:$backpage's "girls_standing" to 0)]
+    (unless:(datanames:$backpage) contains "girls_hung_day")[(set:$backpage's "girls_hung_day" to -1)]
+    (unless:(datanames:$backpage) contains "girls_present")[(set:$backpage's "girls_present" to (a:))]
+    (unless:(datanames:$backpage) contains "girls_present_day")[(set:$backpage's "girls_present_day" to -1)]
+    (unless:(datanames:$backpage) contains "tier_intros")[(set:$backpage's "tier_intros" to (a:))]
+    (unless:(datanames:$backpage) contains "limits")[(set:$backpage's "limits" to (dm:))]
+    (unless:(datanames:$backpage) contains "pending")[(set:$backpage's "pending" to (a:))]
+    (unless:(datanames:$backpage) contains "scheduled")[(set:$backpage's "scheduled" to (a:))]
+    (unless:(datanames:$backpage) contains "regulars")[(set:$backpage's "regulars" to (a:))]
+    <!-- Arcade economy (The Love Machine): tokens to play, tickets won, cosmetic trinkets shelved. -->
+    (unless:(datanames:$backpage) contains "tokens")[(set:$backpage's "tokens" to 0)]
+    (unless:(datanames:$backpage) contains "tickets")[(set:$backpage's "tickets" to 0)]
+    (unless:(datanames:$backpage) contains "trinkets")[(set:$backpage's "trinkets" to (a:))]
+    (unless:(datanames:$backpage) contains "active")[(set:$backpage's "active" to "")]
+    <!-- Street-gig flag: set true only for a Downtown walk-in so the shipped bj/sex payout loops
+         back to the night hub instead of heading home. Must always be defined (app gigs read it). -->
+    (unless:$bp_street_gig is a boolean)[(set:$bp_street_gig to false)]
+    <!-- X-Fans bridge handoffs (see backpage-xfans.twee). Always defined so nothing reads them unset,
+         and harmless when X-Fans is absent. -->
+    (unless:$bp_xfans_type is a string)[(set:$bp_xfans_type to "")]
+    (unless:$bp_xfans_gig is a boolean)[(set:$bp_xfans_gig to false)]
+    <!-- Player's own getting-caught setting, parked while a booking runs so the sex engine cannot
+         re-raise the interrupt mid-scene. false = nothing parked, so nothing to hand back. -->
+    (unless:$bp_saved_disable_caught is a string)[(set:$bp_saved_disable_caught to false)]
+    (if:(datanames:$backpage) contains "rates" and $backpage's "rates" is a datamap)[
+      (unless:(datanames:$backpage's "rates") contains "bj")[(set:$backpage's "rates"'s "bj" to 40)]
+      (unless:(datanames:$backpage's "rates") contains "sex")[(set:$backpage's "rates"'s "sex" to 120)]
+      (unless:(datanames:$backpage's "rates") contains "gfe")[(set:$backpage's "rates"'s "gfe" to 300)]
+    ]
+    (if:(datanames:$backpage) contains "offers" and $backpage's "offers" is a datamap)[
+      (unless:(datanames:$backpage's "offers") contains "bj")[(set:$backpage's "offers"'s "bj" to true)]
+      (unless:(datanames:$backpage's "offers") contains "sex")[(set:$backpage's "offers"'s "sex" to true)]
+      (unless:(datanames:$backpage's "offers") contains "gfe")[(set:$backpage's "offers"'s "gfe" to false)]
+    ]
+    (unless:$backpage_gig_freq is a string)[(set:$backpage_gig_freq to (get_storage:"local","backpage_gig_freq","Backpage Requests: Normal"))]
+    (unless:$backpage_strain_days is a string)[(set:$backpage_strain_days to (get_storage:"local","backpage_strain_days","The Strain: 7 Days (Default)"))]
+    (unless:$backpage_last_gen_day is a number)[(set:$backpage_last_gen_day to 0)]
+  ]
+
+  <!-- The Strain's cure length, derived from the setting. Must be defined before any screen
+       renders: the strain [mod_status] icon reads it on every refresh. -->
+  (display:"backpage strain days")
+
+  <!-- Venue registry — rebuilt every load. The core venues and any mod venues register themselves
+       via the [backpage_venues] passage tag (see backpage-downtown.twee), so it's always current
+       and always defined (the map + night loop read it without guarding). -->
+  (set:$backpage_venues to (dm:))
+  ($passage_tags:"backpage_venues")
+
+  <!-- Where the player actually was before Frontpage painted itself over $current_location.
+       Always defined: the restore reads it on every app close. -->
+  (unless:$fp_return_location is a string)[(set:$fp_return_location to "Your Bedroom")]
+
+  <!-- GFE date scratch vars — MUST always be defined: the [mod_status] chemistry meter reads
+       $backpage_gfe_active on every single screen, and Harlowe errors on an unset variable.
+       Set unconditionally on each new game / load to safe idle defaults (you're never mid-date
+       across a save/load in practice, so resetting the transient chem is fine). -->
+  (set:$backpage_gfe_active to false)
+  (set:$backpage_gfe_chem to 50)
+  (set:$backpage_gfe_bonus to 0)
+
+  (set:$backpage_gfe_regular_won to false)
+  (set:$backpage_gfe_arch to "gentleman")
+}
+
+:: backpage options [mod_options]
+{
+  (css:"color: #ff2d6b; font-weight: bold; padding: 2px;")[BACKPAGE] Settings:(nl:1)
+  (_setting_button:
+    "$backpage_gig_freq",(a:
+      "Backpage Requests: Normal",
+      "Backpage Requests: Few",
+      "Backpage Requests: Many",
+      "Backpage Requests: Off"
+    ), "How many client requests come in per day. Set to Off to pause new bookings (scheduled ones still happen)."
+  )
+  (_setting_button:
+    "$backpage_strain_days",(a:
+      "The Strain: 7 Days (Default)",
+      "The Strain: 5 Days",
+      "The Strain: 3 Days",
+      "The Strain: 1 Day",
+      "The Strain: Disabled"
+    ), "How long the Strain takes to burn out, counted in days with no sex of any kind (including on your own). Disabled means you never catch it, and cures you overnight if you already have it."
+  )
+}
+
+:: backpage option [computer_options]
+{
+  <span class='xcl-prog-btn xcl-prog-btn--backpage'>(link:"🌙 Backpage")[
+     (cs:"backpage app")
+  ]</span>
+}
+
+<!-- ═══════════════════════════ FEMALE-ONLY GATE ═══════════════════════════
+     Shared turn-away for the working-girl world. Anything that only works while transformed routes
+     here when the player is presenting male: set $bp_gate_kind (flavour: "app" / "work" / "job" /
+     "girls" / "raven") and $bp_gate_back (return passage), then (cs:"bp female gate")(stop:). -->
+:: bp female gate
+{
+  (set:_bpv_kind to (cond:$bp_gate_kind is a string, $bp_gate_kind, "work"))
+  (set:_bpv_back to (cond:$bp_gate_back is a string and $bp_gate_back is not "", $bp_gate_back, "backpage downtown"))
+  (set:_bpv_img to (cond:
+    _bpv_kind is "raven", "places/downtown/aphrodite_plaza/plaza_night.jpg",
+    _bpv_kind is "girls", "places/downtown/aphrodite_plaza/plaza_night.jpg",
+    "places/downtown/downtown_night.jpg"))
+  (set:_bpv_label to (cond:_bpv_kind is "app", "Close", "Head off"))
+  (screen:"location and time", [{
+    [(pic:_bpv_img)]<image|
+    [
+      (if:_bpv_kind is "raven")[
+        (pic:"scenes/backpage/npcs/raven.jpg", (dm:"format","left","width","200px"))
+        <h3>Raven</h3>
+        Raven clocks you before you've said a word, and the warmth drains out of her smile. "Mm-mm. Not tonight, sugar." She looks you up and down, unimpressed. "This is a girls' world down here. You wanna run with us, you come back wearing the right skin. You know the pill. Take it, put your face on, then come find me."
+      ]
+      (else-if:_bpv_kind is "girls")[
+        <h3>The girls</h3>
+        The girls go quiet as you walk up, and the easy warmth shutters closed. One of them raises an eyebrow. "Help you, hon?" It isn't friendly. This corner of the night is theirs, and right now you're just some man who wandered too close. "Come back when you're one of us," another says, turning her shoulder. "You'll know what we mean."
+      ]
+      (else-if:_bpv_kind is "job")[
+        <h3>Not the right fit</h3>
+        You ask about the shift and get a slow once-over and a shake of the head. "Sorry, hon, these spots are for the girls." It isn't up for discussion. The bikini baristas, the barmaids, the housekeeping the guests like to tip so well, that's a look, and right now you haven't got it. "Come back when you do," they say, already turning away.
+      ]
+      (else-if:_bpv_kind is "app")[
+        <h3>Backpage</h3>
+        The app loads to a sign-up screen asking for a working name and photos. The men who book through here are paying for a woman, and one glance in the mirror tells you that's not what would turn up at their door tonight. Nothing to sign up with until you're on a pill and looking the part.
+      ]
+      (else:)[
+        <h3>Not like this</h3>
+        You catch your reflection in a dark shop window: a man's face, a man's build. Out here that gets you nothing but the wrong kind of attention. The work, the money, the whole world that opens after dark, none of it is yours looking like this. You'd need to be on a pill, and dressed for it, before any of it opens up.
+      ]
+    ]<text|
+    [<div class='options'>(link:_bpv_label)[(cs:_bpv_back)]</div>]<options|
+  }])
+}
+
+<!-- ═══════════════════════════════ APP ═══════════════════════════════ -->
+
+:: backpage app
+{
+  <!-- Managing the business is app work and doesn't care what you look like today: a profile holder
+       can browse requests, accept and cancel bookings, and tune rates while presenting male. The
+       turn-away only stops a man with NO profile (signing up needs the look). The MEETUP itself stays
+       female-only: the planner injection and the appointment router both gate on (bp_dosed:), and a
+       booking nobody shows up to expires through the no-show sweep (worse rep hit than cancelling). -->
+  (if:not (bp_dosed:))[(if:$backpage's "handle" is "")[(set:$bp_gate_kind to "app")(set:$bp_gate_back to "use computer")(gt:"bp female gate")]]
+  (if:$backpage's "handle" is "")[
+    <div class='bp-app'>
+    <div class='bp-head'>
+      <div class='bp-title'>Backpage <small>after dark</small></div>
+      <div class='bp-sub'>Discreet arrangements for the modern woman.</div>
+    </div>
+    Set up a working profile to start taking bookings.(nl:2)
+    (set:$backpage_handle_temp to "Working name...")
+    Working name: (input: 2bind $backpage_handle_temp)(nl:2)
+    (link:"Create profile")[
+      (if:$backpage_handle_temp is not "Working name..." and $backpage_handle_temp is not "")[
+        (set:$backpage's "handle" to $backpage_handle_temp)
+        (display:"backpage generate requests")
+        (cs:"backpage app")
+      ](else:)[
+        (alert:"Please enter a working name.")
+      ]
+    ]
+    (nl:2)<div class='options'>(link:"🚪 Close")[(cs:"use computer")]</div>
+    </div>
+  ]
+  <!-- Independent guard, not (else:): the branch above renders block-level HTML, which
+       can orphan an (else:) under X-Lowe and render both branches. -->
+  (if:$backpage's "handle" is not "")[
+    (display:"backpage generate requests")
+    (set:_bpv_pending to (cond:(datanames:$backpage) contains "pending" and $backpage's "pending" is an array, $backpage's "pending", (a:)))
+    (set:_bpv_sched to (cond:(datanames:$backpage) contains "scheduled" and $backpage's "scheduled" is an array, $backpage's "scheduled", (a:)))
+    <div class='bp-app'>
+    <div class='bp-head'>
+      <div class='bp-title'>Backpage <small>(print:$backpage's "handle")</small></div>
+      <div class='bp-stats'>
+        <span class='bp-pill'>⭐ Escort <b>(if:(backpage_has_escort:))[(print:(get_escort:))](else:)[1]</b></span>
+        <span class='bp-pill'>★ Rating <b>(print:(cond:$backpage's "gigs_done" > 0, (text:(round:$backpage's "rating" * 10) / 10), "n/a"))</b></span>
+        <span class='bp-pill'>💼 Gigs <b>(print:$backpage's "gigs_done")</b></span>
+        <span class='bp-pill'>💰 <b>(currency:$backpage's "earnings_total")</b></span>
+      </div>
+    </div>
+    (unless:(bp_dosed:))[<div class='bp-sub'>🚹 Presenting male. You can take and cancel bookings from here, but you can't show up to one looking like this. A booking you miss expires overnight and costs more rep than cancelling it would.</div>(nl:1)]
+    <div class='options'>
+      (link:"📥 Requests (" + (text:_bpv_pending's length) + ")")[(cs:"backpage requests")]
+      (link:"📅 Schedule (" + (text:_bpv_sched's length) + ")")[(cs:"backpage schedule")]
+      (link:"💲 My rates")[(cs:"backpage rates")]
+      <!-- The base DynaPill calendar in read-only mode, weekends on so every booking has a cell.
+           Bookings are painted in by backpage-calendar.js; guarded so an older base without the
+           calendar simply doesn't show the button. -->
+      (if:(exists:"work demo calendar bridge"))[
+        (link:"📅 Calendar")[(set:$demo_calendar_mode to "readonly")(display:"work demo calendar bridge")(js:"window.GE.DemoCalendar && window.GE.DemoCalendar.open({ mode: 'readonly', showWeekends: true });")]
+      ]
+      (link:"🚪 Close")[(cs:"use computer")]
+    </div>
+    </div>
+  ]
+}
+
+<!-- ═══════════════════════════ MY RATES ═══════════════════════════ -->
+
+:: backpage rates
+{
+  <div class='bp-app'>
+  <div class='bp-head'>
+    <div class='bp-title'>💲 My Rates</div>
+    <div class='bp-sub'>Higher prices mean fewer, pickier clients; lower means more volume. Tips on top scale with how satisfied you leave him.</div>
+  </div>
+  |ratesblock>[(display:"backpage rates rows")]
+  (nl:1)
+  <div class='options'>(link:"‹ Back")[(cs:"backpage app")]</div>
+  </div>
+}
+
+:: backpage rates rows
+{
+  (set:_bpv_acts to (a:
+    (dm:"key","bj","label","💋 Blowjob","step",5,"min",10,"max",250,"available",true),
+    (dm:"key","sex","label","🛏️ Sex","step",10,"min",30,"max",750,"available",true),
+    (dm:"key","gfe","label","🌹 Girlfriend Experience","step",25,"min",100,"max",2000,"available",true)
+  ))
+  (for: each _a, ..._bpv_acts)[
+    (set:_bpv_k to _a's "key")
+    (set:_bpv_price to $backpage's "rates"'s _bpv_k)
+    (set:_bpv_on to $backpage's "offers"'s _bpv_k)
+    <div class='bp-card'>
+      <span class='bp-card-h'>(print:_a's "label")</span>
+      <span>
+      (if:_a's "available")[
+        <!-- Stepper buttons FLANK the price: bigger jumps on the outside, fine steps nearest the number.
+             Amounts are baked into each printed (link:) literal (dodges the loop-closure trap); each is
+             clamped to this act's min/max. -->
+        (set:_bpv_lhtml to "")
+        (for: each _d, ...(a:100,25,10,5))[
+          (set:_bpv_lhtml to it + "(link:'-" + (text:_d) + "')[(set:$backpage's \"rates\"'s \"" + _bpv_k + "\" to (max:" + (text:_a's "min") + ", it - " + (text:_d) + "))(rerun:?ratesblock)] ")
+        ]
+        (set:_bpv_rhtml to "")
+        (for: each _u, ...(a:5,10,25,100))[
+          (set:_bpv_rhtml to it + " (link:'+" + (text:_u) + "')[(set:$backpage's \"rates\"'s \"" + _bpv_k + "\" to (min:" + (text:_a's "max") + ", it + " + (text:_u) + "))(rerun:?ratesblock)]")
+        ]
+        (print:_bpv_lhtml)
+        <b> (currency:_bpv_price) </b>
+        (print:_bpv_rhtml)
+        (if:_bpv_price >= _a's "max")[ <small>· max</small> ]
+        (print:" · ")
+        (print:"(link:'" + (cond:_bpv_on, "✅ offering", "⬜ not offering") + "')[(set:$backpage's \"offers\"'s \"" + _bpv_k + "\" to (not $backpage's \"offers\"'s \"" + _bpv_k + "\"))(rerun:?ratesblock)]")
+      ](else:)[
+        <b>(currency:_bpv_price)</b> <small>· 🔒 coming soon</small>
+      ]
+      </span>
+    </div>
+  ]
+}
+
+<!-- ═══════════════════════════ REQUESTS ═══════════════════════════ -->
+
+:: backpage requests
+{
+  (set:_bpv_pending to $backpage's "pending")
+  <div class='bp-app'>
+  <div class='bp-head'>
+    <div class='bp-title'>📥 Requests</div>
+    <div class='bp-sub'>Clients who want to book you. Accept to lock in a time, or pass.</div>
+  </div>
+  (if:_bpv_pending's length is 0)[<span class='bp-empty'>No requests right now. Check back after a night's sleep. 🌙</span>](else:)[
+    |reqlist>[(display:"backpage requests list")]
+  ]
+  (nl:1)
+  <div class='options'>(link:"‹ Back")[(cs:"backpage app")]</div>
+  </div>
+}
+
+:: backpage requests list
+{
+  (set:_bpv_pending to $backpage's "pending")
+  (for: each _r, ..._bpv_pending)[
+    (set:_bpv_actlabel to (backpage_act_label: _r's "act"))
+    (set:_bpv_slotlabel to (backpage_slot_label: _r's "slot"))
+    (set:_bpv_when to (backpage_when: _r's "day", $day))
+    <!-- Double-booking guard: is that exact day+slot already scheduled? -->
+    (set:_bpv_conflict to false)
+    (for: each _s, ...$backpage's "scheduled")[
+      (if:_s's "day" is _r's "day" and _s's "slot" is _r's "slot")[(set:_bpv_conflict to true)]
+    ]
+    <div class='bp-card bp-card--req'>
+      <span class='bp-card-h'>(print:_r's "client_name")</span>
+      <span>(print:_r's "blurb")</span>
+      <span class='bp-card-x'>
+        Wants <b>(print:_bpv_actlabel)</b> · <b>(print:_bpv_slotlabel), Day (print:_r's "day")</b> (print:_bpv_when)(nl:1)
+        Offer <b>(currency:_r's "fee")</b>(if:_r's "generosity" >= 1.3)[<span class='bp-badge bp-badge--cash'>💸 generous</span>](if:_r's "risk" is "high")[<span class='bp-badge bp-badge--warn'>⚠️ sketchy</span>]
+        (nl:1)
+        (set:_bpv_rid to _r's "id")
+        <!-- Bake the id into the printed link string so the loop temp var can't leak
+             the wrong value into a deferred (link:) click (Harlowe closure gotcha). -->
+        (if:_bpv_conflict)[
+          <small style='color:#ff8a5c'>⛔ You're already booked that slot. Pass, or cancel the other from your Schedule.</small>(print:" ")
+          (print:"(link:'✖ Pass')[(set:$backpage_action_id to \"" + _bpv_rid + "\")(display:'backpage do decline')(rerun:?reqlist)]")
+        ](else:)[
+          (print:"(link:'✅ Accept')[(set:$backpage_action_id to \"" + _bpv_rid + "\")(display:'backpage do accept')(rerun:?reqlist)]")(print:" ")
+          (print:"(link:'✖ Pass')[(set:$backpage_action_id to \"" + _bpv_rid + "\")(display:'backpage do decline')(rerun:?reqlist)]")
+        ]
+      </span>
+    </div>
+  ]
+  (if:_bpv_pending's length is 0)[<span class='bp-empty'>Nothing left in the inbox. 🌙</span>]
+}
+
+<!-- ═══════════════════════════ SCHEDULE ═══════════════════════════ -->
+
+:: backpage schedule
+{
+  <div class='bp-app'>
+  <div class='bp-head'>
+    <div class='bp-title'>📅 Schedule</div>
+    <div class='bp-sub'>The 📱 Backpage appointment shows in that slot's activity menu (women only). Cancelling costs a little rep, less than ghosting a client.</div>
+  </div>
+  |schedlist>[(display:"backpage schedule list")]
+  (nl:1)
+  <div class='options'>(link:"‹ Back")[(cs:"backpage app")]</div>
+  </div>
+}
+
+:: backpage schedule list
+{
+  (set:_bpv_sched to $backpage's "scheduled")
+  (if:_bpv_sched's length is 0)[<span class='bp-empty'>No appointments booked. Accept a request to schedule one.</span>]
+  (for: each _s, ..._bpv_sched)[
+    <div class='bp-card'>
+      <span class='bp-card-h'>(print:_s's "client_name")</span>
+      <span><b>(print:(backpage_act_label: _s's "act"))</b> · <b>(print:(backpage_slot_label: _s's "slot")), Day (print:_s's "day")</b> (print:(backpage_when: _s's "day", $day)) · (currency:_s's "fee")</span>
+      <span class='bp-card-x'>
+        (set:_bpv_sid to _s's "id")
+        (print:"(link:'✖ Cancel (−2 rep)')[(set:$backpage_action_id to \"" + _bpv_sid + "\")(display:'backpage do cancel')(rerun:?schedlist)]")
+      </span>
+    </div>
+  ]
+}
+
+<!-- ═══════════════════════ GENERATION + ACTIONS ═══════════════════════
+     Requests are lightweight (name/archetype/act/fee); the full male $npc is
+     generated only at fulfilment (the intro scene) so saves stay small. -->
+
+:: backpage generate requests
+{
+  <!-- Called on entering the app + on [advance_day_pre]; runs once per day. -->
+  (if:$backpage_gig_freq is not "Backpage Requests: Off" and $backpage's "handle" is not "" and $backpage_last_gen_day is not $day)[
+    (set:$backpage_last_gen_day to $day)
+    (set:$backpage's "pending" to (a:))
+
+    <!-- Which acts are on offer this run. -->
+    (set:_bpv_acts to (a:))
+    (if:$backpage's "offers"'s "bj")[(set:_bpv_acts to it + (a:"bj"))]
+    (if:$backpage's "offers"'s "sex")[(set:_bpv_acts to it + (a:"sex"))]
+    (if:$backpage's "offers"'s "gfe" and $backpage's "offers"'s "gfe" is true)[(set:_bpv_acts to it + (a:"gfe"))]
+
+    (if:_bpv_acts's length > 0)[
+      <!-- ── DEMAND MODEL ────────────────────────────────────────────────────────────────
+           How many requests land today scales with your escort rating AND how your prices compare to the
+           "fair" going rate for that rating. A higher rating raises BOTH the fair price (you can charge more
+           and still get takers) and your overall visibility. Pricing well ABOVE fair chokes demand to a
+           trickle (a request or two a WEEK); pricing BELOW it floods you (several a DAY). The Requests
+           setting (Few/Normal/Many) is a final multiplier on top. -->
+      (set:_bpv_esc to (max:1, (min:10, (cond:(backpage_has_escort:), (get_escort:), 1))))
+      (set:_bpv_fairmult to 0.4 + (0.12 * _bpv_esc))
+      (set:_bpv_visibility to 0.5 + (0.1 * _bpv_esc))
+      (set:_bpv_basefee to (dm:"bj",40,"sex",120,"gfe",300))
+      (set:_bpv_demand to 0)
+      (for: each _a, ..._bpv_acts)[
+        (set:_bpv_fair to (max:5, (_bpv_basefee's _a) * _bpv_fairmult))
+        (set:_bpv_ratio to (max:0.2, ($backpage's "rates"'s _a) / _bpv_fair))
+        <!-- PER-ACT DEMAND AT THE FAIR PRICE. Was 0.4, which meant a player priced exactly right got
+             3 x 0.4 = 1.2 requests a day with all three acts on offer, and 0.8 with two: about one a day,
+             often none. Pricing correctly is the thing the whole model asks the player to work out, so it
+             should visibly pay. At 1.0 the curve reads:
+               priced fair, escort 5, three acts   ~3/day
+               priced fair, escort 1               ~2/day     (visibility 0.6)
+               priced fair, escort 10              ~4-5/day   (visibility 1.5)
+               priced 1.5x fair                    ~1/day
+               priced 2x fair                      ~1 every other day
+               priced 3x fair                      ~1 every three days
+             Underpricing still floods (the inverse square is unchanged below 1.0) and is still held by
+             the count cap of 6, so a bargain rate cannot spawn a mob. #balance -->
+        (set:_bpv_demand to _bpv_demand + (1.0 / (_bpv_ratio * _bpv_ratio)))
+      ]
+      (set:_bpv_freqmult to (cond:
+        $backpage_gig_freq is "Backpage Requests: Few", 0.5,
+        $backpage_gig_freq is "Backpage Requests: Many", 2,
+        1))
+      (set:_bpv_demand to _bpv_demand * _bpv_visibility * _bpv_freqmult)
+      <!-- Fractional daily demand → an integer count: the whole part guaranteed, the remainder a coin-flip,
+           capped so a bargain price still can't spawn a mob. -->
+      (set:_bpv_whole to (floor:_bpv_demand))
+      (set:_bpv_count to (min:6, _bpv_whole + (cond:(twist:1,100) <= (round:(_bpv_demand - _bpv_whole) * 100), 1, 0)))
+      (set:_bpv_names to (a:"Marcus","Derek","Tyler","Sean","Vincent","Andre","Cole","Damien","Reyes","Bishop","Hunter","Malik","Jonah","Trent","Kaz","Rourke","Silas","Deshawn","Emerson","Grady"))
+      (set:_bpv_archs to (a:"gentleman","chad","fuckboy","nerd","sugar_daddy","dom"))
+      (if:_bpv_count > 0)[(for: each _i, ...(range:1,_bpv_count))[
+        (set:_bpv_arch to (either: ..._bpv_archs))
+        (set:_bpv_act to (either: ..._bpv_acts))
+        (set:_bpv_name to (either: ..._bpv_names))
+        (set:_bpv_gen to (backpage_arch_generosity: _bpv_arch))
+        (set:_bpv_rate to $backpage's "rates"'s _bpv_act)
+        <!-- Offer wobbles around your rate by archetype (lowballers vs big spenders). -->
+        (set:_bpv_offermult to (backpage_arch_offermult: _bpv_arch))
+        (set:_bpv_fee to (max:5, (round:(_bpv_rate * _bpv_offermult) / 5) * 5))
+        (set:_bpv_risk to (cond:_bpv_arch is "fuckboy" or _bpv_arch is "dom", (either:"med","high"), (either:"low","low","med")))
+        (set:_bpv_slot to (either:"daytime","evening","evening"))
+        <!-- Always a FUTURE day (1–3 days out) so the player wakes up able to plan the whole
+             day, including the appointment slot. Same-day bookings were unfulfillable once the
+             slot had already passed. -->
+        (set:_bpv_bookday to $day + (twist:1,3))
+        (set:$backpage's "pending" to it + (a:(dm:
+          "id", (text:(twist:100000,999999)),
+          "client_name", _bpv_name,
+          "archetype", _bpv_arch,
+          "act", _bpv_act,
+          "fee", _bpv_fee,
+          "generosity", _bpv_gen,
+          "risk", _bpv_risk,
+          "slot", _bpv_slot,
+          "day", _bpv_bookday,
+          <!-- Slot goes in so the blurb can't advertise an evening for a daytime booking. -->
+          "blurb", (backpage_arch_blurb: _bpv_arch, _bpv_act, _bpv_slot)
+        )))
+      ]]
+    ]
+  ]
+}
+
+<!-- ─────────────── request actions (side-effect passages) ─────────────── -->
+
+:: backpage do accept
+{
+  <!-- Move the pending request whose id == $backpage_action_id into scheduled. -->
+  (set:_bpv_id to $backpage_action_id)
+  (set:_bpv_kept to (a:))
+  (set:_bpv_hit to "none")
+  (for: each _r, ...$backpage's "pending")[
+    (if:_r's "id" is _bpv_id)[(set:_bpv_hit to _r)](else:)[(set:_bpv_kept to it + (a:_r))]
+  ]
+  <!-- Double-booking guard (defence; the request card also hides Accept on a conflict):
+       refuse if that exact day+slot is already scheduled. On conflict, leave it in pending. -->
+  (set:_bpv_conflict to false)
+  (if:_bpv_hit is not "none")[
+    (for: each _s, ...$backpage's "scheduled")[
+      (if:_s's "day" is _bpv_hit's "day" and _s's "slot" is _bpv_hit's "slot")[(set:_bpv_conflict to true)]
+    ]
+  ]
+  (if:_bpv_hit is not "none" and not _bpv_conflict)[
+    (set:$backpage's "pending" to _bpv_kept)
+    (set:$backpage's "scheduled" to it + (a:_bpv_hit))
+  ]
+}
+
+:: backpage do cancel
+{
+  <!-- Cancel a scheduled appointment for a reputation hit. -->
+  (set:_bpv_id to $backpage_action_id)
+  (set:_bpv_kept to (a:))
+  (set:_bpv_hit to "none")
+  (for: each _s, ...$backpage's "scheduled")[
+    (if:_s's "id" is _bpv_id)[(set:_bpv_hit to _s)](else:)[(set:_bpv_kept to it + (a:_s))]
+  ]
+  (set:$backpage's "scheduled" to _bpv_kept)
+  (if:_bpv_hit is not "none" and $backpage is a datamap)[(set:$backpage's "rep" to (max:0, $backpage's "rep" - 2))]
+}
+
+:: backpage do decline
+{
+  (set:_bpv_id to $backpage_action_id)
+  (set:_bpv_kept to (a:))
+  (for: each _r, ...$backpage's "pending")[
+    (unless:_r's "id" is _bpv_id)[(set:_bpv_kept to it + (a:_r))]
+  ]
+  (set:$backpage's "pending" to _bpv_kept)
+}

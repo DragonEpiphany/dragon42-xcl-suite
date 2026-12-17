@@ -1,0 +1,394 @@
+:: frontpage reveal notes
+{
+<!-- ═══════════════════ FRONTPAGE — THE READ (Phase 6.3) ═══════════════════
+     The deduction game. Every man secretly wants one of four things (his hidden `pref`/`pill`, injected
+     in frontpage-men.twee): Bimbo, Show-Off, Breeder, or None (wants you unchanged). You never see it.
+     You infer it from hints that leak over dates (the hint banks + the Read journal), then either guess
+     early (a transformation gamble) or wait for the ask. Right pill wins him; wrong pill backfires.
+
+     Locked decisions (FRONTPAGE-SCOPE §16.7): Frontpage is only usable WHILE ON A PILL — no blank-slate
+     arrival, so the read is always *which* pill, never *whether* to transform. Before move-in you supply
+     your own pills; once moved in HE keeps you dosed (his preference, or X-Tra Strength if he has none).
+     The proposal reversal-pill ultimatum is 6.6; the pregnancy paternity beats are 6.4/6.7.
+
+     Base pill idioms used here: $pill_taken (active pill id, "none" when off); apply a pill with
+     (set:$select to "<id>")(display:"take pill register core"). Ids: Bimbo / Show-Off / Breeder /
+     X-Tra Strength. -->
+}
+
+<!-- ═══════════════════════════ 6.3a — THE PILL GATE ═══════════════════════════ -->
+
+<!-- Shown when you open Frontpage while off pills. The app (and every live relationship) is on hold until
+     you're transformed again. Reached from `frontpage swipe`'s top-of-passage guard. -->
+:: frontpage pill gate
+{
+  (display:"frontpage enter app")
+  (screen:"location and time", [{
+    [(pic:"scenes/backpage/dates/lounge_dim.jpg")]<image|
+    [
+      <h3>💊 Not like this</h3>
+      Frontpage is where you go to be the woman a man falls for, and right now you're not on anything. You
+      can't put yourself out there mid-change, only half the girl in the photos.(nl:2)
+      <small>Take a pill and come back. You can only date, and keep a relationship going, while you're transformed.</small>
+      (if:$frontpage is a datamap and (length of $frontpage's "partners") > 0)[(nl:2)<mark>⏸ Your (print:(text:(length of $frontpage's "partners"))) relationship(if:(length of $frontpage's "partners") is not 1)[s are](else:)[ is] on hold until you're back on a pill.</mark>]
+    ]<text|
+    [<div class='options'>(link:"Close app")[(cs:"frontpage close app")]</div>]<options|
+  }])
+}
+
+<!-- ═══════════════ 6.3a — PARTNER PILL SUPPLY (once moved in) ═══════════════ -->
+
+<!-- Fires from `frontpage morning` when you wake at his place off pills (once per day). He keeps you dosed:
+     a pill of his preference, or X-Tra Strength (30-day, keeps you as-is) if he has no preference. Taking
+     it applies the transformation via the base core; declining leaves you off pills (relationship stalls). -->
+:: frontpage partner pill supply
+{
+  (display:"frontpage residence partner")
+  <!-- Resolve the partner defensively: if residence doesn't point at a live partner (_ridx 0), we STILL
+       show a generic no-preference dose rather than silently bailing to Free morning (which used to burn
+       the day's offer showing nothing). Only stamp $fp_pill_offered_day once we're committed to showing it. -->
+  (set:_bpv_haspartner to _ridx > 0)
+  (set:_bpv_p to (cond:_bpv_haspartner, $frontpage's "partners"'s (_ridx), (dm:)))
+  (set:_bpv_name to (cond:_bpv_haspartner and _bpv_p's "name" is a string, _bpv_p's "name", "Your partner"))
+  (set:_bpv_pref to (cond:_bpv_haspartner and _bpv_p's "pref" is a string, _bpv_p's "pref", "none"))
+  (set:_bpv_asked to _bpv_haspartner and (datanames:_bpv_p) contains "asked" and _bpv_p's "asked" is true)
+  (set:$fp_pill_offered_day to $day)
+  <!-- THE ASK: the first time your pill has lapsed while living together and he has a fantasy he's never
+       voiced, this dose is where he asks you to become it (frontpage the ask). After that it's routine.
+       Mutually-exclusive guards, NOT (cs:)(stop:) — (stop:) doesn't halt a passage body, so the routine
+       supply screen below would have kept executing behind the ask (same trap as `frontpage ask resolve`). -->
+  (set:_bpv_do_ask to _bpv_haspartner and _bpv_pref is not "none" and not _bpv_asked)
+  (if:_bpv_do_ask)[(set:$fp_date_pid to _bpv_p's "id")(cs:"frontpage the ask")]
+  (unless:_bpv_do_ask)[
+  (set:$current_location to _bpv_name + "'s place")
+  [
+    (if:_bpv_haspartner and _bpv_pref is not "none")[
+      <!-- Preference partner re-dose: it's HIS pill or nothing. Refusing it is refusing him → he ends it. -->
+      (set:_bpv_pillid to (cond:_bpv_p's "pill" is a string and _bpv_p's "pill" is not "", _bpv_p's "pill", "X-Tra Strength"))
+      (screen:"location and time", [{
+        [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+        [
+          <h3>💊 Your dose, love</h3>
+          (print:(cond:
+            _bpv_pref is "breeder", _bpv_name + " is already holding the pill out when you open your eyes, that hungry look on his face. \"Don't want you missing a single day of this,\" he murmurs, a warm hand spreading low over your belly.",
+            _bpv_pref is "showoff", _bpv_name + " sets the pill down by your coffee like it's nothing. \"Keep yourself looking the way I like, hm? People are going to see us together.\"",
+            _bpv_pref is "bimbo", _bpv_name + " drops the pill into your palm with a grin and a kiss on your nose. \"Here you go, babe. Wouldn't want that pretty little head getting too full of thoughts.\"",
+            _bpv_name + " presses a pill and a glass of water into your hands before you're properly awake. \"Your dose. Can't have you slipping back on me.\""
+          ))(nl:2)
+          <small>He keeps you exactly how he wants you. Refusing it now is refusing him.</small>
+        ]<text|
+        [<div class='options'>
+          (link:"Take it 💊")[(set:$select to _bpv_pillid)(set:$fp_pill_return to "frontpage morning")(cs:"frontpage take pill")]
+          (link:"\"No. Not anymore.\" 🩶")[(set:$fp_breakup_id to $frontpage's "residence")(set:$fp_breakup_reason to "pill")(display:"frontpage breakup")(cs:"frontpage breakup done")]
+        </div>]<options|
+      }])
+    ](else:)[
+      <!-- No-preference partner: he doesn't care WHICH pill, but he still won't let you slip back to a
+           man. X-Tra Strength by default, or ask for a specific one. Refusing to dose at all → he ends it,
+           same as a preference partner. -->
+      (screen:"location and time", [{
+        [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+        [
+          <h3>💊 Whatever you like</h3>
+          (print:_bpv_name) hands you a glass of water and an X-Tra Strength pill, easy about it. "Here. Keeps you topped up. Or if you want something specific, just say the word and I'll sort it."(nl:2)
+          <small>He doesn't mind which pill you're on, but he isn't going to watch you slip back into a man. Take the X-Tra Strength, or ask him for a particular one. Saying no isn't really on the table.</small>
+        ]<text|
+        [<div class='options'>
+          (link:"Take the X-Tra Strength 💊")[(set:$select to "X-Tra Strength")(set:$fp_pill_return to "frontpage morning")(cs:"frontpage take pill")]
+          (link:"Ask him for something specific 💊")[(cs:"frontpage pill request")]
+          (link:"\"No. Not anymore.\" 🩶")[(set:$fp_breakup_id to $frontpage's "residence")(set:$fp_breakup_reason to "pill")(display:"frontpage breakup")(cs:"frontpage breakup done")]
+        </div>]<options|
+      }])
+    ]
+  ]
+  ]
+}
+
+<!-- Take a partner-supplied pill WITH the full base transformation sequence: the transform video/render
+     (pill transform play), the change-description text, the sidebar name dissolve + state (take pill
+     register core), then a continue link. Caller sets $select (pill id) and $fp_pill_return (passage to
+     (cs:) to afterwards; defaults to frontpage morning). Skips the base trading-card / reluctance card on
+     purpose (his pill is a daily domestic thing, not a fresh X-Change package). -->
+:: frontpage take pill
+{
+  (set:$global_events to it - (a:"take pill"))
+  (set:$global_events to it + (a:"take pill"))
+  (set:$pill_known to "true")
+  (display:"pill transform select video img")
+  (display:"pill transform play")
+  (nl:1)
+  (display:"transformation description")
+  (display:"take pill register core")
+  (display:"refresh stats")
+  (nl:2)
+  <div class='options'>(link:"Feel it settle ▶")[(cs:(cond:$fp_pill_return is a string and $fp_pill_return is not "", $fp_pill_return, "frontpage morning"))]</div>
+}
+
+<!-- No-preference partner will fetch whatever pill you ask for. -->
+:: frontpage pill request
+{
+  (display:"frontpage residence partner")
+  (if:_ridx is 0)[(cs:"frontpage morning")]
+  (unless:_ridx is 0)[
+    (set:_bpv_name to (cond:$frontpage's "partners"'s (_ridx)'s "name" is a string, $frontpage's "partners"'s (_ridx)'s "name", "Your partner"))
+    (set:$current_location to _bpv_name + "'s place")
+    (screen:"location and time", [{
+      [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+      [
+        <h3>💊 What do you want to be?</h3>
+        (print:_bpv_name) waits, easy about it. Whatever you ask for, he'll get it for you.(nl:2)
+        <small>Ask him for the pill you want to be on.</small>
+      ]<text|
+      [<div class='options'>
+        (link:"💃 Show-Off (a trophy look)")[(set:$select to "Show-Off")(set:$fp_pill_return to "frontpage morning")(cs:"frontpage take pill")]
+        (link:"💋 Bimbo (soft and sweet)")[(set:$select to "Bimbo")(set:$fp_pill_return to "frontpage morning")(cs:"frontpage take pill")]
+        (if:$pregnancy_enabled is not "Pregnancy Enabled: False")[(link:"👶 Breeder (fertile)")[(set:$select to "Breeder")(set:$fp_pill_return to "frontpage morning")(cs:"frontpage take pill")]]
+        (link:"🧴 Basic (just the change)")[(set:$select to "Basic")(set:$fp_pill_return to "frontpage morning")(cs:"frontpage take pill")]
+        (link:"💊 X-Tra Strength (long-lasting)")[(set:$select to "X-Tra Strength")(set:$fp_pill_return to "frontpage morning")(cs:"frontpage take pill")]
+        (link:"Back")[(cs:"frontpage partner pill supply")]
+      </div>]<options|
+    }])
+  ]
+}
+
+<!-- ═══════════════════════════ 6.3b — HINT BANKS ═══════════════════════════ -->
+
+<!-- Caller sets _pref (his hidden fantasy) and _bpv_name; we set _bpv_bank to that route's pool of suggestive
+     hint lines (never explicit; the man's name woven in). `none` men leak decoys / "I just like you"
+     signals — the hardest read, because "no preference" looks like "not enough data yet." -->
+:: frontpage hint bank
+{
+  (set:_bank to (cond:
+    _pref is "breeder", (a:
+      _bpv_name + " talks about his big family back home a lot, how the house was always full of kids.",
+      "He mentioned, half-joking, that he's not getting any younger and wants a proper family someday.",
+      _bpv_name + "'s eyes kept drifting to a couple with a stroller across the room.",
+      "He said something offhand about how he loves the idea of a woman glowing with a baby on the way.",
+      _bpv_name + " asked, a little too casually, whether you'd ever thought about kids.",
+      "He got tender talking about his nieces and nephews, like he was picturing his own."
+    ),
+    _pref is "showoff", (a:
+      _bpv_name + " mentioned his ex was always the best-dressed woman in the room, with a note of pride.",
+      "He kept steering you toward the busiest table, and seemed pleased when heads turned.",
+      _bpv_name + " loves being seen. He name-dropped three places everyone will be at this weekend.",
+      "He complimented your outfit, then added he can't wait to show you off to his friends.",
+      _bpv_name + " talked a lot about image, about being the couple people notice.",
+      "He lit up most when other men clocked you on his arm."
+    ),
+    _pref is "bimbo", (a:
+      _bpv_name + " kept saying how refreshing it is that you don't overthink everything.",
+      "He laughed and said his ideal woman is sweet, fun, and doesn't argue about politics.",
+      _bpv_name + " seemed happiest when you giggled and agreed, and a bit thrown when you got serious.",
+      "He said, like it was a compliment, that he likes a girl who's more heart than head.",
+      _bpv_name + " lit up at your ditzy joke and glazed over when you talked about your day.",
+      "He mentioned his type is bubbly, low-maintenance, all vibes."
+    ),
+    (a:
+      _bpv_name + " said, plainly, that he just likes being around you. No angle to it.",
+      "He didn't react to anything you tried on him tonight, just seemed happy you were there.",
+      _bpv_name + " mentioned an ex who changed herself for him, and how it never sat right.",
+      "He said the best thing about you is that you're exactly yourself.",
+      _bpv_name + " seemed a little put off when you fished for what he wants you to be.",
+      "He shrugged when you asked his type and said, honestly? Whoever you are."
+    )
+  ))
+}
+
+<!-- ═══════════════════════════ 6.3c — THE READ JOURNAL ═══════════════════════════ -->
+
+<!-- Per-partner running list of the hints you've observed. Reached from the relationships card via
+     $fp_read_pid. It collates the evidence but NEVER names the preference — deduction stays the player's job. -->
+:: frontpage read journal
+{
+  (set:_bpv_ri to 0)
+  (for:each _i, ...(range:1,(length of $frontpage's "partners")))[(if:$frontpage's "partners"'s (_i)'s "id" is $fp_read_pid)[(set:_bpv_ri to _i)]]
+  (if:_bpv_ri is 0)[(cs:"frontpage relationships")]
+  (unless:_bpv_ri is 0)[
+    (set:_bpv_p to $frontpage's "partners"'s (_bpv_ri))
+    (set:_bpv_name to _bpv_p's "name")
+    (set:_bpv_hints to (cond:(datanames:_bpv_p) contains "hints_seen" and _bpv_p's "hints_seen" is an array, _bpv_p's "hints_seen", (a:)))
+    (display:"frontpage enter app")
+    (screen:"location and time", [{
+      [(if:_bpv_p's "img" is a string and _bpv_p's "img" is not "")[(pic:_bpv_p's "img")](else:)[(pic:"scenes/backpage/dates/lounge_dim.jpg")]]<image|
+      [
+        <h3>📖 Read journal: (print:_bpv_name)</h3>
+        <small>What you've picked up about what he really wants. The evidence, not the answer.</small>(nl:2)
+        (if:_bpv_hints's length is 0)[<i>Nothing yet. Take him on dates and pay attention to what he lets slip.</i>]
+        (else:)[
+          (for:each _h, ..._bpv_hints)[👀 (print:_h)(nl:2)]
+          <small><i>(print:(text:_bpv_hints's length)) observation(if:_bpv_hints's length is not 1)[s] so far. The more you gather, the surer you can be before you commit to a pill for him.</i></small>
+        ]
+        (set:_bpv_g to (cond:(datanames:_bpv_p) contains "guess_pill" and _bpv_p's "guess_pill" is a string, _bpv_p's "guess_pill", ""))
+        (if:_bpv_g is not "")[(nl:2)<small>🧠 <b>Your read:</b> (cond:_bpv_g is "Bimbo","he wants a bimbo",_bpv_g is "Show-Off","he wants a trophy on his arm",_bpv_g is "Breeder","he wants to breed you",_bpv_g is "none","he wants you, as you are","undecided")</small>]
+      ]<text|
+      [<div class='options'>
+        (if:_bpv_hints's length >= 2 and not ((datanames:_bpv_p) contains "asked" and _bpv_p's "asked" is true))[(link:"🧠 Make / change your read")[(cs:"frontpage set read")]]
+        (link:"Back to relationships")[(cs:"frontpage relationships")]
+        (link:"Close app")[(cs:"frontpage close app")]
+      </div>]<options|
+    }])
+  ]
+}
+
+<!-- ═══════════════════════════ 6.3d — THE ASK + THE GAMBLE ═══════════════════════════ -->
+
+<!-- The commitment-milestone payoff. Triggered from `frontpage date finish` when a preference-having partner
+     hits committed + affection; routes here (sets $fp_date_pid). He names his fantasy outright. Resolution
+     reads the player's LIVE body ($pill_taken) as the implicit guess: already on his pill = you read him
+     (anticipation bonus); on a pill you'd declared but that's wrong = a misread letdown; then take his pill
+     (win) or refuse (hit). `none` men never reach here — recognising "he wants you" is that route's win. -->
+<!-- THE ASK — reached from `frontpage partner pill supply` the first time your pill has lapsed since moving
+     in and he has a fantasy he's never voiced. He's holding your next dose but won't just hand it over: he
+     asks you to become what he wants. Nothing is applied until YOU choose to take it (explicit consent).
+     The read pays off here: a correct committed guess (guess_pill) = anticipation; a wrong one = a misread. -->
+:: frontpage the ask
+{
+  (display:"frontpage date find")
+  (if:_dpi is 0)[(cs:"frontpage morning")]
+  (unless:_dpi is 0)[
+    (set:_bpv_p to $frontpage's "partners"'s (_dpi))
+    (set:_bpv_name to (cond:_bpv_p's "name" is a string, _bpv_p's "name", "Your partner"))
+    (set:_bpv_pref to (cond:_bpv_p's "pref" is a string, _bpv_p's "pref", "none"))
+    <!-- TWO VALUE SPACES, and they are not interchangeable: "pref" is the route name
+         (bimbo / showoff / breeder / none) while "guess_pill" is the concrete pill id
+         (Bimbo / Show-Off / Breeder / none), which is what the read UI writes, what the
+         journal prints, and what `frontpage ask resolve` stores afterwards. Comparing the
+         two raw made a CORRECT read score as a misread every time (only "none" matched,
+         because it happens to be spelled the same). Normalise the route to its pill id
+         first, so the comparison happens in the id space everything else already uses. -->
+    (set:_bpv_prefpill to (cond:_bpv_pref is "bimbo","Bimbo", _bpv_pref is "showoff","Show-Off", _bpv_pref is "breeder","Breeder", "none"))
+    (set:_bpv_guess to (cond:(datanames:_bpv_p) contains "guess_pill" and _bpv_p's "guess_pill" is a string, _bpv_p's "guess_pill", ""))
+    (set:_bpv_readright to _bpv_guess is _bpv_prefpill)
+    <!-- The "none" exclusion is deliberate and unchanged: committing to "he wants me as I am"
+         and being wrong stays a neutral outcome rather than the misread sting. -->
+    (set:_bpv_misread to _bpv_guess is not "" and _bpv_guess is not "none" and _bpv_guess is not _bpv_prefpill)
+    <!-- Mark asked so it never re-fires; his preference is now out in the open. -->
+    (set:_bpv_p's "asked" to true)(set:_bpv_p's "pref_known" to true)
+    (set:$frontpage's "partners"'s (_dpi) to _bpv_p)
+    (set:$current_location to _bpv_name + "'s place")
+    (screen:"location and time", [{
+      [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+      [
+        <h3>💊 He's not just handing it over</h3>
+        You wake with your body already tugging back toward itself, last night's pill worn thin. (print:_bpv_name) is sitting on the edge of the bed with your next one between his fingers, but he doesn't pass it to you. Not yet.(nl:2)
+        (print:(cond:
+          _bpv_pref is "breeder", _bpv_name + " turns the pill so you can see it. \"This one's different. Makes you fertile, ready. I want to see you carrying my child.\" His voice drops. \"Take it. Let me breed you.\"",
+          _bpv_pref is "showoff", _bpv_name + " holds the pill up between two fingers. \"This keeps you looking exactly the way I like. I want to walk into every room with you on my arm and watch them all go green. Be that for me.\"",
+          _bpv_pref is "bimbo", _bpv_name + " grins, the pill balanced on his palm. \"This one keeps that pretty head nice and light. Sweet, fun, not in it. Stay soft like that for me. For good.\"",
+          _bpv_name + " holds the pill out, watching your face. \"Be who I want you to be. You know what this is.\""
+        ))(nl:2)
+        (if:_bpv_misread)[<mark>Your stomach drops. You'd read him wrong, committed to a completely different fantasy.</mark>(nl:2)]
+        (else-if:_bpv_readright)[<small>You saw this coming. You read him perfectly, and you know exactly what that pill is.</small>(nl:2)]
+        (else:)[<small>This is what he's wanted all along. Whether you take it is up to you.</small>(nl:2)]
+      ]<text|
+      [<div class='options'>
+        (link:"Take it. Be what he wants. 💊")[(set:$fp_ask_result to (cond:_bpv_readright,"anticipated",_bpv_misread,"corrected","accepted"))(cs:"frontpage ask resolve")]
+        (link:"\"That's not who I am.\" 🩶")[(set:$fp_ask_result to "refused")(cs:"frontpage ask resolve")]
+      </div>]<options|
+    }])
+  ]
+}
+
+<!-- Resolves the ask. Refusing his fantasy is a dealbreaker → HE breaks up with you (evicted home). On any
+     acceptance, applies his pill (explicit consent) + banks the affection swing.
+     $fp_ask_result: anticipated (read him right) / accepted / corrected (after a misread) / refused. -->
+:: frontpage ask resolve
+{
+  (display:"frontpage date find")
+  (if:_dpi is 0)[(cs:"frontpage morning")]
+  (unless:_dpi is 0)[
+    (set:_bpv_p to $frontpage's "partners"'s (_dpi))
+    (set:_bpv_name to (cond:_bpv_p's "name" is a string, _bpv_p's "name", "He"))
+    (set:_bpv_pill to (cond:_bpv_p's "pill" is a string, _bpv_p's "pill", ""))
+    (set:_bpv_res to (cond:$fp_ask_result is a string, $fp_ask_result, "accepted"))
+    (set:$fp_ask_result to "")
+    <!-- Refuse/accept are MUTUALLY EXCLUSIVE guards. This used to be (cs:...)(stop:) followed by the
+         accept code, but (stop:) is a (live:) control and does NOT halt a passage body, and the last
+         (cs:) wins — so refusing still fell through into the take-pill dispatch and dosed the player
+         with his pill anyway (and on accept, the trailing (cs:) swallowed the transformation screen). -->
+    (if:_bpv_res is "refused")[
+      <!-- Refuse his fantasy → he ends it. He won't stay with a woman who won't be what he wants. -->
+      (set:$fp_breakup_id to _bpv_p's "id")(set:$fp_breakup_reason to "pill")(display:"frontpage breakup")(cs:"frontpage breakup done")
+    ]
+    (unless:_bpv_res is "refused")[
+      <!-- Accepted: bank the affection swing now, stash the flavour, then play the full transformation
+           sequence before landing on the result beat (so the change actually happens on screen). -->
+      (set:_bpv_delta to (cond:_bpv_res is "anticipated", 30, _bpv_res is "corrected", 10, 22))
+      (set:_bpv_p's "guess_pill" to _bpv_pill)
+      (set:_bpv_p's "affection" to (max:0,(min:100, (cond:_bpv_p's "affection" is a number, _bpv_p's "affection", 0) + _bpv_delta)))
+      (set:$frontpage's "partners"'s (_dpi) to _bpv_p)
+      (display:"refresh stats")
+      (set:$fp_ask_res_final to _bpv_res)
+      <!-- Explicit consent → the transformation plays, then continues to the result beat. -->
+      (if:_bpv_pill is not "")[(set:$select to _bpv_pill)(set:$fp_pill_return to "frontpage ask resolve done")(cs:"frontpage take pill")]
+      (if:_bpv_pill is "")[(cs:"frontpage ask resolve done")]
+    ]
+  ]
+}
+
+<!-- The ask's result beat, shown AFTER the transformation sequence plays. Reads $fp_ask_res_final. -->
+:: frontpage ask resolve done
+{
+  (display:"frontpage date find")
+  (if:_dpi is 0)[(cs:"frontpage morning")]
+  (unless:_dpi is 0)[
+    (set:_bpv_name to (cond:$frontpage's "partners"'s (_dpi)'s "name" is a string, $frontpage's "partners"'s (_dpi)'s "name", "Your partner"))
+    (set:_bpv_res to (cond:$fp_ask_res_final is a string, $fp_ask_res_final, "accepted"))
+    (set:$current_location to _bpv_name + "'s place")
+    (screen:"location and time", [{
+      [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+      [
+        (print:(cond:
+          _bpv_res is "anticipated", "<h3>💞 He never had to explain</h3>You took it without hesitation, because you already knew. " + _bpv_name + " watched the change settle over you and his face went soft with something like awe. You read him perfectly, and it just bound him to you.",
+          _bpv_res is "corrected", "<h3>💞 Close enough</h3>You'd guessed wrong, but you took what he actually wants now. " + _bpv_name + " is soothed, mostly, though a flicker of the earlier disappointment lingers.",
+          "<h3>💞 His</h3>You swallowed it down and let him watch it take hold. " + _bpv_name + " can't stop touching you, grinning like he's won something. You gave him the fantasy, and he's yours for it."
+        ))(nl:2)
+        <small>You're everything he wanted now. 💞</small>
+      ]<text|
+      [<div class='options'>(link:"Start your day ▶")[(cs:"frontpage morning")]</div>]<options|
+    }])
+  ]
+}
+
+<!-- ═══════════════════ 6.3d — MAKE YOUR READ (declare a guess) ═══════════════════ -->
+
+<!-- Commit a deduction. Sets the partner's guess_pill. If it's right AND you get on that pill before he
+     asks, you wow him (anticipation bonus in `frontpage the ask`); if it's wrong, it stings at the ask
+     (the misread letdown). Reached from the Read journal via $fp_read_pid. -->
+:: frontpage set read
+{
+  (set:_bpv_ri to 0)
+  (for:each _i, ...(range:1,(length of $frontpage's "partners")))[(if:$frontpage's "partners"'s (_i)'s "id" is $fp_read_pid)[(set:_bpv_ri to _i)]]
+  (if:_bpv_ri is 0)[(cs:"frontpage relationships")]
+  (unless:_bpv_ri is 0)[
+    (set:_bpv_p to $frontpage's "partners"'s (_bpv_ri))
+    (set:_bpv_name to (cond:_bpv_p's "name" is a string, _bpv_p's "name", "He"))
+    (display:"frontpage enter app")
+    (screen:"location and time", [{
+      [(if:_bpv_p's "img" is a string and _bpv_p's "img" is not "")[(pic:_bpv_p's "img")](else:)[(pic:"scenes/backpage/dates/lounge_dim.jpg")]]<image|
+      [
+        <h3>🧠 Your read on (print:_bpv_name)</h3>
+        <small>Commit to what you think he really wants. Read him right and get on the matching pill before he asks, and you'll wow him. Commit to the wrong read and it stings when he finally asks.</small>
+      ]<text|
+      [<div class='options'>
+        (print:'(link:"👶 He wants to breed me")[(set:$fp_read_guess to "Breeder")(cs:"frontpage set read commit")]')
+        (print:'(link:"💃 He wants a trophy on his arm")[(set:$fp_read_guess to "Show-Off")(cs:"frontpage set read commit")]')
+        (print:'(link:"💋 He wants a bimbo")[(set:$fp_read_guess to "Bimbo")(cs:"frontpage set read commit")]')
+        (print:'(link:"💗 He wants me, as I am")[(set:$fp_read_guess to "none")(cs:"frontpage set read commit")]')
+        (link:"Back")[(cs:"frontpage read journal")]
+      </div>]<options|
+    }])
+  ]
+}
+
+:: frontpage set read commit
+{
+  (set:_bpv_ri to 0)
+  (for:each _i, ...(range:1,(length of $frontpage's "partners")))[(if:$frontpage's "partners"'s (_i)'s "id" is $fp_read_pid)[(set:_bpv_ri to _i)]]
+  (unless:_bpv_ri is 0)[
+    (set:_bpv_p to $frontpage's "partners"'s (_bpv_ri))
+    (set:_bpv_p's "guess_pill" to (cond:$fp_read_guess is a string, $fp_read_guess, ""))
+    (set:$frontpage's "partners"'s (_bpv_ri) to _bpv_p)
+  ]
+  (cs:"frontpage read journal")
+}

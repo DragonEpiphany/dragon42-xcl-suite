@@ -1,0 +1,205 @@
+:: backpage strain notes
+{
+<!-- ═══════════════════════════ PHASE 5 — THE STRAIN ═══════════════════════════
+     An X-Change-only STD, caught bareback, that turns every orgasm into a gamble by re-pointing the
+     base resistance side-effect engine (which rolls good AND bad outcomes) at a disease vector.
+     Condoms (bought at the Nite Owl) fully block the catch. The cure is a run of days with no
+     sexual activity of any kind, seven by default but player-configurable in the mod settings
+     (see `backpage strain days`); Disabled means it is never caught at all. Discovery is a MYSTERY: there's no "you caught an STD" popup, just the
+     base's vague resistance side-effect notifications creeping in, until the free clinic names it.
+
+     State (in $backpage): "strain" (infected), "strain_last" ($day of last sexual activity, for the
+     dry-run cure), "strain_known" (diagnosed at the clinic), "condoms" (consumable count).
+     Reuses $resistance_effect + `resistance side effect roll` wholesale. We never flip the pill's
+     own $pill_known, so the effect notifications stay vaguely worded and the mystery holds even if
+     the effects themselves are the resistance table. -->
+}
+
+<!-- Resolve the player's Strain setting into a number of clean days, into $bp_strain_days.
+     -1 means Disabled: never caught, and cured overnight if you already have it.
+     A global rather than a temp on purpose: this is read from a [mod_status] passage that re-renders
+     on every single screen, and the temp namespace is shared with every other mod's sidebar. -->
+:: backpage strain days
+{
+  (set:$bp_strain_days to (cond:
+    $backpage_strain_days is "The Strain: Disabled", -1,
+    $backpage_strain_days is "The Strain: 1 Day", 1,
+    $backpage_strain_days is "The Strain: 3 Days", 3,
+    $backpage_strain_days is "The Strain: 5 Days", 5,
+    7
+  ))
+}
+
+<!-- Catch roll — called from the night settle after a BAREBACK gig. Silent on purpose (no popup). -->
+:: backpage strain catch
+{
+  (display:"backpage strain days")
+  (if:$bp_strain_days > 0)[
+  (if:$backpage is a datamap)[(if:$backpage's "strain" is false)[
+    <!-- A real but not certain chance on an X-Change body. A condom would have blocked it outright. -->
+    (if:(twist:1,100) <= 18)[
+      (set:$backpage's "strain" to true)
+      (set:$backpage's "strain_last" to $day)
+      (set:$backpage's "strain_known" to false)
+    ]
+  ]]
+  ]
+}
+
+<!-- Every orgasm while infected rolls the resistance good/bad table. Tagged onto the base orgasm
+     hooks (sex + solo), so it fires wherever you finish. Skipped while actually on the Resistance
+     pill — that system already rolls its own effects, so we never double-dip its $resistance_effect.
+     Any orgasm is sexual activity, so it also resets the dry-run cure clock. -->
+:: backpage strain orgasm [orgasm_sex orgasm_solo]
+{
+  (if:$backpage is a datamap)[(if:$backpage's "strain" is true)[
+    (set:$backpage's "strain_last" to $day)
+    (if:not (is_resistance:))[
+      <!-- The generic resistance debuffs only fire on the actual pill (their apply passages are all
+           is_resistance-gated), so off-pill they'd announce but do nothing. Instead the Strain applies
+           the TRANSFORMATION temp effects, which take hold and show in your side-effect list regardless
+           of the pill. We reuse the base apply (correct display + behaviour), pick only from the ones
+           you don't already have, and record them in strain_fx so the cure can strip them back off. -->
+      (set:_bpv_pool to (a:))
+      (unless:$character's "side effects" contains "Exhibitionist temp")[(set:_bpv_pool to it + (a:"aching for attention"))]
+      (unless:$character's "side effects" contains "people pleaser temp")[(set:_bpv_pool to it + (a:"weakened willpower"))]
+      (unless:$character's "side effects" contains "Submissive pleasure")[(set:_bpv_pool to it + (a:"submissive impulses"))]
+      (unless:$character's "side effects" contains "creampie craving temp")[(set:_bpv_pool to it + (a:"creampie craving"))]
+      (if:$pregnancy_enabled is not "Pregnancy Enabled: False")[(unless:$character's "side effects" contains "breeder temp")[(set:_bpv_pool to it + (a:"spontaneous ovulations"))]]
+      (set:_bpv_known to false)
+      (if:(datanames:$backpage) contains "strain_known")[(if:$backpage's "strain_known" is true)[(set:_bpv_known to true)]]
+      (if:(length of _bpv_pool) is 0)[($notification_still:(cond: _bpv_known, "The Strain stirs, but it's already had its way with you. Nothing new takes hold.", "Something stirs in you and settles. Nothing new."))]
+      (unless:(length of _bpv_pool) is 0)[
+        (set:_side_effect to (either:..._bpv_pool))
+        (display:"resistance apply side effect")
+        (set:_bpv_charkey to (cond:
+          _side_effect is "aching for attention", "Exhibitionist temp",
+          _side_effect is "weakened willpower", "people pleaser temp",
+          _side_effect is "submissive impulses", "Submissive pleasure",
+          _side_effect is "creampie craving", "creampie craving temp",
+          "breeder temp"
+        ))
+        (unless:(datanames:$backpage) contains "strain_fx")[(set:$backpage's "strain_fx" to (a:))]
+        (unless:$backpage's "strain_fx" contains _bpv_charkey)[(set:$backpage's "strain_fx" to it + (a:_bpv_charkey))]
+        (set:_bpv_line to (cond:
+          _side_effect is "aching for attention", "Aching for Attention. A restless exhibitionist streak takes hold. You want to be watched.",
+          _side_effect is "weakened willpower", "Weak-Willed. A people-pleaser streak takes hold. Saying no gets harder.",
+          _side_effect is "submissive impulses", "Submissive Heat. A submissive streak takes hold. You ache to be told what to do.",
+          _side_effect is "creampie craving", "Creampie Craving. When you're close, you may find yourself begging to be filled.",
+          "Fertile Heat. A breeder's heat takes hold. Your body wants to be bred."
+        ))
+        ($notification_still: (cond: _bpv_known, "The Strain flares. ", "Something shifts in you. ") + _bpv_line)
+      ]
+    ]
+  ]]
+}
+
+<!-- Status icon by the NAME (not the stat block): the [mod_status] tag fires right after the base
+     emoji row next to the name/pill, so emitting a tooltip here drops our icon in beside the 💊.
+     Only while infected: a "?" with vague text until the clinic names it, then a microbe whose hover
+     tooltip counts down the clean days left before it burns out. -->
+:: backpage strain status [mod_status]
+{
+  (if:$backpage is a datamap)[(if:(datanames:$backpage) contains "strain")[(if:$backpage's "strain" is true)[
+    (print:" ")
+    (set:_bpv_diag to false)
+    (if:(datanames:$backpage) contains "strain_known")[(if:$backpage's "strain_known" is true)[(set:_bpv_diag to true)]]
+    (if:_bpv_diag)[
+      (display:"backpage strain days")
+      (set:_bpv_left to (max:0, $bp_strain_days - ($day - $backpage's "strain_last")))
+      (show_tooltip:[🦠],[The Strain. It burns out after (print:(text:$bp_strain_days)) day(s) with no sex of any kind. (print:(text:_bpv_left)) clean day(s) to go.])
+    ]
+    (unless:_bpv_diag)[
+      <!-- UNDIAGNOSED. The old line said something was off and stopped there, which tells the player they
+           have a problem and not one thing they can do about it. Naming the clinic, and naming Downtown,
+           turns the icon into a lead instead of an alarm.
+           A fixed line rather than a rotating one on purpose: this is a status tooltip that re-renders on
+           every screen, and a line that changed each time would read as noise. -->
+      (show_tooltip:[❓],[Something feels... off. Did I catch something downtown? Maybe I can get checked out at the clinic there.])
+    ]
+  ]]]
+}
+
+<!-- Morning check (a [daily] render, NOT advance_day_pre, so the cure line actually shows on the day
+     screen instead of a mid-sleep toast that gets dropped). The configured run of days clean of ALL
+     sexual activity and it burns out. -->
+:: backpage strain daily [daily]
+{
+  (display:"backpage strain days")
+  (if:$backpage is a datamap)[(if:$backpage's "strain" is true)[
+    <!-- Disabled ($bp_strain_days is -1) cures on the next morning, so switching the setting off is
+         not a trap for anyone already carrying it. Otherwise: the configured run of clean days. -->
+    (if:$bp_strain_days < 0 or $day - $backpage's "strain_last" >= $bp_strain_days)[
+      (set:$backpage's "strain" to false)
+      (set:$backpage's "strain_known" to false)
+      (if:not (is_resistance:))[(set:$resistance_effect's "strain" to 0)]
+      <!-- Strip the transformation effects the Strain forced on you (its own expiry never ran off-pill). -->
+      (if:(datanames:$backpage) contains "strain_fx")[
+        (for: each _fx, ...$backpage's "strain_fx")[(set:$character's "side effects" to it - (a:_fx))]
+        (set:$backpage's "strain_fx" to (a:))
+      ]
+      <!-- The tail has to match the setting: "a week of keeping your legs shut" reads as nonsense on a
+           one-day cure, and as a lie when the Strain is switched off entirely. -->
+      <div class="options"><mark>The strange fog you've been living under finally lifts, and the changes it worked on you ebb away with it. (print:(cond:
+        $bp_strain_days < 0, "Whatever it was, it has run its course.",
+        $bp_strain_days is 1, "A day of keeping your legs shut cleared whatever it was.",
+        $bp_strain_days is 7, "A week of keeping your legs shut cleared whatever it was.",
+        (text:$bp_strain_days) + " days of keeping your legs shut cleared whatever it was."))</mark></div>
+    ]
+  ]]
+}
+
+
+<!-- ═══════════════════════════ CONDOMS — THE NITE OWL ═══════════════════════════
+     The corner shop that never quite closes. Buy protection here; a protected gig burns one, a
+     bareback gig rolls the Strain. Reached from the Nite Owl venue screen. -->
+:: backpage nite owl shop
+{
+  (set:$current_location to "Nite Owl")
+  (set:$bp_amb to "mall muffled ambience")(display:"bp ambience")
+  <!-- Day/night word computed INSIDE the image hook: a temp set before a (screen:) is dead in its
+       hooks (the screen re-renders in a fresh scope), which shipped as a red error here in 2.1.1. -->
+  (screen:"location and time", [{
+    [(pic:"places/downtown/nite_owl_" + (cond:$time >= 3, "night", "day") + ".jpg")]<image|
+    [
+      <h3>🛒 Nite Owl</h3>
+      Fluorescent light, a cooler of energy drinks, a rack of scratch cards, and behind the counter, a wire spinner of condoms nobody's embarrassed to buy here.
+      (nl:2)
+      <small>You're carrying <b>(print:$backpage's "condoms")</b> condom(if:$backpage's "condoms" is not 1)[s].</small>
+    ]<text|
+    [<div class='options'>
+      (link:"Box of 3 — $15")[(if:(money:) >= 15)[(pay_money: 15)(set:$backpage's "condoms" to it + 3)(display:"refresh stats")(cs:"backpage nite owl shop")](if:(money:) < 15)[($notification:"Not enough cash.")]]
+      (link:"Box of 10 — $40")[(if:(money:) >= 40)[(pay_money: 40)(set:$backpage's "condoms" to it + 10)(display:"refresh stats")(cs:"backpage nite owl shop")](if:(money:) < 40)[($notification:"Not enough cash.")]]
+      <!-- Pay-to-use toilet: a buck in the coin slot for a mirror and a sink. -->
+      (link:"Use the toilet ($1) 🚻")[(if:(money:) >= 1)[(pay_money:1)(set:$bp_toilet_name to "Nite Owl")(set:$bp_toilet_pic to "places/downtown/aphrodite_plaza/toilets_interior.jpg")(set:$bp_toilet_home to "backpage nite owl shop")(cs:"backpage toilets")](else:)[($notification:"You need a dollar for the coin slot.")]]
+      (link:"Back")[(cs:"backpage venue")]
+    </div>]<options|
+  }])
+}
+
+
+<!-- ═══════════════════════════ THE FREE CLINIC ═══════════════════════════════
+     The mystery reveal. Aphrodite looks after her working girls: a volunteer runs a no-names
+     sexual-health van by the plaza. It names the Strain and spells out the cure. Reached from the
+     Aphrodite Plaza hub. -->
+:: backpage clinic
+{
+  (display:"backpage strain days")
+  (set:$current_location to "Free Clinic")
+  <!-- Same trap as the Nite Owl above: the day/night word must be computed inside the hook. -->
+  (screen:"location and time", [{
+    [(pic:"places/downtown/aphrodite_plaza/plaza_" + (cond:$time >= 3, "night", "day") + ".jpg")]<image|
+    [
+      <h3>🩺 The Free Clinic</h3>
+      A volunteer nurse runs a quiet health van for the working girls a few nights a week. No names, no judgement. She snaps on a glove and gets to work.
+      (nl:2)
+      (if:$backpage is a datamap and $backpage's "strain" is true)[
+        (set:$backpage's "strain_known" to true)
+        She reads the strip and nods, unsurprised. "You've picked something up, hon. Not one the straights carry, this bug only bites our kind, which is why the regular tests miss it. There's no pill for it either." She peels the glove off. "It burns itself out if you stay completely clean, no sex at all, (print:(cond:$bp_strain_days is 7, "about a week", $bp_strain_days is 1, "a day", (text:$bp_strain_days) + " days")). And wrap it every time so you don't just catch it straight back." That fog you'd been living in suddenly has a name.
+      ](else:)[
+        "All clear, sweetheart." She smiles and hands you a fistful of free rubbers. "Keep wrapping it and you'll stay that way. Come back any time, no charge."
+      ]
+    ]<text|
+    [<div class='options'>(link:"Thanks")[(cs:"backpage plaza")]</div>]<options|
+  }])
+}

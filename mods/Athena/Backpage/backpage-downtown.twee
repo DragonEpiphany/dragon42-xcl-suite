@@ -1,0 +1,283 @@
+:: backpage downtown notes
+{
+<!-- PHASE 1 FOUNDATION — the venue registry (the tappable Downtown map + the night loop read it).
+
+     A venue is a datamap. A mod adds one by setting $bp_venue and displaying "backpage register
+     venue" from a passage tagged [backpage_venues] (backpage init invokes that tag every load):
+
+       id            unique key (stable; display names can change freely)
+       name          display name
+       type          category flavour (park, dive_bar, rooftop_bar, motel, coffee_shop, ...)
+       skill         escort-skill level to WORK it at NIGHT (0 = not a hunting venue; day is always open)
+       clientele     array of archetype ids that show after dark (empty for non-hunting spots)
+       destinations  where you can take a client from here — tokens: "alley","motel","hotel","suite","his_place"
+       pay           payout tier 1–3 (0 for non-hunting)
+       heat          risk tier 1–3 (0 for non-hunting)
+       day_open      visitable freely by day (tame content / job sites)
+       job           day/night job sited here: "barista" | "barmaid" | "" (none)
+       img           which exterior art exists: "both" | "day" | "night" (default "both") — the
+                     screen shows places/downtown/<id>_<day|night>.jpg, falling back to the one that exists
+       map           (dm:"x",N,"y",N) — hotspot position as map percentages
+       intro         Raven walk-in passage on first night-unlock, or "" (none yet)
+
+     $backpage_venues maps id -> venue datamap, rebuilt fresh each load in `backpage init`. -->
+}
+
+<!-- Public modder hook: set $bp_venue, then (display:"backpage register venue"). -->
+:: backpage register venue
+{
+  (if:$bp_venue is a datamap and (datanames:$bp_venue) contains "id")[
+    (if:$backpage_venues is not a datamap)[(set:$backpage_venues to (dm:))]
+    (set:$backpage_venues's ($bp_venue's "id") to $bp_venue)
+  ]
+}
+
+<!-- The core Downtown venues. Tagged [backpage_venues] so init registers them alongside any
+     mod-added venues. Climbs the escort-skill ladder from Aphrodite Plaza (1) to The Aviary (8). -->
+:: backpage register core venues [backpage_venues]
+{
+  (set:_bpv_core to (a:
+    (dm:"id","park","name","Aphrodite Plaza","type","park","skill",1,"clientele",(a:"fuckboy","chad"),"destinations",(a:"alley","treeline"),"pay",1,"heat",3,"day_open",true,"img","both","job","","map",(dm:"x",18,"y",70),"intro",""),
+    (dm:"id","nite_owl","name","Nite Owl","type","corner_shop","skill",1,"clientele",(a:"fuckboy"),"destinations",(a:"alley"),"pay",1,"heat",3,"day_open",true,"img","both","job","","map",(dm:"x",34,"y",82),"intro",""),
+    (dm:"id","dive","name","The Bottom Dollar","type","dive_bar","skill",2,"clientele",(a:"fuckboy","chad"),"destinations",(a:"alley","motel"),"pay",1,"heat",2,"day_open",true,"img","both","job","barmaid","map",(dm:"x",50,"y",60),"intro","backpage raven tier dive"),
+    (dm:"id","mid_rest","name","The Brass Tap","type","mid_restaurant","skill",4,"clientele",(a:"gentleman","nerd"),"destinations",(a:"motel"),"pay",2,"heat",2,"day_open",true,"img","both","job","","map",(dm:"x",64,"y",46),"intro","backpage raven tier mid_rest"),
+    (dm:"id","fancy_rest","name","Belvedere","type","fancy_restaurant","skill",6,"clientele",(a:"gentleman","sugar_daddy"),"destinations",(a:"hotel","his_place"),"pay",3,"heat",1,"day_open",true,"img","both","job","","map",(dm:"x",76,"y",30),"intro","backpage raven tier fancy_rest"),
+    (dm:"id","rooftop","name","The Aviary","type","rooftop_bar","skill",8,"clientele",(a:"sugar_daddy","gentleman"),"destinations",(a:"suite"),"pay",3,"heat",1,"day_open",true,"img","both","job","","parent","hotel","map",(dm:"x",82,"y",20),"intro","backpage raven tier rooftop"),
+    (dm:"id","motel","name","Starlite Motel","type","motel","skill",1,"clientele",(a:"fuckboy","chad"),"destinations",(a:"motel"),"pay",1,"heat",2,"day_open",true,"img","both","job","maid","map",(dm:"x",42,"y",40),"intro",""),
+    (dm:"id","hotel","name","The Monarch","type","hotel","skill",0,"clientele",(a:),"destinations",(a:),"pay",0,"heat",0,"day_open",true,"img","both","job","maid","map",(dm:"x",80,"y",22),"intro",""),
+    (dm:"id","cafe","name","The Daily Grind","type","coffee_shop","skill",0,"clientele",(a:),"destinations",(a:),"pay",0,"heat",0,"day_open",true,"img","both","job","barista","date_spot",true,"map",(dm:"x",28,"y",52),"intro",""),
+    (dm:"id","fastfood","name","Shadowspawn's Wings","type","fast_food","skill",0,"clientele",(a:),"destinations",(a:),"pay",0,"heat",0,"day_open",true,"img","both","job","","date_spot",true,"npc","the_writer","map",(dm:"x",12,"y",44),"intro",""),
+    (dm:"id","arcade","name","The Love Machine","type","arcade","skill",0,"clientele",(a:),"destinations",(a:),"pay",0,"heat",0,"day_open",true,"img","both","job","","date_spot",true,"map",(dm:"x",24,"y",84),"intro",""),
+    <!-- The Roost — Raven's members' lounge, unlocked only through her arc (backpage-raven.twee). A safe,
+         high-end earner: heat 0 (screened door, no cops or bad johns), pay 3, suite-only so exposure stays
+         low. "parent","raven" is a DANGLING parent (no venue with id "raven"), which keeps it off BOTH the
+         travel-links auto-menu and the parent/child "head up to" loop; entry is controlled entirely by the
+         Raven hub + a club_open-gated link. "art" overrides the derived places/downtown/<id>_night.jpg with a
+         shipped lounge shot (no club_night.jpg exists). -->
+    (dm:"id","club","name","The Roost","type","club","skill",3,"clientele",(a:"gentleman","sugar_daddy"),"destinations",(a:"suite"),"pay",3,"heat",0,"day_open",false,"img","night","job","","parent","raven","art","scenes/backpage/dates/lounge_dim.jpg","map",(dm:"x",88,"y",14),"intro","")
+  ))
+  (for: each _venue, ..._bpv_core)[
+    (set:$bp_venue to _venue)
+    (display:"backpage register venue")
+  ]
+}
+
+<!-- ═══════════════════════ DOWNTOWN — arrival + travel ═══════════════════════
+     No map: the player arrives to a district establishing shot (day/night) and travels between
+     locations from any location (see `backpage travel links`). The Aviary is excluded from direct
+     travel — it's reached through The Monarch (the child-venue link on the hotel's screen). -->
+
+<!-- Canonical "enter Downtown from outside" hook: dress for the occasion (a casual look by day, a
+     going-out look after dark) using the base smart-outfit selector, then drop into the strip. Only
+     fires on entry, NOT on internal travel, so it never overrides a look you chose while out. The
+     dev button (and, later, the Raven on-ramp) route through here. -->
+:: backpage downtown arrive
+{
+  (set:_bpv_night to $time >= 3)
+  (if:(smartoutfit:"pick", (cond:_bpv_night, "evening", "daytime")))[
+    (display:"wear clothes")
+    (set:_bp_dress_post to (smartoutfit:"apply preferences"))
+  ]
+  <!-- Straight into the strip. Raven no longer ambushes you on arrival: she's met at Aphrodite Plaza
+       (the working girls' turf), so you can come Downtown for a legit job without her pouncing. -->
+  (cs:"backpage downtown")
+}
+
+<!-- ═══════════════════════════ DOWNTOWN AMBIENCE ═══════════════════════════
+     Recycles base ambience tracks per location. Set $bp_amb to a base track name (see aud/ hal.twee),
+     then (display:"bp ambience"). We DON'T guard on $ambience: it persists in the save, so after a load it
+     can still name the Downtown track while nothing is actually playing (that guard silenced the FIRST
+     Downtown screen). Instead we guard on whether the track is genuinely PLAYING (HAL's isplaying): start
+     it if it isn't (covers first load), skip if it already is (no restart-stutter on re-render). Outdoor
+     screens use city day/night; interiors use their own. -->
+:: bp ambience [nocollapse]
+(set:$ambience to $bp_amb)(unless:(track:$bp_amb,"isplaying"))[(display:"play ambience")]
+
+<!-- Shorthand for the many outdoor Downtown screens: city bustle by day, quiet city night after dark. -->
+:: bp ambience outdoor [nocollapse]
+(set:$bp_amb to (cond:$time >= 3, "outdoors city night ambience", "city ambience"))(display:"bp ambience")
+
+:: backpage downtown
+{
+  (set:$current_location to "Downtown")
+  (set:$bp_here to "downtown")
+  (set:_bpv_night to $time >= 3)
+  (display:"bp ambience outdoor")
+  (if:_bpv_night)[(display:"backpage roll street word")]
+  (screen:"location and time", [{
+    [(pic:(cond:_bpv_night, "places/downtown/downtown_night.jpg", "places/downtown/downtown_day.jpg"))]<image|
+    [(if:_bpv_night)[After dark the district shows its other face. Where do you head?](else:)[Downtown by day. Where do you head?](if:_bpv_night and $backpage is a datamap and $backpage's "corruption" >= 20)[(nl:1)<small><i>(print:(backpage_corr_line: "arrival", $backpage's "corruption"))</i></small>]<!-- Ambient nightlife: you pass working girls, overhear the trade. Flavour only, like the mall's passing-women lines. -->(if:_bpv_night)[(nl:1)<small><i>(print:(either:
+      "A girl in a barely-there dress leans into a car window down the block, all business.",
+      "Two working girls share a cigarette under a flickering sign, laughing low at something.",
+      "\"...cops were sniffing round Fifth earlier, keep your head down,\" someone mutters as they pass you.",
+      "A woman in heels clicks past, sizes you up, then gives you a small nod, one professional to another.",
+      "A price gets called into the dark. A car door thunks shut. Business as usual down here.",
+      "A pair of girls on the corner go quiet as you pass, decide you're no threat, and pick their chatter back up.",
+      "Somewhere close a heel snaps on wet concrete and a man laughs, too loud, too pleased with himself."
+    ))</i></small>](if:_bpv_night)[(nl:1)<small>Word on the street: <i>(display:"backpage street word teaser")</i></small>]]<text|
+    [
+      (display:"backpage travel links")
+      <div class='options'>(link:"Leave Downtown")[(set:$bp_venue_id to "")(if:$bp_night is a datamap)[(set:$bp_night's "ended" to true)](cs:"advance time")]</div>
+    ]<options|
+  }])
+}
+
+<!-- Shared travel menu: ONE options block linking to every direct-travel location — all registered
+     venues except the current one and any with a "parent" (e.g. The Aviary). Built as a single
+     string so the printed (link:)s nest inside the div and the ids bake in (dodging the loop-closure
+     trap). $bp_here is the current location id, or "downtown" for the arrival strip. -->
+:: backpage travel links
+{
+  (set:_bpv_html to "<div class='options'>")
+  (for: each _id, ...(datanames:$backpage_venues))[
+    (set:_bpv_v to $backpage_venues's (_id))
+    (unless:(datanames:_bpv_v) contains "parent")[(unless:_id is $bp_here)[
+      (set:_bpv_html to _bpv_html + '(link:"' + _bpv_v's "name" + '")[(set:$bp_venue_id to \'' + _id + '\')(cs:"backpage venue")]')
+    ]]
+  ]
+  <!-- The Roost is hidden from the auto-loop (dangling parent); surface it here only once Raven's club is
+       open, routing to her custom club hub rather than the generic venue screen. -->
+  (if:$backpage is a datamap and $backpage's "club_open" is true and $bp_here is not "club")[(set:_bpv_html to _bpv_html + '(link:"The Roost 🕊️")[(set:$bp_venue_id to \'club\')(cs:"backpage raven club")]')]
+  (unless:$bp_here is "downtown")[(set:_bpv_html to _bpv_html + '(link:"Downtown (the strip)")[(cs:"backpage downtown")]')]
+  (set:_bpv_html to _bpv_html + "</div>")
+  (print:_bpv_html)
+}
+
+<!-- A venue's own screen. Night: work it (if escort skill allows) via the loop skeleton. Day:
+     tame flavour + any job sited here (jobs land in Phase 5). Lists child venues (the Aviary). -->
+:: backpage venue
+{
+  (set:_bpv_v to (cond:$backpage_venues is a datamap and (datanames:$backpage_venues) contains $bp_venue_id, $backpage_venues's ($bp_venue_id), "none"))
+  (if:_bpv_v is "none")[(cs:"backpage downtown")]
+  <!-- The park IS Aphrodite Plaza: route it to the plaza sub-hub instead of the generic venue screen.
+       The Roost likewise routes to Raven's custom club hub. Both (cs:) redirects fall through, so the
+       generic-screen guard below excludes them. -->
+  (if:_bpv_v is not "none")[(if:_bpv_v's "id" is "park")[(cs:"backpage plaza")]]
+  (if:_bpv_v is not "none")[(if:_bpv_v's "id" is "club")[(cs:"backpage raven club")]]
+  (if:_bpv_v is not "none")[(if:_bpv_v's "id" is not "park" and _bpv_v's "id" is not "club")[
+    (set:$bp_here to _bpv_v's "id")
+    (set:$current_location to _bpv_v's "name")
+    <!-- The Aviary (rooftop) is a bar, so it mirrors the Bottom Dollar's floor; every other venue exterior
+         gets the outdoor city bed. -->
+    (set:$bp_amb to (cond: _bpv_v's "id" is "rooftop", "bar ambience", $time >= 3, "outdoors city night ambience", "city ambience"))(display:"bp ambience")
+    (set:_bpv_night to $time >= 3)
+    (set:_bpv_canwork to _bpv_night and _bpv_v's "skill" > 0 and (get_escort:) >= _bpv_v's "skill")
+    <!-- Raven's tier walk-in: the first night you turn up able to work a venue that opens a new tier
+         (a bar, a restaurant, the rooftop), she appears once to induct you. The intro passage marks
+         itself seen and lands you back on this screen to work it. Nested guards, not one eager `and`. -->
+    (set:_bpv_intro to "")
+    (if:_bpv_canwork)[(if:_bpv_v's "intro" is not "")[
+      (set:_bpv_seen to false)
+      (if:$backpage is a datamap)[(if:(datanames:$backpage) contains "tier_intros")[
+        (if:$backpage's "tier_intros" contains _bpv_v's "id")[(set:_bpv_seen to true)]
+      ]]
+      (if:not _bpv_seen)[(set:_bpv_intro to _bpv_v's "intro")]
+    ]]
+    (if:_bpv_intro is not "")[(cs:_bpv_intro)]
+    <!-- Pick the exterior shot: <id>_<day|night>.jpg, but honour "img" ("day"/"night"-only venues
+         show the one that exists rather than a broken image). -->
+    (set:_bpv_imgmode to (cond:(datanames:_bpv_v) contains "img", _bpv_v's "img", "both"))
+    (set:_bpv_imgvar to (cond:_bpv_imgmode is "both", (cond:_bpv_night, "night", "day"), _bpv_imgmode))
+    <!-- Escort work is OUTSIDE for most venues; the dive's work moves inside (with the bar + barmaid). -->
+    (set:_bpv_workoutside to _bpv_canwork and _bpv_v's "id" is not "dive")
+    <!-- Which venues you can step INSIDE, and the door label. -->
+    (set:_bpv_inside to (cond:
+      _bpv_v's "id" is "cafe", "backpage cafe inside",
+      _bpv_v's "id" is "fastfood", "backpage wings inside",
+      _bpv_v's "id" is "nite_owl", "backpage nite owl shop",
+      _bpv_v's "id" is "motel", "backpage motel inside",
+      _bpv_v's "id" is "hotel", "backpage monarch inside",
+      _bpv_v's "id" is "dive", "backpage dive bar",
+      _bpv_v's "id" is "arcade", "backpage arcade inside",
+      ""))
+    <!-- MOD-REGISTERED VENUES SUPPLY THEIR OWN. The three (cond:) chains here are keyed on venue id, so
+         a venue registered through [backpage_venues] could appear on the map and had no way to declare
+         what was inside it: the interior, the door label and the map blurb were all Backpage's to know.
+         Falling back to fields on the venue record makes the registry properly extensible, and is what
+         let Ink & Iron move out into its own mod. Backpage's own venues are unaffected - they match the
+         chains above and never reach the fallback. -->
+    (if:_bpv_inside is "" and (datanames:_bpv_v) contains "inside")[(set:_bpv_inside to _bpv_v's "inside")]
+    (set:_bpv_insidelabel to (cond:
+      _bpv_v's "id" is "cafe", "Go in for a coffee ☕",
+      _bpv_v's "id" is "fastfood", "Go inside 🍗",
+      _bpv_v's "id" is "nite_owl", "Go inside 🛒",
+      _bpv_v's "id" is "dive", "Head inside 🍺",
+      _bpv_v's "id" is "motel", "Go to reception 🛎️",
+      _bpv_v's "id" is "hotel", "Step into the lobby 🛎️",
+      _bpv_v's "id" is "arcade", "Step inside 🕹️",
+      "Go inside 🚪"))
+    (if:(datanames:_bpv_v) contains "inside_label" and _bpv_v's "inside_label" is not "")[(set:_bpv_insidelabel to _bpv_v's "inside_label")]
+    (set:_bpv_desc to (cond:
+      _bpv_v's "id" is "cafe", "A sunny little coffee shop, tables spilling onto the pavement.",
+      _bpv_v's "id" is "fastfood", "A neon wing joint that never really closes.",
+      _bpv_v's "id" is "nite_owl", "The corner shop that never quite sleeps.",
+      _bpv_v's "id" is "arcade", "The Love Machine: a neon arcade, cabinets glowing through the glass.",
+      _bpv_v's "id" is "dive", "A grimy dive bar. Dead by day; alive and dangerous after dark.",
+      _bpv_v's "id" is "motel", "A cheap motel off the strip. Rooms by the hour, no questions asked.",
+      _bpv_v's "id" is "fancy_rest", "Belvedere: white tablecloths, old money, and a rooftop bar above.",
+      _bpv_v's "id" is "mid_rest", "The Brass Tap, a warm mid-range spot, good for a quiet evening.",
+      _bpv_v's "id" is "rooftop", "The Aviary, the top of the whole climb, glass and city light.",
+      _bpv_v's "id" is "hotel", "The Monarch, a proper hotel, with the Aviary bar up top.",
+      _bpv_v's "name" + "."))
+    (if:(datanames:_bpv_v) contains "desc" and _bpv_v's "desc" is not "")[(set:_bpv_desc to _bpv_v's "desc")]
+    (if:_bpv_intro is "")[(screen:"location and time", [{
+      [(pic:"places/downtown/" + _bpv_v's "id" + "_" + _bpv_imgvar + ".jpg")]<image|
+      [
+        <h3>(print:_bpv_v's "name")</h3>
+        <small>(print:_bpv_desc)</small>
+      ]<text|
+      [
+        <div class='options'>
+        <!-- Use the $bp_here GLOBAL (set to this venue's id at render), NOT the _bpv_v temp: temps set before
+             a (screen:) go stale inside its click-handlers, so `_bpv_v's "id"` here resolved to the wrong venue
+             (it was starting the night at The Aviary no matter which corner you clicked). -->
+        (if:_bpv_workoutside)[(link:"Work the corner out here 🌙")[(set:$bp_venue_id to $bp_here)(cs:"backpage night begin")]]
+        (if:_bpv_night and _bpv_v's "skill" > 0 and _bpv_v's "id" is not "dive" and not _bpv_workoutside)[<small>You're not established enough to solicit here yet (need escort (print:_bpv_v's "skill")).</small>(nl:1)]
+        (if:_bpv_inside is not "")[(if:_bpv_v's "id" is not "dive")[(link:_bpv_insidelabel)[(cs:_bpv_inside)]](else:)[(if:_bpv_night)[(link:_bpv_insidelabel)[(cs:_bpv_inside)]](else:)[<small>The Bottom Dollar is shut up tight until dark.</small>]]]
+        <!-- The Aviary is a venue screen (no separate interior), so its powder room hangs off here.
+             Literal ids in the handler (the _bpv_v temp goes stale inside screen click-handlers). -->
+        (if:_bpv_v's "id" is "rooftop")[(link:"Freshen up in the powder room 🚻")[(set:$bp_venue_id to "rooftop")(set:$bp_toilet_name to "The Aviary")(set:$bp_toilet_pic to "places/mall/bathroom.jpg")(set:$bp_toilet_home to "backpage venue")(cs:"backpage toilets")]]
+        (for: each _cid, ...(datanames:$backpage_venues))[
+          (set:_bpv_c to $backpage_venues's (_cid))
+          (if:(datanames:_bpv_c) contains "parent")[(if:_bpv_c's "parent" is _bpv_v's "id")[
+            (print:'(link:"Head up to ' + _bpv_c's "name" + '")[(set:$bp_venue_id to \'' + _cid + '\')(cs:"backpage venue")]')
+          ]]
+        ]
+        </div>
+        (nl:2)Head somewhere else:(display:"backpage travel links")
+        <div class='options'>(link:"Leave Downtown")[(set:$bp_venue_id to "")(if:$bp_night is a datamap)[(set:$bp_night's "ended" to true)](cs:"advance time")]</div>
+      ]<options|
+    }])]
+  ]]
+}
+
+<!-- The real way in: the "Head Downtown" evening activity (registered in backpage-schedule.twee)
+     dispatches to this passage by name. Routes through the arrival hook (dress + Raven on first). -->
+:: Head Downtown
+{
+  (cs:"backpage downtown arrive")
+}
+
+<!-- The nudge: once you've been a woman a few days, word of easy money Downtown reaches you (gossip
+     + a grubby card). One-time; sets heard_downtown so the evening activity appears. -->
+:: backpage nudge nightly [nightly]
+{
+  <!-- Fires at NIGHT (the home evening hub), not the morning: setting heard_downtown here means the
+       NEXT day's activity refresh picks it up, so the card and the "Head Downtown" unlock line up
+       (read it tonight, it's in the planner tomorrow) instead of the note showing a day before the
+       activity did. Renders a mark on the night screen; one-time (guarded).
+       The girls are OUTSIDE THE MALL, so the nudge only lands on a day the player actually went:
+       at night, $daytime_activity still holds today's planned daytime activity, so "Go to the mall"
+       there IS "was at the mall today" with no wrap needed. Skip the mall for a week and the nudge
+       simply waits for your next trip. -->
+  (if:$backpage_init is true and $backpage is a datamap)[
+    (if:(is_fem:) and $day >= 3)[
+      (if:$daytime_activity is "Go to the mall" or $evening_activity is "Go to the mall")[
+        (if:$backpage's "heard_downtown" is false and $backpage's "met_raven" is false)[
+          (set:$backpage's "heard_downtown" to true)
+          <div class="options"><mark>💋 You catch two working girls outside the mall, trading notes about easy money Downtown after dark, and one of them laughs about the crowd that gathers at the fountain in Aphrodite Plaza once it's late. Later, rooting through your bag, you turn up a grubby little card that wasn't there this morning. A whole other world opens up after the sun goes down, and it seems to know your name.</mark></div>
+        ]
+      ]
+    ]
+  ]
+}

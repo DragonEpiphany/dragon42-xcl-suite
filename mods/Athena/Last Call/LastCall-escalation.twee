@@ -1,0 +1,123 @@
+:: xclo escalation offer
+{
+    (display:"xclo screen npc")
+    (display:"xclo escalation text")
+}
+
+
+:: xclo escalation text
+{
+    (display:"xclo customer pronouns")
+    (set:$his_name to (npc:"name"))
+    (set:$her_name to (npc:"name"))
+    (set:_xclo_price to (xclo_drink_price:(safeget:$xclo_shift,"drink","string","")))
+    (set:_xclo_mult to (safeget:$xclo_venue,"tip multiplier","number",1))
+    (if:_xclo_mult <= 0)[(set:_xclo_mult to 1)]
+    (set:$xclo_escalation_pay to (round:((_xclo_price * 2) + 10) * _xclo_mult))
+    (set:_xclo_energy to (safeget:$xclo_shift,"energy","number",0))
+    <!-- Dredd will talk to anybody. Going further with him is BLACKED's
+         content, and without that mod loaded there is nothing to hand him
+         off to, so he takes the loss instead of the scene. -->
+    (set:_xclo_dredd_blocked to (npc:"id") is "dredd" and not (exists:"blacked compatibility"))
+
+    (if:_xclo_dredd_blocked)[
+        Dredd looks at you for a moment longer than the situation needs, and then decides against whatever it was.(nl:2)
+        "Another time," he says, and takes his money off the counter, and goes back to his end of the room.
+        <div class='options'>
+            (link:"Back to the bar")[(cs:"xclo shift hub")]
+        </div>
+    ](else:)[
+        (if:(npc:"id") is "bruce")[
+            "Tell you what," Bruce says, tapping the notes on the counter with one finger. "There's a room out the back. You come and be nice to me for ten minutes and this is yours, and I'll forget you can't make a drink."
+        ](else-if:(npc:"id") is "dredd")[
+            "There's a room," Dredd says. "The money's yours if you want to earn it properly."(nl:2)
+            He says it the way he says everything, which is as though it has already been agreed.
+        ](else-if:_xclo_f)[
+            "There's rooms out the back," $her_name says. "$xclo_keep never goes near them. You come and be nice to me for ten minutes and the money's yours, and neither of us has to mention the drink again."
+        ](else:)[
+            "There's rooms out the back," $his_name says. "$xclo_keep never checks. You sort me out and the money's yours, and we'll both forget about the drink."
+        ](nl:2)
+        $xclo_keep is at the taps with $xclo_keep_his back to you. The money is still on the counter.
+        <div class='options'>
+            (if:_xclo_energy >= 3)[
+                (show_tooltip:[(link:"Take " + _xclo_him + " out the back ⚡⚡⚡")[
+                    (display:"xclo escalation spend")
+                    (set:$xclo_shift's "energy" to it - 3)
+                    (display:"xclo escalation bj")
+                ]],[Ten minutes in one of the private rooms. Costs three of the night you have left.])
+            ]
+            (if:_xclo_energy >= 5)[
+                (show_tooltip:[(link:"Give " + _xclo_him + " the whole ten minutes ⚡⚡⚡⚡⚡")[
+                    (display:"xclo escalation spend")
+                    (set:$xclo_shift's "energy" to it - 5)
+                    (display:"xclo escalation sex")
+                ]],[Rather more than ten minutes, and it will cost you most of what is left of the shift.])
+            ]
+            (if:_xclo_energy < 3)[
+                <span class='shadow'>You have nothing left in you tonight.</span>
+            ]
+            (link:"Say no")[(cs:"xclo escalation declined")]
+        </div>
+    ]
+}
+
+
+:: xclo escalation spend
+{
+    (set:$xclo_shift's "escalations" to (safeget:$xclo_shift,"escalations","number",0) + 1)
+    (set:$xclo's "escalations" to (safeget:$xclo,"escalations","number",0) + 1)
+    <!-- The money is handed over by the base transactional scenes themselves
+         through $reward, so it is set up here and never paid twice. -->
+    (set:$reward to "money")
+    (set:$reward_amount to $xclo_escalation_pay)
+    (set:$proposition_offer to 0)
+    (set:$command to "none")
+    (set:$interrupt to "none")
+    (set:$interrupt_warn to "none")
+    (set:$stage to 0)
+    ($passage_tags:"xclo_escalation")
+}
+
+
+:: xclo escalation bj
+{
+    (set:$blowjob to (dm:
+        "result passage", "proposition bj end",
+        "interrupt chance", 0,
+        "interrupt passage", "proposition bj interrupt",
+        "interrupt roll", (twist:1,100)
+    ))
+    (cs:$location_params's "bj location passage")
+}
+
+
+:: xclo escalation sex
+{
+    (cs:$location_params's "sex location passage")
+}
+
+
+:: xclo escalation declined
+{
+    (display:"xclo screen npc")
+    {
+            (display:"xclo customer pronouns")
+            You tell (print:_xclo_him) no, and you say it while you are already reaching past (print:_xclo_him) for somebody else's empties, which takes most of the drama out of it.(nl:2)
+            (if:(npc:"id") is "bruce")[
+                "Worth a try," Bruce says, entirely unbothered, and takes the money.
+            ](else-if:(npc:"id") is "dredd")[
+                Dredd puts the notes back in his pocket without any change of expression at all.
+            ](else-if:(npc:"gender") is "female")[
+                She shrugs, takes the money, and is nice about it in a way that somehow lands worse than if she had not been.
+            ](else:)[
+                He calls you something on his way to the door that you have been called before.
+            ](nl:2)
+            (set:$npc_select to (npc:"id"))
+            (set:$gain_attraction to -1)
+            (set:$gain_dom to -1)
+            (display:"change relationship")
+            <div class='options'>
+                (link:"Back to the bar")[(cs:"xclo shift hub")]
+            </div>
+    }
+}

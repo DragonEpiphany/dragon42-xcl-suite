@@ -1,0 +1,938 @@
+:: bae hockey start
+{
+    (display:"bar blackjack clear meters")
+
+    (set:_bae_girl to (npc:"gender") is "female")
+    (set:_bae_friendly to (_bae_girl and (is_fem:)))
+    (display:"bae settings init")
+    (set:_bae_id to (npc:"id"))
+
+    (set:$blackjack_params to (dm:
+        "challenge", (cond:
+            _bae_friendly, "Outplay your bar buddy!",
+            _bae_girl, "Win the friendly game of air hockey!",
+            "Win at air hockey!"
+        ),
+        "near victory", "dynamic",
+        "near defeat", "dynamic",
+        "difficulty", (cond:_bae_girl, "easy", "medium"),
+        "npc", "enabled",
+        "type", "hockey",
+        "victory", (cond:
+            _bae_friendly, "Bragging rights, secured!",
+            _bae_girl, "Five past her!",
+            "Good hands!"
+        ),
+        "defeat", (cond:
+            _bae_friendly, "She takes this one.",
+            _bae_girl, "She got you this time.",
+            "Shit..."
+        ),
+        "good icon", (cond:_bae_friendly, "🤝", _bae_girl, "💘", "🏒"),
+        "bad icon", (cond:_bae_girl, "🍸", "🏒"),
+        "good action", (cond:_bae_friendly, "outplay her", _bae_girl, "impress her", "win the game"),
+        "bad action", (cond:_bae_girl, "let her win", "lose the game"),
+
+        "skill check", "fitness",
+        "skill check difficulty", (cond:
+            _bae_id is "dredd", 110,
+            _bae_id is "bruce", 100,
+            _bae_girl, 90,
+            95
+        ),
+
+        "result passage", "bae hockey result",
+        "backdrop", "places/bar/wide vignette.jpg"
+    ))
+
+    (if:_bae_id is "dredd")[
+        (set:$xchange_bet to "false")
+    ]
+
+    (cs:"bae hockey initialize")
+}
+
+
+:: bae hockey initialize
+{
+(set:$bae_hockey_state to "loading")
+(set:$bae_hockey_shutout to false)
+(set:$style to "bae hockey")
+
+(set:_bae_id to (npc:"id"))
+(set:_bae_girl to (npc:"gender") is "female")
+(set:_bae_traits to (cond:_bae_girl, (npc:"traits"), (a:)))
+
+(set:_bae_opp_speed to 1.26)
+(set:_bae_opp_react to 0.23)
+(set:_bae_opp_err to 0.08)
+(set:_bae_opp_aggr to 0.5)
+
+(if:_bae_id is "bruce")[
+    (set:_bae_opp_speed to 1.50)
+    (set:_bae_opp_react to 0.18)
+    (set:_bae_opp_err to 0.10)
+    (set:_bae_opp_aggr to 0.85)
+](else-if:_bae_id is "dredd")[
+    (set:_bae_opp_speed to 1.55)
+    (set:_bae_opp_react to 0.15)
+    (set:_bae_opp_err to 0.05)
+    (set:_bae_opp_aggr to 0.45)
+](else-if:_bae_traits contains "bimbo")[
+    (set:_bae_opp_speed to 0.98)
+    (set:_bae_opp_react to 0.36)
+    (set:_bae_opp_err to 0.16)
+    (set:_bae_opp_aggr to 0.75)
+](else-if:_bae_traits contains "sporty")[
+    (set:_bae_opp_speed to 1.48)
+    (set:_bae_opp_react to 0.17)
+    (set:_bae_opp_err to 0.058)
+    (set:_bae_opp_aggr to 0.7)
+](else-if:_bae_traits contains "bitch")[
+    (set:_bae_opp_speed to 1.32)
+    (set:_bae_opp_react to 0.21)
+    (set:_bae_opp_err to 0.09)
+    (set:_bae_opp_aggr to 0.65)
+](else-if:_bae_traits contains "nerdy")[
+    (set:_bae_opp_speed to 1.26)
+    (set:_bae_opp_react to 0.21)
+    (set:_bae_opp_err to 0.065)
+](else-if:_bae_traits contains "feminist")[
+    (set:_bae_opp_speed to 1.30)
+    (set:_bae_opp_react to 0.22)
+](else-if:_bae_traits contains "slut")[
+    (set:_bae_opp_speed to 1.26)
+    (set:_bae_opp_react to 0.23)
+    (set:_bae_opp_aggr to 0.65)
+](else-if:_bae_traits contains "rich")[
+    (set:_bae_opp_speed to 1.15)
+    (set:_bae_opp_react to 0.27)
+](else-if:_bae_traits contains "religious")[
+    (set:_bae_opp_speed to 1.15)
+    (set:_bae_opp_react to 0.27)
+](else-if:_bae_traits contains "kind")[
+    (set:_bae_opp_speed to 1.10)
+    (set:_bae_opp_react to 0.29)
+]
+
+(set:$bae_hockey_config to (dm:
+    "fitness", (cond:$bae_hockey_penalties is "Air Hockey: No Penalties", 10, (get_fitness:)),
+    "drink", (cond:$bae_hockey_penalties is "Air Hockey: No Penalties", 0, (safeget:$character,"alcohol status","number",0)),
+    "opp name", (cond:_bae_girl, (npc:"name"), _bae_id is "bruce", "Bruce", _bae_id is "dredd", "Dredd", (npc:"name")),
+    "opp speed", _bae_opp_speed,
+    "opp react", _bae_opp_react,
+    "opp err", _bae_opp_err,
+    "opp aggression", _bae_opp_aggr
+))
+
+<style id="bae-hockey-inline-style">
+  #baehockeyheader {
+    width: 100%;
+    text-align: center;
+    padding: 0.3em 0 0.5em 0;
+    position: relative;
+    z-index: 3;
+    font-size: 1.1em;
+  }
+  #baehockeyscreen {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    max-height: 70vh;
+    min-height: 30vh;
+    overflow: hidden;
+    border: 0 !important;
+    border-radius: var(--border-radius-xcl-sm);
+    background: radial-gradient(circle at 50% 50%, rgba(28, 32, 40, 0.96) 0%, rgba(12, 14, 18, 0.98) 70%, rgba(8, 9, 12, 1) 100%);
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    cursor: none;
+  }
+  /* tw-hook containing-block trap: see the darts screen and the vault gotcha. */
+  #baehockeyscreen > tw-hook { position: static; }
+  #baehockeygame { position: absolute; inset: 0; }
+  #baehockeyscreen canvas.bae-hockey-canvas {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+    background: transparent !important;
+    touch-action: none;
+  }
+</style>
+
+<div id="baehockeyheader">
+    <mark>|challenge_text>[(print:$blackjack_params's "challenge")]</mark>
+</div>
+
+<div id="baehockeyscreen">[]<game_screen|</div>
+
+<div class="xp-display-slot">|xp_display>[]</div>
+
+<div class='options'>[]<score|</div>
+
+(replace:?right_options)[{
+    <div id="bae-hockey-instructions" class='shadow'>(if:$mobile_mode is "Real Time Minigames: Disabled")[(Real Time Minigames are Disabled.)](else:)[First to five goals. Click the table once and the mouse locks to it, so your hand cannot wander off mid-rally; Escape hands it back. (if:$bae_hockey_penalties is "Air Hockey: Fitness and Drink Apply")[Your mallet follows the pointer as fast as your body lets it, so a quick pair of hands covers the goal and a slow one does not(if:(safeget:$character,"alcohol status","number",0) > 0)[, and the drink is currently arguing with your reflexes]. Hit the puck harder by swinging into it rather than waiting for it.(nl:2)<b>Your hands:</b> Fitness (print:(get_fitness:)) of 10, so your mallet is (print:(cond:(get_fitness:) >= 9, "lightning", (get_fitness:) >= 7, "quick", (get_fitness:) >= 4, "steady", "heavy and slow"))(if:(safeget:$character,"alcohol status","number",0) > 0)[, dulled by the drink](print:". ")Fitness is the only thing that decides how fast your mallet can chase the pointer.](else:)[Your mallet follows the pointer as fast as you can move it. Hit the puck harder by swinging into it rather than waiting for it.(nl:2)<b>Your hands:</b> steady, whatever shape you are in. Fitness and drink are switched off for air hockey in the mod options, so nothing between the pointer and the mallet is out of your control.]]</div>
+
+    (if:_bae_id is "bruce" and (is_male:) and ($xchange_bet is "true" or $xchange_bet is "match"))[
+        <div class='shadow'>(display:"bae bruce hockey stakes line")</div>
+    ]
+
+    <div id='baebeginhockey'>|enter>[
+        (unless:$mobile_mode is "Real Time Minigames: Disabled")[
+            (display:"bae hockey setup")
+            (link:"Play air hockey")[(display:"bae hockey begin")]
+        ]
+    ]</div>
+
+    (display:"blackjack skill check link")
+
+    (if:$minigame_skip is "Skippable Minigames: On")[
+        (link:"Skip (win)")[
+            (replace:?right_options)[]
+            (set:$result to "pass")
+            (cs:$blackjack_params's "result passage")
+        ]
+        (link:"Skip (lose)")[
+            (replace:?right_options)[]
+            (set:$result to "fail")
+            (cs:$blackjack_params's "result passage")
+        ]
+    ]
+}]
+}
+
+
+:: bae bruce hockey stakes line
+{
+    (twirl:
+        "\"Five past you and you're picking out a bra. Ready?\"",
+        "\"I've got quick hands, man. Ask anyone. Ask your future self, she'll know.\"",
+        "\"Every goal I put past you is another cup size. That's not how it works, but let's pretend.\"",
+        "\"Table's fast tonight. So am I.\"",
+        "\"Guard your net, sweetheart. It's the last thing of yours I'm taking.\""
+    )
+}
+
+
+:: bae hockey setup
+{
+    (live:0.5s)[
+        (replace:?game_screen)[
+            <div id="baehockeygame"></div>
+        ]
+        {
+            (display:"bae hockey javascript")
+        }
+        (stop:)
+    ]
+}
+
+
+:: bae hockey javascript
+{<script after>
+(function () {
+  'use strict';
+  try {
+
+  var H = window.XLowe || window.Harlowe;
+  if (!H || typeof H.variable !== 'function') { return; }
+
+  function cfgGet(key, dflt) {
+    try {
+      var m = H.variable('$bae_hockey_config');
+      if (m && typeof m.get === 'function' && m.has(key)) { return m.get(key); }
+    } catch (e) {}
+    return dflt;
+  }
+
+  var FITNESS = Math.max(1, Math.min(10, Number(cfgGet('fitness', 5)) || 5));
+  var DRINK = Math.max(0, Math.min(5, Number(cfgGet('drink', 0)) || 0));
+  var OPP = {
+    name: String(cfgGet('opp name', 'Your opponent')),
+    speed: Number(cfgGet('opp speed', 1.26)) || 1.26,
+    react: Number(cfgGet('opp react', 0.23)) || 0.23,
+    err: Number(cfgGet('opp err', 0.08)) || 0.08,
+    aggr: Number(cfgGet('opp aggression', 0.5)) || 0.5
+  };
+
+  var TARGET_GOALS = 5;
+
+  // ------- table ---------------------------------------------------------------
+  // 1.1.1 feel pass: the first cut let the puck cross the table in about half
+  // a second and dumped most of the mallet's speed into it, so it pinged like
+  // a pinball. Real air hockey is heavy and slidy: a low top speed, very
+  // little friction so it keeps gliding, and a mallet that shoves rather than
+  // launches. The table is also wider now, which kills most corner traps.
+  var HALF_W = 0.58, HALF_H = 0.82;
+  var GOAL_HW = 0.19;             // half width of each goal mouth
+  var PUCK_R = 0.045, MALLET_R = 0.075;
+  var WALL_E = 0.90;
+  var PUCK_FRICTION = 0.10;       // it is an air table: it glides
+  var PUCK_MAX = 1.55;
+  var BOUNCE_KEEP = 0.92;         // restitution off a mallet face
+  var MIN_SEPARATE = 0.14;        // the puck always leaves the face
+
+  // Fitness is your hands: how fast the mallet can chase the pointer.
+  var MY_SPEED = (0.95 + 0.14 * FITNESS) * (1 - 0.06 * DRINK);
+  // Drunk hands wander; SOBER hands do not. The first cut applied a gaussian
+  // every physics substep, so the mallet visibly vibrated even at rest and
+  // even stone cold sober. This is a slow wander, zero unless you have drunk
+  // something, evaluated per frame rather than per substep.
+  var DRIFT_AMP = DRINK > 0 ? 0.012 * DRINK : 0;
+  var driftPhase = [Math.random() * 6.28, Math.random() * 6.28];
+
+  function gauss() {
+    var u = 0, v = 0;
+    while (u === 0) { u = Math.random(); }
+    while (v === 0) { v = Math.random(); }
+    return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+  }
+
+  // ------- state ---------------------------------------------------------------
+  var mount = document.getElementById('baehockeygame');
+  if (!mount) { return; }
+  var screenEl = document.getElementById('baehockeyscreen') || mount.parentNode;
+
+  var canvas = document.createElement('canvas');
+  canvas.className = 'bae-hockey-canvas';
+  mount.appendChild(canvas);
+  var ctx = canvas.getContext('2d');
+
+  var view = { w: 0, h: 0, dpr: 1, scale: 100, ox: 0, oy: 0 };
+  var rafId = 0, destroyed = false, timeouts = [], lastMs = 0;
+
+  var puck = { x: 0, y: 0, vx: 0, vy: 0 };
+  var me = { x: 0, y: HALF_H * 0.62, vx: 0, vy: 0 };
+  var them = { x: 0, y: -HALF_H * 0.62, vx: 0, vy: 0 };
+  var aimTarget = { x: 0, y: HALF_H * 0.62 };
+  var score = { you: 0, opp: 0 };
+  var phase = 'idle';             // idle | serve | play | over
+  var toast = null;
+  var oppThink = 0, oppTargetX = 0, oppTargetY = -HALF_H * 0.62;
+  // Anti-trap: measured by how far the puck actually travels, so it catches a
+  // mallet pinning it against a rail as well as a plain dead puck.
+  // Anti-trap. Measured as NET travel over a window: a pinned puck still
+  // jitters every step as the mallet shoves it and the overlap push shoves it
+  // back, which is exactly why a per-step movement test never fired.
+  var stuckTime = 0, netTimer = 0, anchorX = 0, anchorY = 0, escapeUsed = false;
+  var simT = 0;
+
+  function later(fn, ms) {
+    var id = setTimeout(function () { if (!destroyed) { try { fn(); } catch (e) {} } }, ms);
+    timeouts.push(id);
+  }
+
+  // ------- sound ----------------------------------------------------------------
+  function synth(p) {
+    try {
+      var mgr = window.xclAudioManager;
+      if (!mgr || typeof mgr.playSynth !== 'function') { return; }
+      p.id = 'bae-hockey-' + Math.floor(Math.random() * 100000);
+      mgr.playSynth(p);
+    } catch (e) {}
+  }
+  var sfxLast = {};
+  function sfx(kind, vol) {
+    var now = performance.now();
+    if (sfxLast[kind] && now - sfxLast[kind] < 45) { return; }
+    sfxLast[kind] = now;
+    vol = Math.max(0.2, Math.min(1, vol || 1));
+    if (kind === 'clack') {
+      synth({ oscillators: [{ wave: 'square', frequency: 780, frequencyEnd: 520, sweepTime: 0.02, gain: 0.4 * vol, attack: 0.001, peak: 0.18 * vol, sustain: 0.004, decay: 0.012, release: 0.03, duration: 0.05 }],
+        attack: 0.001, peak: 0.2 * vol, sustain: 0.005, decay: 0.012, release: 0.03, duration: 0.06, filterType: 'lowpass', filterFrequency: 4200, filterQ: 0.4 });
+    } else if (kind === 'wall') {
+      synth({ oscillators: [{ wave: 'triangle', frequency: 420, frequencyEnd: 300, sweepTime: 0.03, gain: 0.32 * vol, attack: 0.001, peak: 0.12 * vol, sustain: 0.004, decay: 0.015, release: 0.03, duration: 0.05 }],
+        attack: 0.001, peak: 0.14 * vol, sustain: 0.004, decay: 0.015, release: 0.03, duration: 0.06, filterType: 'lowpass', filterFrequency: 2600, filterQ: 0.4 });
+    } else if (kind === 'goalfor') {
+      synth({ oscillators: [
+        { wave: 'triangle', frequency: 620, frequencyEnd: 1080, sweepTime: 0.12, gain: 0.5, attack: 0.003, peak: 0.3, sustain: 0.08, decay: 0.05, release: 0.16, duration: 0.34 }],
+        attack: 0.003, peak: 0.38, sustain: 0.09, decay: 0.05, release: 0.16, duration: 0.36, filterType: 'lowpass', filterFrequency: 4600, filterQ: 0.32 });
+    } else if (kind === 'goalagainst') {
+      synth({ oscillators: [{ wave: 'sawtooth', frequency: 260, frequencyEnd: 150, sweepTime: 0.18, gain: 0.42, attack: 0.004, peak: 0.2, sustain: 0.08, decay: 0.05, release: 0.14, duration: 0.32 }],
+        attack: 0.004, peak: 0.24, sustain: 0.08, decay: 0.05, release: 0.14, duration: 0.34, filterType: 'lowpass', filterFrequency: 1300, filterQ: 0.5 });
+    } else if (kind === 'win' || kind === 'lose') {
+      synth({ oscillators: [{ wave: kind === 'win' ? 'triangle' : 'sawtooth', frequency: kind === 'win' ? 680 : 220, frequencyEnd: kind === 'win' ? 1020 : 160, sweepTime: 0.12, gain: 0.5, attack: 0.003, peak: 0.3, sustain: 0.09, decay: 0.05, release: 0.15, duration: 0.34 }],
+        attack: 0.003, peak: 0.36, sustain: 0.1, decay: 0.05, release: 0.15, duration: 0.36, filterType: 'lowpass', filterFrequency: kind === 'win' ? 4400 : 1400, filterQ: 0.4 });
+    }
+  }
+
+  function showToast(t, cls, ms) { toast = { text: t, cls: cls || '', until: performance.now() + (ms || 1500) }; }
+
+  // ------- serve / goals ---------------------------------------------------------
+  function serve(towardYou) {
+    puck.x = 0; puck.y = 0;
+    puck.vx = (Math.random() - 0.5) * 0.34;
+    puck.vy = (towardYou ? 1 : -1) * (0.5 + Math.random() * 0.25);
+    me.vx = 0; me.vy = 0; them.vx = 0; them.vy = 0;
+    stuckTime = 0; netTimer = 0; escapeUsed = false;
+    anchorX = puck.x; anchorY = puck.y;
+    phase = 'play';
+  }
+
+  function goal(forYou) {
+    if (forYou) { score.you++; sfx('goalfor'); } else { score.opp++; sfx('goalagainst'); }
+    showToast(forYou ? 'GOAL! ' + score.you + ' to ' + score.opp : OPP.name + ' scores. ' + score.you + ' to ' + score.opp,
+              forYou ? 'win' : 'lose', 1600);
+    puck.vx = 0; puck.vy = 0;
+    if (score.you >= TARGET_GOALS || score.opp >= TARGET_GOALS) {
+      var won = score.you >= TARGET_GOALS;
+      phase = 'over';
+      releaseLock();   // hand the mouse back before the result screen
+      showToast(won ? 'Game! ' + score.you + ' to ' + score.opp : 'Game over. ' + score.you + ' to ' + score.opp, won ? 'win' : 'lose', 3000);
+      sfx(won ? 'win' : 'lose');
+      try {
+        H.variable('$bae_hockey_shutout', won && score.opp === 0);
+        H.variable('$bae_hockey_state', won ? 'won' : 'lost');
+      } catch (e) {}
+      return;
+    }
+    phase = 'serve';
+    later(function () { if (phase === 'serve') { serve(!forYou); } }, 1100);
+  }
+
+  // ------- physics ---------------------------------------------------------------
+  function moveMallet(m, tx, ty, maxSpeed, dt, lowY, highY) {
+    m.px = m.x; m.py = m.y;   // remembered for the contact normal
+    var dx = tx - m.x, dy = ty - m.y;
+    var d = Math.sqrt(dx * dx + dy * dy);
+    var step = maxSpeed * dt;
+    var nx, ny;
+    if (d <= step || d === 0) { nx = tx; ny = ty; }
+    else { nx = m.x + (dx / d) * step; ny = m.y + (dy / d) * step; }
+    nx = Math.max(-HALF_W + MALLET_R, Math.min(HALF_W - MALLET_R, nx));
+    ny = Math.max(lowY, Math.min(highY, ny));
+    m.vx = dt > 0 ? (nx - m.x) / dt : 0;
+    m.vy = dt > 0 ? (ny - m.y) / dt : 0;
+    m.x = nx; m.y = ny;
+  }
+
+  var CONTACT = PUCK_R + MALLET_R;
+
+  // Bounce the puck off a mallet, given the contact normal at the moment of
+  // contact. The mallet is effectively infinitely heavy, so this is a
+  // reflection in the mallet's frame plus a share of the mallet's own motion.
+  function bounceOff(m, nx, ny) {
+    // Seat it a hair outside contact. Sitting exactly ON the contact radius
+    // makes the very next overlap test true again, which re-applied the
+    // impulse several times per step and could fling the puck anywhere.
+    puck.x = m.x + nx * CONTACT * 1.0005;
+    puck.y = m.y + ny * CONTACT * 1.0005;
+    var rvx = puck.vx - m.vx, rvy = puck.vy - m.vy;
+    var vn = rvx * nx + rvy * ny;
+    if (vn < 0) {
+      rvx -= (1 + BOUNCE_KEEP) * vn * nx;
+      rvy -= (1 + BOUNCE_KEEP) * vn * ny;
+    }
+    // Full transform back to table coordinates. Adding only a FRACTION of the
+    // mallet's motion (as this did) leaves the puck slower than the mallet
+    // that just hit it, so the mallet immediately overtakes and re-hits it
+    // every step; those repeated impulses degraded until the puck came back
+    // out the front. Top speed, not this fraction, is the feel control.
+    puck.vx = rvx + m.vx;
+    puck.vy = rvy + m.vy;
+    // always leave the face, so it can never ride around the circumference
+    var outv = puck.vx * nx + puck.vy * ny;
+    if (outv < MIN_SEPARATE) {
+      puck.vx += nx * (MIN_SEPARATE - outv);
+      puck.vy += ny * (MIN_SEPARATE - outv);
+    }
+    var sp = Math.sqrt(puck.vx * puck.vx + puck.vy * puck.vy);
+    if (sp > PUCK_MAX) { puck.vx *= PUCK_MAX / sp; puck.vy *= PUCK_MAX / sp; }
+    sfx('clack', Math.min(1, sp / 1.4));
+  }
+
+  // Time of impact between the moving puck and a moving mallet inside this
+  // slice of time, or null. Solving this properly is what stops the puck
+  // getting through the mallet at all: no pass-through, so nothing to eject
+  // out of the wrong side afterwards.
+  function timeOfImpact(m, limit) {
+    var dx = puck.x - m.x, dy = puck.y - m.y;
+    if (dx * dx + dy * dy < CONTACT * CONTACT * 0.999) { return 0; }
+    var vx = puck.vx - m.vx, vy = puck.vy - m.vy;
+    var a = vx * vx + vy * vy;
+    if (a < 1e-12) { return null; }
+    var b = 2 * (dx * vx + dy * vy);
+    var c = dx * dx + dy * dy - CONTACT * CONTACT;
+    var disc = b * b - 4 * a * c;
+    if (disc < 0) { return null; }
+    var t = (-b - Math.sqrt(disc)) / (2 * a);
+    if (t < 0 || t > limit) { return null; }
+    return t;
+  }
+
+  // Advance the puck through the slice, stopping at each contact.
+  function integratePuck(dt) {
+    var remaining = dt;
+    var done = [];   // one impulse per mallet per step, never a repeat cascade
+    for (var iter = 0; iter < 3 && remaining > 1e-7; iter++) {
+      var best = null, bestM = null;
+      var list = [me, them];
+      for (var i = 0; i < list.length; i++) {
+        if (done.indexOf(list[i]) >= 0) { continue; }
+        var t = timeOfImpact(list[i], remaining);
+        if (t !== null && (best === null || t < best)) { best = t; bestM = list[i]; }
+      }
+      if (best === null) {
+        puck.x += puck.vx * remaining;
+        puck.y += puck.vy * remaining;
+        return;
+      }
+      puck.x += puck.vx * best;
+      puck.y += puck.vy * best;
+      var ndx = puck.x - bestM.x, ndy = puck.y - bestM.y;
+      var nd = Math.sqrt(ndx * ndx + ndy * ndy);
+      var nx, ny;
+      if (nd > 1e-6) { nx = ndx / nd; ny = ndy / nd; }
+      else { nx = 0; ny = (bestM.y < 0) ? 1 : -1; }   // dead centre: eject toward my end
+      bounceOff(bestM, nx, ny);
+      done.push(bestM);
+      remaining -= best;
+    }
+  }
+
+  // Where the puck will cross the opponent's defensive line, allowing for one
+  // bank off a side rail. Tracking only the puck's CURRENT x (which is all it
+  // used to do) meant any angled or banked shot walked past it; a human reads
+  // the line instead. Reaction delay and aim error still apply on top.
+  var GUARD_Y = -HALF_H * 0.72;
+  function predictGuardX() {
+    if (puck.vy > -0.05) { return puck.x * 0.8; }
+    var t = (GUARD_Y - puck.y) / puck.vy;
+    if (t <= 0 || t > 4) { return puck.x * 0.8; }
+    var x = puck.x + puck.vx * t;
+    var span = HALF_W - PUCK_R;
+    for (var guard = 0; guard < 4 && (x > span || x < -span); guard++) {
+      if (x > span) { x = 2 * span - x; }
+      else if (x < -span) { x = -2 * span - x; }
+    }
+    return x;
+  }
+
+  function stepPhysics(dt) {
+    simT += dt;
+    // my mallet chases the pointer, at the speed my body allows
+    var jx = 0, jy = 0;
+    if (DRIFT_AMP > 0) {
+      jx = DRIFT_AMP * Math.sin(simT * 1.7 + driftPhase[0]);
+      jy = DRIFT_AMP * Math.cos(simT * 1.3 + driftPhase[1]);
+    }
+    moveMallet(me, aimTarget.x + jx, aimTarget.y + jy, MY_SPEED, dt, 0.02 + MALLET_R, HALF_H - MALLET_R);
+
+    // opponent: sit on the puck line when defending, commit when attacking
+    oppThink -= dt;
+    if (oppThink <= 0) {
+      oppThink = OPP.react;
+      var puckComing = puck.vy < 0;
+      var inTheirHalf = puck.y < 0;
+      // Never drive straight into a corner: strike from the inside so the puck
+      // is pushed back toward open table instead of being pinned on the rail.
+      var cornered = Math.abs(puck.x) > HALF_W - PUCK_R * 3;
+      // If the puck has already stalled, stop leaning on it and retreat: the
+      // opponent pressing a trapped puck is what created the trap.
+      if (stuckTime > 0.45 && inTheirHalf) {
+        oppTargetX = puck.x > 0 ? -GOAL_HW * 0.5 : GOAL_HW * 0.5;
+        oppTargetY = -HALF_H * 0.8;
+        oppThink = Math.max(oppThink, 0.35);
+      } else if (inTheirHalf && puckComing === false && Math.random() < OPP.aggr) {
+        oppTargetX = puck.x + gauss() * OPP.err;
+        if (cornered) { oppTargetX = puck.x - Math.sign(puck.x) * MALLET_R * 1.5; }
+        // Get BEHIND the puck (their goal side) so the strike drives it down
+        // the table at my goal. This had the sign the wrong way round, so
+        // every "attack" actually batted the puck back toward their own net,
+        // which is where those gift own-goals were coming from.
+        oppTargetY = puck.y - (PUCK_R + MALLET_R * 0.6);
+      } else if (inTheirHalf) {
+        oppTargetX = puck.x * 0.85 + gauss() * OPP.err;
+        if (cornered) { oppTargetX = puck.x - Math.sign(puck.x) * MALLET_R * 1.2; }
+        oppTargetY = Math.max(-HALF_H + MALLET_R, puck.y - MALLET_R * 0.2);
+      } else {
+        // hang back and cover where the shot is actually going
+        var guardX = predictGuardX() + gauss() * OPP.err;
+        var cover = GOAL_HW * 1.25;
+        oppTargetX = Math.max(-cover, Math.min(cover, guardX));
+        oppTargetY = GUARD_Y;
+      }
+      // keep the mallet off the very rails either way
+      var lim = HALF_W - MALLET_R * 1.15;
+      oppTargetX = Math.max(-lim, Math.min(lim, oppTargetX));
+    }
+    moveMallet(them, oppTargetX, oppTargetY, OPP.speed, dt, -HALF_H + MALLET_R, -0.02 - MALLET_R);
+
+    // puck, swept against both mallets so it can never pass through one
+    integratePuck(dt);
+    var damp = Math.exp(-PUCK_FRICTION * dt);
+    puck.vx *= damp; puck.vy *= damp;
+
+    // side walls
+    if (puck.x < -HALF_W + PUCK_R) { puck.x = -HALF_W + PUCK_R; puck.vx = Math.abs(puck.vx) * WALL_E; sfx('wall', Math.abs(puck.vx)); }
+    if (puck.x > HALF_W - PUCK_R) { puck.x = HALF_W - PUCK_R; puck.vx = -Math.abs(puck.vx) * WALL_E; sfx('wall', Math.abs(puck.vx)); }
+
+    // ends: goal mouth or back wall
+    if (puck.y > HALF_H - PUCK_R) {
+      if (Math.abs(puck.x) < GOAL_HW) { goal(false); return; }
+      puck.y = HALF_H - PUCK_R; puck.vy = -Math.abs(puck.vy) * WALL_E; sfx('wall', Math.abs(puck.vy));
+    }
+    if (puck.y < -HALF_H + PUCK_R) {
+      if (Math.abs(puck.x) < GOAL_HW) { goal(true); return; }
+      puck.y = -HALF_H + PUCK_R; puck.vy = Math.abs(puck.vy) * WALL_E; sfx('wall', Math.abs(puck.vy));
+    }
+
+    // Safety net: if a wall clamp has just squeezed the puck into a mallet,
+    // push it back out along the current normal. Position only, no impulse.
+    var fix = [me, them];
+    for (var fi = 0; fi < fix.length; fi++) {
+      var fdx = puck.x - fix[fi].x, fdy = puck.y - fix[fi].y;
+      var fd = Math.sqrt(fdx * fdx + fdy * fdy);
+      if (fd < CONTACT && fd > 1e-6) {
+        puck.x = fix[fi].x + (fdx / fd) * CONTACT;
+        puck.y = fix[fi].y + (fdy / fd) * CONTACT;
+      }
+    }
+
+    // Anti-trap, on NET travel over a window rather than per-step movement.
+    netTimer += dt;
+    if (netTimer >= 0.4) {
+      var ndx = puck.x - anchorX, ndy = puck.y - anchorY;
+      if (Math.sqrt(ndx * ndx + ndy * ndy) < 0.09) { stuckTime += netTimer; }
+      else { stuckTime = 0; escapeUsed = false; }
+      anchorX = puck.x; anchorY = puck.y; netTimer = 0;
+    }
+
+    // First try to free it without interrupting play: a real shove toward the
+    // middle of the table, not the old token nudge.
+    if (stuckTime > 0.9 && !escapeUsed) {
+      escapeUsed = true;
+      var ex = -puck.x, ey = -puck.y;
+      var el = Math.sqrt(ex * ex + ey * ey) || 1;
+      puck.vx = (ex / el) * 0.75;
+      puck.vy = (ey / el) * 0.75;
+    }
+    // If it is still going nowhere, take it out of play properly.
+    if (stuckTime > 2.2) {
+      stuckTime = 0; escapeUsed = false;
+      showToast('Face-off.', '', 1100);
+      phase = 'serve';
+      later(function () { if (phase === 'serve') { serve(Math.random() < 0.5); } }, 700);
+      return;
+    }
+
+    // gentle drift so a merely slow puck keeps play alive
+    var sp = Math.sqrt(puck.vx * puck.vx + puck.vy * puck.vy);
+    if (sp < 0.05) {
+      puck.vx += (Math.random() - 0.5) * 0.04;
+      puck.vy += (puck.y > 0 ? -1 : 1) * 0.03;
+    }
+  }
+
+  // ------- input -------------------------------------------------------------------
+  // Pointer lock keeps the mouse captured by the table, so the cursor cannot
+  // wander off the canvas mid-rally and the mallet never loses tracking. It
+  // needs a user gesture, so it is requested on the first click and re-armed
+  // whenever the browser drops it (Escape always releases). If the browser
+  // refuses it, absolute pointer tracking carries on exactly as before.
+  var locked = false;
+
+  function wantLock() {
+    try {
+      if (canvas && !locked && canvas.requestPointerLock) { canvas.requestPointerLock(); }
+    } catch (e) {}
+  }
+  function onLockChange() {
+    locked = (document.pointerLockElement === canvas);
+  }
+  function releaseLock() {
+    try {
+      if (document.pointerLockElement === canvas && document.exitPointerLock) { document.exitPointerLock(); }
+    } catch (e) {}
+  }
+
+  function onPointerMove(ev) {
+    if (locked) {
+      // relative deltas, converted 1:1 with the absolute mapping
+      var s = 1 / Math.max(1, view.scale);
+      aimTarget.x += (ev.movementX || 0) * s;
+      aimTarget.y += (ev.movementY || 0) * s;
+      aimTarget.x = Math.max(-HALF_W, Math.min(HALF_W, aimTarget.x));
+      aimTarget.y = Math.max(-HALF_H, Math.min(HALF_H, aimTarget.y));
+      return;
+    }
+    var rect = canvas.getBoundingClientRect();
+    var px = (ev.clientX - rect.left) * (view.w / Math.max(1, rect.width));
+    var py = (ev.clientY - rect.top) * (view.h / Math.max(1, rect.height));
+    aimTarget.x = (px - view.ox) / view.scale;
+    aimTarget.y = (py - view.oy) / view.scale;
+  }
+
+  function onPointerDown(ev) {
+    if (ev.pointerType !== 'touch') { wantLock(); }
+  }
+
+  // ------- drawing -------------------------------------------------------------------
+  function fit_canvas() {
+    var rect = screenEl.getBoundingClientRect();
+    var dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+    view.w = Math.max(240, rect.width);
+    view.h = Math.max(200, rect.height);
+    view.dpr = dpr;
+    canvas.width = Math.round(view.w * dpr);
+    canvas.height = Math.round(view.h * dpr);
+    view.scale = Math.min(view.w / (2 * (HALF_W + 0.05)), view.h / (2 * (HALF_H + 0.05)));
+    view.ox = view.w / 2;
+    view.oy = view.h / 2;
+  }
+  function tp(x, y) { return { x: view.ox + x * view.scale, y: view.oy + y * view.scale }; }
+
+  function drawTable() {
+    var tl = tp(-HALF_W, -HALF_H), br = tp(HALF_W, HALF_H);
+    var w = br.x - tl.x, h = br.y - tl.y;
+    var rim = MALLET_R * view.scale * 0.34;
+    ctx.fillStyle = '#c9ccd4';
+    ctx.fillRect(tl.x - rim, tl.y - rim, w + rim * 2, h + rim * 2);
+    ctx.fillStyle = '#eef1f6';
+    ctx.fillRect(tl.x, tl.y, w, h);
+
+    // markings
+    ctx.strokeStyle = 'rgba(40,80,150,0.45)';
+    ctx.lineWidth = Math.max(1.5, view.scale * 0.008);
+    var m = tp(0, 0);
+    ctx.beginPath(); ctx.moveTo(tl.x, m.y); ctx.lineTo(br.x, m.y); ctx.stroke();
+    ctx.beginPath(); ctx.arc(m.x, m.y, view.scale * 0.16, 0, Math.PI * 2); ctx.stroke();
+
+    // goal mouths
+    var g1 = tp(-GOAL_HW, -HALF_H), g2 = tp(GOAL_HW, -HALF_H);
+    var g3 = tp(-GOAL_HW, HALF_H), g4 = tp(GOAL_HW, HALF_H);
+    var gh = Math.max(4, view.scale * 0.035);
+    ctx.fillStyle = '#7fd4ff';
+    ctx.fillRect(g1.x, g1.y - gh * 0.5, g2.x - g1.x, gh);
+    ctx.fillStyle = '#ffd54a';
+    ctx.fillRect(g3.x, g3.y - gh * 0.5, g4.x - g3.x, gh);
+
+    // creases
+    ctx.strokeStyle = 'rgba(40,80,150,0.28)';
+    ctx.beginPath(); ctx.arc(tp(0, -HALF_H).x, tp(0, -HALF_H).y, view.scale * 0.26, 0, Math.PI); ctx.stroke();
+    ctx.beginPath(); ctx.arc(tp(0, HALF_H).x, tp(0, HALF_H).y, view.scale * 0.26, Math.PI, Math.PI * 2); ctx.stroke();
+  }
+
+  function drawDisc(o, r, fill, ring) {
+    var p = tp(o.x, o.y);
+    var rr = r * view.scale;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(p.x, p.y, rr, 0, Math.PI * 2);
+    ctx.fillStyle = fill; ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1.5; ctx.stroke();
+    if (ring) {
+      ctx.beginPath(); ctx.arc(p.x, p.y, rr * 0.55, 0, Math.PI * 2);
+      ctx.strokeStyle = ring; ctx.lineWidth = Math.max(2, rr * 0.22); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Where your hand actually is. The cursor is hidden and the mallet lags
+  // behind it, so without this you cannot tell whether the mallet is slow or
+  // simply clamped at the halfway line.
+  function drawPointer() {
+    if (phase !== 'play' && phase !== 'serve') { return; }
+    var tx = Math.max(-HALF_W + MALLET_R, Math.min(HALF_W - MALLET_R, aimTarget.x));
+    var ty = Math.max(0.02 + MALLET_R, Math.min(HALF_H - MALLET_R, aimTarget.y));
+    var p = tp(tx, ty);
+    var mp = tp(me.x, me.y);
+    var gap = Math.abs(p.x - mp.x) + Math.abs(p.y - mp.y);
+    ctx.save();
+    if (gap > view.scale * 0.04) {
+      ctx.setLineDash([3, 5]);
+      ctx.strokeStyle = 'rgba(216, 163, 24, 0.4)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(mp.x, mp.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.strokeStyle = 'rgba(216, 163, 24, 0.75)';
+    ctx.lineWidth = 2;
+    var s = Math.max(5, view.scale * 0.028);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, s * 0.5, 0, Math.PI * 2);
+    ctx.moveTo(p.x - s, p.y); ctx.lineTo(p.x - s * 0.55, p.y);
+    ctx.moveTo(p.x + s * 0.55, p.y); ctx.lineTo(p.x + s, p.y);
+    ctx.moveTo(p.x, p.y - s); ctx.lineTo(p.x, p.y - s * 0.55);
+    ctx.moveTo(p.x, p.y + s * 0.55); ctx.lineTo(p.x, p.y + s);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawHud() {
+    ctx.save();
+    ctx.textBaseline = 'top';
+    var pad = Math.max(5, view.w * 0.012);
+    var fs = Math.max(12, Math.round(view.w * 0.045));
+    ctx.font = '800 ' + fs + 'px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#7fd4ff';
+    ctx.fillText(OPP.name.slice(0, 10) + '  ' + score.opp, pad, pad);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#ffd54a';
+    ctx.fillText(score.you + '  You', view.w - pad, view.h - pad - fs);
+
+    var now = performance.now();
+    if (toast && now < toast.until) {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = toast.cls === 'win' ? '#ffd54a' : (toast.cls === 'lose' ? '#ff9d8a' : '#e8ddc4');
+      ctx.font = '800 ' + Math.max(14, Math.round(view.w * 0.042)) + 'px sans-serif';
+      ctx.fillText(toast.text, view.ox, view.h * 0.42);
+    }
+    if (phase === 'idle') {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(230,230,235,0.8)';
+      ctx.font = '600 ' + Math.max(11, Math.round(view.w * 0.026)) + 'px sans-serif';
+      ctx.fillText('Press Play to drop the puck', view.ox, view.h * 0.52);
+    } else if (!locked && phase !== 'over') {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(230,230,235,0.55)';
+      ctx.font = '600 ' + Math.max(10, Math.round(view.w * 0.022)) + 'px sans-serif';
+      ctx.fillText('Click the table to lock the mouse to it. Escape releases.', view.ox, view.h * 0.965);
+    }
+    ctx.restore();
+  }
+
+  function frame(ms) {
+    if (destroyed) { return; }
+    if (!canvas.isConnected) { destroy(); return; }
+    var dtMs = Math.min(48, ms - (lastMs || ms));
+    lastMs = ms;
+    if (phase === 'play') {
+      var dt = dtMs / 1000;
+      var steps = Math.max(2, Math.ceil(dt / 0.006));
+      for (var i = 0; i < steps && phase === 'play'; i++) { stepPhysics(dt / steps); }
+    }
+    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    ctx.clearRect(0, 0, view.w, view.h);
+    drawTable();
+    drawPointer();
+    drawDisc(them, MALLET_R, '#2e6fdd', 'rgba(255,255,255,0.5)');
+    drawDisc(me, MALLET_R, '#d8a318', 'rgba(255,255,255,0.5)');
+    drawDisc(puck, PUCK_R, '#1c1f26', 'rgba(255,255,255,0.25)');
+    drawHud();
+    rafId = requestAnimationFrame(frame);
+  }
+
+  // ------- lifecycle ---------------------------------------------------------------
+  function onResize() { fit_canvas(); }
+
+  function destroy() {
+    if (destroyed) { return; }
+    destroyed = true;
+    releaseLock();
+    try { canvas.removeEventListener('pointermove', onPointerMove); } catch (e) {}
+    try { canvas.removeEventListener('pointerdown', onPointerDown); } catch (e) {}
+    try { document.removeEventListener('pointerlockchange', onLockChange); } catch (e) {}
+    try { window.removeEventListener('resize', onResize); } catch (e) {}
+    for (var t = 0; t < timeouts.length; t++) { try { clearTimeout(timeouts[t]); } catch (e) {} }
+    timeouts = [];
+    if (rafId) { try { cancelAnimationFrame(rafId); } catch (e) {} }
+    rafId = 0;
+    if (canvas && canvas.parentNode) { try { canvas.parentNode.removeChild(canvas); } catch (e) {} }
+    canvas = null; ctx = null;
+  }
+
+  function start() {
+    if (destroyed || phase !== 'idle') { return; }
+    showToast('First to five.', '', 1300);
+    phase = 'serve';
+    later(function () { if (phase === 'serve') { serve(Math.random() < 0.5); } }, 900);
+  }
+
+  canvas.style.pointerEvents = 'auto';
+  canvas.addEventListener('pointermove', onPointerMove);
+  canvas.addEventListener('pointerdown', onPointerDown);
+  document.addEventListener('pointerlockchange', onLockChange);
+  window.addEventListener('resize', onResize);
+
+  window.GE = window.GE || {};
+  window.GE.baeHockey = { start: start, destroy: destroy };
+
+  fit_canvas();
+  try { H.variable('$bae_hockey_state', 'ready'); } catch (e) {}
+  rafId = requestAnimationFrame(frame);
+
+  } catch (e) {
+    try { console.error('bae hockey failed to initialize', e); } catch (e2) {}
+  }
+})();
+</script>}
+
+
+:: bae hockey begin
+{
+    (replace:?right_options)[]
+    {
+        <script after>
+        try { window.GE && window.GE.baeHockey && window.GE.baeHockey.start && window.GE.baeHockey.start(); } catch (e) {}
+        </script>
+    }
+    (live:0.5s)[
+        (if:$bae_hockey_state is "won" or $bae_hockey_state is "lost")[
+            (replace:?right_options)[(display:"bae hockey finish")]
+            (stop:)
+        ]
+    ]
+}
+
+
+:: bae hockey finish
+{
+    (if:$bae_hockey_state is "won")[(display:"bae hockey win")]
+    (if:$bae_hockey_state is "lost")[(display:"bae hockey lose")]
+}
+
+
+:: bae hockey win
+{
+    (set:$result to "pass")
+    (replace:?score)[($highlight:[(font-size:1.6)[<span class='shadow'>You (print:$blackjack_params's "good action").</span>]])]
+    (replace:?xp_display)[(display:"blackjack gain xp")]
+    (replace:?right_options)[
+        (link:"Next")[{
+            <script after>
+            try { window.GE && window.GE.baeHockey && window.GE.baeHockey.destroy && window.GE.baeHockey.destroy(); } catch (e) {}
+            </script>
+            (set:$result to "pass")
+            (cs:$blackjack_params's "result passage")
+            (replace:?right_options)[]
+        }]
+    ]
+}
+
+
+:: bae hockey lose
+{
+    (set:$result to "fail")
+    (replace:?score)[(font-size:1.6)[<span class='shadow'>You (print:$blackjack_params's "bad action").</span>]]
+    (replace:?xp_display)[(display:"blackjack gain xp")]
+    (replace:?right_options)[
+        (link:"Next")[{
+            <script after>
+            try { window.GE && window.GE.baeHockey && window.GE.baeHockey.destroy && window.GE.baeHockey.destroy(); } catch (e) {}
+            </script>
+            (set:$result to "fail")
+            (cs:$blackjack_params's "result passage")
+            (replace:?right_options)[]
+        }]
+        (if:$action_points > 0)[
+            (link:"Use Action Point")[
+                (set:$action_params to (dm:"cost",1,"result",$blackjack_params's "result passage","type","minigame"))
+                (display:"use action point")
+            ]
+        ]
+    ]
+}
+
+
+:: bae hockey clean vars
+{
+    (del:
+    "bae_hockey_state",
+    "bae_hockey_config",
+    "bae_hockey_shutout"
+    )
+}

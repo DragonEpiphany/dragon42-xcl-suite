@@ -1,0 +1,141 @@
+:: x-fans recognition bar [bar_intro]
+{(display:"x-fans recognition check")}
+
+
+:: x-fans recognition beach [beach_intro]
+{(display:"x-fans recognition check")}
+
+
+:: x-fans recognition gym [gym_intro]
+{(display:"x-fans recognition check")}
+
+
+:: x-fans recognition mall [mall_intro]
+{(display:"x-fans recognition check")}
+
+
+:: x-fans recognition check
+{
+  <!-- §6.3 WORLD-BRIDGE RECOGNITION. Fame stops being a number on a screen and starts being something
+       that happens to you in public.
+
+       Hung on the base's (location)_intro tags, which fire on arrival at the bar, beach, gym and mall.
+       Four one-line passages share this body so the rules live in one place. Work is deliberately not
+       included: colleagues recognising you is a scandal beat, and scandals are §6.5c.
+
+       ONCE A DAY AT MOST, tracked in $today_events, so a player bouncing between locations to farm it
+       cannot. The roll happens per arrival, so the cap is doing real work rather than decorating. -->
+  <!-- Tuning lives in $xfans_cfg, which is rebuilt every load, so these need no migration. Fallbacks
+       given inline so a save whose cfg predates them still behaves rather than erroring. -->
+  (set:_xr_cfg to (cond:$xfans_cfg is a datamap, $xfans_cfg, (dm:)))
+  (set:_xr_fame_min to (cond:(datanames:_xr_cfg) contains "recog_fame_min", _xr_cfg's "recog_fame_min", 20))
+  (set:_xr_chance_k to (cond:(datanames:_xr_cfg) contains "recog_chance_k", _xr_cfg's "recog_chance_k", 0.35))
+  (set:_xr_chance_max to (cond:(datanames:_xr_cfg) contains "recog_chance_max", _xr_cfg's "recog_chance_max", 35))
+  (set:_xr_ok to false)
+  (if:$x_fans_init is true)[(if:$x_fans is a datamap)[
+    (if:(datanames:$x_fans) contains "username" and $x_fans's "username" is not "")[
+      (if:($x_fans's "fame") >= _xr_fame_min)[
+        (unless:$today_events contains "x-fans recognised")[(set:_xr_ok to true)]
+      ]
+    ]
+  ]]
+  <!-- Chance climbs with fame: barely anyone at 20, most outings at 100. Being known is the reward for
+       being known, so it should get harder to go out unnoticed the bigger you get. -->
+  (if:_xr_ok)[
+    (set:_xr_chance to (min:_xr_chance_max, (round: ($x_fans's "fame") * _xr_chance_k)))
+    (if:(random:1,100) <= _xr_chance)[
+      (set:$today_events to it + (a:"x-fans recognised"))
+      (display:"x-fans recognition scene")
+    ]
+  ]
+}
+
+
+:: x-fans recognition scene
+{
+  <!-- WHO recognises you is decided by which audience is actually yours. The design calls it "pool
+       prominence" and the data is already sitting in sub_pools, so a creator whose numbers come from the
+       fetishist pool meets a different person than one carried by the mass audience. It is the cheapest
+       way to make fame feel specific rather than generic. -->
+  (set:_xr_cfg to (cond:$xfans_cfg is a datamap, $xfans_cfg, (dm:)))
+  (set:_xr_fame_gain to (cond:(datanames:_xr_cfg) contains "recog_fame_gain", _xr_cfg's "recog_fame_gain", 1))
+  (set:_xr_ar_base to (cond:(datanames:_xr_cfg) contains "recog_arousal", _xr_cfg's "recog_arousal", 6))
+  (set:_xr_ar_crave to (cond:(datanames:_xr_cfg) contains "recog_arousal_craving", _xr_cfg's "recog_arousal_craving", 14))
+  (set:_xr_pool to "male")(set:_xr_best to -1)
+  (for: each _xp, ...(a:"male","female","gooners","fetishists"))[
+    (if:($x_fans's "sub_pools"'s _xp) > _xr_best)[
+      (set:_xr_best to $x_fans's "sub_pools"'s _xp)(set:_xr_pool to _xp)
+    ]
+  ]
+  <!-- THE COMPULSION READ. Arousal only if the X-Fans Starlet habit is real for this character: the mod
+       is registered AND has actually been acted on. A compulsion that has never once fired is registered
+       scaffolding, not an urge, and should not be making anyone flush in a shopping centre.
+       ($has_ap_mod:) sets $action_point_mod as a side effect, which is how the base reads it too. -->
+  (set:_xr_hooked to false)(set:_xr_craving to false)
+  (if:($has_ap_mod:"x-fans upload mod"))[
+    (if:$action_point_mod is a datamap)[
+      (if:(datanames:$action_point_mod) contains "times triggered")[
+        (if:($action_point_mod's "times triggered") > 0)[(set:_xr_hooked to true)]
+      ]
+    ]
+    <!-- Overdue and itching for it: the base parks the mod in the regen debuff list once the craving
+         bites, so that list IS the "not dormant" signal rather than something we have to infer. -->
+    (if:$action_point_buffs is a datamap)[
+      (if:(datanames:$action_point_buffs) contains "regen debuff")[
+        (if:$action_point_buffs's "regen debuff" contains "x-fans upload mod")[(set:_xr_craving to true)]
+      ]
+    ]
+  ]
+}
+(nl:1)
+(if:_xr_pool is "male")[
+  A man two tables over has been looking at you for a while, and when you look back he does not do the
+  polite thing and glance away. He does the other thing. He comes over.
+  (nl:2)
+  "Sorry. Sorry. You're..." He says your handle, quietly, like it is a password. He is holding his phone
+  the way people hold a phone they are not going to be brave enough to ask you to be in.
+  (nl:2)
+  "I just think you're really good," he says, which is a strange thing to hear said sincerely about that.
+  Then he goes red and leaves.
+](else-if:_xr_pool is "female")[
+  "Oh my god." A woman has stopped a little way off, one hand up, delighted rather than shocked. "It IS
+  you. Sorry, I'm not being weird, I just, I watch you."
+  (nl:2)
+  She is completely unembarrassed about it, and it is contagious enough that you are not embarrassed
+  either. She tells you which of your posts is her favourite. It is not the one you would have guessed.
+  (nl:2)
+  "Anyway. Sorry. Carry on." She squeezes your arm on the way past like you are old friends.
+](else-if:_xr_pool is "gooners")[
+  He knows the dates. That is the part that lands.
+  (nl:2)
+  He has appeared beside you without announcing himself and he is talking as though picking up a
+  conversation, about a post from three weeks ago and the one before it and what he thinks you should do
+  next, and none of it is a question. He is not being threatening. He is being thorough.
+  (nl:2)
+  "You've not uploaded since Tuesday," he says, and you realise he is right, and you realise he would know.
+](else:)[
+  "Can I ask you something?" she says, and then asks it, and it is very specific.
+  (nl:2)
+  It is about the one thing. Not your face, not your numbers, the one thing you do that she has clearly
+  watched more than once and thought about a great deal in between.
+  (nl:2)
+  You answer. She nods like a woman getting confirmation on a theory, thanks you with real warmth, and is
+  gone before you have finished deciding how you feel about it.
+]
+{
+  <!-- The payoff. Small on purpose: recognition should make the world feel aware of you, not become an
+       income stream competing with actually posting. Fame only, plus arousal when the habit is live. -->
+  (if:$x_fans is a datamap)[
+    ($xfans_gain_fame: _xr_fame_gain)
+  ]
+  (if:_xr_hooked)[
+    (set:_xr_ar to (cond:_xr_craving, _xr_ar_crave, _xr_ar_base))
+    (gain_arousal: _xr_ar)
+  ]
+}
+(nl:2)
+(if:_xr_craving)[
+  <div class='options'><mark>Being seen like that has your fingers itching for the camera.</mark></div>
+](else-if:_xr_hooked)[
+  <div class='options'><mark>You feel the pull of it. People are watching.</mark></div>
+]

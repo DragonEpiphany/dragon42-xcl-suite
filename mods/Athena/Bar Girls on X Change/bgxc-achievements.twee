@@ -1,0 +1,61 @@
+<!--
+Bar Girls on X Change - achievement triggers
+
+Paired with `bgxc-achievement-db.js`. Every trigger sits on a moment the mod already owns, so none of
+these needed a new hook into base. `(achievement:)` is idempotent, so nothing here guards against
+firing twice.
+
+The only bookkeeping is the four-girls counter, which needs to know *which* girls rather than how
+many times, and the owed-pill queue, which is how "take a pill she gave you" knows the pill in your
+hand came from a bar girl rather than the pharmacy.
+-->
+
+
+<!--
+Called from `bgxc aftermath gift`. Remembering the pill type rather than a bare flag means a girl who
+hands you a Breeder is not credited when you take an unrelated Basic you bought yourself.
+-->
+:: bgxc achievement record gift
+{
+    (achievement:"party-favour-bgxc")
+    (if:(datatype:$bgxc_owed) is not array)[(set:$bgxc_owed to (a:))]
+    (unless:$bgxc_owed contains _bgxc_gift_pill)[
+        (set:$bgxc_owed to it + (a:_bgxc_gift_pill))
+    ]
+}
+
+
+<!--
+`[take_pill]` fires from `take pill register core` with $select holding the pill. $bgxc_spiking is
+ours and is true only between `bgxc aftermath spike occurs` and `bgxc aftermath spike finish`, which
+keeps a spiked Basic from consuming a Basic she gave you.
+
+Base's own $is_spiked cannot be used here: `spike transform` sets it AFTER `take pill register`, so
+at this point it still holds the previous transformation's value.
+-->
+:: bgxc achievement pill taken [take_pill]
+{
+    (unless:$bgxc_spiking is true)[
+        (if:(datatype:$bgxc_owed) is array)[
+            (if:$bgxc_owed contains $select)[
+                (achievement:"doing-it-for-her-bgxc")
+                (set:$bgxc_owed to it - (a:$select))
+            ]
+        ]
+    ]
+}
+
+
+<!--
+Called from `bgxc aftermath spike finish`. Counting distinct girls, not spikes, so going back to the
+same woman four times does not earn it.
+-->
+:: bgxc achievement record spike
+{
+    (achievement:"what-kind-of-pill-bgxc")
+    (if:(datatype:$bgxc_spiked_by) is not array)[(set:$bgxc_spiked_by to (a:))]
+    (unless:$bgxc_spiked_by contains (npc:"id"))[
+        (set:$bgxc_spiked_by to it + (a:(npc:"id")))
+    ]
+    (if:$bgxc_spiked_by's length >= 4)[(achievement:"regulars-bgxc")]
+}

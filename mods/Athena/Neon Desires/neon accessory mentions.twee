@@ -1,0 +1,165 @@
+:: neon accessory mentions notes
+{
+    <!-- WHAT THIS IS. Scenes notice what you are actually wearing. Modelled on Backpage's tattoo/piercing
+         reactions, which solved the same problem and mapped the traps first - so the hook list at the
+         bottom of this file is deliberately the same one, and credit for the groundwork is theirs.
+
+         DATA, NOT CODE. Every accessory in $accessory_db may carry a "descriptions" datamap keyed by
+         context. Nothing here knows any item by name, so an X-Con toy, a Neon Desires toy or a toy a third
+         mod registers all work identically the moment they declare descriptions:
+
+            "descriptions", (dm:
+                "shower",  "...",     washing
+                "undress", "...",     getting undressed with a man
+                "male",    "...",     during sex with a man
+                "female",  "...",     during sex with a woman
+                "solo",    "...",     masturbating
+                "mirror",  "..."      looking at yourself
+            )
+
+         Annotations above are plain text on purpose. HTML comments do NOT nest: an inner opening marker
+         is ignored, but the first inner CLOSING marker ends the whole block early, and everything after it
+         renders as live code. The checker caught that here as an unbalanced paren, twice, because the
+         sentence explaining the trap originally contained the markers it was describing.
+
+         A context may be omitted; the item is simply silent in scenes it has nothing to say about.
+
+         ONLY WHAT IS EQUIPPED. The reaction reads $accessories, never $items, so owning a drawer full of
+         toys says nothing. One line per scene, chosen at random from whatever the equipped items offer for
+         that context, so wearing three things does not staple three sentences onto every shower.
+
+         CHOKERS SHARE A SET. All seven look alike apart from the gem, so rather than seven near-identical
+         blocks, any neck item carrying a "pill" falls back to $neon_choker_desc. An individual choker can
+         still override by declaring its own "descriptions" - the Shuffle choker does, because a body that
+         changes every time you fasten it is worth its own lines. -->
+}
+
+
+:: neon choker descriptions [initialize init_new]
+{
+    <!-- Tagged so it exists on new games AND resumed saves. Plain (set:) rather than add-if-missing: it is
+         pure config, so a rebuild should replace it, exactly like the catalogue. -->
+    (set:$neon_choker_desc to (dm:
+        "shower",  "Water runs over the choker at your throat. You could take it off. You have not.",
+        "undress", "Everything else comes off. The choker stays, and he watches you leave it exactly where it is.",
+        "male",    "His hand finds your throat and the choker under it, and he goes still for a second when he works out what it is.",
+        "female",  "Her fingers trace the band at your throat. She knows what it is. She does not say so.",
+        "solo",    "Your own hand brushes the choker and you feel the gem, warm, doing what it does.",
+        "mirror",  "The gem at your throat catches the light. That small thing is the reason the rest of you looks like this."
+    ))
+    (set:$neon_shuffle_desc to (dm:
+        "shower",  "Water runs over a throat that was not yours this morning. The gem sits at the centre of it, pale and patient.",
+        "undress", "You undress in front of him wearing a body the choker picked. He has no idea he is meeting a stranger.",
+        "male",    "He says a name. It is not the one you started the week with, and the choker at your throat is why.",
+        "female",  "She looks at you like she is trying to place you. She will not manage it. You could not either, this morning.",
+        "solo",    "You touch a body the choker dealt you at random, and it answers like it has always been yours.",
+        "mirror",  "A stranger looks back, wearing your choker. Tomorrow she will be someone else again."
+    ))
+}
+
+
+:: neon accessory mention fire
+{
+    <!-- Collect a line from every EQUIPPED accessory that has something to say in this context, then print
+         exactly one. Silent when nothing is worn, when nothing has a line for this context, or when
+         $accessory_db is missing entirely. -->
+    (set:_nmlines to (a:))
+    (if:$accessories is a datamap and $accessory_db is a datamap)[
+        (set:_nmctx to (cond:$neon_mention_ctx is a string and $neon_mention_ctx is not "", $neon_mention_ctx, "mirror"))
+        (for: each _nmslot, "neck","pussy","asshole","cock")[
+            (if:(datanames:$accessories) contains _nmslot)[
+                (set:_nmid to $accessories's _nmslot)
+                (if:_nmid is not "" and (datanames:$accessory_db) contains _nmid)[
+                    (set:_nmacc to $accessory_db's _nmid)
+                    <!-- an item's own descriptions win; a choker with none falls back to the shared set -->
+                    (set:_nmdesc to (dm:))
+                    (if:(datanames:_nmacc) contains "descriptions" and _nmacc's "descriptions" is a datamap)[
+                        (set:_nmdesc to _nmacc's "descriptions")
+                    ](else-if:(datanames:_nmacc) contains "dna" and $neon_shuffle_desc is a datamap)[
+                        <!-- keyed on "dna" rather than on the Shuffle choker's id, so any future
+                             body-rolling choker inherits these lines automatically -->
+                        (set:_nmdesc to $neon_shuffle_desc)
+                    ](else-if:(datanames:_nmacc) contains "pill" and $neon_choker_desc is a datamap)[
+                        (set:_nmdesc to $neon_choker_desc)
+                    ]
+                    (if:(datanames:_nmdesc) contains _nmctx)[
+                        (set:_nmlines to it + (a:_nmdesc's _nmctx))
+                    ]
+                ]
+            ]
+        ]
+    ]
+    (if:_nmlines's length > 0)[
+        (nl:2)(print:(either:..._nmlines))
+    ]
+    <!-- Consume the context so a stale one cannot leak into an unrelated scene later. -->
+    (set:$neon_mention_ctx to "")
+}
+
+
+<!-- ═══════════ WHERE THE MENTIONS FIRE ═══════════
+     The same seams Backpage's ink reactions use, including its two hard-won findings:
+
+     "strip" is the game's GENERIC undress routine (it also runs for showering, getting into bed, the gym),
+     so it cannot be trusted to mean "undressing for someone". The two passages that unambiguously ARE sex
+     with a man arm it, and "strip" only fires when armed.
+
+     The shower hooks "shower proceed", not "Shower" (which ends in a (cs:) redirect) and not "shower event"
+     (which ends in a (screen:) call) - anything appended to either renders outside what the player is
+     looking at.
+
+     No base file is edited, and every hook here is additive: the loader chains multiple [around] wrappers
+     through generated -aop- passages, so these coexist with Backpage's wrappers on the same passages. -->
+
+:: sex transactional strip remove [around]
+{
+    (set:$neon_mention_armed to true)
+    (display:_around)
+}
+
+:: sex transactional he strips you [around]
+{
+    (set:$neon_mention_armed to true)
+    (display:_around)
+}
+
+:: strip [around]
+{
+    (display:_around)
+    (if:$neon_mention_armed is true)[
+        (set:$neon_mention_armed to false)
+        (set:$neon_mention_ctx to "undress")(display:"neon accessory mention fire")
+    ]
+}
+
+:: girl sex you strip [around]
+{
+    (display:_around)
+    (set:$neon_mention_ctx to "female")(display:"neon accessory mention fire")
+}
+
+:: girl sex she strips you [around]
+{
+    (display:_around)
+    (set:$neon_mention_ctx to "female")(display:"neon accessory mention fire")
+}
+
+:: shower proceed [around]
+{
+    (display:_around)
+    (set:$neon_mention_ctx to "shower")(display:"neon accessory mention fire")
+}
+
+:: look in mirror [around]
+{
+    (display:_around)
+    (set:$neon_mention_ctx to "mirror")(display:"neon accessory mention fire")
+}
+
+:: neon accessory solo mention [orgasm_solo]
+{
+    <!-- A passage NAME must be unique, a passage TAG need not be - so this sits alongside the existing
+         "acc dildo bonus [orgasm_solo]" rather than being bolted into it, keeping the toy's mechanical
+         bonus and its prose separate. -->
+    (set:$neon_mention_ctx to "solo")(display:"neon accessory mention fire")
+}

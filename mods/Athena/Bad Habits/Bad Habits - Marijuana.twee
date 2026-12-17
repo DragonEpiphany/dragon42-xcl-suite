@@ -1,0 +1,882 @@
+:: initialise weed stats [initialize init_new]
+{
+    (display:"bad habits weed state init")
+}
+
+:: bad habits weed state init
+{
+    <!--
+      EXTENSION API (1.1.0): $weed is an open registry; add strains with an idempotent
+      (unless:(datanames:$weed) contains "<id>") ensure from your own choke point (this
+      passage is safe to display first). Record shape:
+        id (= key), name, img, joints, rolled joints,
+        price        - per bag (default 200),
+        bag joints   - joints per bag (default 6),
+        pitch        - Callum's buy-screen fragment, e.g. "this stanky blue cheese",
+        status buffs - dm of "charm buff"/"intellect buff"/"fitness buff" applied by the
+                       post-joint status (defaults 0/0/-2),
+        desc         - tooltip line for the generic info panel,
+        info passage - optional passage name that REPLACES the generic panel,
+        seller       - dealer id (default "callum").
+    -->
+    (unless:$character contains "weed smoked")[(set:$character's "weed smoked" to 0)]
+    (unless:$character contains "weed status")[(set:$character's "weed status" to 0)]
+    (if:$weed is 0)[
+        (set:$weed to (dm:
+            "blue cheese", (dm:
+                "id", "blue cheese",
+                "name", "Blue Cheese",
+                "img", "img/ui/items/weed/blue cheese.jpg",
+                "joints", 0,
+                "rolled joints", 0,
+                "price", 200,
+                "bag joints", 6,
+                "pitch", "this stanky blue cheese",
+                "status buffs", (dm:"charm buff",2,"intellect buff",0,"fitness buff",-2),
+                "info passage", "joint info blue cheese",
+                "seller", "callum"
+            ), "diesel", (dm:
+                "id", "diesel",
+                "name", "Diesel",
+                "img", "img/ui/items/weed/diesel.jpg",
+                "joints", 0,
+                "rolled joints", 0,
+                "price", 200,
+                "bag joints", 6,
+                "pitch", "this smooth diesel",
+                "status buffs", (dm:"charm buff",0,"intellect buff",2,"fitness buff",-2),
+                "info passage", "joint info diesel",
+                "seller", "callum"
+            )
+        ))
+    ]
+    (if:$weed is a datamap)[
+        <!-- Backfill the 1.1.0 fields onto base records in pre-1.1.0 saves. -->
+        (if:(datanames:$weed) contains "blue cheese")[
+            (unless:(datanames:$weed's "blue cheese") contains "seller")[
+                (set:$weed's "blue cheese" to it + (dm:
+                    "price",200,"bag joints",6,"pitch","this stanky blue cheese",
+                    "status buffs",(dm:"charm buff",2,"intellect buff",0,"fitness buff",-2),
+                    "info passage","joint info blue cheese","seller","callum"))
+                (if:(datanames:$weed) contains "diesel")[
+                    (set:$weed's "diesel" to it + (dm:
+                        "price",200,"bag joints",6,"pitch","this smooth diesel",
+                        "status buffs",(dm:"charm buff",0,"intellect buff",2,"fitness buff",-2),
+                        "info passage","joint info diesel","seller","callum"))
+                ]
+            ]
+        ]
+    ]
+}
+
+:: load character body stats [around]
+{
+    (display:_around)
+    (set:$character's "weed smoked" to 0)
+    (set:$character's "weed status" to 0)
+}
+
+:: next day [around]
+{
+    (display:_around)
+    (set:$character's "weed smoked" to 0)
+    (set:$character's "weed status" to 0)
+}
+
+:: transform recalculate alcohol effects [around]
+{
+    (if:$character's "weed smoked" > 0)[
+
+    (set:$index to 1)(set:$current_level to 0)
+    (for: each _level, ...$character's "weed tolerance")[
+    (if:$character's "weed smoked" >= _level)[
+    (set:$current_level to $index)
+    ]
+    (inc:'index')
+    ]
+    (if:$character's "weed status" < $current_level)[
+    (set:$character's "weed status" to $current_level)
+    ]<div class='options'><mark>(if:(is_fem:))[Your female body is more susceptible to the effects of the alcohol in your bloodstream.](else:)[Your male body is less susceptible to the effects of the alcohol in your bloodstream.]
+    (display:"apply weed effects")</mark></div>]
+    (display:_around)
+}
+
+:: apply weed effects
+{
+    (if:$character's "weed status" is 1)[
+
+    ($show_tooltip:[You are feeling it. 😊],[+1 to your charm and fitness, -1 to your intellect.
+    You are feeling more confident and have fewer inhibitions.
+    You will gain arousal faster, and have a harder time turning down requests.])(set:$weed_gain to 1)(set:$reason to "Because of the effects of that drink")(set:$reason to "Because of the effects of being buzzed")(display:"gain positive mood")
+
+    ]
+    (if:$character's "weed status" is 2)[
+    ($show_tooltip:[You are high. 🤤],[+2 to your charm, -1 to your intellect.
+    You are feeling more confident and have fewer inhibitions.
+    You will gain arousal faster, and have a harder time turning down requests.
+    Action point costs doubled.])
+    (set:$weed_gain to 2)(set:$reason to "Because you're high")(display:"gain positive mood")
+    ]
+    (if:$character's "weed status" is 3)[
+
+    ($show_tooltip:[You are stoned. 🥴],[
+    -2 to your intellect, -1 to your fitness and charm.
+    You are feeling more confident and have fewer inhibitions.
+    You will gain arousal much faster, and have a harder time turning down requests.
+    Shame won't affect you.
+    Action point costs tripled.])(set:$weed_gain to 3)(set:$reason to "Because you're drunk")(display:"gain positive mood")
+
+    ]
+    (if:$character's "weed status" is 4)[(set:$action_points to 0)(display:"update action points")
+
+    ($show_tooltip:[You are baked. 😵],[
+    -2 to all your stats.
+    You are feeling, like, soooo baked, dude, like... what was I saying?
+    You will gain arousal much faster, and have a harder time turning down requests. Everything is just such an effort right now.
+    Shame won't affect you.
+    Action points set to 0.])(set:$weed_gain to 4)(set:$reason to "Because you're so stoned")(display:"gain positive mood")
+
+    ]
+
+    (live:1s)[(display:$stats_refresh)(stop:)]
+}
+
+:: weed status [mod_status]
+{
+    (if:$character's "weed status" is 1)[
+    (print:" ")($show_tooltip:[(display:"weed emoji")],[You are feeling it.
+        +1 to your charm, -1 to your intellect.
+        You are feeling more confident and have fewer inhibitions.
+        You will gain arousal faster, and have a harder time turning down requests.])
+    ](else-if:$character's "weed status" is 2)[
+    (print:" ")($show_tooltip:[(display:"weed emoji")(display:"weed emoji")],[You are high.
+        +2 to your charm, -1 to your intellect and fitness.
+        You are feeling more confident and have fewer inhibitions.
+        You will gain arousal faster, and have a harder time turning down requests.
+        Action point costs doubled.])
+    ](else-if:$character's "weed status" is 3)[
+    (print:" ")($show_tooltip:[(display:"weed emoji")(display:"weed emoji")(display:"weed emoji")],[You are stoned.
+        -2 to your intellect, -1 to your fitness and +1 to your charm.
+        You are feeling more confident and have fewer inhibitions.
+        You will gain arousal much faster, and have a harder time turning down requests.
+        Shame won't affect you.
+        Action point costs tripled.])
+    ](else-if:$character's "weed status" is 4)[
+    (print:" ")($show_tooltip:[(display:"weed emoji")(display:"weed emoji")(display:"weed emoji")(display:"weed emoji")],[You are baked.
+        -2 to all your stats.
+        You are feeling, like, soooo super chill, dude, like... what was I saying?
+        Because you're so stoned, you will gain arousal much faster, and have a harder time turning down requests.
+        Shame won't affect you.
+        Action points set to 0.])
+    ]
+}
+
+:: weed buffs [check_buffs]
+{
+    (if: (checkdm:$character,"weed status","is",1))[ 
+      ($buff: "charm", +1, "+1 from being slightly high.")
+      ($buff: "intellect", -1, "-1 from being slightly high.")
+    ](else-if: (checkdm:$character,"weed status","is",2))[ 
+      ($buff: "charm", +2, "+2 from being high.")
+      ($buff: "intellect", -1, "-1 from being high.")
+      ($buff: "fitness", -1, "-1 from being high.")
+    ](else-if: (checkdm:$character,"weed status","is",3))[ 
+      ($buff: "charm", +1, "+1 from being stoned.")
+      ($buff: "fitness", -1, "-1 from being stoned.")
+      ($buff: "intellect", -2, "-2 from being stoned.")
+    ](else-if: (checkdm:$character,"weed status","is",4))[ 
+      ($buff: "charm", -2, "-2 from being baked.")
+      ($buff: "fitness", -2, "-2 from being baked.")
+      ($buff: "intellect", -2, "-2 from being baked.")
+    ]
+}
+
+:: use action point [around]
+{
+    <!--
+      ONE wrapper for BOTH drugs on purpose. This branch does not call _around, so a second
+      [around] on the same passage would simply never run when weed is active. Cocaine is
+      handled here rather than in its own wrapper.
+
+      Weed makes action points expensive (x2, x3). Cocaine makes them CHEAP (halved). Being
+      high on both is possible and resolves multiplicatively, which is the honest answer:
+      the weed still slows you down, the coke still papers over it.
+    -->
+    (set:_bh_ap_weed to (safeget:$character,"weed status","num",0))
+    (set:_bh_ap_coke to (safeget:$character,"coke status","num",0))
+    (set:_bh_ap_shroom to (safeget:$character,"shroom status","num",0))
+    (if:_bh_ap_weed > 0 or _bh_ap_coke > 0 or _bh_ap_shroom > 0)[
+        (set:$modifier to 1)
+        (if:_bh_ap_weed is 2)[(set:$modifier to 2)](else-if:_bh_ap_weed > 2)[(set:$modifier to 3)]
+        <!--
+          Mushrooms are the real block. Tier 2 doubles the cost, tier 3 triples it, and at
+          tier 4 nothing is affordable at all. That is the drug's entire price: it costs you
+          the evening rather than hurting you afterwards.
+        -->
+        (if:_bh_ap_shroom is 2)[(set:$modifier to (max:$modifier,2))]
+        (if:_bh_ap_shroom is 3)[(set:$modifier to (max:$modifier,3))]
+        (if:_bh_ap_shroom >= 4)[(set:$modifier to 999)]
+        <!-- Flying or Wired halves the cost, floored at 1 so an action is never free. -->
+        (if:_bh_ap_coke >= 2 and _bh_ap_shroom < 4)[(set:$modifier to (max:1,(floor:$modifier / 2)))]
+        (if:$action_points >= ($action_params's "cost" * $modifier))[(set:$action_points to it - ($action_params's "cost" * $modifier))(display:"update action points")(if:$action_params's "type" is "change screen")[(set:$next to $action_params's "result")(display:"change screen")](if:$action_params's "type" is "display")[(display:$action_params's "result")](if:$action_params's "type" is "minigame")[(replace:?right_options)[](set:$next to $action_params's "result")(set:$result to "pass")(display:"change screen")](if:$action_params's "type" is "replace text")[(replace:?text)[(display:$action_params's "result")]]](else:)[ *Not enough action points.* (if:_bh_ap_shroom >= 4)[(You are in absolutely no state to do this.)](else-if:_bh_ap_shroom > 1)[(You are tripping too hard to focus on this.)](else-if:$modifier > 1)[(Cost increased by the weed.)]]
+    ](else:)[(display:_around)]
+}
+
+:: arousal alcohol effects [around]
+{
+    (if:$weed_gain < 0)[
+        (if:$character's "weed status" > 0)[(set:$weed_gain to 0)]
+    ]
+    (set:$weed_gain_raise to 0)
+    (if:$weed_gain > 0)[
+        (if:$character's "weed status" > 3)[
+            (inc:'gain',3)(set:$weed_gain_raise to 3)(set:$weed_gain_raise to 3)
+        ](else-if:$character's "weed status" > 2)[
+            (inc:'gain',2)(set:$weed_gain_raise to 2)
+        ](else-if:$character's "weed status" > 0)[
+            (inc:'gain')(set:$weed_gain_raise to 1)
+        ]
+    ]
+    (display:_around)
+}
+
+:: alcohol npc appearance reaction [around]
+{
+    (if:$character's "weed status" > 0)[<div class='options'><mark>
+        (if:$character's "weed status" is 1)[
+        (twirl:
+            "A guy walks up to you, and thanks to your buzz, he looks pleasantly regular. 😊",
+            "Being buzzed gives him a certain 'boy next door' vibe you didn't expect. 😊",
+            "He's hitting on you, and while you're buzzed, he's looking more endearing than you would have thought. 😊",
+            "He looks like the kind of guy you might have overlooked, but your buzz brings him into focus. 😊",
+            "You're buzzed, and what might've been unremarkable now looks kinda cute. 😊"
+        )
+        ]
+
+        (if:$character's "weed status" is 2)[
+        (twirl:
+            "He's no stunner, but your high state finds him refreshingly average in a good way. 🤤",
+            "You're high and suddenly, average seems underrated. 🤤",
+            "Thanks to your high glow, he starts to look like someone you could get to know. 🤤",
+            "Being high makes him seem unexpectedly inviting, without being intimidating. 🤤",
+            "You're high enough to see his average looks as a blank canvas with potential. 🤤"
+        )
+        ]
+
+        (if:$character's "weed status" is 3)[
+        (twirl:
+            "You're stoned, and he looks like a guy who'd buy you a pizza. 🥴",
+            "In your stoned state, his everyday features seem perfectly balanced, like a well-mixed cocktail. 🥴",
+            "You're stoned and he's got this everyman allure that's becoming more and more... compelling. 🥴",
+            "Thanks to the weed, he’s morphed from a wallflower into someone you'd actually want to talk to. 🥴",
+            "Your stoned mind wonders why you'd ever considered him merely average; he's definitely got something. 🥴"
+        )
+        ]
+
+        (if:$character's "weed status" is 4)[
+        (twirl:
+            "You're baked, and he makes trying to keep your eyes open worth it. 😵",
+            "Baked as you are, he seems like the main character in a quirky indie film, and you're all about it. 😵",
+            "You're so high that his average face becomes the epitome of the 'average is sexy' mantra. 😵",
+            "In your completely baked state, he's got a cult classic kind of allure. 😵",
+            "You're baked, and he looks like a guy you want to eat doritos with and nap on. 😵"
+        )
+        ]</mark></div>
+    ](else:)[(display:_around)]
+}
+
+:: smoke weed
+{
+    (set:$weed_gain to 1)
+    (display:"smoke tracks")(if:(is_fem:))[($play:"sound","smoke female")](else:)[($play:"sound","smoke male")]
+
+    (set:$character's "weed smoked" to it + $weed_gain)
+
+    (set:$index to 1)(set:$current_level to 0)
+    (for: each _level, ...$character's "weed tolerance")[
+        (if:$character's "weed smoked" >= _level)[
+            (set:$current_level to $index)
+        ](inc:'index')
+    ]
+    (if:$character's "weed status" < $current_level)[
+    (set:$character's "weed status" to $current_level)
+    ]<div class='options'>
+    <mark>(display:"apply weed effects")</mark>
+    (display:"smoke something")
+    (set:$stats's "joints smoked" to it + 1)
+    <!--
+      Post-joint status built from the strain record's "status buffs" (1.1.0 extension
+      API), replacing the per-strain branches. Any registered strain gets the calm
+      status with its own buff spread; missing fields fall back to 0/0/-2.
+    -->
+    (set:_bhw_rec to (dm:))
+    (if:$weed is a datamap)[
+        (if:(datanames:$weed) contains $joint_select)[(set:_bhw_rec to $weed's $joint_select)]
+    ]
+    (set:_bhw_buffs to (safeget:_bhw_rec,"status buffs","datamap",(dm:)))
+    (unless:_bhw_buffs is a datamap)[(set:_bhw_buffs to (dm:))]
+    (set:$new_status to (dm:
+        "status","calm",
+        "emoji","<img src='img/ui/stats/128Joint.png' class='noborder' style='width:1.25em;height:1.25em;vertical-align:middle;'>",
+        "strength",4,
+        "length",1,
+        "cause","You're nicely chilled after a joint.",
+        "charm buff",(safeget:_bhw_buffs,"charm buff","num",0),
+        "intellect buff",(safeget:_bhw_buffs,"intellect buff","num",0),
+        "fitness buff",(safeget:_bhw_buffs,"fitness buff","num",-2)
+    ))(display:"new status")(display:"refresh stats")
+    (display:"check smoker mood")</div>
+    (set:$weed_gain to 0)(display:"refresh portrait")
+    ($passage_tags:"drug_weed")
+}
+
+<!--
+  "new status [around]" and "mood status [around]" are both gone deliberately.
+
+  They existed for one reason: the joint status stored the PASSAGE NAME "joint emoji" in its
+  "emoji" key, so base printing that key would have printed the literal words. Both forks
+  were 0.23 copies of the base bodies that special-cased rendering it as an image.
+
+  The status now stores the <img> markup in "emoji" directly, which base prints as-is, so
+  neither fork has anything left to do. Between them they were also: dropping
+  ($passage_tags:"new_status") and base's "display text" handling, dropping the
+  equipped-watch icon from the sidebar, leaking $new_status_strength /
+  $current_status_strength as globals, passing variable NAME STRINGS to (safeget:) against
+  the documented form, and closing <mark> inside only one of six branches.
+-->
+
+
+:: weed emoji
+{
+  <div style="display:inline-block; vertical-align:middle;">
+    <img src="img/ui/stats/128Weed.png" style="width:1.3em; height:1.3em;">
+  </div>
+}
+
+<!--
+  ":: joint emoji" is deleted. It was kept as a fallback in case base could not render the
+  <img> markup now stored in the status's "emoji" key. Confirmed in-engine 2026-08-17: base
+  renders it as a real <img> element (3 img nodes in the sidebar, no literal markup leak),
+  so nothing referenced this any more. ":: weed emoji" is still live and stays.
+-->
+
+
+:: character weed picture check
+{
+    (set:$character_weed_portrait to 0)
+    (set:$character_weed_portrait_pool to (a:"alexa","alina","casey","cassidy","ella","jade","jia","kayley","lana","lauren","littleblonde","liya","mia","rae","scarlit"))
+    (for: each _id, ...$character_weed_portrait_pool)[
+        (if:$character's "id" is _id)[
+            (set:$character_weed_portrait to _id)
+        ]
+    ]
+}
+
+:: get portrait [around]
+{
+    <!--
+      "get portrait" is the documented portrait preparation extension point: it writes
+      $your_portrait, which GE.portrait.render consumes. Overriding it means NOT calling
+      _around on the override branch, or base's resolver overwrites the stoned portrait.
+
+      The guard used to test $character_weed_portrait_POOL, which is the candidate array
+      and is therefore never 0. So a PC outside the pool built
+      "characters/smoking/stoned/<gender>/0.jpg" and showed a broken image from weed
+      status 2 upward. It tests the resolved id now, and falls through to base otherwise.
+      (The second (checkdm:) here was a duplicate of the first; it is now the bwc variant.)
+    -->
+    <!--
+      ONE wrapper for BOTH drugs, same reasoning as "use action point": the override branch
+      must NOT call _around, so a second [around] on this passage would never run whenever
+      this one was already active.
+
+      COCAINE TAKES PRECEDENCE when the player is on both. It is the more acute state and
+      the more distinctive portrait, so it is the one that should show.
+    -->
+    (set:_bh_p_shroom to (safeget:$character,"shroom status","num",0))
+    (set:_bh_p_coke to (safeget:$character,"coke status","num",0))
+    (set:_bh_p_ecstasy to (safeget:$character,"ecstasy status","num",0))
+    (set:_bh_p_weed to (safeget:$character,"weed status","num",0))
+    (set:_bh_p_busy to false)
+    (if:(checkdm:$character,"status","contains","bj/bbc") or (checkdm:$character,"status","contains","bj/bwc") or (checkdm:$character,"status","contains","sex") or (checkdm:$character,"status","contains","cum"))[
+        (set:_bh_p_busy to true)
+    ]
+    <!--
+      Precedence: mushrooms > cocaine > ecstasy > weed. Most transformative state wins, and
+      the mushroom portrait pairs with the CSS layer, so it should not be masked by a lesser
+      one. Ecstasy sits under cocaine because coke is the more acute state, and above weed
+      because blown pupils read harder than red eyes.
+    -->
+    (if:_bh_p_busy)[
+        (display:_around)
+    ](else-if:_bh_p_shroom > 0 and $bh_shroom_portraits is "true")[
+        (display:"character shroom picture check")
+        (unless:$character_shroom_portrait is 0)[
+            (set:$your_portrait to "characters/shrooms/" + $character's gender + "/" + $character_shroom_portrait + " " + (text:_bh_p_shroom) + ".jpg")
+        ](else:)[(display:_around)]
+    ](else-if:_bh_p_coke > 0 and $bh_coke_portraits is "true")[
+        (display:"character coke picture check")
+        (unless:$character_coke_portrait is 0)[
+            (set:$your_portrait to "characters/coke/" + $character's gender + "/" + $character_coke_portrait + ".jpg")
+        ](else:)[(display:_around)]
+    ](else-if:_bh_p_ecstasy > 0 and $bh_ecstasy_portraits is "true")[
+        (display:"character ecstasy picture check")
+        (unless:$character_ecstasy_portrait is 0)[
+            (set:$your_portrait to "characters/ecstasy/" + $character's gender + "/" + $character_ecstasy_portrait + " " + (text:(min:3,_bh_p_ecstasy)) + ".jpg")
+        ](else:)[(display:_around)]
+    ](else-if:_bh_p_weed > 1)[
+        (display:"character weed picture check")
+        (unless:$character_weed_portrait is 0)[
+            (set:$your_portrait to "characters/smoking/stoned/" + $character's gender + "/" + $character_weed_portrait + ".jpg")
+        ](else:)[(display:_around)]
+    ](else:)[
+        (display:_around)
+    ]
+}
+
+:: calculate alcohol tolerance [around]
+{
+    (display:"calculate weed tolerance")
+    (display:_around)
+}
+
+:: calculate weed tolerance
+{
+    (set:$modifier to 1)
+    (set:$character's "weed tolerance" to (a:0.5,1,2,3))
+
+    (if:(is_fem:))[(set:$modifier to 0.75)]
+    (if:$character's "race" is "asian")[(set:$modifier to $modifier * 0.9)]
+    (if:$character's "race" is "white")[(set:$modifier to $modifier * 1.1)]
+    (if:$character's "race" is "black")[(set:$modifier to $modifier * 1.2)]
+
+    (set:$index to 1)
+    (for: each _level, ...$character's "weed tolerance")[
+        (set:$index of $character's "weed tolerance" to (rnd:_level * $modifier,10))
+        (inc:'index')
+    ]
+}
+
+:: check sleep status [around]
+{
+    (display:_around)
+    (display:"check weed hangover")
+}
+
+:: check weed hangover
+{
+    (if:$character's "weed status" > 3)[
+    (set:$new_status to (dm:
+        "status","post-blaze stupor",
+        "emoji","😵‍💫",
+        "strength",6,
+        "length",1,
+        "cause","You're superrr tired from getting toooo high yesterday.",
+        "charm buff",-2,
+        "intellect buff",-2,
+        "fitness buff",-3,
+    ))
+    (display:"new status")
+    (display:"refresh stats")
+    ](else-if:$character's "weed status" > 2)[
+    (set:$new_status to (dm:
+        "status","relaxed",
+        "emoji","😊",
+        "strength",5,
+        "length",1,
+        "cause","because you had a wonderful weed-aided sleep.",
+        "charm buff",-1,
+        "intellect buff",-1,
+        "fitness buff",-2,
+    ))
+    (display:"new status")
+    (display:"refresh stats")
+    ](else-if:$character's "weed status" > 1)[
+    (set:$new_status to (dm:
+        "status","restful",
+        "emoji","😴",
+        "strength",4,
+        "length",1,
+        "cause","because you had a nice weed-aided sleep.",
+        "charm buff",-1,
+        "intellect buff",-1,
+        "fitness buff",-2,
+    ))
+    (display:"new status")
+    (display:"refresh stats")
+    ]
+    (set:$character's "weed status" to 0)
+}
+
+:: get high at home [night_options]
+{
+    (display:"weed quantity check")
+    (if:$ready_to_smoke is "true")[
+        (color:"#d5f9ce")[
+            (link:(twirl:"Smoke the green stuff","Have a joint","Light up a fat doob","Get high","Smoke a J","Have a little blaze","Get blazed","Smoke weed"))[
+                (if:(count: $time_events, "smoke") > $cig_limit)[
+                    (replace:?smoke_options)[
+                        You're too nauseous to smoke. (live:3s)[(replace:?smoke_options)[](stop:)]
+                    ]
+                ](else:)[
+                        (set:$next to "get high at home prep")
+                        (display:"change screen")
+                ]
+            ]
+        ]
+    ]
+}
+
+:: beach go for weed smoke [beach_options]
+{
+    <!--
+      $joint_select is a STRING key into $weed, so the old
+      "$joint_select's 'rolled joints'" was a property read on a string and threw every
+      time a player with a chosen strain opened the beach options. "get high outside",
+      one line down, always had it right.
+
+      The beach is still the only outdoor weed location wired up. "go for a smoke of weed"
+      has art and ambience for all seven, but its exit handler only knows the beach and
+      dumps everyone else into "Night", so enabling the rest is a content job, not a fix.
+    -->
+    (unless:$joint_select is 0)[(if:$weed's $joint_select's "rolled joints" > 0)[(display:"get high outside")]]
+}
+
+<!--
+  The other five outdoor locations. "go for a smoke of weed" has always had art and ambience
+  branches for all seven (beach, break room, club, bar, bedroom, gym, mall); only the beach
+  was ever reachable, because the exit handler above was broken for everywhere else.
+  Same shape as the cigarette contributions, and all of them route through "get high outside"
+  so the gating lives in exactly one place.
+-->
+
+:: bar go for weed smoke [bar_options]
+{
+    (unless:$joint_select is 0)[(if:$weed's $joint_select's "rolled joints" > 0)[(display:"get high outside")]]
+}
+
+:: club go for weed smoke [club_options]
+{
+    (unless:$joint_select is 0)[(if:$weed's $joint_select's "rolled joints" > 0)[(display:"get high outside")]]
+}
+
+:: mall go for weed smoke [mall_options]
+{
+    (unless:$joint_select is 0)[(if:$weed's $joint_select's "rolled joints" > 0)[(display:"get high outside")]]
+}
+
+:: gym go for weed smoke [gym_options]
+{
+    (unless:$joint_select is 0)[(if:$weed's $joint_select's "rolled joints" > 0)[(display:"get high outside")]]
+}
+
+:: work go for weed smoke [work_break_options]
+{
+    (unless:$joint_select is 0)[(if:$weed's $joint_select's "rolled joints" > 0)[(display:"get high outside")]]
+}
+
+:: get high outside 
+{
+    (display:"weed quantity check")
+    (if:$weed's $joint_select's "rolled joints" > 0)[
+        (color:"#d5f9ce")[
+            (link:(twirl:"Smoke the green stuff","Have a joint","Light up a fat doob","Get high","Smoke a J","Have a little blaze","Get blazed","Smoke weed"))[
+                (if:(count: $time_events, "smoke") > $cig_limit)[
+                    (replace:?smoke_options)[
+                        You're too nauseous to smoke. (live:3s)[(replace:?smoke_options)[](stop:)]
+                    ]
+                ](else:)[
+                        <!-- Clears the sticky night return before a location smoke (1.1.2). -->
+                        (display:"bad habits smoke return target")
+                        (set:$next to "go for a smoke of weed")
+                        (display:"change screen")
+                ]
+            ]
+        ]
+    ]
+}
+
+:: get high at home prep
+{
+    (display:"bedroom image")(display:"joint items check")
+    Time for a little smoke before bed maybe?
+    <div class='options'>
+        <!--
+          Per-strain links (1.1.0): the old gate read $joint_select's own strain, which
+          hid Blaze It whenever the last-selected strain ran out while another had stock.
+          Link hooks read the loop binding.
+        -->
+        (for: each _bhw_g, ...(datanames:$weed))[
+            (if:(safeget:$weed's _bhw_g,"rolled joints","num",0) > 0)[
+                (set:_bhw_label to "Blaze it! (" + (safeget:$weed's _bhw_g,"name","string","?") + ")")
+                (link:_bhw_label)[
+                    (set:$joint_select to _bhw_g)
+                    (set:$next to "go for a smoke of weed")
+                    (display:"change screen")
+                ]
+            ]
+        ]
+        (unless:$total_joints is 0)[
+            (link:"Roll one up")[
+                (set:$next to "get high at home roll up")
+                (display:"change screen")
+            ]
+        ](link:"Actually, not now.")[
+            (set:$next to "Night")(display:"next")
+        ]
+    </div>
+}
+
+:: get high at home roll up
+{
+    (pic:"scenes/generic/weed/rolling stuff.jpg")
+    You get out your things. You have some     
+    (set:$weed_list to (a:))
+    (for: each _strain, ...(dm-names:$weed))[
+        (if:$weed's _strain's "joints" > 0)[
+            (set:$weed_list to it + (a:$weed's _strain's "name"))
+        ]
+    ]
+    <!-- Joined generically: the old 1-or-2 branch printed NOTHING for 3+ strains (1.1.0). -->
+    (set:_bhw_names to "")
+    (if:(length of $weed_list) > 0)[
+        (for: each _bhw_i, ...(range:1,length of $weed_list))[
+            (if:_bhw_names is "")[(set:_bhw_names to $weed_list's (_bhw_i))]
+            (else-if:_bhw_i is (length of $weed_list))[(set:_bhw_names to it + " and " + $weed_list's (_bhw_i))]
+            (else:)[(set:_bhw_names to it + ", " + $weed_list's (_bhw_i))]
+        ]
+    ]
+    (print:_bhw_names),
+    and there's enough weed for
+    (for: each _strain, ...(dm-names:$weed))[
+        (set:$weed_joints_total to it + $weed's _strain's "joints")
+    ](print:$weed_joints_total) joints.
+    
+    <div class='options'>
+    <!--
+      Registry loop (1.1.0). The link hook reads the LOOP BINDING _bhw_g, never a (set:)
+      temp: a temp set inside (for:) reads its last value when a link fires.
+    -->
+    (for: each _bhw_g, ...(datanames:$weed))[
+        (if:$weed's _bhw_g's "joints" > 0)[
+            (set:_bhw_label to "Roll a " + (safeget:$weed's _bhw_g,"name","string","?") + " joint")
+            (link:_bhw_label)[(set:$joint_select to _bhw_g)(set:$next to "roll a joint")(display:"change screen")]
+        ]
+    ]
+    </div>
+}
+
+:: roll a joint
+{
+    (if:(twist:1,2) is 1)[(pic:"scenes/generic/weed/pre-rolling joint.jpg")](else:)[(pic:"scenes/generic/weed/rolling joint.jpg")](set:$weed_list to 0)(set:$weed_joints_total to 0)
+    (set:$weed's $joint_select's "joints" to it - 1)(set:$weed's $joint_select's "rolled joints" to it + 1)
+    You roll a (print:$weed's $joint_select's "name") joint. (nl:2)You now have (print:$weed's $joint_select's "rolled joints") (if:$weed's $joint_select's "rolled joints" > 1)[pre-rolled joints.](else:)[pre-rolled joint.]
+    <div class='options'>
+    (if:$weed's $joint_select's "joints" > 0)[
+        (link:"Roll another")[(set:$next to "roll a joint")(display:"change screen")]
+    ](link:"Blaze it!")[
+        (set:$next to "go for a smoke of weed")(display:"change screen")
+    ](link:"Actually, not now.")[
+            (set:$next to "Night")(display:"next")
+        ]
+    </div>
+}
+
+:: get high at home smoke
+
+:: bad habits joint info
+{
+    <!--
+      1.1.0 extension API. _bhw_rec must be set by the caller ((display:) shares temps).
+      Dispatches to the record's own "info passage" when it names one, else renders a
+      generic panel from the record's fields. Registered strains get this for free.
+    -->
+    (set:_bhw_ip to (safeget:_bhw_rec,"info passage","string",""))
+    (if:_bhw_ip is not "")[(display:_bhw_ip)]
+    (else:)[
+        <div class='options'>
+        (set:_bhw_img to (safeget:_bhw_rec,"img","string",""))
+        (unless:_bhw_img is "")[(pic:_bhw_img,(dm:"class","noborder","width","128px","aspect-ratio","1/1"))(nl:1)]
+        <span class='shadow'>(css:"font-size:1.2em")[(print:(safeget:_bhw_rec,"name","string","?"))]
+        (nl:1)
+        (set:_bhw_desc to (safeget:_bhw_rec,"desc","string",""))
+        (unless:_bhw_desc is "")[(print:_bhw_desc)(nl:1)]
+        (set:_bhw_b to (safeget:_bhw_rec,"status buffs","datamap",(dm:)))
+        (unless:_bhw_b is a datamap)[(set:_bhw_b to (dm:))]
+        Charm (print:(safeget:_bhw_b,"charm buff","num",0)), intellect (print:(safeget:_bhw_b,"intellect buff","num",0)), fitness (print:(safeget:_bhw_b,"fitness buff","num",-2)) while the calm lasts.
+        </div>
+    ]
+}
+
+:: joint info blue cheese
+{
+    <div class='options'>
+        (pic:"ui/items/weed/blue cheese.png",(dm:"class","noborder","width","128px","aspect-ratio","1/1"))
+        (nl:1)
+        <span class='shadow'>(css:"font-size:1.2em")[Blue Cheese]
+        (nl:1)
+        It's a fitting name with how it makes your nose wrinkle. And do that snort/cough thingy. 
+        (nl:1)
+        Elevates charm by 2, but lowers fitness by 2.
+    </div>
+}
+
+:: joint info diesel
+{
+    <div class='options'>
+        (pic:"ui/items/weed/diesel.png",(dm:"class","noborder","width","128px","aspect-ratio","1/1"))
+        (nl:1)
+        <span class='shadow'>(css:"font-size:1.2em")[Diesel]
+        (nl:1)
+        Smooth like Diesel. A bit sticky like it, too. Get ready to scrape out your grinder.
+        (nl:1)
+        Elevates intellect by 2, but lowers fitness by 2.
+    </div>
+}
+
+:: weed quantity check
+{
+    (set:$ready_to_smoke to 0)
+    (for: each _strain, ...(dm-names:$weed))[
+        (if:$weed's _strain's "joints" > 0)[
+            (set:$ready_to_smoke to it + 1)
+        ](if:$weed's _strain's "rolled joints" > 0)[
+            (set:$ready_to_smoke to it + 1)
+        ]
+    ](if:$ready_to_smoke > 0)[
+        (set:$ready_to_smoke to "true")
+    ]
+}
+
+:: go for a smoke of weed
+{
+    (masteraudio:"stopall", "ambience")
+    (if:(a:"The Beach","Solaro Bay") contains $current_location)[(if:$is_raining)[($play:"ambience","rain ambience")](else:)[($play:"ambience","beach ambience")](display:"generic smoker image choice")(pic:"scenes/generic/smoking/" + $smoke_pics + " beach 1.jpg",(dm:"class","greyborder"))](display:"character smoking picture check")(replace:?portrait)[{(pic:"characters/smoking/" + $character_used + ".jpg",(dm:"aspect-ratio","1/1"))}]
+    (if:$current_location is "Break Room")[(if:$is_raining)[($play:"ambience","rain ambience")](else:)[($play:"ambience","outdoors morning ambience")](display:"generic smoker image choice")(pic:"scenes/generic/smoking/" + $smoke_pics + " day 1.jpg",(dm:"class","greyborder"))](display:"character smoking picture check")(replace:?portrait)[{(pic:"characters/smoking/" + $character_used + ".jpg",(dm:"aspect-ratio","1/1"))}]
+    (if:$current_location is "The Electric Pickle")[(if:$is_raining)[($play:"ambience","rain ambience")](else:)[($play:"ambience","outdoors city night ambience")](display:"generic smoker image choice")(pic:"scenes/generic/smoking/" + $smoke_pics + " night 1.jpg",(dm:"class","greyborder"))](display:"character smoking picture check")(replace:?portrait)[{(pic:"characters/smoking/" + $character_used + ".jpg",(dm:"aspect-ratio","1/1"))}]
+    (if:$current_location is "The Broken Drum")[(if:$is_raining)[($play:"ambience","rain ambience")](else:)[($play:"ambience","outdoors city night ambience")](display:"generic smoker image choice")(pic:"scenes/generic/smoking/" + $smoke_pics + " night 1.jpg",(dm:"class","greyborder"))](display:"character smoking picture check")(replace:?portrait)[{(pic:"characters/smoking/" + $character_used + ".jpg",(dm:"aspect-ratio","1/1"))}]
+    (if:$current_location is "Your Bedroom")[(if:$is_raining)[($play:"ambience","rain ambience")](else:)[($play:"ambience","outdoors city night ambience")](display:"generic smoker image choice")(pic:"scenes/generic/smoking/" + $smoke_pics + " night 1.jpg",(dm:"class","greyborder"))](display:"character smoking picture check")(replace:?portrait)[{(pic:"characters/smoking/" + $character_used + ".jpg",(dm:"aspect-ratio","1/1"))}]
+    (if:$current_location is "Witness the Fitness")[(if:$is_raining)[($play:"ambience","rain ambience")](else:)[($play:"ambience","outdoors morning ambience")](display:"generic smoker image choice")(pic:"scenes/generic/smoking/" + $smoke_pics + " mall 1.jpg",(dm:"class","greyborder"))](display:"character smoking picture check")(replace:?portrait)[{(pic:"characters/smoking/" + $character_used + ".jpg",(dm:"aspect-ratio","1/1"))}]
+    (if:$current_location is "Paradise Mall")[(if:$is_raining)[($play:"ambience","rain ambience")](else:)[($play:"ambience","outdoors morning ambience")](display:"generic smoker image choice")(pic:"scenes/generic/smoking/" + $smoke_pics + " mall 1.jpg",(dm:"class","greyborder"))](display:"character smoking picture check")(replace:?portrait)[{(pic:"characters/smoking/" + $character_used + ".jpg",(dm:"aspect-ratio","1/1"))}]
+    
+    ($passage_tags:"go_for_a_smoke_of_weed")
+    
+    (set:$is_smoking to "true")<div class='options'>(display:"smoke weed")</div>(set:$weed's $joint_select's "rolled joints" to it - 1)(display:"smoke tracks")(if:(is_fem:))[($play:"sound","smoke female")](else:)[($play:"sound","smoke male")]
+    You (twirl:"light up a joint","spark up a joint","light your joint"), (twirl:"taking a deep inhale","sucking hard","sucking deeply","inhaling hard"), before (twirl:"breathing out a cloud of smoke.","exhaling a wave of smoke.","puffing out a cloud of smoke.","letting out a billow of smoke.","exhaling a cloud of smoke.") (twirl:"With every toke, you feel the hot smoke burning in your throat, in a somewhat pleasant way.","You feel a bit like a dragon, as you feel the heat in your throat with every breath in.","Every inhale brings a warmth as you feel the heat travel down your throat.") Then, (twirl:"you feel a wave of calmness roll over you with every exhalation.","every time you breathe out a smoky cloud, you feel a little bit more at ease.","every exhale makes you forget about all your worries... just for the moment.").
+    (if:(a:"The Beach","Solaro Bay") contains $current_location)[(twirl:"You absentmindedly watch the waves crash upon the beach as you smoke.","Your eyes scan up and down the beach, not looking at anything in particular.","You watch a seagull going about its business on the beach while you smoke.","You take a moment to admire the scenery while you enjoy your joint.")](if:$current_location is "The Electric Pickle")[(twirl:"You hear the thumping din of the music within, and you try to time your exhales with the beat.")]
+    (display:"joint items check")(if:($weed's $joint_select's "rolled joints") is 0)[That was your last pre-rolled joint of (text:$weed's $joint_select's "name")! (if:$total_joints is 0)[And the last of your weed, too!]]
+    (nl:2)
+
+    <div class='options'>
+    <!--
+      This exit is why the beach was the only wired outdoor weed location: the
+      ($passage_tags:) call sat BETWEEN the (if:) hook and its (else:), which orphans the
+      (else:) ("There's nothing before this to do (else:) with"), so every non-beach exit
+      threw. Mutually-exclusive guards now, never (else:) across intervening content.
+
+      The bedroom keeps its own exit because the night route has no $location_params "home"
+      to return to. Everywhere else reuses "go for a smoke back", which already handles the
+      $location_params-driven return, the fullscreen check, the ambience stop and
+      $is_smoking, rather than keeping a second copy of that logic here.
+    -->
+    (if:$current_location is "Your Bedroom")[
+        (link:"Finish Up")[
+            (set:$is_smoking to "false")(masteraudio:"stopall", "ambience")
+            (set:$next to "Night")(display:"next")
+        ]
+    ]
+    (unless:$current_location is "Your Bedroom")[
+        (display:"go for a smoke back")
+    ]
+    ($passage_tags:"go_for_a_smoke_of_weed_exit")
+    </div>
+}
+
+:: joint items check
+{
+    <!-- Registry loops (1.1.0). The per-strain globals stay for the base two in case
+         anything external reads them; nothing in this mod does any more. -->
+    (set:$total_rolled_joints to 0)(set:$total_joints to 0)
+    (for: each _strain, ...(dm-names:$weed))[
+        (set:$total_rolled_joints to it + (safeget:$weed's _strain,"rolled joints","num",0))
+        (set:$total_joints to it + (safeget:$weed's _strain,"joints","num",0))
+    ]
+    (set:$total_joints_blue_cheese to 0)(set:$total_joints_diesel to 0)
+    (if:(datanames:$weed) contains "blue cheese")[(set:$total_joints_blue_cheese to (safeget:$weed's "blue cheese","rolled joints","num",0))]
+    (if:(datanames:$weed) contains "diesel")[(set:$total_joints_diesel to (safeget:$weed's "diesel","rolled joints","num",0))]
+}
+
+<!--
+  The weed half of "inventory separate buttons" is gone deliberately. One consolidated
+  wrapper in Bad Habits - Cigarettes.twee now covers cigarettes AND joints. The pair that
+  used to live here both forked the base body, and the second branch here was unreachable
+  anyway: the first (total_rolled_joints > 0) already caught everything it tested for.
+-->
+
+:: joints inventory
+{
+    (display:"joint items check")(replace:?item_inventory)[
+    <!-- Registry loop (1.1.0); link hooks read the loop binding, labels are strings. -->
+    (for: each _bhw_g, ...(datanames:$weed))[
+        (set:_bhw_rec to $weed's _bhw_g)
+        (set:_bhw_n to (safeget:_bhw_rec,"rolled joints","num",0))
+        (if:_bhw_n > 0)[
+            (set:_bhw_label to (safeget:_bhw_rec,"name","string","?") + " (x" + (text:_bhw_n) + ")")
+            ($show_tooltip:[(link:_bhw_label)[(set:$joint_select to _bhw_g)(display:"location and time and inventory smoke weed")]],[(display:"bad habits joint info")])
+        ]
+    ]
+    ]
+}
+
+:: add joints to inventory [inventory_items]
+{
+    <!--
+      Was gated on $joint_select's OWN strain having rolled joints, which hid the button
+      whenever the last-selected strain ran out while another still had stock (1.1.0).
+    -->
+    (display:"joint items check")
+    (if:$total_rolled_joints > 0)[(link:"Joints")[(display:"joints inventory")]]
+}
+
+:: location and time and inventory smoke weed
+{
+    (display:"bad habits location refresh")
+    (replace:?right_pre_options)[<mark>You've chosen (text:$weed's $joint_select's "name") to smoke next.</mark>(live:2s)[(display:"bad habits location refresh")(stop:)]]
+}
+
+:: proposition reject result [around]
+{
+    (if:$character's "weed status" > 1)[
+    [(if:$result is "fail")[
+        (display:"proposition his move")
+    ](else-if:$character's "weed status" is 2 and (twist:1,6) is 1)[
+        (display:"reject success stoned")
+    ](else-if:$character's "weed status" is 3 and (twist:1,4) is 1)[
+        (display:"reject success stoned")
+    ](else-if:$character's "weed status" is 4 and (twist:1,3) is 1)[
+        (display:"reject success stoned")
+    ](else:)[
+        (print:$npc's "name") (twirl:"takes the hint, and leaves.","finally leaves you alone.","finally nods, and leaves.","nods curtly, and leaves.","looks crestfallen, and leaves.","mumbles something awkwardly, and leaves.","mumbles awkwardly, and leaves.")(nl:1)
+        (display:"catcall guy leaves")
+    ]
+    ]<text|](else:)[(display:_around)]
+}
+
+:: reject success stoned
+{
+    <!--
+      Only the 15 PCs in the pool ship a "reject fail" still. This used to build the path
+      unconditionally, so any other PC got a broken image. The scene reads fine without it.
+    -->
+    <!-- Leaves no persistent trace otherwise; the achievement trigger reads this. -->
+    (unless:$global_events contains "bh stoned reject fail")[(set:$global_events to it + (a:"bh stoned reject fail"))]
+    [(display:"character weed picture check")(unless:$character_weed_portrait is 0)[(pic:"characters/smoking/stoned/female/reject fail/" +  $character's "id" + ".jpg",(dm:"class","greyborder"))]
+    (twirl:"You have a sudden brain freeze.","Suddenly, you have a bit of a brain fart.","Suddenly, your brain gives out on you a little bit.","Just as you're all set up to fling a finishing line, you lose your train of thought.","Suddenly, your train of thought gets derailed.","You have a sudden brain fart - mid-sentence, you stop and pause.")
+    "(twirl:"Uh...","Ummm...","Uh, anyhow...","Uh, yeah...","Err...","Umm...") (if:$response is "cock")[(twirl:"You shouldn't, uh...","You shouldn't just, like...","I can't believe you just, like...","Th- um, that was really...","Y- you actually, err...","Why would you, uhh...")](else:)[(twirl:"Take, like, a h- hint!","Take, uh, a mint! A hint!","Just suck off! I mean, uh...","Did you like, ever learn manners?","D- didn't you ever learn, like, manners?","Learn to like, behave yourself?","Why can't you like, just like, treat girls how, uh...","Treat others the way you want to be treated... uh... no that doesn't work...")]"(if:(twist:1,2) is 1)[ *(twirl:"Fuuuck, I'm too high.","I'm too high for this.","Dude, I'm sooo high","I'm sooo high, haha.")*](display:"weed emoji")
+    (nl:2)
+    "(if:$response is "cock")[
+        (twirl:"Haha,","Heh,","God,","Fuck,","Aww,") (twirl:"I guess it's true what they say of bitches going cock-dumb,","I guess it's true what they say - show a bitch your cock, and they'll be lost for words,")](else:)[
+        (twirl:"Haha,","Heh,","God,","Fuck,","Aww,") (twirl:"You need to lay off the weed, haha.","can't you handle your weed?","how high are you?","how much have you smoked today?","I thought I could smell weed, haha.","nice, I love a nice stoner chick!","how lucky am I to find a stoner?")
+        ]" (print:$npc's "name") (twirl:"chuckles","grins","smiles")(if:(twist:1,2) is 1)[ condescendingly].
+    <div class='options'>(link:"Next")[(replace:?text)[(display:"proposition his move")]]</div>]<text|
+}

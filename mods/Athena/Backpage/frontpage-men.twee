@@ -1,0 +1,107 @@
+:: frontpage men notes
+{
+<!-- ═══════════════════ FRONTPAGE — procedural men (Phase 6.2) ═══════════════════
+     Men are fully procedural: we call the base `generate random guy`, SNAPSHOT the fields we need into
+     our own datamap (never hold $npc — it's the shared transient the next encounter overwrites), read
+     his visible archetype from the tags, and INJECT a hidden pill preference weighted by his generated
+     attributes (§5.4). Reusing the base generator means we inherit any NPC types/races other mods add.
+     The hidden `pref`/`pill` is deduced by the player over dates (the read lands in 6.3). -->
+}
+
+<!-- Generate one dating candidate into $fp_candidate. -->
+:: frontpage generate candidate
+{
+  <!-- Generate via the base engine (single guy, not a coworker/beach branch). -->
+  (set:$npc_type to "single")
+  (display:"generate random guy")
+
+  <!-- Snapshot the traits we read (defensive copies; never keep $npc). -->
+  (set:_bpv_tags to (cond:$npc's "tags" is an array, $npc's "tags", (a:)))
+  (set:_bpv_wealth to (cond:$npc's "wealth" is a number, $npc's "wealth", 3))
+  (set:_bpv_intel to (cond:$npc's "intellect" is a number, $npc's "intellect", 5))
+  (set:_bpv_fit to (cond:$npc's "fitness" is a number, $npc's "fitness", 5))
+  (set:_bpv_pers to (cond:$npc's "personality" is a number, $npc's "personality", 5))
+  (set:_bpv_age to (cond:$npc's "age" is a number, $npc's "age", 25))
+
+  <!-- Visible archetype = a read of the tags/traits. -->
+  (set:_bpv_arch to (cond:
+    _bpv_tags contains "rich" or _bpv_wealth >= 8, "rich",
+    _bpv_tags contains "gentleman", "gentleman",
+    _bpv_tags contains "jock" or _bpv_tags contains "chad" or _bpv_fit >= 8, "jock",
+    _bpv_tags contains "nerd", "nerd",
+    "everyman"
+  ))
+
+  <!-- Hidden preference — weighted, not deterministic, so it stays a deduction. -->
+  (set:_bpv_wb to 25)(set:_bpv_ws to 25)(set:_bpv_wbr to 20)(set:_bpv_wn to 30)
+  (if:_bpv_tags contains "breeder")[(set:_bpv_wbr to it + 100)]
+  (if:_bpv_wealth >= 8)[(set:_bpv_wbr to it + 15)(set:_bpv_ws to it + 15)]
+  (if:_bpv_age >= 35)[(set:_bpv_wbr to it + 20)(set:_bpv_wn to it + 10)]
+  (if:_bpv_tags contains any of (a:"cocky","selfish","fuckboy"))[(set:_bpv_ws to it + 20)]
+  (if:_bpv_fit >= 8)[(set:_bpv_ws to it + 10)]
+  (if:_bpv_tags contains any of (a:"well-dressed","charming"))[(set:_bpv_ws to it + 15)]
+  (if:_bpv_intel <= 3)[(set:_bpv_wb to it + 20)]
+  (if:_bpv_tags contains "nerd")[(set:_bpv_wb to it + 20)(set:_bpv_wn to it + 10)]
+  (if:_bpv_pers >= 8 or _bpv_tags contains "gentleman" or _bpv_tags contains "nice")[(set:_bpv_wn to it + 25)]
+  <!-- Pregnancy off → the breeder route (and its whole arc) never appears. -->
+  (if:$pregnancy_enabled is "Pregnancy Enabled: False")[(set:_bpv_wbr to 0)]
+  (set:_bpv_tot to (max:1, _bpv_wb + _bpv_ws + _bpv_wbr + _bpv_wn))
+  (set:_bpv_roll to (twist:1,_bpv_tot))
+  (set:_bpv_pref to (cond:
+    _bpv_roll <= _bpv_wb, "bimbo",
+    _bpv_roll <= _bpv_wb + _bpv_ws, "showoff",
+    _bpv_roll <= _bpv_wb + _bpv_ws + _bpv_wbr, "breeder",
+    "none"
+  ))
+  <!-- Concrete base pill id per route (exact $pills_db ids so it matches $pill_taken; empty for "none"). -->
+  (set:_bpv_pill to (cond:_bpv_pref is "bimbo","Bimbo", _bpv_pref is "showoff","Show-Off", _bpv_pref is "breeder","Breeder", ""))
+
+  <!-- Unique id (a per-session sequence). -->
+  (unless:$fp_seq is a number)[(set:$fp_seq to 0)]
+  (set:$fp_seq to it + 1)
+
+  <!-- Profile name + bio from the generated guy. -->
+  (set:_bpv_name to (cond:
+    $npc's "first name" is a string and $npc's "first name" is not "", $npc's "first name",
+    $npc's "name" is a string, $npc's "name",
+    "Someone"
+  ))
+  (set:_bpv_bio to (cond:$npc's "description" is a string and $npc's "description" is not "", (upperfirst:$npc's "description"), "No bio, just vibes."))
+
+  <!-- Dating-profile flavour: a job (by archetype/wealth), a few interests, a tagline. -->
+  (set:_bpv_jobpool to (cond:
+    _bpv_arch is "rich", (a:"runs a hedge fund","property developer","a tech founder","a name in finance"),
+    _bpv_arch is "gentleman", (a:"an architect","a lawyer","a professor","a restaurateur"),
+    _bpv_arch is "jock", (a:"a personal trainer","a firefighter","a semi-pro athlete","a site foreman"),
+    _bpv_arch is "nerd", (a:"a software dev","a lab researcher","a game designer","an IT lead"),
+    (a:"a barista","a mechanic","a teacher","a bartender","in sales")
+  ))
+  (set:_bpv_job to (either:..._bpv_jobpool))
+  (set:_bpv_intpool to (a:"the gym","live music","hiking","cooking","gaming","travel","good wine","cars","reading","photography","football","dogs","art","proper coffee","climbing","cinema"))
+  (set:_bpv_interests to (a:))
+  (for:each _n, ...(range:1,3))[
+    (set:_bpv_avail to (a:))
+    (for:each _x, ..._bpv_intpool)[(if:not (_bpv_interests contains _x))[(set:_bpv_avail to it + (a:_x))]]
+    (if:_bpv_avail's length > 0)[(set:_bpv_interests to it + (a:(either:..._bpv_avail)))]
+  ]
+  (set:_bpv_tagline to (either:"Here for a good time, maybe a long time.","Swipe right if you can keep up.","Looking for a partner in crime.","New-ish in town, show me around?","A hopeless romantic, apparently.","Work hard, play harder."))
+
+  (set:$fp_candidate to (dm:
+    "id",         "fp_" + (text:$fp_seq),
+    "name",       _bpv_name,
+    "archetype",  _bpv_arch,
+    "img",        (cond:$npc's "img" is a string, $npc's "img", ""),
+    "bio",        _bpv_bio,
+    "race",       (cond:$npc's "race" is a string, $npc's "race", "white"),
+    "age",        _bpv_age,
+    "job",        _bpv_job,
+    "interests",  _bpv_interests,
+    "tagline",    _bpv_tagline,
+    "tags",       _bpv_tags,
+    "wealth",     _bpv_wealth,
+    "intellect",  _bpv_intel,
+    "pref",       _bpv_pref,
+    "pill",       _bpv_pill,
+    "date_spots", (a:)
+  ))
+}

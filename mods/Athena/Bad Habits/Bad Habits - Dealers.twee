@@ -1,0 +1,283 @@
+<!--
+  ═══════════════════════════════ THE DEALER FRAMEWORK ═══════════════════════════════
+
+  Other mods add a dealer by tagging a passage [register_dealers] and appending one datamap,
+  the same shape base uses for register_places / register_storefronts. Nothing in here is
+  specific to Callum; he goes through the registry like anyone else, which is the only way to
+  keep it honest.
+
+  Two halves, by design:
+    * the REGISTRY does the wiring (which venue, which days, which chat passage)
+    * a "dealer" TRAIT on the NPC record does recognition, so a mod that just wants to ask
+      "is this man a dealer?" never has to know the registry exists
+
+  See "Bad Habits Modders Guide.md" for the field table and worked examples.
+-->
+
+:: bad habits dealer registry init [initialize init_new]
+{
+    <!--
+      Rebuilt from scratch every init so a re-run cannot double-register. Firing the tag here
+      collects every [register_dealers] passage from every loaded mod, whatever the load order.
+    -->
+    (set:$registered_dealers to (a:))
+    ($passage_tags:"register_dealers")
+    (if:$npcs_dealers_present is 0)[(set:$npcs_dealers_present to (a:))]
+    (display:"bad habits stamp dealer traits")
+}
+
+:: callum dealer [register_dealers]
+{
+    <!--
+      The reference implementation. Bad Habits' own dealer uses the public registry.
+
+      NO COMMENTS INSIDE THE (dm:) BELOW. An HTML comment in a macro argument list silently
+      swallows the key/value pairs that follow it, and a comment sat here briefly did exactly
+      that, which would have dropped "stock", "blocked global events" and "visible passage"
+      from Callum's record: no buy menu, no pregnancy block, no setting gate, and no error to
+      say so. Keep prose out here.
+
+      On the stock list: Callum sells NATURALS ONLY. He is a gentle stoner (nice, cool,
+      personality 10) and his cocaine prose had to be apologetic to stay in character, which
+      was the tell that it did not belong to him. Cocaine moved to Cash when the club dealer
+      arrived; Callum keeps weed and mushrooms, which he is genuinely enthusiastic about.
+
+      Naturals with Callum, synthetics with Cash, is cleaner for both of them.
+    -->
+    (set:$registered_dealers to it + (a:(dm:
+        "id","callum",
+        "npc list","men",
+        "venue","bar",
+        "days",(a:"Friday"),
+        "chance",6,
+        "icon","npc/guys/callum/bar_icon.jpg",
+        "chat passage","bar chat weed dealer",
+        "stock",(a:"weed","mushrooms"),
+        "blocked global events",(a:"dealer pregnancy no pay block"),
+        "visible passage","callum dealer visible"
+    )))
+}
+
+:: callum dealer visible
+{
+    <!--
+      The per-dealer escape hatch, same contract as register_places: set $registry_visible to
+      false to withhold this dealer tonight. Callum uses it for the player's mod setting and
+      for the shared bar exclusion list, which the pregnancy arc writes to.
+    -->
+    (if:$bh_dealer is "Weed Dealer: Disabled")[(set:$registry_visible to false)]
+    (if:$excluded_npcs_from_bar is an array)[
+        (if:$excluded_npcs_from_bar contains "callum")[(set:$registry_visible to false)]
+    ]
+}
+
+:: bad habits dealer eligible
+{
+    <!--
+      Reads _bhd_rec and _bhd_venue from the caller (a displayed passage shares the caller's
+      temp scope), writes $registry_visible. Every temp here is _bhd_-prefixed because that
+      scope is shared with whatever called us.
+    -->
+    (set:$registry_visible to true)
+
+    (unless:(safeget:_bhd_rec,"venue","string","bar") is _bhd_venue)[(set:$registry_visible to false)]
+
+    (if:$registry_visible)[
+        (set:_bhd_blocked to (safeget:_bhd_rec,"blocked global events","array",(a:)))
+        (if:$global_events is an array)[
+            (for: each _bhd_ev, ..._bhd_blocked)[
+                (if:$global_events contains _bhd_ev)[(set:$registry_visible to false)]
+            ]
+        ]
+    ]
+
+    (if:$registry_visible)[
+        <!-- Present if today is one of their days, OR on a 1-in-chance roll. -->
+        (set:_bhd_days to (safeget:_bhd_rec,"days","array",(a:)))
+        (set:_bhd_chance to (safeget:_bhd_rec,"chance","num",0))
+        (set:_bhd_ok to false)
+        (if:_bhd_days contains $day_of_week)[(set:_bhd_ok to true)]
+        (unless:_bhd_ok)[
+            (if:_bhd_chance > 0 and (twist:1,_bhd_chance) is 1)[(set:_bhd_ok to true)]
+        ]
+        (unless:_bhd_ok)[(set:$registry_visible to false)]
+    ]
+
+    (if:$registry_visible)[
+        (set:_bhd_vis to (safeget:_bhd_rec,"visible passage","string",""))
+        (unless:_bhd_vis is "")[(display:_bhd_vis)]
+    ]
+}
+
+:: bad habits refresh dealers
+{
+    <!--
+      Called once per venue refresh. MERGES rather than assigns: the single line that used to
+      read (set:$npcs_dealers_present to (a:"callum")) was the whole reason a second mod's
+      dealer could never coexist with this one.
+    -->
+    (set:$npcs_dealers_present to (a:))
+    (if:$registered_dealers is an array)[
+        (for: each _bhd_rec, ...$registered_dealers)[
+            (display:"bad habits dealer eligible")
+            (if:$registry_visible)[
+                (set:$npcs_dealers_present to (merge:$npcs_dealers_present,(a:(safeget:_bhd_rec,"id","string",""))))
+            ]
+        ]
+    ]
+    (set:$npcs_dealers_present to it - (a:""))
+    <!-- Idempotent, and by now every NPC record exists. See the note in the stamp passage. -->
+    (display:"bad habits stamp dealer traits")
+}
+
+:: bad habits stamp dealer traits
+{
+    <!--
+      Writes "dealer" onto every registered dealer's NPC record so other mods can recognise one
+      without reading the registry. Men carry it in "tags", girls in "traits", matching how base
+      shapes each record.
+
+      One level of 's per (set:), then a datamap merge. Base never writes two levels of 's in a
+      single (set:), and the one place a mod tried it here wrote into the wrong variable entirely.
+    -->
+    <!--
+      TYPE-GUARD BOTH REGISTRIES. $npcs_men and $npcs are the number 0 until base builds them,
+      and (datanames:) on a number throws. This matters beyond the no-game case: tag dispatch
+      order between two [initialize] passages is not guaranteed, so this can run BEFORE
+      "add weed dealer npc" has created Callum.
+
+      That is also why it is called again from "bad habits refresh dealers": by the time a
+      venue refreshes, every NPC record exists. The pass is idempotent, so running it twice
+      costs a comparison and fixes the ordering problem outright.
+    -->
+    (if:$registered_dealers is an array)[
+        (for: each _bhd_rec, ...$registered_dealers)[
+            (set:_bhd_id to (safeget:_bhd_rec,"id","string",""))
+            (set:_bhd_list to (safeget:_bhd_rec,"npc list","string","men"))
+            (unless:_bhd_id is "")[
+                (if:_bhd_list is "men")[
+                    (if:$npcs_men is a datamap)[
+                        (if:(datanames:$npcs_men) contains _bhd_id)[
+                            (set:_bhd_tags to (safeget:$npcs_men's _bhd_id,"tags","array",(a:)))
+                            (unless:_bhd_tags contains "dealer")[
+                                (set:$npcs_men's _bhd_id to it + (dm:"tags", _bhd_tags + (a:"dealer")))
+                            ]
+                        ]
+                    ]
+                ](else:)[
+                    (if:$npcs is a datamap)[
+                        (if:(datanames:$npcs) contains _bhd_id)[
+                            (set:_bhd_traits to (safeget:$npcs's _bhd_id,"traits","array",(a:)))
+                            (unless:_bhd_traits contains "dealer")[
+                                (set:$npcs's _bhd_id to it + (dm:"traits", _bhd_traits + (a:"dealer")))
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+        ]
+    ]
+}
+
+:: bad habits dealer picker
+{
+    <!--
+      The venue-agnostic dealer picker. A venue sets $bh_dealer_back to whatever passage the
+      Back button should return to, then displays this.
+
+      $bh_dealer_back is a global on purpose. The picker is reached through a screen change and
+      temps do not survive one, so a temp would read 0 here and strand the player.
+    -->
+    (set:_bhd_back to $bh_dealer_back)
+    (if:_bhd_back is 0 or _bhd_back is "")[(set:_bhd_back to "Hit the bar")]
+
+    <!--
+      RE-VALIDATE AGAINST THE VENUE STAMP (1.1.1). $npcs_dealers_present is one shared
+      global; if the current venue's refresh never ran (a third-party overhaul mod
+      rerouting the wrapped passage), it still holds another venue's dealers. Filter to
+      dealers registered for the stamped venue; an empty or non-string stamp passes
+      everything through, so a modded venue that has not adopted the stamp keeps working.
+    -->
+    (set:_bhd_pool to (a:))
+    (if:$npcs_dealers_present is an array)[
+        (for: each _bhd_id0, ...$npcs_dealers_present)[
+            (set:_bhd_keep to true)
+            (if:$bh_dealer_venue is a string)[
+                (unless:$bh_dealer_venue is "")[
+                    (if:$registered_dealers is an array)[
+                        (for: each _bhd_r0, ...$registered_dealers)[
+                            (if:(safeget:_bhd_r0,"id","string","") is _bhd_id0)[
+                                (unless:(safeget:_bhd_r0,"venue","string","bar") is $bh_dealer_venue)[(set:_bhd_keep to false)]
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+            (if:_bhd_keep)[(set:_bhd_pool to it + (a:_bhd_id0))]
+        ]
+    ]
+
+    (if:_bhd_pool's length > 0)[
+        (display:"npc screen clear")
+        <span class='third'>
+            (for: each _bhd_id, ..._bhd_pool)[
+                <!--
+                  The loop is INLINE and the click hook reads the loop BINDING (_bhd_id), then
+                  re-derives the record from it. A (set:) temp assigned inside a (for:) reads its
+                  LAST value by the time a click fires, so every portrait would have opened the
+                  final dealer's chat. The label may look right while the click is wrong.
+                -->
+                (set:_bhd_icon to "npc/guys/generic/bar_icon.jpg")
+                <!--
+                  Every bar icon in the game is 540x960, so 9/16 is the default. (pic:) forces
+                  16/9 unless told otherwise, which crops a portrait icon to a letterbox strip.
+                  A dealer whose art is a different shape overrides with "icon aspect".
+                -->
+                (set:_bhd_aspect to "9/16")
+                (for: each _bhd_r, ...$registered_dealers)[
+                    (if:(safeget:_bhd_r,"id","string","") is _bhd_id)[
+                        (set:_bhd_icon to (safeget:_bhd_r,"icon","string",_bhd_icon))
+                        (set:_bhd_aspect to (safeget:_bhd_r,"icon aspect","string","9/16"))
+                    ]
+                ]
+                (link-repeat:(pic:_bhd_icon,(dm:"class","wobbly","aspect-ratio",_bhd_aspect)))[
+                    (set:$npc_to_load to _bhd_id)
+                    (set:_bhd_chat to $bh_dealer_back)
+                    (for: each _bhd_r2, ...$registered_dealers)[
+                        (if:(safeget:_bhd_r2,"id","string","") is _bhd_id)[
+                            (set:_bhd_chat to (safeget:_bhd_r2,"chat passage","string",$bh_dealer_back))
+                        ]
+                    ]
+                    (cs:_bhd_chat)
+                ]
+            ]
+            ($passage_tags:"npc_dealers_bar")
+        </span>
+        <div class='options'>
+            <!--
+              (cs:"Hit the bar") re-renders the hub with NO options and reads as a broken mod.
+              The $next / "next" navigator is what rebuilds it properly.
+            -->
+            (link:"Back")[(set:$next to _bhd_back)(display:"next")]
+        </div>
+    ](else:)[
+        (set:$next to _bhd_back)(display:"next")
+    ]
+}
+
+:: bad habits dealer stock
+{
+    <!--
+      Public helper. Set _bhd_want to a stock keyword and _bhd_venue to the venue, then read
+      _bhd_found: true when any dealer present right now sells it. Lets a mod ask "can the
+      player buy weed here tonight?" without knowing who is on the floor.
+    -->
+    (set:_bhd_found to false)
+    (if:$registered_dealers is an array and $npcs_dealers_present is an array)[
+        (for: each _bhd_rec, ...$registered_dealers)[
+            (if:$npcs_dealers_present contains (safeget:_bhd_rec,"id","string",""))[
+                (if:(safeget:_bhd_rec,"stock","array",(a:)) contains _bhd_want)[(set:_bhd_found to true)]
+            ]
+        ]
+    ]
+}

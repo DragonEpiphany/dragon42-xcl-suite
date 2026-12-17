@@ -1,0 +1,152 @@
+<!--
+  X-FANS 2.0 BRIDGE.
+
+  Every X-Fans call in this file is guarded on the macro or variable existing.
+  PEGGED does not depend on X-Fans and must keep working with it absent.
+
+  Tag registration happens inside the [xfans_capture] hook rather than at init,
+  which is the house convention (see Neon Desires, Backpage, Summer City Farms):
+  a mod's [initialize] can run before X-Fans has defined its macros, and load
+  order between two mods is not something either can rely on. This hook only
+  ever fires mid-capture, by which point X-Fans is fully initialised, so there
+  is no ordering problem to get wrong.
+-->
+
+:: pegging xfans capture tags [xfans_capture]
+{
+  (if:$xfans_capture_add_tag is a macro)[
+
+    <!--
+      Two tags, because the two engines point in opposite directions and appeal
+      to different audiences. "pegged" is the player taking it; "pegging" is the
+      player giving it. Registered add-if-missing so a player's own retuning is
+      never overwritten.
+
+      Weights follow the shape of the fetish-leaning tags already in the
+      registry (submissive 1/0/1/2, toy 1/0/2/2, anal 1/0/1/2), sitting a little
+      above them because both are more specific than any of those. #balance
+    -->
+    (if:$xfans_register_tag is a macro and $xfans_tag_registry is a datamap)[
+      (unless:(datanames:$xfans_tag_registry) contains "pegged")[
+        ($xfans_register_tag: "pegged", (dm:"male",0,"female",1,"gooners",2,"fetishists",3))
+      ]
+      (unless:(datanames:$xfans_tag_registry) contains "pegging")[
+        ($xfans_register_tag: "pegging", (dm:"male",1,"female",1,"gooners",2,"fetishists",3))
+      ]
+    ]
+
+    <!--
+      Combos reward a coherent fantasy over a list of features. Both names are
+      player-facing and appear on the Upload screen when they fire, so they are
+      written the way a creator would say them rather than as a rule.
+    -->
+    (if:$xfans_register_combo is a macro)[
+      ($xfans_register_combo: "Knowing Your Place", (a:"pegged","submissive"), (dm:"fetishists",2,"gooners",1))
+      ($xfans_register_combo: "Wearing the Trousers", (a:"pegging","dominant"), (dm:"fetishists",2,"female",1))
+    ]
+
+    <!--
+      Only tag what the base game cannot work out for itself. It reads gender,
+      pill, positions, finish and race already; it has no idea a strapon was
+      involved, because pegging is entirely this mod's concept.
+    -->
+    (if:$pegged_capture_direction is "pegged")[
+      ($xfans_capture_add_tag: "pegged")
+      ($xfans_capture_add_tag: "submissive")
+      ($xfans_capture_add_tag: "anal")
+      ($xfans_capture_add_tag: "toy")
+    ]
+    (if:$pegged_capture_direction is "pegging")[
+      ($xfans_capture_add_tag: "pegging")
+      ($xfans_capture_add_tag: "dominant")
+      ($xfans_capture_add_tag: "anal")
+      ($xfans_capture_add_tag: "toy")
+    ]
+  ]
+}
+
+<!--
+  Is filming available at all? Used to decide whether to show the option, so the
+  camera button never appears for a player who has not started X-Fans.
+-->
+:: pegging xfans available
+{
+  (set:$pegged_xfans_ok to false)
+  (if:$xfans_capture is a macro and $x_fans is a datamap and $x_fans_init is true)[
+    (if:(safeget:$x_fans,"camera_owned") is true or (safeget:$x_fans,"handheld_camera_owned") is true)[
+      (set:$pegged_xfans_ok to true)
+    ]
+  ]
+}
+
+<!--
+  Arming. $pegged_recording_armed records that the arm was OURS, so the disarm
+  below can cancel only our own and never a recording the player armed elsewhere
+  in the game. "x-fans mark take" stamps the clip recorder so the video contains
+  this scene's footage rather than whatever played before it.
+-->
+:: pegging xfans arm
+{
+  (if:$x_fans is a datamap)[
+    (set:$x_fans's "recording_active" to true)
+    (set:$pegged_recording_armed to true)
+    (display:"x-fans mark take")
+  ]
+}
+
+<!--
+  Disarm. Called from every exit of both engines. Clears only an arm this mod
+  set; if the player armed a recording elsewhere and then wandered into a
+  pegging scene, theirs is left alone.
+-->
+:: pegging xfans disarm
+{
+  (if:$pegged_recording_armed is true)[
+    (if:$x_fans is a datamap)[(set:$x_fans's "recording_active" to false)]
+    (set:$pegged_recording_armed to false)
+  ]
+}
+
+<!--
+  The capture itself, shared by both engines.
+
+  $pegged_capture_direction picks the tag set and the scene type, and is cleared
+  straight afterwards so it can never bleed into an unrelated capture later -
+  the same lifecycle X-Fans uses for the partner fields it asks scenes to set.
+
+  Films when a recording is armed (ours or the player's), or when their own
+  auto_record setting says so and they own a usable camera. Quality is the raw
+  1-5 scene performance only: X-Fans reshapes it by gear and acting at upload.
+-->
+:: pegging xfans capture
+{
+  (if:$xfans_capture is a macro and $x_fans is a datamap and $x_fans_init is true)[
+    (set:_pegfilm to false)
+    (if:(safeget:$x_fans,"recording_active") is true)[(set:_pegfilm to true)]
+    (if:(safeget:$x_fans,"auto_record") is true and (safeget:$x_fans,"subscribers") > 0)[
+      (if:(safeget:$x_fans,"camera_owned") is true or (safeget:$x_fans,"handheld_camera_owned") is true)[
+        (set:_pegfilm to true)
+      ]
+    ]
+    (if:_pegfilm)[
+      (set:$x_fans's "recording_active" to false)
+      (set:$pegged_recording_armed to false)
+      <!-- raw scene performance, 1-5, from how the scene actually went -->
+      (set:_pegqual to (cond:
+        $pegged_capture_quality >= 9, 5,
+        $pegged_capture_quality >= 7, 4,
+        $pegged_capture_quality >= 4, 3,
+        $pegged_capture_quality >= 2, 2,
+        1))
+      ($xfans_capture: (dm:
+        "type", (cond:$pegged_capture_direction is "pegged", "Sex with a girl", "Sex with a guy"),
+        "quality", _pegqual,
+        "partner_name", (safeget:$npc,"name"),
+        "ext", (dm:"pegged_direction", $pegged_capture_direction)
+      ))
+      <div class='options'><mark>🎥 Recorded for X-Fans.</mark></div>
+    ]
+  ]
+  (set:$pegged_capture_direction to 0)
+  (set:$pegged_capture_quality to 0)
+}

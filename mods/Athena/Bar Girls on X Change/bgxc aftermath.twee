@@ -1,0 +1,311 @@
+<!--
+Bar Girls on X Change - after sex
+
+Version 1.0.2 got this by replacing the whole of `girl sex aftermath`, which took NPC pregnancy,
+Alexia's bespoke aftermath, the Bruce-steal payoff, the per-girl image overrides, the meter teardown
+and the home-invite walk-out with it. None of that is touched here.
+
+Instead this is a single [around] on `girl sex aftermath options`, the small tail passage base calls
+at the very end. Two shapes:
+
+  gift   -> print her line, then hand straight over to base
+  spike  -> run the spike beat first, and hand over to base when it finishes
+
+The handover is `(display:$bgxc_around)`. `_around` is a temp the loader sets in the advice passage;
+stashing it in a global makes the deferred hand-back explicit and survives `spike transform`, which
+is `(display:)` all the way down and never navigates.
+
+The spike itself is base's, not ours. `dynamic spike select pill` honours the player's payload
+settings, `($intellect_check:)` gives the same roll every other spike in the game gives,
+`dynamic spike pressure hit` feeds the venue pressure so you are not spiked twice in one night, and
+`(remember:)` files it in the journal alongside every other spike.
+-->
+
+
+:: girl sex aftermath options [around]
+{(set:$bgxc_around to _around)(display:"bgxc aftermath decide")}(display:"bgxc breeder reaction")(if:_bgxc_outcome is "spike")[(display:"bgxc aftermath spike")](else:)[(if:_bgxc_outcome is "gift")[(display:"bgxc aftermath gift")](display:_around)(set:$bgxc_around to 0)]
+
+
+<!--
+Decide what, if anything, she does. Writes _bgxc_outcome and _bgxc_gift_pill.
+
+Shape follows the 1.0.2 design: she rewards a good night and changes you after a bad one. The
+numbers do not. #balance
+
+1.0.2 was written when the bar held four girls and perhaps one of them was on X-Change. A modded
+0.25.6 install has fifty-odd, twenty of them eligible, and the original curve
+(`spike = 101 - satisfaction * 10`, +30 for bitch or slut) means a bad night is a guaranteed
+transformation and a perfect night is still a coin flip on a third. Measured in a live build: 100%
+of satisfaction-0 encounters and 28% of satisfaction-10 encounters ended in a spike.
+
+Halving the base curve and softening the modifiers gives roughly 65 / 40 / 15 percent across a bad,
+average and perfect night with a bitch or a slut, and zero on a perfect night with a kind girl. A
+girl who has already done it once is much less likely to bother again.
+
+    gift  = satisfaction * 8,  +20 if she knows you are on X-Change too
+    spike = (100 - satisfaction * 10) / 2
+              +15 bitch or slut, -15 kind or religious
+              -15 if she knows you are on X-Change too
+              -30 if she has spiked you before
+-->
+:: bgxc aftermath decide
+{
+    (set:_bgxc_outcome to "none")
+    (set:_bgxc_gift_pill to "Basic")
+
+    (if:(npc:"traits") contains "xchange")[
+        (set:_bgxc_sat to 0)
+        (if:(datatype:$satisfaction) is number)[(set:_bgxc_sat to $satisfaction)]
+
+        (set:_bgxc_gift_odds to _bgxc_sat * 8)
+        (set:_bgxc_spike_odds to (round:(100 - (_bgxc_sat * 10)) / 2))
+        (if:(npc:"traits") contains any of (a:"bitch","slut"))[(set:_bgxc_spike_odds to it + 15)]
+        (if:(npc:"traits") contains any of (a:"kind","religious"))[(set:_bgxc_spike_odds to it - 15)]
+        (if:(npc:"events") contains any of (a:"bgxc pill spike","bgxc spike acknowledged"))[
+            (set:_bgxc_spike_odds to it - 30)
+        ]
+        (if:(npc:"events") contains "knows xchange")[
+            (set:_bgxc_gift_odds to it + 20)
+            (set:_bgxc_spike_odds to it - 15)
+        ]
+        <!-- Refuse a Breeder girl the one thing she took the pill for and she is a great deal more
+             likely to decide what happens to you next. -->
+        (display:"bgxc pill of")
+        (if:_bgxc_pill is "Breeder" and $type is not "creampie")[
+            (set:_bgxc_spike_odds to it + 25)
+            (set:_bgxc_gift_odds to 0)
+        ]
+
+        (set:_bgxc_day to (a:))
+        (if:(datatype:$today_events) is array)[(set:_bgxc_day to $today_events)]
+
+        <!-- The spike respects every gate base's own `check spike` respects. -->
+        (set:_bgxc_may_spike to true)
+        (if:$drugging is "Non-con: Disabled")[(set:_bgxc_may_spike to false)]
+        (unless:(is_male:))[(set:_bgxc_may_spike to false)]
+        (if:_bgxc_day contains "spiked")[(set:_bgxc_may_spike to false)]
+
+        (if:_bgxc_may_spike and _bgxc_spike_odds > (twist:0,100))[
+            (set:_bgxc_outcome to "spike")
+        ](else-if:_bgxc_gift_odds > (twist:0,100))[
+            (unless:_bgxc_day contains "bgxc pill gift")[
+                (set:_bgxc_outcome to "gift")
+                <!-- Her first ever gift is always a Basic. After that a Breeder turns up now and then. -->
+                (if:$global_events contains "bar girl free xchange")[
+                    (if:(twist:1,5) is 5)[(set:_bgxc_gift_pill to "Breeder")]
+                ](else:)[
+                    (set:$global_events to it + (a:"bar girl free xchange"))
+                ]
+                (if:$everyone_breeds is "Every NPC Mysteriously Wants to Breed You: Enabled")[
+                    (if:(twist:1,10) <= 7)[(set:_bgxc_gift_pill to "Breeder")]
+                ]
+            ]
+        ]
+    ]
+}
+
+
+:: bgxc aftermath gift
+{
+    (set:$today_events to it + (a:"bgxc pill gift"))
+    (if:(datatype:$pill_inventory) is datamap)[
+        (if:(datanames:$pill_inventory) contains _bgxc_gift_pill)[
+            (set:$pill_inventory's (str:_bgxc_gift_pill) to it + 1)
+        ](else:)[
+            (set:$pill_inventory's (str:_bgxc_gift_pill) to 1)
+        ]
+    ]
+    (npc_add_unique:"events","bgxc pill gift")
+    (display:"save npc")
+    (display:"bgxc achievement record gift")
+    (set:_bgxc_pill_name to "X-Change " + (str:_bgxc_gift_pill))
+}(print:(twirl:
+    "She leaves a small pink package on the nightstand and does not mention it, which is somehow louder than mentioning it.",
+    "There is a pink wrapper on the pillow beside you when you look over. An " + _bgxc_pill_name + ", still sealed.",
+    "She digs through her bag, finds a pink box, and puts it in your hand without breaking eye contact. \"Take this sometime. For me.\"",
+    "\"You were good. You would be better as a girl.\" She sets an " + _bgxc_pill_name + " on the nightstand and pats it once.",
+    "\"This is why I do it,\" she says, tapping the pink box she has just left on the bed. \"Try it, then come and find me.\"",
+    "\"Shame you only get the one,\" she says, nodding at you. \"On this you could go all night. Have it, I have plenty.\"",
+    "She slips the pink wrapper into your palm on her way past. \"I want to see what you look like. Do not keep me waiting.\"",
+    "\"Do me a favour,\" she says from the door, \"and let some poor man find out what I just found out.\" There is a pink box on the nightstand."
+))(nl:1)($notification_still:"You received one " + _bgxc_pill_name + ".")
+
+
+<!--
+She waits until you are lying down, then does something to the water glass.
+-->
+:: bgxc aftermath spike
+{
+    (set:$today_events to it + (a:"spiked"))
+    (set:$spike_context to "bar")
+    (set:$avoidable to "true")
+    (set:$spike_motive to (cond:
+        (npc:"traits") contains "bitch","humiliate",
+        (npc:"traits") contains "feminist","jealous",
+        (npc:"traits") contains "bimbo","beautify",
+        (npc:"traits") contains "slut","lust",
+        (npc:"traits") contains "kind","beautify",
+        "control"
+    ))
+    (set:_bgxc_sat_now to 0)
+    (if:(datatype:$satisfaction) is number)[(set:_bgxc_sat_now to $satisfaction)]
+    (if:_bgxc_sat_now < 5)[(set:$spike_motive to "humiliate")]
+    (if:_bgxc_sat_now > 7)[(set:$spike_motive to "lust")]
+    (set:_bgxc_her to (str:(npc:"name")))
+}|bgxc_spike_beat>[{
+(print:(twirl:
+    _bgxc_her + " reaches past you for her phone, and her other hand passes over the water glass on the nightstand.",
+    "You hear the tap run. " + _bgxc_her + " comes back with the glass already in her hand and sets it down beside you.",
+    _bgxc_her + " is getting dressed one-handed. The other hand is doing something over your water.",
+    "She kisses your shoulder on her way up, and something small goes into the glass by the bed.",
+    _bgxc_her + " tops up your water without being asked, which is the first thing she has done for you all night."
+))(nl:2)
+<div class='options'>(link:"Look at the glass.")[(replace:?bgxc_spike_beat)[(display:"bgxc aftermath spike roll")]](link:"Drink it.")[(replace:?bgxc_spike_beat)[(display:"bgxc aftermath spike occurs")]]</div>
+}]
+
+
+:: bgxc aftermath spike roll
+{
+    (set:_bgxc_drunk to 0)
+    (if:(datanames:$character) contains "alcohol status")[(set:_bgxc_drunk to $character's "alcohol status")]
+}($intellect_check:"bgxc aftermath spike check",(5 * (twist:7,10)) + (10 * _bgxc_drunk))
+
+
+:: bgxc aftermath spike check
+{
+    (if:$result is "pass")[
+        (display:"bgxc aftermath spike avoid")
+    ](else:)[
+        (display:"bgxc aftermath spike occurs")
+    ]
+}
+
+
+:: bgxc aftermath spike avoid
+{
+    (set:$spike_context to "bar")
+    (set:$bgxc_spiking to false)
+    (achievement:"not-thirsty-bgxc")
+    (display:"dynamic spike pressure avoid")
+    (twirl:
+        "You tip the glass out onto the carpet while she is looking for her shoes. She notices. She does not say anything.",
+        "You set the glass down on the far side of the bed, out of reach, and watch her decide not to comment.",
+        "You do not drink it. Her mouth tightens for half a second, and then she is smiling again.",
+        "\"I am not thirsty,\" you say. She holds your eye a moment too long. \"Suit yourself.\""
+    )(nl:2)
+}(display:$bgxc_around)(set:$bgxc_around to 0)
+
+
+:: bgxc aftermath spike occurs
+{
+    (set:$spike_context to "bar")
+    (twirl:
+        "You drink. It tastes of nothing at all, and then your skin starts to prickle.",
+        "You finish the glass. Two minutes later the warmth starts somewhere behind your ribs.",
+        "You drink it without thinking, the way you have drunk water a thousand times, and this time something is in it.",
+        "One swallow is enough. You feel it start before you have put the glass down."
+    )(nl:2)
+    (set:$bgxc_spiking to true)
+    (display:"dynamic spike pressure hit")
+    (display:"dynamic spike select pill")
+    (set:$take_card_disabled to "bgxc aftermath spike finish")
+    (display:"spike transform")
+}
+
+
+<!--
+Her parting line, then the reluctance dropdown, then back to base. The "Get up." link is where
+`register reluctance` runs, exactly as `location home link register reluctance` does it for the
+venue spikes.
+-->
+:: bgxc aftermath spike finish
+{
+    (set:$bgxc_spiking to false)
+    (remember:"spike",10,(npc:"id"),(npc:"img"),"bar girl")
+    (npc_add_unique:"events","bgxc pill spike")
+    (display:"save npc")
+    (display:"bgxc achievement record spike")
+    (nl:1)
+}"(twirl:
+    "Make the most of it, $your_name.",
+    "Do not be cross. That was an expensive pill and you got it free,",
+    "Birds of a feather, sweetheart,",
+    "You look so much better this way,",
+    "Now go and make some man's night,",
+    "Now you are just like me,",
+    "I have been wanting to see this all evening,"
+)" she (twirl:"says","says, pulling her coat on","grins at you","tells you from the doorway","says without a trace of guilt").|bgxc_spike_tail>[{
+(display:"spike reluctance")
+}<div class='options'>(link:"Get up.")[(replace:?bgxc_spike_tail)[{(display:"register reluctance")(display:"refresh stats")}(display:$bgxc_around)(set:$bgxc_around to 0)]]</div>]
+
+
+<!--
+A Breeder girl has one thing she wanted out of the evening, and she is not subtle about whether she
+got it.
+
+The orgasm itself and the 10/10 satisfaction are handled in `bgxc breeder.twee`, at the moment the
+creampie lands, so her mood, portrait and base's own prose all come out of base's numbers. This is
+the layer on top: the part she says out loud, and the relationship consequence.
+
+The refused branch splits on whether she spent the night being carried to the edge and dropped. A
+girl who was never taken there is annoyed. A girl who was taken there four times and then denied is
+something else entirely.
+-->
+:: bgxc breeder reaction
+{
+    (display:"bgxc pill of")
+    (if:_bgxc_pill is "Breeder")[
+        (if:$type is "creampie")[
+            (twirl:
+                "She lies still for a long moment with one hand flat on her own stomach, entirely satisfied with herself.",
+                "She does not let you move for a while. That was the part she paid for.",
+                "There is a smugness to how she stretches out afterwards that has nothing to do with you.",
+                "She keeps you where you are until she is completely sure, then finally lets go."
+            )(nl:1)
+            "(twirl:
+                "Good boy. That is exactly what I bought the pill for.",
+                "There. Now the week has been worth it.",
+                "Do you have any idea how much that pill costs? You just earned it back.",
+                "Mm. Do not apologise. Do not you dare apologise."
+            )"(nl:2)
+            (set:$gain_attraction to 3)(set:$max_attraction to 20)
+            (set:$gain_friendship to 2)(set:$max_friendship to 16)
+            (display:"change relationship")
+        ]
+        (unless:$type is "creampie")[
+            (set:_bgxc_was_edged to (count:$events,"bgxc breeder edge") > 0)
+            (unless:_bgxc_was_edged)[
+                (twirl:
+                    "She looks down at the mess on her, then up at you, and the temperature drops.",
+                    "She waits a second too long before she says anything.",
+                    "Something goes out of her face."
+                )(nl:1)
+                "(twirl:
+                    "Seriously? I told you. I actually told you, out loud, and you still did not.",
+                    "I am on a Breeder. Do you know what that is for? Because it is not for that.",
+                    "That is a week of my life you just wasted, and about five hundred dollars.",
+                    "You had one instruction."
+                )"(nl:2)
+                (set:$gain_attraction to -3)(set:$min_attraction to -8)
+                (set:$gain_respect to -2)(set:$min_respect to -6)
+                (display:"change relationship")
+            ]
+            (if:_bgxc_was_edged)[
+                (twirl:
+                    "She does not say anything for a long time. She is still shaking, and now there is nowhere for any of it to go.",
+                    "She lies there with her whole body still wound up and nothing coming, and you watch her work out that it is not going to.",
+                    "She laughs once, and there is nothing good in it at all."
+                )(nl:1)
+                "(twirl:
+                    "You watched me beg. You actually watched me beg for it and you still did not.",
+                    "Do you understand what you have just left me with? It does not switch off. It just sits there.",
+                    "I asked you. Over and over. I have never asked anyone for anything like that in my life.",
+                    "Get out. No, do not talk. Get out."
+                )"(nl:2)
+                (set:$gain_attraction to -6)(set:$min_attraction to -12)
+                (set:$gain_respect to -4)(set:$min_respect to -10)
+                (display:"change relationship")
+            ]
+        ]
+    ]
+}

@@ -1,0 +1,234 @@
+:: frontpage house notes
+{
+<!-- ═══════════════ FRONTPAGE — the house layer + thinner cover (move-in increment 2) ═══════════════
+     Once you've moved in, `$frontpage's "house"` holds a per-room-lite THEME + an owned-UPGRADES list.
+       • Redesign (cosmetic): a theme, colours the morning flavour (and, later, the ending backdrop).
+       • Upgrades (functional): cash sinks with light buffs — home gym (fitness at home), vanity (a
+         charm/mood edge for the day), a comfy bed (a touch of rest), a home studio (film for cash, but
+         it raises his suspicion). Nursery is deferred to the baby arc.
+       • Who pays is a character read: fund it yourself, or (with an affluent, smitten partner) let him
+         cover it — free, but +corruption (the kept-woman tradeoff) and a little affection.
+     THINNER COVER: living together, slipping out to work the streets now risks him noticing —
+     `frontpage nightwork suspicion` fires once per fresh work-night from `backpage night begin` and
+     nudges the resident partner's suspicion (which the daily hook can eventually turn into discovery).
+     Scoping: mutations happen INSIDE the screen hooks (pre-screen temps don't survive), refresh at the
+     end. Reads use $-globals. See xlowe-screen-temp-var-and-image-sizing. -->
+}
+
+<!-- Make sure the house sub-keys exist (old saves / hot-swaps). -->
+:: frontpage house ensure
+{
+  (if:$frontpage is a datamap)[
+    (unless:$frontpage's "house" is a datamap)[(set:$frontpage's "house" to (dm:))]
+    (unless:(datanames:$frontpage's "house") contains "upgrades")[(set:$frontpage's "house"'s "upgrades" to (a:))]
+    (unless:(datanames:$frontpage's "house") contains "theme")[(set:$frontpage's "house"'s "theme" to "default")]
+    (unless:(datanames:$frontpage's "house") contains "gym_day")[(set:$frontpage's "house"'s "gym_day" to -1)]
+    (unless:(datanames:$frontpage's "house") contains "vanity_day")[(set:$frontpage's "house"'s "vanity_day" to -1)]
+    (unless:(datanames:$frontpage's "house") contains "studio_day")[(set:$frontpage's "house"'s "studio_day" to -1)]
+  ]
+}
+
+<!-- The house hub. -->
+:: frontpage house
+{
+  (display:"frontpage house ensure")
+  (display:"frontpage residence partner")
+  (if:_ridx is 0)[(cs:"advance time")]
+  (unless:_ridx is 0)[
+    (set:_bpv_name to (cond:$frontpage's "partners"'s (_ridx)'s "name" is a string, $frontpage's "partners"'s (_ridx)'s "name", "your partner"))
+    (set:$current_location to _bpv_name + "'s place")
+    (screen:"location and time", [{
+      [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+      [
+        (set:_bpv_theme to $frontpage's "house"'s "theme")
+        (set:_ups to $frontpage's "house"'s "upgrades")
+        <h3>🛋️ Your home together</h3>
+        <small>(cond:
+          _bpv_theme is "cosy", "Warm lamplight, soft throws, the smell of something baking. It feels like a nest.",
+          _bpv_theme is "minimal", "Clean lines, bare surfaces, everything in its place. Calm and considered.",
+          _bpv_theme is "glam", "Gold accents, velvet, a little too much mirror. Unapologetically fabulous.",
+          _bpv_theme is "boho", "Plants in every corner, warm rugs, mismatched treasures. Lived-in and yours.",
+          "The place is comfortable enough, but it's still more his than yours.")</small>(nl:2)
+        <small>Upgrades owned: (print:(text:(length of _ups))) of 4.</small>
+      ]<text|
+      [<div class='options'>
+        (link:"Buy an upgrade 🔧")[(cs:"frontpage house upgrades")]
+        (link:"Redecorate 🎨")[(cs:"frontpage house redesign")]
+        (link:"Back")[(cs:"frontpage home")]
+      </div>]<options|
+    }])
+  ]
+}
+
+<!-- Buy functional upgrades (self- or partner-funded). -->
+:: frontpage house upgrades
+{
+  (display:"frontpage house ensure")
+  (display:"frontpage residence partner")
+  (if:_ridx is 0)[(cs:"advance time")]
+  (unless:_ridx is 0)[
+    (set:_bpv_name to (cond:$frontpage's "partners"'s (_ridx)'s "name" is a string, $frontpage's "partners"'s (_ridx)'s "name", "he"))
+    (set:$current_location to _bpv_name + "'s place")
+    (screen:"location and time", [{
+      [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+      [
+        (set:_ups to $frontpage's "house"'s "upgrades")
+        (set:_bpv_arch to (cond:$frontpage's "partners"'s (_ridx)'s "archetype" is a string, $frontpage's "partners"'s (_ridx)'s "archetype", ""))
+        (set:_bpv_aff to (cond:$frontpage's "partners"'s (_ridx)'s "affection" is a number, $frontpage's "partners"'s (_ridx)'s "affection", 0))
+        (set:_rich to (_bpv_arch is "sugar_daddy" or _bpv_arch is "gentleman" or _bpv_arch is "rich") and _bpv_aff >= 70)
+        <h3>🔧 Upgrades</h3>
+        <small>Make the place work for you.(if:_rich)[ (print:_bpv_name) can afford to spoil you, if you let him.]</small>(nl:2)
+        (display:"frontpage house upgrade row")
+      ]<text|
+      [<div class='options'>(link:"Back")[(cs:"frontpage house")]</div>]<options|
+    }])
+  ]
+}
+
+<!-- One block per upgrade: owned tick, or self-buy + (if affluent) let-him-pay. Reads _ups/_rich/_bpv_name
+     from the calling hook (shared temps via display). -->
+:: frontpage house upgrade row
+{
+  (for:each _def, ...(a:
+    (dm:"id","bed","name","Memory-foam bed","cost",2000,"blurb","Sleep like the dead, wake a little sharper."),
+    (dm:"id","gym","name","Home gym","cost",2500,"blurb","Weights and a mirror. Train without leaving."),
+    (dm:"id","vanity","name","Vanity & wardrobe","cost",2200,"blurb","Everything you need to put your face on right."),
+    (dm:"id","studio","name","Home studio","cost",3000,"blurb","Lights and a locked door. Film for your fans from home.")
+  ))[
+    (if:_ups contains _def's "id")[<small>✓ <b>(print:_def's "name")</b></small>(nl:1)]
+    (else:)[
+      <small><b>(print:_def's "name")</b>: (print:_def's "blurb")</small>(nl:1)
+      (print:'(link:"Buy it (' + (currency:_def's "cost") + ')")[(set:$fp_buy_kind to \'upgrade\')(set:$fp_buy_item to \'' + _def's "id" + '\')(set:$fp_buy_cost to ' + (text:_def's "cost") + ')(set:$fp_buy_by to \'self\')(cs:"frontpage house apply")]')
+      (if:_rich)[(print:' &nbsp; (link:"or let ' + _bpv_name + ' pay")[(set:$fp_buy_kind to \'upgrade\')(set:$fp_buy_item to \'' + _def's "id" + '\')(set:$fp_buy_cost to ' + (text:_def's "cost") + ')(set:$fp_buy_by to \'partner\')(cs:"frontpage house apply")]')]
+      (nl:2)
+    ]
+  ]
+}
+
+<!-- Cosmetic themes (self-funded; cheap). -->
+:: frontpage house redesign
+{
+  (display:"frontpage house ensure")
+  (display:"frontpage residence partner")
+  (if:_ridx is 0)[(cs:"advance time")]
+  (unless:_ridx is 0)[
+    (display:"frontpage enter app")
+    (screen:"location and time", [{
+      [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+      [
+        <h3>🎨 Redecorate</h3>
+        <small>Current look: (print:(upperfirst:$frontpage's "house"'s "theme")). Make the place yours.</small>(nl:2)
+        (for:each _t, ...(a:
+          (dm:"id","cosy","name","Cosy & warm","cost",800),
+          (dm:"id","minimal","name","Clean & minimal","cost",800),
+          (dm:"id","glam","name","Glam & gold","cost",1000),
+          (dm:"id","boho","name","Boho & plants","cost",800)
+        ))[
+          (if:$frontpage's "house"'s "theme" is _t's "id")[<small>✓ <b>(print:_t's "name")</b></small>(nl:1)]
+          (else:)[(print:'(link:"' + _t's "name" + ' (' + (currency:_t's "cost") + ')")[(set:$fp_buy_kind to \'theme\')(set:$fp_buy_item to \'' + _t's "id" + '\')(set:$fp_buy_cost to ' + (text:_t's "cost") + ')(set:$fp_buy_by to \'self\')(cs:"frontpage house apply")]')(nl:1)]
+        ]
+      ]<text|
+      [<div class='options'>(link:"Back")[(cs:"frontpage house")]</div>]<options|
+    }])
+  ]
+}
+
+<!-- Apply a purchase. Partner-funded = free + corruption + a little affection; self = spend cash. -->
+:: frontpage house apply
+{
+  (display:"frontpage house ensure")
+  (set:_bpv_ok to false)
+  (if:$fp_buy_by is "partner")[
+    (set:_bpv_ok to true)
+    (if:$backpage is a datamap)[(set:$backpage's "corruption" to (min:100, (cond:$backpage's "corruption" is a number, $backpage's "corruption", 0) + 2))]
+    (display:"frontpage residence partner")
+    (if:_ridx > 0)[(set:_bpv_rp to $frontpage's "partners"'s (_ridx))(set:_bpv_rp's "affection" to (min:100, (cond:_bpv_rp's "affection" is a number, _bpv_rp's "affection", 0) + 1))(set:$frontpage's "partners"'s (_ridx) to _bpv_rp)]
+  ](else:)[
+    (if:(money:) >= $fp_buy_cost)[(pay_money:$fp_buy_cost)(set:_bpv_ok to true)](else:)[($notification:"Not enough cash for that.")]
+  ]
+  (if:_bpv_ok)[
+    (if:$fp_buy_kind is "upgrade")[(set:$frontpage's "house"'s "upgrades" to (cond:$frontpage's "house"'s "upgrades" is an array, $frontpage's "house"'s "upgrades", (a:)) + (a:$fp_buy_item))]
+    (if:$fp_buy_kind is "theme")[(set:$frontpage's "house"'s "theme" to $fp_buy_item)]
+    (display:"refresh stats")
+  ]
+  (cs:(cond:$fp_buy_kind is "theme", "frontpage house redesign", "frontpage house upgrades"))
+}
+
+<!-- ─────────── Upgrade payoff actions (from the his-place morning, gated on ownership) ─────────── -->
+:: frontpage house workout
+{
+  (display:"frontpage house ensure")
+  (set:$current_location to "Home gym")
+  (screen:"location and time", [{
+    [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+    [
+      (set:_bpv_done to $frontpage's "house"'s "gym_day" is $day)
+      (unless:_bpv_done)[(set:$frontpage's "house"'s "gym_day" to $day)(gainxp:"fitness", (twist:25,45), "float")]
+      <h3>💪 Home gym</h3>
+      (if:_bpv_done)[You've already put in a session today; your muscles are done.](else:)[You put in a hard session on the weights, the mirror throwing your effort right back at you. No cover charge, no creeps.]
+    ]<text|
+    [<div class='options'>(link:"Back")[(cs:"frontpage home")]</div>]<options|
+  }])
+}
+
+:: frontpage house lookprep
+{
+  (display:"frontpage house ensure")
+  (set:$current_location to "The vanity")
+  (screen:"location and time", [{
+    [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+    [
+      (set:_bpv_done to $frontpage's "house"'s "vanity_day" is $day)
+      (unless:_bpv_done)[
+        (set:$frontpage's "house"'s "vanity_day" to $day)
+        (set:$new_mood to (dm:"mood","confident","emoji","💄","strength",8,"length",1,"cause","after taking your time to get ready at home.","charm buff",5,"intellect buff",0))
+        (display:"new mood")(display:"refresh stats")
+      ]
+      <h3>💄 Getting ready</h3>
+      (if:_bpv_done)[You've already done your look today.](else:)[You take your time at the vanity, doing your face and hair exactly how you like. You look, and feel, incredible.]
+    ]<text|
+    [<div class='options'>(link:"Back")[(cs:"frontpage home")]</div>]<options|
+  }])
+}
+
+:: frontpage house studio
+{
+  (display:"frontpage house ensure")
+  (set:$current_location to "Home studio")
+  (screen:"location and time", [{
+    [(pic:"scenes/backpage/dates/his_place.jpg")]<image|
+    [
+      (set:_bpv_done to $frontpage's "house"'s "studio_day" is $day)
+      (set:_bpv_cash to 0)
+      (unless:_bpv_done)[
+        (set:$frontpage's "house"'s "studio_day" to $day)
+        (set:_bpv_cash to (twist:80,180))($gain_money: _bpv_cash)
+        (display:"frontpage residence partner")
+        (if:_ridx > 0)[(set:_bpv_rp to $frontpage's "partners"'s (_ridx))(set:_bpv_rp's "suspicion" to (min:100, (cond:_bpv_rp's "suspicion" is a number, _bpv_rp's "suspicion", 0) + (twist:4,10)))(set:$frontpage's "partners"'s (_ridx) to _bpv_rp)]
+        (display:"refresh stats")
+      ]
+      <h3>🎥 Home studio</h3>
+      (if:_bpv_done)[You've already filmed a set today.](else:)[You lock the door, set the lights, and film a set for your fans. Good money, but his footsteps in the hall keep pulling your eyes to the lock.(nl:2)<small>Earned (currency:_bpv_cash). He's a little more suspicious of what you get up to behind that door.</small>]
+    ]<text|
+    [<div class='options'>(link:"Back")[(cs:"frontpage home")]</div>]<options|
+  }])
+}
+
+<!-- ─────────── Thinner cover: slipping out to work risks him noticing (once per fresh night). ─────────── -->
+:: frontpage nightwork suspicion
+{
+  (if:$frontpage is a datamap and $frontpage's "residence" is not "home")[
+    (set:_bpv_ri to 0)
+    (for:each _i, ...(range:1,(length of $frontpage's "partners")))[(if:$frontpage's "partners"'s (_i)'s "id" is $frontpage's "residence")[(set:_bpv_ri to _i)]]
+    (if:_bpv_ri > 0)[
+      (if:(twist:1,100) <= 40)[
+        (set:_bpv_rp to $frontpage's "partners"'s (_bpv_ri))
+        (set:_bpv_name to (cond:_bpv_rp's "name" is a string, _bpv_rp's "name", "He"))
+        (set:_bpv_rp's "suspicion" to (min:100, (cond:_bpv_rp's "suspicion" is a number, _bpv_rp's "suspicion", 0) + (twist:5,12)))
+        (set:$frontpage's "partners"'s (_bpv_ri) to _bpv_rp)
+        (display:"refresh stats")
+        ($notification: _bpv_name + " watched you slip out into the night again. He didn't say a word, but he noticed.")
+      ]
+    ]
+  ]
+}

@@ -1,0 +1,122 @@
+<!-- PC GAMES: the shelf other mods can put their own games on.
+     ============================================================================================
+
+     A modder adds one tagged passage. Nothing else is needed, no load order to coordinate, and no
+     edits to this mod:
+
+       :: hacker sim pc game [mindgames_pc_games]
+       {
+         (set:$mg_pc_registry to it + (a:(dm:
+           "id","mymod_hacker",                     <!-- unique; namespace it with your mod -->
+           "name","Hacker Simulator",
+           "price",120,
+           "blurb","Type green text at a wall of green text until the bank opens.",
+           "play passage","hacker sim play"         <!-- yours; displayed when the player plays -->
+         )))
+       }
+
+       :: hacker sim play
+       Your own scene, minigame, or arcade game. Set $blackjack_params and hand back through its
+       "result passage" the way the built-in games do, or just write a scene and (cs:) onward.
+
+     Only "id", "name" and "play passage" are required; everything else falls back to a sane default
+     in "mindgames pc defaults" below, so a two-line registration works and a detailed one is
+     rewarded. The full record shape is the same one the built-in catalogue uses, so anything the
+     shop or the library can show a built-in game, it can show yours.
+
+     Why a tag rather than a JS call: it matches base's own register_places / register_storefronts,
+     it needs no coordination between mods, and it cannot fire before this mod is ready. -->
+
+:: mindgames pc registry
+{
+  <!-- Rebuilt from the tags every time, rather than once at init. A mod dropped into an ongoing save
+       has to show up without starting a new game, and [initialize init_new] does not fire on an
+       auto-resume - so a registry built only there would be permanently empty for those players. -->
+  (set:$mg_pc_registry to (a:))
+  ($passage_tags:"mindgames_pc_games")
+
+  (for: each _mgpc, ...$mg_pc_registry)[
+    (set:_mgpc_id to (safeget:_mgpc,"id","string",""))
+    (if:_mgpc_id is not "" and not ((datanames:$mg_database) contains _mgpc_id))[
+      (set:$game to _mgpc)
+      (display:"mindgames pc defaults")
+      (set:(_mgpc_id) of $mg_database to $game)
+    ]
+  ]
+}
+
+
+:: mindgames pc defaults
+{
+  <!-- Fill in everything a catalogue record needs that the modder did not supply. The shop, the
+       library and the session all read these keys unguarded, so a missing one is not a smaller
+       feature - it is an error box in someone else's mod. -->
+  (set:$game to it + (dm:"pc",true))
+  (unless:(datanames:$game) contains "sequel")[(set:$game to it + (dm:"sequel",false))]
+  (unless:(datanames:$game) contains "release")[(set:$game to it + (dm:"release",$day))]
+  (unless:(datanames:$game) contains "price")[(set:$game to it + (dm:"price",100))]
+  (unless:(datanames:$game) contains "genre")[(set:$game to it + (dm:"genre","PC"))]
+  (unless:(datanames:$game) contains "subgenre")[(set:$game to it + (dm:"subgenre","Indie"))]
+  (unless:(datanames:$game) contains "gameplay")[(set:$game to it + (dm:"gameplay",$game's "id"))]
+  (unless:(datanames:$game) contains "difficulty")[(set:$game to it + (dm:"difficulty","medium"))]
+  (unless:(datanames:$game) contains "img")[(set:$game to it + (dm:"img","nil"))]
+  (unless:(datanames:$game) contains "vid")[(set:$game to it + (dm:"vid","nil"))]
+  (unless:(datanames:$game) contains "sound")[(set:$game to it + (dm:"sound","nil"))]
+  (unless:(datanames:$game) contains "player")[(set:$game to it + (dm:"player","nil"))]
+  (unless:(datanames:$game) contains "enemy")[(set:$game to it + (dm:"enemy","nil"))]
+  (unless:(datanames:$game) contains "length")[(set:$game to it + (dm:"length",5))]
+  (unless:(datanames:$game) contains "times played")[(set:$game to it + (dm:"times played",0))]
+  (unless:(datanames:$game) contains "win count")[(set:$game to it + (dm:"win count",0))]
+  (unless:(datanames:$game) contains "times completed")[(set:$game to it + (dm:"times completed",0))]
+  (unless:(datanames:$game) contains "last completed")[(set:$game to it + (dm:"last completed",0))]
+  (unless:(datanames:$game) contains "parts")[(set:$game to it + (dm:"parts",1))]
+  (unless:(datanames:$game) contains "current part")[(set:$game to it + (dm:"current part",1))]
+  (unless:(datanames:$game) contains "blurb")[(set:$game to it + (dm:"blurb","A game for the PC."))]
+  (unless:(datanames:$game) contains "completion text")[
+    (set:$game to it + (dm:"completion text","You finish " + $game's "name" + "."))
+  ]
+  (unless:(datanames:$game) contains "start text")[(set:$game to it + (dm:"start text","nil"))]
+  (unless:(datanames:$game) contains "win text")[(set:$game to it + (dm:"win text","nil"))]
+  (unless:(datanames:$game) contains "lose text")[(set:$game to it + (dm:"lose text","nil"))]
+  (unless:(datanames:$game) contains "interrupt passage")[(set:$game to it + (dm:"interrupt passage","nil"))]
+  (unless:(datanames:$game) contains "text passage")[(set:$game to it + (dm:"text passage","nil"))]
+  (unless:(datanames:$game) contains "play passage")[(set:$game to it + (dm:"play passage",""))]
+  <!-- Declared rather than absent, because the session derives a media path from the game NAME when
+       these are missing and for someone else's game that is a guaranteed 404.
+
+       The backdrop defaults to the shop photo rather than to "", because base's minigame entry
+       does (media:$blackjack_params's "backdrop") unconditionally: an empty string there logs
+       "(media:) media path cannot be empty" on every play. A real file we ship is quieter than
+       either an empty string or a guessed one, and a modder who ships their own just sets it.
+
+       The track has no such problem - the session simply skips (replacetrack:) when it is empty. -->
+  (unless:(datanames:$game) contains "backdrop")[(set:$game to it + (dm:"backdrop","mindgames/shop.jpg"))]
+  (unless:(datanames:$game) contains "track")[(set:$game to it + (dm:"track",""))]
+}
+
+
+:: mindgames pc games
+{
+  (display:"mindgames identity")
+  (screen:"location and time", [{
+    (display:"mindgames banner")
+    A single rack by the counter, away from the console shelves. Boxed PC games, most of them from people you have never heard of, several of them clearly made by one person.
+    <!-- ?options has to survive: "mindgames list pc games" fills it with (replace:?options). -->
+    <div class='options'>[(display:"mindgames list pc games")]<options|</div>
+  }])
+}
+
+
+:: mindgames list pc games
+{
+(replace:?options)[
+  (set:_mgpc_any to false)
+  (for:each _id, ...(datanames:$mg_database))[(set:$game_to_load to _id)(display:"mindgames load game")(if:(safeget:$game,"pc","boolean",false) is true)[(unless:$mg_owned contains $game's "name")[(set:_mgpc_any to true)(print:"(link:$game's 'name')[(set:$game_to_load to '" + $game's id + "')(display:'mindgames load game')(set:$mg_select to $game's 'name')(set:$mg_delayed to 'mindgames list pc games')(display:'mindgames game select')]")]]]
+  (if:_mgpc_any is false)[
+    <span class='shadow'>The rack is empty. Nothing new has come in.</span>(print:"
+  ")
+  ]
+  (print:"
+  ")(link:"Back")[((set:$next to "mindgames back")(display:"next"))]
+]
+}

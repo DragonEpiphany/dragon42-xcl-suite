@@ -1,0 +1,210 @@
+:: hce keyholder notes
+<!--
+Keyholder (keyholder.sc): the X-Cage's own site, registered only when Get Caged: Redux is loaded
+(its `Apply X Cage To Self` passage exists).
+
+STATUS   whether you are caged ($character's "xcaged"), days locked, the milestone the mod's own
+         status line uses, what the cage has taken ($xcage_tracker: cocklength / cockfatness /
+         ballsize lost, women pleased) and the lifetime record ($xcage_lifestyle: peak days, women
+         pleased total, withdrawal).
+PLEDGE   a target in days you set for yourself (7, 14, 30, 60), shown as a bar against days locked
+         and narrated by Aphrodite as the keyholder. Cosmetic: nothing in the mod reads it.
+SHOP     X-Cage pills at the vending machine price ($120), delivered by X-Press into
+         $xcage_inventory (kind "xcage" in hce-shop.twee).
+Removal stays where the mod put it: the pharmacy, or the safeword pill mid-encounter.
+
+State: $hce_kh_tab, $hce_kh_pledge (0 or a day count), $hce_kh_pledge_day (the day it was set).
+-->
+
+:: hce keyholder app [hce_apps]
+{
+  (if:(passages: where its name is "Apply X Cage To Self")'s length > 0)[
+    <span class="hce-app" data-id="keyholder" data-kind="site" data-label="Keyholder" data-icon="🔐"
+          data-url="keyholder.sc" data-open="hce keyholder" data-minutes="3" data-desktop="1"
+          data-tooltip="The X-Cage's own site: your lock, your record, a pledge, and cages by post"></span>
+  ]
+}
+
+:: hce keyholder ensure
+{
+  (display:"hce shop ensure")
+  (if:$hce_kh_tab is 0)[(set:$hce_kh_tab to "status")]
+  (if:$hce_kh_pledge is 0)[(set:$hce_kh_pledge to 0)]
+  (if:$hce_kh_pledge_day is 0)[(set:$hce_kh_pledge_day to 0)]
+  (set:_hce_kh_caged to (datatype:$character) is datamap and $character contains "xcaged" and (text:$character's "xcaged") is "true")
+  (set:_hce_kh_days to (cond:_hce_kh_caged and (datatype:$xcage_tracker) is datamap, (safeget:$xcage_tracker,"days locked","num",0), 0))
+  (set:_hce_kh_inv to (cond:(datatype:$xcage_inventory) is number, $xcage_inventory, 0))
+}
+
+:: hce keyholder
+{
+  (display:"hce keyholder ensure")
+  <div class="hce-rx hce-kh">
+    <div class="hce-rx-appbar">
+      <span class="hce-rx-logo"><i>🔐</i>Keyholder<small>she has the key. She is not giving it back.</small></span>
+      <span class="hce-rx-nav">|hcekhnav>[(display:"hce keyholder nav")]</span>
+    </div>
+    <div class="hce-rx-main">|hcekh>[(display:"hce keyholder view")]</div>
+    <div class="hce-rx-foot">Keyholder is a service of Mutatio's vending machine, operated at arm's length. The cage comes off at the pharmacy, or with a safeword pill when it matters. Nothing on this site opens it.</div>
+  </div>
+}
+
+:: hce keyholder nav
+{
+  (set:_hce_shop to "Keyholder")(display:"hce basket total")
+  (for: each _hce_kh_t, "status", "pledge", "shop")[
+    (set:_hce_kh_l to (cond:_hce_kh_t is "status", "Your lock", _hce_kh_t is "pledge", "Pledge", "Shop"))
+    (if:_hce_kh_t is $hce_kh_tab)[<span class="hce-rx-tab-on">(print:_hce_kh_l)</span>]
+    (else:)[(print:'(link-repeat:"' + _hce_kh_l + '")[(set:$hce_kh_tab to "' + _hce_kh_t + '")(replace:?hcekh)[(display:"hce keyholder view")]]')]
+  ]
+  (link-repeat:"Basket (" + (text:_hce_count) + ")")[(set:$hce_kh_tab to "basket")(replace:?hcekh)[(display:"hce keyholder view")]]
+  (link-repeat:"Orders")[(set:$hce_kh_tab to "orders")(replace:?hcekh)[(display:"hce keyholder view")]]
+}
+
+:: hce keyholder refresh nav
+{(replace:?hcekhnav)[(display:"hce keyholder nav")]}
+
+:: hce keyholder view
+{
+  (display:"hce keyholder ensure")
+  (if:$hce_kh_tab is "pledge")[(display:"hce keyholder pledge")]
+  (else-if:$hce_kh_tab is "shop")[(display:"hce keyholder shop")]
+  (else-if:$hce_kh_tab is "basket")[(display:"hce keyholder basket")]
+  (else-if:$hce_kh_tab is "orders")[(display:"hce keyholder orders")]
+  (else:)[(display:"hce keyholder status")]
+}
+
+:: hce keyholder status
+{
+  (set:_hce_kh_ms to (cond:_hce_kh_days >= 30, "A full month locked. True dedication.", _hce_kh_days >= 20, "Fully committed.", _hce_kh_days >= 10, "Adaptation kicking in.", _hce_kh_days >= 7, "One week down.", _hce_kh_days >= 3, "Off to a strong start.", _hce_kh_days >= 1, "Day one is the loud one.", "Locked today."))
+  (if:_hce_kh_caged)[<div class="hce-kh-hero locked">
+    <span class="hce-rx-eyebrow">Status</span><h2>Locked, day (print:_hce_kh_days)</h2><p>(print:_hce_kh_ms) (print:(cond:_hce_kh_days >= 10, "Your body has stopped asking. Aphrodite has not stopped watching.", _hce_kh_days >= 3, "The first week is the one everybody talks about and nobody enjoys.", "The cage is new and so is every thought you are having about it."))</p>
+  </div>](else:)[<div class="hce-kh-hero open">
+    <span class="hce-rx-eyebrow">Status</span><h2>Unlocked</h2><p>(if:(datatype:$xcage_lifestyle) is datamap and (safeget:$xcage_lifestyle,"peak days locked","num",0) > 0)[Your record stands at (print:(safeget:$xcage_lifestyle,"peak days locked","num",0)) days. (if:(safeget:$xcage_lifestyle,"withdrawal magnitude","num",0) > 0)[The withdrawal is still with you; a new cage clears it, which is not an argument, just a fact.](else:)[Nothing is stopping you. Aphrodite has noted that nothing is stopping you.]](else:)[No cage on record. The pill is at Mutatio's vending machine, and under Shop, and it is one swallow from being a very different week.]</p>
+  </div>]
+  (if:_hce_kh_caged and (datatype:$xcage_tracker) is datamap)[
+    <h3 class="hce-rx-h">What the cage has taken<small>it does not give it back on its own</small></h3>
+    <div class="hce-xb-stats">
+      <div class="hce-xb-stat"><span>Length</span><b>-(print:(safeget:$xcage_tracker,"cocklength lost","num",0))</b><small>from (print:(safeget:$xcage_tracker,"cocklength","num",0))</small></div>
+      <div class="hce-xb-stat"><span>Girth</span><b>-(print:(safeget:$xcage_tracker,"cockfatness lost","num",0))</b><small>from (print:(safeget:$xcage_tracker,"cockfatness","num",0))</small></div>
+      <div class="hce-xb-stat"><span>Balls</span><b>-(print:(safeget:$xcage_tracker,"ballsize lost","num",0))</b><small>from (print:(safeget:$xcage_tracker,"ballsize","num",0))</small></div>
+      <div class="hce-xb-stat"><span>Keyholder</span><b>(print:(cond:(safeget:$xcage_tracker,"captor","string","self") is "self", "You", (upperfirst:(safeget:$xcage_tracker,"captor name","string","someone"))))</b><small>(if:(safeget:$xcage_tracker,"captor day","num",0) > 0)[since day (print:(safeget:$xcage_tracker,"captor day","num",0))](else:)[holds the key]</small></div>
+      <div class="hce-xb-stat"><span>Women pleased</span><b>(print:(safeget:$xcage_tracker,"women pleased","num",0))</b><small>this lock</small></div>
+    </div>
+  ]
+  (if:(datatype:$xcage_lifestyle) is datamap)[
+    <h3 class="hce-rx-h">Lifetime<small>the record survives the cage</small></h3>
+    <div class="hce-xb-stats">
+      <div class="hce-xb-stat"><span>Longest lock</span><b>(print:(safeget:$xcage_lifestyle,"peak days locked","num",0)) days</b></div>
+      <div class="hce-xb-stat"><span>Women pleased, all time</span><b>(print:(safeget:$xcage_lifestyle,"women pleased total","num",0))</b></div>
+      <div class="hce-xb-stat"><span>Withdrawal</span><b>(if:(safeget:$xcage_lifestyle,"withdrawal magnitude","num",0) > 0)[(print:(safeget:$xcage_lifestyle,"withdrawal magnitude","num",0))](else:)[None]</b><small>(if:(safeget:$xcage_lifestyle,"withdrawal magnitude","num",0) > 0)[fades on its own, or with a new cage](else:)[clear]</small></div>
+      <div class="hce-xb-stat"><span>Cages in the drawer</span><b>(print:_hce_kh_inv)</b><small>each one is also a safeword</small></div>
+    </div>
+  ]
+  <h3 class="hce-rx-h">Getting it off<small>the site does not hold the key</small></h3>
+  <div class="hce-kh-panel"><p>The X-Cage comes off at the X-Change Pharmacy, where they have a line about blue pills and a procedure to go with it, or when you swallow a spare mid-encounter as a safeword. A pink pill, a temporary pill or a New-U visit will take it with them. Keyholder lists these so you know them, not so you use them.</p></div>
+}
+
+:: hce keyholder pledge
+{
+  (set:_hce_kh_left to (max:0, $hce_kh_pledge - _hce_kh_days))
+  <h3 class="hce-rx-h">Your pledge<small>a number you choose and Aphrodite holds you to</small></h3>
+  <div class="hce-kh-panel">
+    (if:$hce_kh_pledge > 0)[
+      <div class="hce-pt-row"><span>Pledged</span><b>(print:$hce_kh_pledge) days locked</b></div>
+      <div class="hce-pt-row"><span>Standing</span><b>(if:_hce_kh_caged)[(print:_hce_kh_days) of (print:$hce_kh_pledge)](else:)[Not caged. The pledge waits.]</b></div>
+      (set:_hce_kh_pct to (cond:$hce_kh_pledge > 0, (min:100, (round:(100 * _hce_kh_days / $hce_kh_pledge))), 0))
+      (print:'<div class="hce-kh-bar"><i style="width:' + (text:(cond:_hce_kh_caged, _hce_kh_pct, 0)) + '%"></i></div>')
+      <p class="hce-kh-aph">(if:not _hce_kh_caged)[“A pledge with no cage is a diary entry, mortal. Put it on and then talk to me.”](else-if:_hce_kh_days >= $hce_kh_pledge)[“Pledge kept. (print:$hce_kh_pledge) days, and you are still locked, which tells me the pledge was never the point. Set a longer one. I have all the time you have.”](else-if:_hce_kh_pct >= 66)[“(print:_hce_kh_left) to go. This is the part where people bargain. I do not bargain. I hold keys.”](else-if:_hce_kh_pct >= 33)[“A third of the way. The body has stopped arguing; the mind will take longer. I am patient with minds.”](else:)[“(print:_hce_kh_left) days left, mortal. Do not count them. Counting is for people who expect to be let out.”]</p>
+      <div class="hce-rx-actions">(link-repeat:"Release the pledge")[(set:$hce_kh_pledge to 0)(replace:?hcekh)[(display:"hce keyholder pledge")]]</div>
+    ](else:)[
+      <p>Choose a number of days and it goes on the record here, against your days locked. Nothing in the cage changes. Something in you might.</p>
+      <p class="hce-kh-aph">“Pick one, mortal. Pick the one you flinched at.”</p>
+      <div class="hce-rx-actions hce-kh-pick">
+        (link-repeat:"7 days")[(set:$hce_kh_pledge to 7)(set:$hce_kh_pledge_day to $day)(replace:?hcekh)[(display:"hce keyholder pledge")]]
+        (link-repeat:"14 days")[(set:$hce_kh_pledge to 14)(set:$hce_kh_pledge_day to $day)(replace:?hcekh)[(display:"hce keyholder pledge")]]
+        (link-repeat:"30 days")[(set:$hce_kh_pledge to 30)(set:$hce_kh_pledge_day to $day)(replace:?hcekh)[(display:"hce keyholder pledge")]]
+        (link-repeat:"60 days")[(set:$hce_kh_pledge to 60)(set:$hce_kh_pledge_day to $day)(replace:?hcekh)[(display:"hce keyholder pledge")]]
+      </div>
+    ]
+  </div>
+}
+
+:: hce keyholder shop
+{
+  <h3 class="hce-rx-h">Shop<small>the vending machine, without the walk</small></h3>
+  <div class="hce-rx-grid hce-kh-grid">
+    <div class="hce-rx-card">
+      <span class="hce-kh-pill"><i></i><b>X-Cage</b><small>one pill, one lock</small></span>
+      <span class="hce-rx-meta">
+        <b>X-Cage pill</b>
+        <em>$120 · you have (print:_hce_kh_inv)</em>
+        <span class="hce-rx-muted">A pill for those who prefer a technological safeword. Expensive, of course; the price includes its removal, eventually, by someone who is not you.</span>
+        <div class="hce-rx-buy">|hcekhbuy>[(display:"hce keyholder buy")]</div>
+      </span>
+    </div>
+  </div>
+  <p class="hce-rx-muted">Delivered by X-Press in a plain box. The courier does not know and would not care.</p>
+}
+
+:: hce keyholder buy
+{
+  (set:_hce_shop to "Keyholder")(display:"hce basket total")
+  (set:$hce_kh_qty to "1")
+  (dropdown: bind $hce_kh_qty, "1", "2", "3", "4", "5")
+  (link-repeat:"Add to basket")[
+    (set:_hce_kind to "xcage")(set:_hce_id to "xcage")(set:_hce_label to "X-Cage pill")(set:_hce_qty to (num:$hce_kh_qty))(set:_hce_price to 120)
+    (display:"hce basket add")(display:"hce keyholder refresh nav")
+    (replace:?hcekhbuy)[<span class="hce-rx-added">Added to basket.</span> (link-repeat:"View basket")[(set:$hce_kh_tab to "basket")(replace:?hcekh)[(display:"hce keyholder view")]] (link-repeat:"Add more")[(replace:?hcekhbuy)[(display:"hce keyholder buy")]]]
+  ]
+}
+
+:: hce keyholder basket
+{
+  (set:_hce_shop to "Keyholder")(display:"hce basket total")
+  <h3 class="hce-rx-h">Your basket</h3>
+  (if:_hce_count is 0)[
+    <p class="hce-rx-muted">Nothing in it yet.</p>
+    <div class="hce-rx-actions">(link-repeat:"Back to the shop")[(set:$hce_kh_tab to "shop")(replace:?hcekh)[(display:"hce keyholder view")]]</div>
+  ](else:)[
+    <table class="hce-rx-table">
+    (for: each _hce_line, ...($hce_basket's (_hce_shop)))[
+      <tr><td>(print:_hce_line's "qty") x (print:_hce_line's "label")</td><td class="num">(currency:_hce_line's "price" * _hce_line's "qty")</td><td>(link-repeat:"Remove")[(set:_hce_kind to _hce_line's "kind")(set:_hce_id to _hce_line's "id")(display:"hce basket remove")(display:"hce keyholder refresh nav")(replace:?hcekh)[(display:"hce keyholder basket")]]</td></tr>
+    ]
+    <tr class="sum"><td>Subtotal</td><td class="num">(currency:_hce_sub)</td><td></td></tr>
+    <tr class="sum"><td>X-Press delivery, tomorrow morning</td><td class="num">(if:_hce_fee is 0)[Free](else:)[(currency:_hce_fee)]</td><td></td></tr>
+    <tr class="total"><td>Total</td><td class="num">(currency:_hce_total)</td><td></td></tr>
+    </table>
+    <div class="hce-rx-actions">
+      (link-repeat:"Place order")[
+        (display:"hce checkout")
+        (set:_hce_paid to _hce_total)
+        (display:"hce keyholder refresh nav")
+        (replace:?hcekh)[
+          (if:_hce_result is "ok")[<h3 class="hce-rx-h">Order placed</h3><p>Paid (currency:_hce_paid). A plain box, tomorrow morning. Aphrodite has already written the note that goes with it.</p><div class="hce-rx-actions">(link-repeat:"Orders")[(set:$hce_kh_tab to "orders")(replace:?hcekh)[(display:"hce keyholder view")]] (link-repeat:"Back to the shop")[(set:$hce_kh_tab to "shop")(replace:?hcekh)[(display:"hce keyholder view")]]</div>]
+          (else-if:_hce_result is "poor")[<h3 class="hce-rx-h">Card declined</h3><p>You have (currency:(money:)) and the order is (currency:_hce_paid).</p><div class="hce-rx-actions">(link-repeat:"Back to basket")[(replace:?hcekh)[(display:"hce keyholder basket")]]</div>]
+          (else:)[(display:"hce keyholder basket")]
+        ]
+      ]
+      (link-repeat:"Keep shopping")[(set:$hce_kh_tab to "shop")(replace:?hcekh)[(display:"hce keyholder view")]]
+    </div>
+  ]
+}
+
+:: hce keyholder orders
+{
+  (display:"hce shop ensure")
+  <h3 class="hce-rx-h">Your orders</h3>
+  (set:_hce_mine to (find: _o where _o's "shop" is "Keyholder", ...$hce_orders))
+  (if:(length of _hce_mine) is 0)[<p class="hce-rx-muted">No orders yet.</p>]
+  (for: each _hce_o, ...(reversed:..._hce_mine))[
+    <div class="hce-rx-order">
+      <span class="id">(print:_hce_o's "id")</span>
+      <span class="when">Ordered day (print:_hce_o's "day")</span>
+      (print:'<span class="status ' + _hce_o's "status" + '">' + (cond:_hce_o's "status" is "delivered", "Delivered day " + (text:_hce_o's "due"), "Arrives tomorrow morning") + '</span>')
+      <span class="lines">(for: each _hce_line, ...(_hce_o's "items"))[(print:_hce_line's "qty") x (print:_hce_line's "label")(nl:1)]</span>
+      <span class="total">(currency:_hce_o's "total")</span>
+    </div>
+  ]
+  <div class="hce-rx-actions">(link-repeat:"Back to the shop")[(set:$hce_kh_tab to "shop")(replace:?hcekh)[(display:"hce keyholder view")]]</div>
+}

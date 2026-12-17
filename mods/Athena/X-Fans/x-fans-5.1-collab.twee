@@ -1,0 +1,1253 @@
+:: x-fans collab registry
+{
+  <!-- §5.1 THE PARTNER REGISTRY, and the seam every collab route runs through.
+       A collab is an APPOINTMENT: you pitch it today, it happens tomorrow, at their place, out of a
+       day-planner slot. That is the whole reason it exists - everything else in X-Fans is done alone at
+       your own computer whenever you like, and this is the one thing that puts you in someone else's room
+       on their schedule.
+
+       Every partner is a row here, and a row is mostly a ROUTE: which base scene plays when you arrive,
+       and where the game lands when that scene is over. X-Fans supplies the arrangement, the travel, the
+       recording and the economy; the base game supplies the scene. That split is why adding a partner is
+       a data edit rather than a code change.
+
+       ROW CONTRACT
+         id            unique key, and the $npcs / $relationships id where one exists
+         name          display name
+         gender        "male" | "female" - decides who can pitch to them (see "avail" below)
+         fame_req      player fame needed before they appear at all
+         place         where you travel to, written into $current_location on arrival
+         blurb         one line shown on the pitch card
+         setup         passage that builds the entry context ($npc et al) - runs BEFORE the scene
+         scene         THE BASE SCENE PASSAGE the collab plays. (cs:) into this. May be "" if the row
+                       supplies a "scene picker" instead.
+         scene picker  optional passage, run AT FIRE TIME, that sets $xfans_collab_scene (and may also set
+                       $xfans_collab_ret). Use it when which scene plays depends on state that is not
+                       known when the partner is registered - a partner whose body has changed since you
+                       arranged the shoot needs a different scene, and a fixed "scene" field cannot say
+                       that. The picker wins over "scene" when it returns something.
+         ret           passage the scene is expected to land on when it finishes
+         avail         "auto" (gender rule below) | "hook" (must be warm, see collab_hooks)
+                       | "gate" (this row decides for itself - see "gate")
+         gate          only with avail "gate": a passage that sets $xfans_collab_gate_ok to true/false.
+                       It REPLACES the gender rule entirely, so a partner can be available to both
+                       presentations under different conditions. Third-party mods use this to attach any
+                       condition they like to their own creator without touching the eligibility loop.
+
+       THE GENDER RULE (Athena's call)
+         A male player pitches to the bar-girl creators.
+         A female player pitches to the men.
+       So a partner is offered when their gender is OPPOSITE the player's presentation. Bar girls also
+       have to be WARM first - you float the idea in the bar, which sets $x_fans's "collab_hooks".
+
+       ADDING A ROUTE
+       Fill in "setup", "scene" and "ret" and the partner works. Nothing else in the phase needs touching:
+       the pitch, the charm gate, the appointment, the planner entry, the travel, the collab-tagged
+       capture and the sub transfer are all route-agnostic and already read this table. A row whose
+       "scene" is "" is treated as NOT YET WIRED and is hidden from the pitch list rather than offered
+       and then failing on arrival. -->
+
+  (set:$xfans_collab_db to (dm:))
+
+  <!-- THE MEN. For a female player. Base bedroom sex, run at HIS place instead of yours, with the
+       walked-in-on mechanic suppressed for the duration - your family cannot walk in on you at Jax's
+       flat, so leaving it armed would fire family content in a scene that has nothing to do with them. -->
+  (set:$xfans_collab_db's "jax" to (dm:
+    "id","jax", "name","Jax", "gender","male", "fame_req",10,
+    "place","Jax's Apartment",
+    "blurb","Gym rat, huge ego, and an audience that overlaps yours almost exactly.",
+    "blurbs",(dm:"ahead","Gym rat, huge ego, and an audience that overlaps yours almost exactly. More of those people are watching him than you.", "level","Gym rat, huge ego, and an audience that overlaps yours almost exactly. Neither of you has the upper hand on it.", "behind","Gym rat, huge ego, and an audience that overlaps yours almost exactly. You have taken the larger share of it, and the ego has noticed."),
+    "setup","x-fans collab setup man", "scene","invite guy sex room", "ret","proposition sex check shame", "avail","auto"
+  ))
+  (set:$xfans_collab_db's "dante" to (dm:
+    "id","dante", "name","Dante", "gender","male", "fame_req",30,
+    "place","Dante's Place",
+    "blurb","A smooth talker with a following that takes him seriously.",
+    "blurbs",(dm:"ahead","A smooth talker with a following that takes him seriously, and it is still bigger than yours.", "level","A smooth talker with a following that takes him seriously. Yours is about the size of his now.", "behind","A smooth talker with a following that takes him seriously. It stopped being bigger than yours a while ago."),
+    "setup","x-fans collab setup man", "scene","invite guy sex room", "ret","proposition sex check shame", "avail","auto"
+  ))
+  (set:$xfans_collab_db's "titan" to (dm:
+    "id","titan", "name","Titan", "gender","male", "fame_req",60,
+    "place","Titan's Loft",
+    "blurb","The biggest name who will still return your messages.",
+    "blurbs",(dm:"ahead","The biggest name who will still return your messages.", "level","He was the biggest name who would still return your messages. You have caught up with him.", "behind","He was the biggest name who would still return your messages. These days he is the one waiting on a reply."),
+    "setup","x-fans collab setup man", "scene","invite guy sex room", "ret","proposition sex check shame", "avail","auto"
+  ))
+
+  <!-- §5.5 BRUCE. Unlike the three above he is a REAL base NPC - a full record in $npcs_men with his own
+       cock stats, traits, portrait and a live relationship - so he needs the ordinary loader rather than
+       the hand-built one, and his setup is the shortest of the four.
+
+       NO FAME GATE (Athena's call). The player can already sleep with him at any point in the game, so
+       gating the camera behind a following would be the mod inventing a barrier the base does not have.
+       He is the entry-level collab as a result, which suits him: he is the one who would say yes.
+
+       "gate" rather than "auto" is FORCED by the Bree rule. The built-in availability rule only asks
+       about presentation, and while he is dosed he reads as female - so an auto entry would quietly
+       start offering him to a MALE player mid-transformation. A gate replaces that rule entirely and
+       does its own presentation check, the way Alexia's does. See "x-fans collab gate bruce".
+
+       He also has his OWN scene passage. The base dispatches him to it in "rendezvous gate", and it
+       carries his outfit demand and his voice; routing him through the generic one instead would make
+       working with Bruce feel like working with a stranger. -->
+  (set:$xfans_collab_db's "bruce" to (dm:
+    "id","bruce", "name","Bruce", "gender","male", "fame_req",0,
+    "place","Bruce's House",
+    "blurb","You already know exactly what he is, and so does his audience. It overlaps yours more than you would like.",
+    "blurbs",(dm:"ahead","You already know exactly what he is, and so does his audience. It overlaps yours more than you would like, and there is more of it.", "level","You already know exactly what he is, and so does his audience. It overlaps yours more than you would like.", "behind","You already know exactly what he is, and so does his audience. It overlaps yours more than you would like, though there is less of it than there was."),
+    "setup","x-fans collab setup bruce", "scene","invite guy sex room bruce", "ret","proposition sex check shame",
+    "avail","gate", "gate","x-fans collab gate bruce"
+  ))
+
+  <!-- ALEXIA. The only partner available to BOTH presentations, which is why she uses "gate" rather than
+       the built-in gender rule - see "x-fans collab gate alexia" for the condition. She is already a
+       seeded rival on the board with her own posts and her own audience, so she is the most direct
+       competitor on the list: a collab with her is the clearest case of two creators trading reach. -->
+  (set:$xfans_collab_db's "alexia" to (dm:
+    "id","alexia", "name","Alexia", "gender","female", "fame_req",20,
+    "place","Alexia's Room",
+    <!-- SHE CANNOT HAVE BEEN HERE FIRST. Every one of these used to open "She has been on the platform
+         longer than you have", which is impossible: her arc begins when she walks in on the player
+         filming, so she learns the platform exists FROM them and joins days later. The line was carried
+         over from her original static blurb and never checked against her own arc. What is true in every
+         run is that she started because of the player, so that is what they all say now. -->
+    "blurb","She only started because she walked in on you doing it.",
+    "blurbs",(dm:"ahead","She only started because she walked in on you doing it, and she is already pulling better numbers than you are.", "level","She only started because she walked in on you doing it. She has drawn level with you since.", "behind","She only started because she walked in on you doing it, and she has not caught you yet."),
+    "setup","x-fans collab setup alexia", "scene","girl fuck", "ret","girl sex aftermath options",
+    <!-- Her shoot is not "at her place" in either direction, so she resolves her own venue phrase. -->
+    "venue","x-fans collab venue alexia",
+    "scene picker","x-fans collab scene alexia",
+    "avail","gate", "gate","x-fans collab gate alexia"
+  ))
+
+  <!-- THE BAR GIRLS. For a male player. These are real creators already on the board - the bar-girl
+       rivals - so a collab with one is a collab with a competitor, which is what makes the sub transfer
+       mean something. They are added dynamically below, because which girls exist depends on which the
+       roster picked and on what bar-girl mods are installed. -->
+  (display:"x-fans collab register bargirls")
+
+  <!-- §5.5 PER-PARTNER COLLAB CAPTIONS. The player's own title for the video, in the player's voice -
+       wry about who they just worked with, rather than the filing-cabinet default. Only Bruce ships a
+       bank; everyone else falls back to "Collaboration with X - Day N" until they get one. Consumed by
+       "x-fans collab caption". -->
+  (set:$xfans_collab_titles to (dm:
+    "bruce", (a:
+      "finally got him on camera",
+      "he talks a big game. turns out he can back it up",
+      "you all kept asking, so",
+      "he picked the angle himself. obviously",
+      "{name}. that is the whole caption",
+      "he did not stop talking once",
+      "worked with {name} today. yes, that {name}"
+    )
+  ))
+}
+
+
+:: x-fans collab register bargirls
+{
+  <!-- Every bar-girl creator on the rival board becomes a possible collab partner. Reads the rival roster
+       rather than a hardcoded list, so a mod that registers its own bar girl gets collabs for free.
+       They are gated on "hook": you have to have floated the idea with her in the bar first
+       ($x_fans's "collab_hooks"), which is why that list has been quietly filling up since Phase 1. -->
+  (if:$x_fans is a datamap)[
+    (if:(datanames:$x_fans) contains "rivals")[
+      (for: each _r, ...$x_fans's "rivals")[
+        (if:(datanames:_r) contains "bargirl")[
+          (if:_r's "bargirl" is true)[
+            (set:_gid to _r's "id")
+            (set:_gname to _gid)
+            (if:$npcs is a datamap)[(if:(datanames:$npcs) contains _gid)[
+              (if:(datanames:$npcs's _gid) contains "name")[(set:_gname to $npcs's _gid's "name")]
+            ]]
+            (set:$xfans_collab_db's _gid to (dm:
+              "id",_gid, "name",_gname, "gender","female", "fame_req",0,
+              "place","Her Place",
+              "blurb","She films too. Her audience and yours are not the same people yet.",
+    "blurbs",(dm:"ahead","She films too, and more people are watching her than you. Her audience and yours are not the same people yet.", "level","She films too. Her audience and yours are not the same people yet.", "behind","She films too, though fewer people are watching her than you. Her audience and yours are not the same people yet."),
+              "setup","x-fans collab setup bargirl", "scene","girl fuck", "ret","girl sex aftermath options", "avail","hook"
+            ))
+          ]
+        ]
+      ]
+    ]
+  ]
+}
+
+
+:: x-fans collab scene alexia
+{
+  <!-- WHICH scene plays, decided on the day rather than when she was registered.
+       OUT: $xfans_collab_scene, and $xfans_collab_ret if the chosen scene exits somewhere else.
+
+       Two different shoots, because she is not the same shape in both. On Purple she is packing, and the
+       girl-sex engine is the wrong engine for that - it was picking cunnilingus clips while the video was
+       being tagged futa, which is the tell that the route, not the tag, was wrong.
+
+       The Purple branch is UNSET pending the correct passage name (Athena to fill in). While it is empty
+       the picker falls back to the standard scene, so nothing breaks - but the wrong engine plays, so it
+       wants filling in before this route ships. -->
+  (set:$xfans_collab_scene to "girl fuck")
+  (set:$xfans_collab_ret to "girl sex aftermath options")
+
+  (if:($alexia_pill:"purple"))[
+    <!-- "stepsis shower call purple" is the only clean entry to the purple chain. Everything downstream
+         assumes the setup it performs - (display:"load relationship") and (set_npc_pleasure:"max base",...)
+         - and it picks the first-time or repeat branch itself off $stepsis's events, so the caller does not
+         have to know which the player is on. Entering deeper (at "repeat choice", say) skips the meter and
+         the relationship load, which is the same cold-entry failure that broke girl fuck. -->
+    (set:$xfans_collab_scene to "stepsis shower call purple")
+    <!-- Informational only. That chain's exit is NOT a hook we can point anywhere: its finish passage
+         dispatches on $stepsis_purple_relief_return against a fixed allowlist ("watch movie alexia
+         results" / "morning home post shower" / "shower proceed") and sends anything else to
+         (display:"advance time"). So the value below is set for documentation, and the capture and
+         teardown are hung off the finish passage itself rather than relying on landing anywhere. -->
+    (set:$xfans_collab_ret to "stepsis purple relief finish")
+
+    <!-- CLAIM THE RETURN, or the scene hijacks it. On entry it inspects the context and, if
+         $morning_home_active is true, rewrites its own return to "morning home post shower" - which
+         dropped the player out of a DAYTIME collab into the morning routine, losing the rest of the day.
+         It only does that while the return still reads "advance time", so writing our own sentinel first
+         skips the remap entirely.
+
+         The sentinel is deliberately NOT one of the three values the finish passage recognises, so it
+         falls to that passage's (else:) branch: reset, then a single (display:"advance time"). One slot
+         spent, which is what every other planner activity does and what the other collab routes do. -->
+    (set:$stepsis_purple_relief_return to "x-fans collab")
+  ]
+}
+
+
+:: stepsis purple relief finish [around]
+{
+  <!-- CAPTURE + TEARDOWN for the purple route.
+       This chain never passes through "girl sex aftermath options", where the other female-partner route
+       does its recording - so without this a collab filmed here would produce no video at all and would
+       leave the collab flag and $disable_caught set behind it.
+
+       Runs BEFORE (display:_around), because the base finish resets state and then dispatches straight
+       into (display:"advance time"); anything after it would never be reached. -->
+  (if:$x_fans_collab_active is true)[
+    <!-- Camera gate, matching the other collab captures: route 3 films on either camera, but it films on
+         SOMETHING - this block used to capture with no camera check at all. Bound to the "collab" arm
+         like every capture is now bound to its own route. -->
+    (if:$x_fans's "recording_active" is true and $xfans_take_ctx is "collab" and $x_fans_init is true and $x_fans's "subscribers" > 0 and ($x_fans's "camera_owned" is true or $x_fans's "handheld_camera_owned" is true))[
+      (set:$x_fans's "recording_active" to false)
+      (set:$xfans_take_ctx to "")
+      <!-- Same 1-5 scale the other routes use, read through (get_npc_satisfaction:) - it is a METER, not
+           a plain variable. Read here rather than after (display:_around), because the base finish opens
+           with (remove_meters:) and the value would be gone. -->
+      (set:_sat to (get_npc_satisfaction:))
+      (set:_pstars to 3)
+      (if:_sat is a number)[(set:_pstars to (min:5,(max:1,(ceil:_sat / 2))))]
+      <!-- She is packing on this route by definition - that is the whole reason this scene is the one
+           playing - so the tag scorer is told so directly rather than re-deriving it. -->
+      (set:$xfans_partner_has_cock to true)
+      <!-- No "player_pill" override: this route only plays for a FEMALE player, who can absolutely be on
+           a pill herself - the macro stamps the truth from $pill_taken. Hard-passing "None" broke pill
+           tagging and commission matching for every purple collab video. -->
+      ($xfans_capture: (dm:
+        "title","Collaboration with Alexia - Day " + (text:$day),
+        "quality",_pstars,
+        "type","Sex with a girl",
+        "partner_name","Alexia",
+        "collab",true
+      ))
+      (set:$xfans_partner_has_cock to false)
+      <!-- TELL THE PLAYER, and do it with a notification rather than the inline "Scene Recorded!" block
+           the other routes print. Nothing rendered here can be read: the base finish that follows
+           dispatches straight into (display:"advance time"), so inline markup would be wiped by the
+           navigation before anyone saw it. Verified by playing the route, where a capture landed
+           correctly and silently, leaving the video to appear in the app with no explanation. -->
+      ($notification: "Scene recorded. Quality: " + (text:_pstars) + " stars.")
+    ]
+  ]
+  (display:"x-fans collab finish")
+  (display:_around)
+}
+
+
+:: x-fans collab gate alexia
+{
+  <!-- Availability rule for Alexia (Athena's call). OUT: $xfans_collab_gate_ok.
+       A male player can pitch to her outright. A female player can only pitch while she is on a Purple
+       pill - ($alexia_pill:"purple") is the base macro for that, and it reads HER state, not the
+       player's, which is the easy thing to get backwards here.
+       Deliberately no fallback to the gender rule: if the pill state is unavailable for any reason the
+       answer is no, because a partner who should not be offered appearing is worse than one who should
+       be missing. -->
+  (set:$xfans_collab_gate_ok to false)
+  (if:(is_fem:))[
+    (if:($alexia_pill:"purple"))[(set:$xfans_collab_gate_ok to true)]
+  ](else:)[
+    <!-- A MALE PLAYER IS BLOCKED WHILE SHE IS ON PURPLE, not just steered elsewhere. This used to be an
+         unconditional yes, which quietly produced a third combination nobody designed: the scene picker
+         branches on HER pill rather than on the player, so a male player collabing with her while she was
+         dosed got routed into the purple chain, which exists for a female player. Purple is a
+         female-player route (Athena's call), so the gate now says so outright and she simply is not
+         offered until it wears off. -->
+    (unless:($alexia_pill:"purple"))[(set:$xfans_collab_gate_ok to true)]
+  ]
+}
+
+
+:: x-fans collab state
+{
+  <!-- ONE booking at a time, deliberately. A collab costs a whole slot of a day you have to plan around,
+       and letting three stack up would turn the phase's centrepiece into a queue of errands.
+         partner   id from the registry, "" when nothing is booked
+         day       the day it fires. Set to $day + 1 at pitch time.
+         slot      "morning" | "daytime" | "evening"
+         pitched   day the pitch landed, so a refusal can have a cooldown without blocking forever -->
+  (unless:(datanames:$x_fans) contains "collab")[
+    (set:$x_fans's "collab" to (dm: "partner","", "day",0, "slot","daytime", "pitched",-99))
+  ]
+  <!-- Older saves made it this far without the key, so add it rather than assume it. -->
+  (unless:(datanames:$x_fans's "collab") contains "pitched")[(set:$x_fans's "collab"'s "pitched" to -99)]
+}
+
+
+:: x-fans collab eligible
+{
+  <!-- OUT: $xfans_collab_list, the partners the player could pitch to right now.
+       Excludes anyone whose route is not wired ("scene" is ""), so a half-registered partner can never be
+       offered and then fail on arrival - it simply is not on the list. -->
+  <!-- Refresh the bar-girl rows first. They are derived from the rival roster, which grows over time -
+       "x-fans rival discover" re-runs nightly and picks up a girl missed at init, or one a bar-girl mod
+       registers late. Deriving them once at init would leave those girls permanently un-collabable. The
+       call is idempotent (it overwrites its own rows), so running it here costs a short loop and removes
+       a whole class of ordering bug. -->
+  (if:$xfans_collab_db is a datamap)[(display:"x-fans collab register bargirls")]
+  (set:$xfans_collab_list to (a:))
+  (set:_pfem to (is_fem:))
+  <!-- §5.1/route 3: a collab IS a shoot, so it needs a camera - either one, standard or handheld. With
+       neither owned nobody is offered, rather than letting the player book a shoot they cannot film.
+       Because "Film a collab" re-runs this same passage day-of, a camera lost between arranging and
+       arriving cancels the appointment cleanly through the existing lapsed path. -->
+  (set:_xf_anycam to false)
+  (if:$x_fans is a datamap)[
+    (if:$x_fans's "camera_owned" is true or $x_fans's "handheld_camera_owned" is true)[(set:_xf_anycam to true)]
+  ]
+  (if:_xf_anycam and $xfans_collab_db is a datamap)[
+    (for: each _k, ...(datanames:$xfans_collab_db))[
+      (set:_c to $xfans_collab_db's _k)
+      (set:_ok to true)
+      <!-- not wired yet. A row counts as wired if it has EITHER a static scene or a "scene picker" that
+           chooses one at fire time, so a picker-only partner is not hidden. -->
+      (set:_haspick to false)
+      (if:(datanames:_c) contains "scene picker")[(if:_c's "scene picker" is not "")[(set:_haspick to true)]]
+      (if:_c's "scene" is "" and _haspick is false)[(set:_ok to false)]
+      <!-- AVAILABILITY. "auto" and "hook" both use the built-in opposite-presentation rule. "gate" does
+           NOT - it hands the whole decision to the passage named in "gate", which sets
+           $xfans_collab_gate_ok. That exists because the gender rule cannot express a partner who is
+           available to both presentations under different conditions, and because a mod adding its own
+           creator will want its own rule without editing this loop. -->
+      (if:_ok and _c's "avail" is "gate")[
+        (set:$xfans_collab_gate_ok to false)
+        (set:_gp to "")
+        (if:(datanames:_c) contains "gate")[(set:_gp to _c's "gate")]
+        (if:_gp is not "")[(display:_gp)]
+        (unless:$xfans_collab_gate_ok is true)[(set:_ok to false)]
+      ]
+      <!-- opposite presentation only, for everyone not using a custom gate -->
+      (if:_ok and _c's "avail" is not "gate")[
+        (if:_pfem)[(unless:_c's "gender" is "male")[(set:_ok to false)]]
+        (else:)[(unless:_c's "gender" is "female")[(set:_ok to false)]]
+      ]
+      <!-- fame gate -->
+      (if:_ok)[(if:($x_fans's "fame") < (_c's "fame_req"))[(set:_ok to false)]]
+      <!-- warm-only partners need the bar hook first -->
+      (if:_ok)[(if:_c's "avail" is "hook")[
+        (set:_warm to false)
+        (if:(datanames:$x_fans) contains "collab_hooks")[
+          (if:$x_fans's "collab_hooks" contains (_c's "id"))[(set:_warm to true)]
+        ]
+        (unless:_warm)[(set:_ok to false)]
+      ]]
+      (if:_ok)[(set:$xfans_collab_list to it + (a:_c))]
+    ]
+  ]
+}
+
+
+:: x-fans collab setup bargirl
+{
+  <!-- ROUTE: bar-girl creator, for a male player. Reuses the base "girl fuck" scene.
+       The scene cannot be entered cold - it opens by reading (npc:"id"), (npc:"traits") and
+       (npc:"events"), so with $npc unset it throws on its first line. That was the wall of errors SCF
+       hit. The fix is the base loader: (load_npc:) looks the id up in $npcs and builds the full record,
+       which is the same thing the bar pickup does before it hands off.
+
+       $girl_fuck_context is deliberately NOT "home invite" - that value is for when she comes to YOUR
+       place, and a collab happens at hers, which is the ordinary path the scene already handles. -->
+  (set:$select to $xfans_collab_active_id)
+  (display:"load npc")
+  <!-- MIRROR "bar chat girl" EXACTLY. Loading the npc alone is not enough: her relationship record and
+       her gender have to be in place before the scene runs, or her tertiary stats never initialise and
+       (insert_meters:"npc",...) produces nothing - $tertiary_stats_in_use's npc set stays empty and her
+       bars simply do not appear. Her PORTRAIT still renders, because that only needs $npc, which is what
+       made this look like a screen-layout problem for far longer than it should have. -->
+  (set:$npc_select to (npc:"id"))
+  (display:"load relationship")
+  (set:$npc's "gender" to "female")
+  (set:$girl_fuck_context to "none")
+  (set:$girl_select to $xfans_collab_active_id)
+  (set:$current_activity to "girl fuck")
+}
+
+:: x-fans collab setup alexia
+{
+  <!-- ROUTE: bar-girl creator, for a male player. Reuses the base "girl fuck" scene.
+       The scene cannot be entered cold - it opens by reading (npc:"id"), (npc:"traits") and
+       (npc:"events"), so with $npc unset it throws on its first line. That was the wall of errors SCF
+       hit. The fix is the base loader: (load_npc:) looks the id up in $npcs and builds the full record,
+       which is the same thing the bar pickup does before it hands off.
+
+       $girl_fuck_context is deliberately NOT "home invite" - that value is for when she comes to YOUR
+       place, and a collab happens at hers, which is the ordinary path the scene already handles. -->
+  (set:$select to $xfans_collab_active_id)
+  (display:"load npc")
+  <!-- MIRROR "bar chat girl" EXACTLY. Loading the npc alone is not enough: her relationship record and
+       her gender have to be in place before the scene runs, or her tertiary stats never initialise and
+       (insert_meters:"npc",...) produces nothing - $tertiary_stats_in_use's npc set stays empty and her
+       bars simply do not appear. Her PORTRAIT still renders, because that only needs $npc, which is what
+       made this look like a screen-layout problem for far longer than it should have. -->
+  (set:$npc_select to (npc:"id"))
+  (display:"load relationship")
+  (set:$npc's "gender" to "female")
+  (set:$girl_fuck_context to "none")
+  (set:$girl_select to $xfans_collab_active_id)
+  (set:$current_activity to "girl fuck")
+}
+
+
+:: x-fans collab gate bruce
+{
+  <!-- §5.5 Three conditions, and each one is a rule the base already keeps somewhere else.
+       OUT: $xfans_collab_gate_ok. -->
+  (set:$xfans_collab_gate_ok to false)
+  (set:_xfbg to false)
+  <!-- 1. Female player. The gate replaces the built-in presentation rule, so it has to do this itself. -->
+  (if:$character is a datamap)[(if:(datanames:$character) contains "gender")[
+    (if:$character's "gender" is "female")[(set:_xfbg to true)]
+  ]]
+  <!-- 2. NOT WHILE HE IS BREE (Athena's call). Both keys are checked because the base itself checks both
+       when it decides whether he can appear in the bar - they are set together on every dosing route,
+       but the base treats them as an either/or and so does this. -->
+  (if:_xfbg)[(if:$bruce is a datamap)[
+    (if:(datanames:$bruce) contains "pill timer")[(if:$bruce's "pill timer" > 0)[(set:_xfbg to false)]]
+    (if:(datanames:$bruce) contains "pill taken")[(if:$bruce's "pill taken" is not "none")[(set:_xfbg to false)]]
+  ]]
+  <!-- 3. NOT WHILE HIS DEAL IS LIVE. That arrangement is already sex for money with fines and debt
+       attached; a paid shoot booked on top of it muddies both, and the outfit scene the deal drives is
+       suppressed for collabs anyway.
+       $bruce_deal HOLDS THE STRINGS "true"/"false", NOT booleans - the base initialises it to the string
+       and sets it to the string on both routes. `is true` would compile, never fire, and leave the block
+       silently doing nothing. -->
+  (if:_xfbg)[(if:$bruce_deal is "true")[(set:_xfbg to false)]]
+  (set:$xfans_collab_gate_ok to _xfbg)
+}
+
+
+:: x-fans collab setup bruce
+{
+  <!-- §5.5 ROUTE: Bruce, for a female player. Same shape as "x-fans collab setup man" below, minus the
+       hand-built record: he is a real NPC, so the ordinary male loader fills $npc from $npcs_men with
+       his actual stats rather than a fabricated stand-in. His relationship key is his plain id, not the
+       "npc <id>" the synthetic three use, because his record was never synthesised. -->
+  (set:$npc_to_load to "bruce")
+  (display:"load npc male")
+  (set:$npc_select to "bruce")
+  (display:"load relationship")
+
+  <!-- NOBODY WALKS IN, same reasoning and the same save/restore as the other men. His caught-chance
+       passage honours this flag, so the roll is already dead; what it does NOT suppress is the prose
+       around it, which "invite guy sex room bruce [around]" handles. -->
+  (set:$xfans_collab_caught_saved to (cond:$disable_caught is a string, $disable_caught, "Getting Caught Disabled: False"))
+  (set:$disable_caught to "Getting Caught Disabled: True")
+
+  <!-- Prose variables the scene interpolates, normally filled by the invite-him-over greeting a collab
+       skips. Without them the scene prints "he sneaks a look at your 0". -->
+  (display:"describe butt")
+  (display:"describe breasts")
+  (display:"describe pussy")
+  (display:"describe hair")
+
+  (set:$current_activity to "Invite guy over")
+  (set:$option to "you called him")
+}
+
+
+:: invite guy sex room bruce [around]
+{
+  <!-- §5.5 His scene is written as "Bruce comes to your house": it opens by announcing the chance of
+       your family walking in and how that is affected by your rent and by how you are getting on with
+       Alexia. At his place, during a shoot booked a day earlier, all of that is nonsense - and the
+       collab has already forced the chance to zero, so it reads as a broken warning rather than a
+       suppressed one. Exactly the same treatment the generic "invite guy sex room" already gets, using
+       the same named hook, so if the base ever renames it both fail the same safe way: the (replace:)
+       finds nothing and the original stands.
+       The minigame's failure line is his deal talking ("you're basically his sex slave"), which is the
+       wrong frame for a booked collab, so it is re-pointed at what is actually true here. -->
+  (display:_around)
+  (if:$x_fans_collab_active is true)[
+    (replace:?options)[(display:"invite guy sex room continue options")]
+    (set:$minigame's "reason 1" to "The camera is running, and this is going out to both your audiences...")
+  ]
+}
+
+
+:: invite guy sex room outfit reception [around]
+{
+  <!-- §5.6 NO PARTNER INSPECTS WHAT YOU WORE TO A SHOOT (Athena's call, generalising the Bruce rule
+       below to every collab). Bruce was suppressed first because his inspection is his DEAL being
+       enforced, but the generic one is no better inside an appointment: turn up to Jax's in menswear and
+       he tells you "I'm gonna pretend I didn't see this. Go change." and docks attraction for it. You
+       travelled there by arrangement to film, and what you wear to your own shoot is your business.
+       Gated on the collab flag, so an ordinary invite-him-over evening still reacts exactly as it did.
+
+       The BOOKKEEPING is kept rather than suppressed with the judgement. The base runs
+       "guy sex room update seen outfit" from inside this passage and documents it as firing regardless of
+       which reaction tier won - it is the seen-outfit memory, magnet boosts and satisfaction gain, none of
+       which is an opinion about your clothes. It reads only $outfit and $npc, with no dependency on the
+       temps this passage sets, so it is safe to run on its own. Bruce's own reception never calls it, so
+       his wraps below stay as they are.
+
+       $gain and $gain_attraction are zeroed rather than left alone so the scene's later relationship
+       change cannot read a stale value from whatever ran before. -->
+  (if:$x_fans_collab_active is true)[
+    (set:$gain to 0)(set:$gain_attraction to 0)
+    (display:"guy sex room update seen outfit")
+  ](else:)[(display:_around)]
+}
+
+
+:: invite guy sex room outfit reception bruce [around]
+{
+  <!-- §5.5 SUPPRESSED FOR COLLABS (Athena's call). This is his deal being enforced: he inspects what she
+       wore, fines her $250 into his debt ledger for falling short, threatens a spanking instead, and
+       calls her his slut throughout. It is good content and it is entirely the wrong arrangement - a
+       collab was agreed as a shoot between two creators, and he has no standing to bill her for her
+       outfit inside it. $gain is zeroed rather than left alone so the scene's later relationship change
+       cannot read a stale value from whatever ran before. -->
+  (if:$x_fans_collab_active is true)[
+    (set:$gain to 0)(set:$gain_attraction to 0)
+  ](else:)[(display:_around)]
+}
+
+
+:: invite guy sex room exact outfit reception bruce [around]
+{
+  <!-- The gifted-outfit variant of the above, suppressed for the same reason. -->
+  (if:$x_fans_collab_active is true)[
+    (set:$gain to 0)(set:$gain_attraction to 0)
+  ](else:)[(display:_around)]
+}
+
+
+:: x-fans collab caption
+{
+  <!-- §5.5 OUT: $xfans_collab_caption - the player's own title for a collab video, or "" to fall back to
+       "Collaboration with X - Day N". Keyed by partner id and read from $xfans_collab_titles, so it is a
+       general facility: any partner can have a voice, and a mod adds one for its own creator by writing
+       a bank into that datamap. {name} is substituted from the partner's record.
+       Temps are namespaced: this is (display:)ed into the middle of the capture blocks, which are
+       already holding _title, _stars, _vidType and others of their own. -->
+  (set:$xfans_collab_caption to "")
+  (if:$x_fans_collab_active is true)[
+    (if:$xfans_collab_active_id is a string)[(if:$xfans_collab_active_id is not "")[
+      (if:$xfans_collab_titles is a datamap)[
+        (if:(datanames:$xfans_collab_titles) contains $xfans_collab_active_id)[
+          (set:_xfcbank to $xfans_collab_titles's $xfans_collab_active_id)
+          (if:_xfcbank is an array)[(if:_xfcbank's length > 0)[
+            (set:_xfcname to $xfans_collab_active_id)
+            (if:$npc is a datamap)[(if:(datanames:$npc) contains "name")[
+              (if:$npc's "name" is a string)[(if:$npc's "name" is not "")[(set:_xfcname to $npc's "name")]]
+            ]]
+            (set:$xfans_collab_caption to (str-replaced:"{name}", _xfcname, (either:..._xfcbank)))
+          ]]
+        ]
+      ]
+    ]]
+  ]
+}
+
+
+:: x-fans collab setup man
+{
+  <!-- ROUTE: one of the men, for a female player. Reuses the base bedroom-sex scene, run at HIS place.
+
+       $npc has to exist before "invite guy sex room" opens, same as the bar-girl route. These men are
+       not in $npcs_men until something puts them there, which is what "register collab npc" does - it
+       hand-builds the record including a cock drawn from the base database. That passage was written for
+       the old collab path that never shipped and was nearly deleted as dead code; it is the only thing
+       in the mod that knows how to make one of these men real, so it is reused rather than rewritten. -->
+  (set:$x_fans_collab_npc to $x_fans_collab_npcs's $xfans_collab_active_id)
+  (display:"register collab npc")
+  <!-- register collab npc sets $npc itself AND persists into $npcs_men and $relationships, so it is
+       self-sufficient. Deliberately NOT following it with "load npc male": that passage opens with
+       (set:$npc to 0) and only repopulates on a successful lookup, so a miss would blank the record we
+       just built and hand the scene a $npc of 0 - the exact failure this route exists to avoid. -->
+  (set:$npc_select to "npc " + $xfans_collab_active_id)
+  <!-- register collab npc SEEDS a relationship record, but seeding is not loading: $relationship stays
+       whatever it was until this runs, and the scene's stat setup reads it. Same omission that left the
+       bar-girl route's meters empty. -->
+  (display:"load relationship")
+
+  <!-- NOBODY WALKS IN. The base bedroom scene rolls for a family member catching you, which is a rule
+       about YOUR house - it makes no sense at his flat, and firing it here would drag family content
+       into a scene that has nothing to do with them. Saved and restored rather than forced, so a player
+       who has the cheat switched on keeps their setting afterwards. The value is a STRING; the base
+       stores it as a cycling-link option, not a boolean. -->
+  (set:$xfans_collab_caught_saved to (cond:$disable_caught is a string, $disable_caught, "Getting Caught Disabled: False"))
+  (set:$disable_caught to "Getting Caught Disabled: True")
+
+  <!-- BODY DESCRIPTORS. $butt, $breasts, $pussy and $hair are prose variables the scene interpolates
+       ("he sneaks a look at your $butt"). They are normally filled during the invite-guy-over greeting,
+       which a collab skips entirely - so without this the scene printed "he sneaks a look at your 0".
+       These setters are cheap, idempotent and read only $character and $outfit, so running them up front
+       is safe regardless of which branch the reception later takes. -->
+  (display:"describe butt")
+  (display:"describe breasts")
+  (display:"describe pussy")
+  (display:"describe hair")
+
+  (set:$current_activity to "Invite guy over")
+  (set:$option to "you called him")
+}
+
+
+:: sex bedroom location initialize [around]
+{
+  <!-- The base passage hardcodes $current_location to "Your Bedroom" and builds $location_params around
+       your room, because that is the only place the scene was ever run. A collab happens at HIS place,
+       so re-point it AFTER the base has built the datamap - overwriting the handful of display fields
+       rather than rebuilding it, so every other key (positions, ambience, refresh passage) stays exactly
+       as the base intends and the scene behaves identically.
+
+       Only the name strings change. The scene is still mechanically "bedroom sex"; it is just his bed. -->
+  (display:_around)
+  (if:$x_fans_collab_active is true)[
+    (if:$xfans_collab_active_id is a string and $xfans_collab_active_id is not "")[
+      (if:$xfans_collab_db is a datamap)[
+        (if:(datanames:$xfans_collab_db) contains $xfans_collab_active_id)[
+          (set:_pl to $xfans_collab_db's $xfans_collab_active_id's "place")
+          (set:$current_location to _pl)
+          (if:$location_params is a datamap)[
+            (set:$location_params's "name" to _pl)
+            (set:$location_params's "changing location name" to "his room")
+            (set:$location_params's "bj location name" to "his bedroom")
+            (set:$location_params's "sex location name" to "his bedroom")
+            <!-- his place, so the "go to bed" / home affordance does not belong -->
+            (if:(datanames:$location_params) contains "home option")[(set:$location_params's "home option" to "Head home")]
+          ]
+        ]
+      ]
+    ]
+  ]
+}
+
+
+:: invite guy sex room [around]
+{
+  <!-- The base scene opens by announcing "Chance of your family members catching you: N%". At his flat
+       that line is nonsense whoever it names, and the collab has already forced the chance to 0, so it
+       reads as a broken warning rather than a suppressed one.
+
+       The block lives in a named ?options hook, so it can be swapped wholesale for the same continue
+       link the base builds - no base prose is duplicated and nothing else in the passage is touched. If
+       the base ever renames that hook the (replace:) simply finds nothing and the original stands, which
+       is the safe way to fail. -->
+  (display:_around)
+  (if:$x_fans_collab_active is true)[
+    (replace:?options)[(display:"invite guy sex room continue options")]
+  ]
+}
+
+
+:: x-fans collab pitch
+{
+  <!-- §5.1 THE PITCH. $xfans_collab_pick holds the id, baked in by the card that opened this.
+       A charm check with a VISIBLE roll rather than a silent one, because this is a deliberate,
+       once-per-arrangement decision and the player should see the odds they are taking. Difficulty
+       scales with the fame gap: pitching to someone at your level is easy, punching up is not. -->
+  (set:_c to $xfans_collab_db's $xfans_collab_pick)
+  (set:_theirFame to _c's "fame_req")
+  <!-- a rival on the board carries a real fame number; the registry's fame_req is only a floor -->
+  (if:(datanames:$x_fans) contains "rivals")[
+    (for: each _r, ...$x_fans's "rivals")[
+      (if:(_r's "id") is (_c's "id"))[(if:(datanames:_r) contains "fame")[(set:_theirFame to _r's "fame")]]
+    ]
+  ]
+  (set:_gap to _theirFame - ($x_fans's "fame"))
+  <!-- 0-100, higher is harder. At parity you are favoured but not safe; 40 fame above you is near the
+       ceiling. Clamped so it is never a certainty in either direction. -->
+  (set:_diff to (min: 90, (max: 15, 40 + _gap)))
+  (set:$xfans_collab_pending to _c's "id")
+}
+<h3>(print:_c's "name")</h3>
+{
+  <!-- STANDING IS READ, NOT REMEMBERED. The blurb used to be one fixed sentence per rival, written when
+       rival fame was a constant. Since fame started moving, a player who had overtaken Alexia was told
+       "her numbers show it" directly above a line saying they were the bigger name. Same screen, opposite
+       claims. Each rival now carries three, picked on the same gap thresholds the sentence below uses, so
+       the two can no longer disagree.
+       "blurb" is still read as a fallback, because a rival registered by another mod will only have that
+       one and must keep working. -->
+  (set:_xfcband to (cond: _gap > 15, "ahead", _gap < -15, "behind", "level"))
+  (set:_xfcblurb to "")
+  (if:(datanames:_c) contains "blurbs")[(if:_c's "blurbs" is a datamap)[
+    (if:(datanames:_c's "blurbs") contains _xfcband)[(set:_xfcblurb to _c's "blurbs"'s _xfcband)]
+  ]]
+  (if:_xfcblurb is "")[(if:(datanames:_c) contains "blurb")[(set:_xfcblurb to _c's "blurb")]]
+
+  (display:"x-fans collab pronouns")(display:"x-fans collab venue")
+}(print:($xfans_safe_text: _xfcblurb))
+(nl:2)
+(print:"You put it to " + _xfcobj + ": the two of you, on camera, at " + _xfcvenue + ".") <!-- The blurb above now carries who is bigger, so this says what that MEANS for the ask rather than repeating the fact. -->(if:_gap > 15)[(print:"It is more of a favour than an offer, and " + _xfcsub + " know" + _xfcvs + " it.")](else-if:_gap < -15)[(print:"It is more of an offer than a favour, and " + _xfcsub + " know" + _xfcvs + " it.")](else:)[Neither of you would be doing the other a favour, which makes it an easy ask.]
+(nl:2)
+($charm_check: "x-fans collab pitch result", _diff)
+
+
+:: x-fans collab venue
+{
+  <!-- WHERE THE SHOOT ACTUALLY HAPPENS, as a phrase to drop into a sentence. OUT: _xfcvenue.
+       Most partners film at their own place and the possessive is all the pitch needs. A partner whose
+       shoot lands somewhere else registers a "venue" passage that overwrites _xfcvenue, the same
+       optional-key shape "gate" and "scene picker" already use, so this composes for mod rivals too.
+       (display:) shares the caller's temp scope, which is how the value gets back. -->
+  (set:_xfcvenue to _xfcpos + " place")
+  (if:_c is a datamap)[(if:(datanames:_c) contains "venue")[
+    (if:_c's "venue" is a string)[(if:_c's "venue" is not "")[(display:_c's "venue")]]
+  ]]
+}
+
+
+:: x-fans collab venue alexia
+{
+  <!-- Neither of her routes is "her place", and the pitch said so for both.
+       FEMALE PLAYER, her on Purple: the shoot is the shower chain, which happens at home - they are
+       stepsiblings and share the house, so "your place" would be just as wrong as "hers".
+       MALE PLAYER: the scene is mechanically "girl fuck", but her entire aftermath family is written at
+       the Sea Breeze - ocean-rain ambience, "alexia remember motel cock", forty-nine motel references
+       across her sex file. The player reads motel prose, so the pitch has to offer the motel. (This is
+       also what made an earlier capture bug look like a fault in the club's motel chain.) -->
+  (if:($alexia_pill:"purple"))[
+    (set:_xfcvenue to "the house you share")
+  ](else:)[
+    (set:_xfcvenue to "the Sea Breeze")
+  ]
+}
+
+
+:: x-fans collab pronouns
+{
+  <!-- PRONOUNS FOR THE RIVAL IN _c. Rivals have carried a "gender" since the board was built and nothing
+       in the collab flow read it, so a pitch that had just called Alexia "her" went on to put it to
+       "them", at "their" place, and her acceptance read "They are in".
+
+       A displayed passage shares the caller's temp scope in Harlowe, which is exactly what is wanted
+       here: this sets the temps and the caller uses them. Namespaced _xfc so nothing collides with the
+       callers' own locals.
+
+       Anything not male or female falls back to they/them, which is also what a rival registered by
+       another mod with no gender set gets - hence the verb helpers rather than hardcoded endings, so
+       "they pass" does not come out as "they passes". -->
+  (set:_xfcfem to false)(set:_xfcmasc to false)
+  (if:_c is a datamap)[(if:(datanames:_c) contains "gender")[
+    (if:_c's "gender" is "female")[(set:_xfcfem to true)]
+    (if:_c's "gender" is "male")[(set:_xfcmasc to true)]
+  ]]
+  (set:_xfcsub to (cond: _xfcfem, "she", _xfcmasc, "he", "they"))
+  (set:_xfcobj to (cond: _xfcfem, "her", _xfcmasc, "him", "them"))
+  (set:_xfcpos to (cond: _xfcfem, "her", _xfcmasc, "his", "their"))
+  (set:_xfcis to (cond: _xfcfem or _xfcmasc, "is", "are"))
+  <!-- Third-person singular agreement. _xfcvs is the plain "s" that most verbs take ("she knows" against
+       "they know"); it was briefly "es", which is right for "pass" and produced "she knowes it" on the
+       live pitch. Verbs whose ending is not a bare "s" get their own whole word rather than a suffix,
+       which is why "pass" is spelled out here instead of assembled. -->
+  (set:_xfcvs to (cond: _xfcfem or _xfcmasc, "s", ""))
+  (set:_xfcpass to (cond: _xfcfem or _xfcmasc, "passes", "pass"))
+}
+
+
+:: x-fans collab pitch result
+{
+  <!-- ($charm_check:) hands off to this passage once the d20 lands. Read the outcome with (win:), NOT
+       a $success variable: the roll sets $result to "pass"/"fail" and exposes (win:), and the $success
+       some base passages use is set by those passages themselves - as the STRING "true", not a boolean.
+       Reading it here would have been false forever and every pitch would have been refused. -->
+  (display:"x-fans collab state")
+  (set:_won to (cond:(win:), true, false))
+  (set:_c to $xfans_collab_db's $xfans_collab_pending)
+  (set:$x_fans's "collab"'s "pitched" to $day)
+}
+{
+  <!-- WHICH SLOT. Daytime by default: an appointment you travel for wants the part of the day the
+       planner treats as an outing, and it leaves the evening free for streaming.
+
+       Alexia with a male player is the exception, and it is the scene that decides. That route plays
+       "girl fuck" at her room and ends by going to sleep, so a daytime booking finished the shoot and
+       then put the player to bed in the middle of the afternoon. Booked for the evening it reads as what
+       it is: she comes over, you film, you turn in. Her other route is a female player only, is gated on
+       Purple, and exits through the shower chain instead, so it keeps the daytime slot. -->
+  (set:_slot to "daytime")
+  (if:_c's "id" is "alexia")[(if:(not (is_fem:)))[(set:_slot to "evening")]]
+  (set:_when to (cond: _slot is "evening", "tomorrow evening", "tomorrow"))
+}
+<h3>(print:_c's "name")</h3>
+(display:"x-fans collab pronouns")(display:"x-fans collab venue")
+(if:_won)[
+  <!-- Built as ONE print rather than adjacent ones with a literal space between. Displaying the venue
+       resolver above leaks its collapsed-whitespace context into what follows here, which ate the space
+       and rendered "Sheis in." A single string cannot be collapsed apart. -->
+  (print:(upperfirst:_xfcsub) + " " + _xfcis + " in. You settle on " + _when + ", at " + _xfcvenue + ", and swap the details.")
+  {
+    (set:$x_fans's "collab"'s "partner" to _c's "id")
+    (set:$x_fans's "collab"'s "day" to $day + 1)
+    (set:$x_fans's "collab"'s "slot" to _slot)
+    ($notification: "Collab with " + (_c's "name") + " set for " + _when + ". It'll be in your day plan.")
+  }
+](else:)[
+  (print:(upperfirst:_xfcsub) + " " + _xfcpass + ". Not rudely, but " + _xfcsub + " " + _xfcpass + ". You can put it to " + _xfcobj + " again another day.")
+]
+(nl:2)
+<div class='options'>(link:"Back")[(set:$xf2_tab to "creators")(cs:"xf2 app")]</div>
+
+
+:: refresh possible activities club [around]
+{
+  <!-- §5.1 X-FANS' FIRST DAY-PLANNER ENTRY. Wrapping "club" because it is unclaimed and runs on every
+       planner refresh: "relationships" is Lesbianed's, "home" is Backpage's, "milking" is Summer City
+       Farms', "museum" is Become a Star's, and the bare "refresh possible activities" already has a
+       three-way conflict between TheWharf, Neon Desires and X-Press. Two [around] passages cannot share
+       a title, so the hook a mod picks is a scarce resource - this leaves "job" free for whatever wants
+       it later.
+
+       Backpage's pattern, deliberately: assert the entry PRESENT AND ABSENT on every refresh, for every
+       slot. (activities:) is sticky, so an entry that is only ever added lingers on days with no booking.
+       Nested (if:) guards rather than one eager `and`, because Harlowe does not short-circuit and an
+       unset $x_fans would otherwise reach (datanames:). -->
+  (display:_around)
+  (set:_xf_due to false)
+  (set:_xf_slot to "daytime")
+  (if:$x_fans_init is true)[(if:$x_fans is a datamap)[(if:(datanames:$x_fans) contains "collab")[
+    (set:_cb to $x_fans's "collab")
+    (if:(datanames:_cb) contains "day")[(if:_cb's "day" is a number)[
+      <!-- <= not is, so an appointment the player never got round to carries over rather than silently
+           evaporating. The entry passage decides whether to honour it or clear it. -->
+      (if:_cb's "day" > 0 and _cb's "day" <= $day and _cb's "partner" is not "")[
+        (set:_xf_due to true)
+        (if:(datanames:_cb) contains "slot")[(set:_xf_slot to _cb's "slot")]
+      ]
+    ]]
+  ]]]
+  (for: each _s, ...(a:"morning","daytime","evening"))[
+    (activities: (_xf_due and _s is _xf_slot), "Film a collab", _s, false, "none", "&#127916;")
+  ]
+}
+
+
+:: Film a collab
+{
+  <!-- The day-planner activity. Its title must match the (activities:) string EXACTLY - the base "events"
+       passage sets $next to the chosen activity name and calls (gt:$next). -->
+  (set:$events to (a:))
+  (display:"x-fans collab state")
+  (set:_cb to $x_fans's "collab")
+  (set:_id to _cb's "partner")
+
+  <!-- RE-CHECK ELIGIBILITY AT FIRE TIME. Conditions can lapse between arranging and arriving - Alexia's
+       Purple pill is the obvious one, since ($alexia_pill:"purple") goes false the moment its timer runs
+       out. Without this the player would travel to a partner who should no longer be on the list.
+
+       Reusing "x-fans collab eligible" rather than re-testing the rules here, so the two can never drift
+       apart. It runs FIRST and its result is copied into a distinctly-named temp, because (display:)
+       shares the caller's temp scope and that passage writes _c and _ok - the same names used below.
+       Reading _c after calling it would silently hand us the last partner it happened to loop over. -->
+  (display:"x-fans collab eligible")
+  (set:_xf_still to false)
+  (for: each _xf_e, ...$xfans_collab_list)[(if:(_xf_e's "id") is _id)[(set:_xf_still to true)]]
+
+  (set:_ok to false)
+  (set:_lapsed to false)
+  (set:_pname to "")
+  (if:_id is not "")[(if:$xfans_collab_db is a datamap)[(if:(datanames:$xfans_collab_db) contains _id)[
+    (set:_c to $xfans_collab_db's _id)
+    (set:_pname to _c's "name")
+    (if:_c's "scene" is not "")[
+      (if:_xf_still)[(set:_ok to true)](else:)[(set:_lapsed to true)]
+    ]
+  ]]]
+<!-- ONE COLLAPSE BLOCK FOR THE WHOLE PASSAGE, opened at the top and closed at the very bottom. It has
+     to reach that far: this passage arrives straight from the day planner, so no layout is standing yet
+     and (screen:) BUILDS one rather than replacing an existing centre. Every line break this passage
+     emits therefore lands ABOVE the whole panel as dead space at the top of the screen.
+
+     Getting this half right does not work. Collapsing only the branches below still left a <br> in the
+     gap between that block and this one - one newline, sitting outside both, worth a visible blank line
+     above the panel. Measured in the DOM, not guessed at. So there is no top level here to leave a
+     break on. Every branch spaces itself with an explicit (nl:2), so nothing depends on literal ones. -->
+(if:_lapsed)[
+  <!-- The partner was eligible when you arranged it and is not any more. Cancelled outright (Athena's
+       call) rather than pushed to tomorrow, with a notification so it never just quietly vanishes from
+       the planner and leaves the player wondering what happened to their afternoon. -->
+  {
+    (set:$x_fans's "collab"'s "partner" to "")
+    (set:$x_fans's "collab"'s "day" to 0)
+    ($notification: "Your collab with " + _pname + " is off. Something changed since you arranged it.")
+  }
+  You get there and it is off. Whatever was true when you arranged this is not true today, and (print:($xfans_safe_text: _pname)) is not filming.
+  (nl:2)
+  <div class='options'>(link:"Get on with your day")[(display:"advance time")]</div>
+](else-if:_ok is false)[
+  <!-- Nothing valid to run. Spend the slot cleanly rather than stranding the player on a dead screen
+       with no way out - the one thing a planner entry must never do. -->
+  {(set:$x_fans's "collab"'s "partner" to "")(set:$x_fans's "collab"'s "day" to 0)}
+  Whatever you had arranged has fallen through.
+  (nl:2)
+  <div class='options'>(link:"Get on with your day")[(display:"advance time")]</div>
+](else:)[
+  {
+    <!-- Consume the booking BEFORE handing off, so a scene that exits by an unexpected route can never
+         leave the appointment armed and fire it again tomorrow. -->
+    (set:$x_fans's "collab"'s "partner" to "")
+    (set:$x_fans's "collab"'s "day" to 0)
+    (set:$xfans_collab_active_id to _c's "id")
+    (set:$xfans_collab_ret to _c's "ret")
+    <!-- WHICH SCENE. Resolved HERE, not when the partner was registered, because the answer can depend on
+         state that changes between arranging the shoot and turning up for it. A row may pin one scene, or
+         name a picker that chooses. The picker may also override "ret" if its scene exits somewhere else. -->
+    (set:$xfans_collab_scene to _c's "scene")
+    (if:(datanames:_c) contains "scene picker")[
+      (if:_c's "scene picker" is not "")[
+        (display: _c's "scene picker")
+      ]
+    ]
+    <!-- Travel. The scene plays at THEIR place, which is the whole point of the appointment.
+
+         BUILD A REAL LOCATION RECORD, do not just relabel whatever the planner left behind. The old code
+         set only "name" on an empty $location_params, so the scene ran with no location data at all - no
+         portraits, no stats, no day panel, nothing but the centre column. A base scene inherits this from
+         the place you walked in from; a collab arrives straight out of the day planner, so it has to
+         bring its own. Keys chosen to satisfy the base's own pause-screen check, which requires name,
+         changing location pic, ambience, home and home option to all be non-empty strings. -->
+    (set:$current_location to _c's "place")
+    <!-- Base scene text speaks the room names aloud, so a generic "their room" put they/them on a named
+         woman mid-scene. Derived here, OUTSIDE the (dm:) below: a comment or a display inside a macro's
+         argument list silently swallows the key/value pairs that follow it. -->
+    (display:"x-fans collab pronouns")(display:"x-fans collab venue")
+    (set:$location_params to (dm:
+      "name", _c's "place",
+      "crowded","no",
+      "sleaze",0,
+      "ambience","bedroom",
+      "changing location name", _xfcpos + " room",
+      "changing location pic","places/home/bedroom/bedroom 1.mp4",
+      "bj location name", _xfcpos + " room",
+      "sex location name", _xfcpos + " room",
+      "location refresh","location and time and inventory no saving",
+      "tags",(a:"clean","indoors"),
+      "home","Night",
+      "bed","the bed",
+      "home option","Head home"
+    ))
+    <!-- The capture wraps already read this to title and tag the resulting video as a collab, so the
+         recording side of the phase needs no new code at all. The "collab" context is what the capture
+         wraps accept in place of a per-scene consent ask - consent was settled when the appointment was
+         made - and the take mark starts the footage here rather than at whatever played earlier today. -->
+    (set:$x_fans_collab_active to true)
+    (set:$x_fans's "recording_active" to true)
+    (set:$xfans_take_ctx to "collab")
+    (display:"x-fans mark take")(set:$xfans_take_public to false)
+    <!-- Arm the bridge. Cleared here rather than by the bridge itself, so a collab that ended by an
+         unexpected route can never leave it set and make the next one skip its own setup. -->
+    (set:$xfans_collab_bridged to false)
+    <!-- Route-specific entry context: builds $npc and whatever else the base scene expects. -->
+    (display: _c's "setup")
+  }
+  <!-- HAND OFF IN TWO HOPS. This looks redundant and is not - it is the fix for her meters.
+
+       (screen: right, centre) returns a layout in this DOM order:
+           |status>          the left panel   - rendered FIRST
+           |screen>          the centre       - rendered SECOND
+           |right_screen>    the right panel  - rendered LAST
+
+       So if the SCENE is the centre, it renders BEFORE the right panel exists. The scene immediately runs
+       (insert_meters:"your",...) - fine, |yourmeters| is in the left panel, already there - and then
+       (insert_meters:"npc",...), which cannot find |npcmeters| because that hook has not been created yet.
+       The insert fails, nothing is drawn, and her portrait still appears because the panel does get built
+       a moment later. Player bars yes, partner bars no, no error: exactly the symptom.
+
+       An ordinary bar pickup does not hit this because its layout was already standing before the scene
+       ran. So do the same: make the centre a passage that does nothing but move on. By the time it
+       navigates, the whole layout including |npcmeters| exists, and the scene renders into it. -->
+
+  (screen: "npc screen update", "x-fans collab enter")
+]
+}
+
+
+:: x-fans collab aftermath alexia
+{
+  <!-- §5.1 THE COLLAB'S OWN ENDING (2.0.6, Athena's call). Rendered by the "girl sex aftermath alexia"
+       wrap INSTEAD of her story aftermath family, which is motel-set prose with story consequences a
+       shoot must not touch. CONSEQUENCE-FREE by design (Athena's ruling): no mood cards, no
+       remember_update story writes, no pregnancy logic - the story manages her arc, and a booked shoot
+       does not fork it. A small flat relationship gain stands in for the story moods: you worked well
+       together, and she would do it again. The capture already fired in the wrap before this renders;
+       the teardown runs on the exit link, same order as the other collab routes. -->
+  (if:$type is "creampie")[
+    (twirl:
+      "Alexia peels herself off the bed and pads toward the bathroom, entirely unbothered. \"Occupational hazard,\" she calls over her shoulder. \"I keep track of these things. Don't worry about it.\"",
+      "She stretches, catlike, and heads for the shower. \"Relax, I've got it handled,\" she says, and the way she says it makes it clear this is not her first shoot.")
+  ](else-if:$type is "facial")[
+    (twirl:
+      "Alexia dabs at her face with a towel, checking her phone camera like a mirror. \"That one's going to do numbers,\" she says, half to herself.",
+      "She wipes her cheek with the back of her wrist and grins at you. \"Good aim. The subscribers will be thrilled.\"")
+  ](else-if:$type is "mouth")[
+    (twirl:
+      "Alexia swallows, takes a slow breath, and reaches for the water bottle by the bed. \"Professional,\" she says, tapping her own chest with a wink.",
+      "She rinses with the last of a water bottle and laughs. \"Don't you dare cut that part.\"")
+  ](else-if:$type is "cum tits")[
+    (twirl:
+      "Alexia looks down at herself and snorts. \"The classics work,\" she says, reaching for a towel.",
+      "\"Straight for the classics,\" she says, amused, wiping herself down with more efficiency than ceremony.")
+  ](else:)[
+    (twirl:
+      "Alexia flops back against the pillows, catching her breath, then props herself up on one elbow.",
+      "She sits up and shakes her hair out, already somewhere between afterglow and edit notes.")
+  ]
+  (nl:2)
+  (twirl:
+    "\"That,\" she says, \"was good footage. You're welcome back on my channel any time.\"",
+    "\"We should do this again,\" she says, pulling a robe on. \"The chemistry reads on camera. Trust me, I can tell.\"",
+    "She checks the time and makes a face. \"Right. I've got an edit to do and you have a life. Out you go, superstar.\"")
+  (nl:2)
+  (set:$gain_attraction to 2, $gain_friendship to 2)(display:"change relationship")
+  <div class='options'>
+  (link:"Head home")[(display:"x-fans collab finish")(display:"advance time")]
+  </div>
+}
+
+
+:: x-fans collab finish
+{
+  <!-- TEARDOWN. Deliberately NOT a screen the player has to navigate to.
+       Every base sex scene already ends with its own exit link ("Goodbye", "Walk her out") that goes
+       straight to (display:"advance time"). If teardown lived behind a link of ours, a player taking the
+       base one would leave $x_fans_collab_active set - and the NEXT ordinary scene they filmed would be
+       titled and tagged a collab - with $disable_caught still suppressed on top. So this is called from
+       the capture wrap the moment the scene resolves, and defensively from the daily tick, rather than
+       being somewhere the player might never reach.
+
+       Guarded on $xfans_collab_active_id, NOT on $x_fans_collab_active. The capture wraps clear the
+       latter themselves the moment they record the video - so by the time this runs it is already false,
+       and guarding on it would make the whole teardown a no-op: $disable_caught would stay suppressed for
+       the rest of the run and the player would silently never be walked in on again. The id is set once
+       by the appointment and cleared only here, so it is the durable marker.
+
+       Idempotent: safe to run twice, and safe to run when no collab is active. -->
+  (if:$xfans_collab_active_id is a string and $xfans_collab_active_id is not "")[
+    (set:$x_fans_collab_active to false)
+    (set:$xfans_collab_active_id to "")
+    <!-- The appointment armed the recorder with the "collab" context; whether the capture consumed it or
+         the scene ended by a route that never captured, the context must not outlive the collab. -->
+    (if:$xfans_take_ctx is "collab")[(set:$xfans_take_ctx to "")]
+    <!-- Restore the walked-in-on mechanic if a route suppressed it. $disable_caught is a STRING, not a
+         boolean - the base stores it as "Getting Caught Disabled: True"/"False" (it is a cycling-link in
+         the cheats menu), so a boolean guard here would never match and the suppression would have been
+         permanent. Armed-once: the saved value is cleared as it is restored, so a second teardown cannot
+         re-apply a stale reading. -->
+    (if:$xfans_collab_caught_saved is a string)[
+      (set:$disable_caught to $xfans_collab_caught_saved)
+      (set:$xfans_collab_caught_saved to 0)
+    ]
+    <!-- Bring the player home. The scene's own exit runs (display:"advance time") straight after, and the
+         next activity sets its own location, but leaving "Jax's Apartment" standing would show the wrong
+         place on the status panel in between. -->
+    (set:$current_location to "Your House")
+    (if:$location_params is a datamap)[(set:$location_params's "name" to "Your House")]
+  ]
+}
+
+:: x-fans collab payoff
+{
+  <!-- §5.1 WHAT A COLLAB IS ACTUALLY FOR. Everything up to here produces a video; this is the part that
+       makes choosing a partner a strategic decision rather than a flavour one.
+       IN: $xfans_collab_paid_vid (the just-posted collab video). Runs once, from "x-fans finalize post".
+
+       TWO EFFECTS
+       1. A gap-based subscriber TRANSFER. The bigger creator lends reach to the smaller: appearing beside
+          someone with a far larger audience puts you in front of people who have never heard of you, and
+          the size of that windfall scales with how much bigger they are. Collabing DOWN is the same deal
+          in reverse - you are the one lending reach, and it costs you.
+       2. The partner POSTS IT TOO. A collab is one shoot and two uploads; their feed carries their cut of
+          it, which is also what makes the transfer legible - you can see where the subscribers went.
+
+       CONSERVATION. Subscribers are MOVED between two holders inside the same pool, never minted and never
+       destroyed, so "held + free = total" survives (§1.3). Only pools BOTH parties can serve are touched:
+       moving a fetishist to someone who cannot serve fetishists would strand them. -->
+
+  (set:_v to $xfans_collab_paid_vid)
+  (set:_pid to "")
+  (if:(datanames:_v) contains "collab_partner")[(if:_v's "collab_partner" is a string)[(set:_pid to _v's "collab_partner")]]
+  (set:$xfans_collab_moved to 0)
+  (set:$xfans_collab_dir to "none")
+
+  (if:_pid is not "")[
+    <!-- find them on the board; a partner who is not a registered rival simply has no pools to trade -->
+    (set:_ri to 0)(set:_idx to 0)
+    (for: each _r, ...$x_fans's "rivals")[
+      (set:_idx to it + 1)
+      (if:(_r's "id") is _pid)[(set:_ri to _idx)]
+    ]
+    (if:_ri > 0)[
+      (set:_riv to $x_fans's "rivals"'s (_ri))
+      (set:_myFame to $x_fans's "fame")
+      (set:_theirFame to (cond:(datanames:_riv) contains "fame", _riv's "fame", 0))
+      (set:_gap to _theirFame - _myFame)
+
+      <!-- Rate scales with the gap and is clamped at both ends: a collab is never worthless and never a
+           jackpot. 0 gap still moves a little, because appearing together is worth something either way. -->
+      (set:_rate to (min: 0.12, (max: 0.015, 0.02 + (abs:_gap) * 0.0018)))
+      <!-- quality matters: a bad video wastes the opportunity -->
+      (set:_q to (cond:(datanames:_v) contains "quality" and _v's "quality" is a number, _v's "quality", 3))
+      (set:_rate to _rate * (0.5 + (_q / 5) * 0.7))
+
+      (set:_pools to (a:"male","female","gooners","fetishists"))
+      (set:_total to 0)
+      (for: each _pk, ..._pools)[
+        <!-- both must be able to serve the pool, or the moved subscribers would be stranded -->
+        (set:_bothserve to true)
+        (if:(datanames:_riv) contains "capability")[(unless:_riv's "capability"'s _pk is true)[(set:_bothserve to false)]]
+        (if:_bothserve)[
+          (if:_gap >= 0)[
+            <!-- they are the bigger name: subscribers move from them to you -->
+            (set:_avail to _riv's "subs_by_pool"'s _pk)
+            (set:_move to (round: _avail * _rate))
+            (set:_move to (min: _move, _avail))
+            (if:_move > 0)[
+              (set:_riv's "subs_by_pool"'s _pk to _avail - _move)
+              (set:$x_fans's "sub_pools"'s _pk to ($x_fans's "sub_pools"'s _pk) + _move)
+              (set:_total to it + _move)
+            ]
+          ](else:)[
+            <!-- you are the bigger name: you are the one lending reach -->
+            (set:_avail to $x_fans's "sub_pools"'s _pk)
+            (set:_move to (round: _avail * _rate))
+            (set:_move to (min: _move, _avail))
+            (if:_move > 0)[
+              (set:$x_fans's "sub_pools"'s _pk to _avail - _move)
+              (set:_riv's "subs_by_pool"'s _pk to (_riv's "subs_by_pool"'s _pk) + _move)
+              (set:_total to it + _move)
+            ]
+          ]
+        ]
+      ]
+
+      <!-- THEIR UPLOAD. Same shoot, their feed. Shares the clip and the day so the two posts read as one
+           event, and carries the "collab" tag so it scores against the same audience. -->
+      (set:_clip to (cond:(datanames:_v) contains "thumb" and _v's "thumb" is a string, _v's "thumb", ""))
+      (if:_clip is not "")[
+        (set:_handle to (cond:$x_fans's "username" is "", "them", $x_fans's "username"))
+        (set:_rsubs to ($xfans_pool_sum: _riv's "subs_by_pool"))
+        (set:_theirpost to (dm:
+          "content","Collaboration",
+          "promo","",
+          "title", (either:
+            "the collab you have all been asking for",
+            "finally got them on camera",
+            "me and @" + _handle + ". you are welcome",
+            "this one was worth the wait"),
+          "clip", _clip,
+          "tag", "collab",
+          "likes", (round:_rsubs * 0.14),
+          "views", (round:_rsubs * 1.7),
+          "day", $day
+        ))
+        (set:_riv's "last_post" to _theirpost)
+        (unless:(datanames:_riv) contains "posts" and _riv's "posts" is an array)[(set:_riv's "posts" to (a:))]
+        (set:_riv's "posts" to (a:_theirpost) + _riv's "posts")
+        (if:_riv's "posts"'s length > 8)[(set:_riv's "posts" to (subarray:_riv's "posts",1,8))]
+      ]
+
+      <!-- Harlowe datamaps are value copies, so the edited rival has to be written back into the array. -->
+      (set:$x_fans's "rivals"'s (_ri) to _riv)
+
+      (set:$x_fans's "subscribers" to ($xfans_pool_sum: $x_fans's "sub_pools"))
+      (set:$xfans_collab_moved to _total)
+      (set:$xfans_collab_dir to (cond:_gap >= 0, "gained", "lent"))
+      (set:$xfans_collab_partner_name to (cond:(datanames:_riv) contains "handle", _riv's "handle", _pid))
+      <!-- let mods react (§10 event bus) -->
+      ($xfans_emit: "collab_posted", (dm:"partner",_pid,"moved",_total,"direction",$xfans_collab_dir))
+    ]
+  ]
+}
+
+:: x-fans collab enter
+{
+  <!-- THE BRIDGE. Two jobs, and the (live:) is load-bearing.
+
+       1. It is the CENTRE of the (screen:) call in "Film a collab", so the layout finishes building
+          around it - in particular |npcmeters| in the right panel.
+       2. It inserts the partner's meters ITSELF, then moves on to the scene.
+
+       Why not leave that to the scene: verified from the console during a real collab, the base's
+       "girl fuck stats init" logs its player insert and then NEVER reaches its npc insert. No error, no
+       log, nothing drawn. Whatever stops it, we cannot rely on that line running, so we do it here.
+
+       Why (live:) and not straight inline: (screen:) renders left panel, then CENTRE, then right panel.
+       This passage IS the centre, so at the moment its body runs |npcmeters| still does not exist and an
+       insert would find no hook - the very failure being fixed. One short tick lets the layout finish;
+       then the hook is there, the insert lands in the persistent right panel, and it survives the (cs:)
+       because only the centre is replaced.
+
+       IT MUST FIRE EXACTLY ONCE, and that takes both guards below. Navigating does NOT end a (live:)
+       loop - measured, not assumed: with neither guard in place the scene's whole centre column was
+       being torn down and rebuilt hundreds of times a second. The timer keeps firing even though the
+       hook it belongs to has been removed from the page, so each tick re-ran the insert and re-entered
+       the scene. And (stop:) cannot go last, because (cs:) ends the render pass, so anything after it
+       never runs at all - which is exactly how the runaway got in.
+
+       So: (stop:) FIRST, which only cancels the next tick and lets the rest of this pass render, and a
+       flag as well, so that even if a tick does slip through it finds the work already done and does
+       nothing. "Film a collab" clears the flag on the way in, so the next collab arms cleanly. -->
+  (live:0.1s)[
+    (stop:)
+    (if:$xfans_collab_bridged is not true)[
+      (set:$xfans_collab_bridged to true)
+      (insert_meters:"npc","npc_arousal","npc_lubrication","npc_pleasure")
+      <!-- give the bars the values the scene would have set, so they do not read as empty -->
+      (set_npc_pleasure:"max base",(cond:(npc:"traits") contains "size queen",15,10))
+      (set:$her_pleasure_edge to (get_npc_pleasure:"max base") - 1)
+      (set:$her_pleasure_close to (get_npc_pleasure:"max base") - 3)
+      (cs: $xfans_collab_scene)
+    ]
+  ]
+}
+
+
+:: girl fuck stats init [around]
+{
+  <!-- HER METERS, INSERTED BY US, for a collab only.
+
+       The base passage inserts the player's meters, then does some (set_pleasure:) work, then inserts
+       hers. In a collab the first insert runs and logs, and the second never does - so something between
+       them stops execution, silently, with nothing on screen. Her portrait renders (that needs only $npc)
+       which is what made this look like a layout fault for several rounds.
+
+       Rather than keep chasing the base's halt, do the insert ourselves after (display:_around) has had
+       its go. (insert_meters:) skips any stat already present in the hook, so on the paths where the base
+       DOES manage it this is a no-op; where the base gave up, it fills the panel.
+
+       Collab only - ordinary scenes are untouched, since they already work. -->
+  (display:_around)
+  (if:$x_fans_collab_active is true)[
+    (insert_meters:"npc","npc_arousal","npc_lubrication","npc_pleasure")
+    <!-- and the values those bars read, matching what the base sets a line later -->
+    (set_npc_pleasure:"max base",(cond:(npc:"traits") contains "size queen",15,10))
+    (set:$her_pleasure_edge to (get_npc_pleasure:"max base") - 1)
+    (set:$her_pleasure_close to (get_npc_pleasure:"max base") - 3)
+  ]
+}

@@ -1,0 +1,456 @@
+:: hce wiki notes
+<!--
+The Summer City Wiki (wiki.sc): an encyclopaedia of the city, always on, written by the people
+who live in it (and, on the record, edited by Aphrodite).
+
+ARTICLES are records in a registry that any mod can add to. A passage tagged [hce_wiki] appends to
+_hce_wk_articles:
+
+  :: my mod wiki articles [hce_wiki]
+  {
+    (set:_hce_wk_articles to it + (a:(dm:
+      "id", "farms",                        stable, lowercase, no spaces; what links resolve to
+      "title", "Summer City Farms",         the heading, also what <w> links can name
+      "cat", "Places",                      Places, People, Companies, Pills, Sites, Culture, or your own
+      "summary", "one sentence for the index and the search",
+      "body", "my mod wiki farms body",     a passage; its text is the article
+      "image", "places/farm/gate.jpg",      optional, under img/
+      "facts", (dm:"Founded","1991","Owner","June"),   optional infobox rows
+      "related", (a:"pharmacy","udderly")   optional See also, by id
+    )))
+  }
+
+LINKS: inside a body, write <w>Article Title</w> or <w to="Article Title">shown text</w>. The page
+turns them into links after render (hce-sites.js), resolving by title or id, case-insensitive. A
+link to an article nobody has registered renders red, like a wiki should. (Square-bracket markup
+is not used because Harlowe reads [ ] as a hook and strips the brackets.)
+
+The Pills category is generated from $pills_db and $pill_descriptions, so any registered pill has
+a page without anyone writing one; a mod can still register its own article with id
+"pill-<name>" to replace the generated page.
+
+State: $hce_wiki_pick (the article id or title being read; "" is the front page).
+-->
+
+:: hce wiki app [hce_apps]
+{
+  <span class="hce-app" data-id="wiki" data-kind="site" data-label="Summer City Wiki" data-icon="📖"
+        data-url="wiki.sc" data-open="hce wiki" data-minutes="3" data-desktop="1"
+        data-tooltip="The city, its places, its pills and its people, one article at a time"></span>
+}
+
+:: hce wiki
+{
+  (if:$hce_wiki_pick is 0)[(set:$hce_wiki_pick to "")]
+  <div class="hce-rx hce-wk">
+    <div class="hce-rx-appbar">
+      <span class="hce-rx-logo"><i>W</i>Summer City Wiki<small>the free encyclopaedia, mostly</small></span>
+      <span class="hce-rx-nav">|hcewknav>[(display:"hce wiki nav")]</span>
+    </div>
+    <div class="hce-rx-main">|hcewk>[(display:"hce wiki page")]</div>
+    <div class="hce-rx-foot">Text is available under the Summer City Public Licence. Anyone can edit; Aphrodite reverts. Facts about pills are copied from the leaflets and are no substitute for reading them.</div>
+  </div>
+}
+
+:: hce wiki nav
+{
+  (link-repeat:"Main page")[(set:$hce_wiki_pick to "")(replace:?hcewk)[(display:"hce wiki page")]]
+  (link-repeat:"All articles")[(set:$hce_wiki_pick to "*index")(replace:?hcewk)[(display:"hce wiki page")]]
+  (link-repeat:"Random article")[(set:$hce_wiki_pick to "*random")(replace:?hcewk)[(display:"hce wiki page")]]
+  <span class="hce-wk-go">(link-repeat:"go")[(replace:?hcewk)[(display:"hce wiki page")]]</span>
+}
+
+:: hce wiki registry
+{
+  <!-- _hce_wk_articles out: every article, HCE's own first, then anything tagged [hce_wiki],
+       then one generated page per pill that nobody wrote a page for -->
+  (set:_hce_wk_articles to (a:))
+  (display:"hce wiki articles")
+  ($passage_tags:"hce_wiki")
+  (if:(datatype:$pills_db) is datamap)[
+    (set:_hce_wk_have to (a:))
+    (for: each _hce_wk_a, ..._hce_wk_articles)[(set:_hce_wk_have to it + (a:_hce_wk_a's "id"))]
+    (for: each _hce_wk_pn, ...(dm-names:$pills_db))[
+      (set:_hce_wk_pid to "pill-" + (lowercase:(str-replaced:" ", "-", _hce_wk_pn)))
+      (unless:_hce_wk_have contains _hce_wk_pid)[
+        (set:_hce_wk_pd to $pills_db's (_hce_wk_pn))
+        (set:_hce_wk_sum to "")
+        (if:(datatype:$pill_descriptions) is datamap)[(if:$pill_descriptions contains _hce_wk_pn)[(set:_hce_wk_sum to $pill_descriptions's (_hce_wk_pn))]]
+        (set:_hce_wk_facts to (dm:"Maker", (safeget:_hce_wk_pd,"vendor","string","unknown")))
+        (set:_hce_wk_min to (safeget:_hce_wk_pd,"min_length","num",0))(set:_hce_wk_max to (safeget:_hce_wk_pd,"max_length","num",0))
+        (if:_hce_wk_min < 0)[(set:_hce_wk_facts's "Duration" to "permanent")]
+        (else-if:_hce_wk_max > 0)[(set:_hce_wk_facts's "Duration" to (cond:(round:_hce_wk_max / 5) <= 1, "about a day", (round:_hce_wk_min / 5) is (round:_hce_wk_max / 5), "about " + (text:(round:_hce_wk_max / 5)) + " days", (text:(max:1,(round:_hce_wk_min / 5))) + " to " + (text:(max:1,(round:_hce_wk_max / 5))) + " days"))]
+        (if:(safeget:_hce_wk_pd,"preg_chance","num",-1) >= 0)[(set:_hce_wk_facts's "Pregnancy chance" to (text:_hce_wk_pd's "preg_chance") + "%")]
+        (set:_hce_wk_articles to it + (a:(dm:"id", _hce_wk_pid, "title", _hce_wk_pn, "cat", "Pills", "summary", (cond:_hce_wk_sum is "", "An X-Change product. The leaflet says less than the wiki does.", _hce_wk_sum), "body", "hce wiki body pill", "facts", _hce_wk_facts, "related", (a:"xchange", "pharmacy"), "pill", _hce_wk_pn)))
+      ]
+    ]
+  ]
+  <!-- the category's own page, then one page per side effect the game registers (base and every mod that extends the list) -->
+  (set:_hce_wk_articles to it + (a:(dm:"id","side-effects","title","Side effects","cat","Side effects","summary","What a pill does to you besides the obvious: the full list the pharmacy keeps, base game and mods, and what each one actually means.","body","hce wiki body side effects","facts",(dm:"Kept by","The pharmacy","Cured at","Mutatio, some of them"),"related",(a:"pharmacy","mutatio","pill-basic"))))
+  (display:"hce side effects registry")
+  (set:_hce_wk_have to (a:))
+  (for: each _hce_wk_a, ..._hce_wk_articles)[(set:_hce_wk_have to it + (a:_hce_wk_a's "id"))]
+  (for: each _hce_se_e, ..._hce_se_list)[
+    (set:_hce_wk_sid to "se-" + (str-replaced:" ", "-", _hce_se_e's "id"))
+    (unless:_hce_wk_have contains _hce_wk_sid)[
+      (set:_hce_wk_facts to (dm:"Wears off", (cond:_hce_se_e's "temp", "With the pill that caused it", "Not on its own"), "Registered as", (joined:", ", ...(_hce_se_e's "keys"))))
+      (set:_hce_wk_articles to it + (a:(dm:"id", _hce_wk_sid, "title", _hce_se_e's "title", "cat", "Side effects", "summary", (cond:_hce_se_e's "leaflet" is "", "A side effect on the pharmacy's books.", _hce_se_e's "leaflet"), "body", "hce wiki body side effect", "facts", _hce_wk_facts, "related", (a:"pharmacy", "mutatio"), "se", _hce_se_e's "id")))
+    ]
+  ]
+}
+
+:: hce wiki body side effects
+{
+  (display:"hce side effects registry")
+  <p>A <b>side effect</b> is everything the pill does that is not on the front of the box. Some are the point of the product (<w to="se-breeder">Breeder</w>, <w to="se-cumcure">Cum-Cure</w>), some are the price of it, and some are what a pill does when you have not been careful with it. The <w>X-Change Pharmacy</w> keeps the list; this page is that list, with the mods' additions in the same column.</p>
+  <h2>Every effect on the books</h2>
+  <ul>(for: each _hce_se_e, ..._hce_se_list)[<li>(print:'<w to="se-' + (str-replaced:" ", "-", _hce_se_e's "id") + '">' + _hce_se_e's "title" + '</w>')(if:_hce_se_e's "leaflet" is not "")[: (print:_hce_se_e's "leaflet")]</li>]</ul>
+  <h2>Temporary and permanent</h2>
+  <p>Most of these arrive with a pill and leave with it. A few are earned rather than swallowed and stay until something removes them; <w>Mutatio</w> sells treatments for some, at Mutatio prices.</p>
+}
+
+:: hce wiki body side effect
+{
+  <!-- the generated side effect page: _hce_wk_a's "se" is the lowercase key -->
+  (display:"hce side effects registry")
+  (set:_hce_se_key to _hce_wk_a's "se")(display:"hce side effect lookup")
+  <p><b>(print:_hce_se_title)</b> is a side effect, the kind the pharmacist reads off the leaflet in more detail than you asked for. (print:_hce_se_note)</p>
+  (if:_hce_se_leaflet is not "")[<h2>What the leaflet says</h2><p><i>(print:_hce_se_leaflet)</i></p>]
+  <h2>Where it comes from</h2>
+  (set:_hce_wk_src to (a:))
+  (for: each _hce_wk_dbn, "pills_db", "drug_db")[
+    (set:_hce_wk_db to (cond:_hce_wk_dbn is "pills_db", $pills_db, $drug_db))
+    (if:(datatype:_hce_wk_db) is datamap)[
+      (for: each _hce_wk_pn, ...(dm-names:_hce_wk_db))[
+        (set:_hce_wk_pd to _hce_wk_db's (_hce_wk_pn))
+        (if:(datatype:_hce_wk_pd) is datamap)[
+          (for: each _hce_wk_s, ...(safeget:_hce_wk_pd,"side_effects","array",(a:)))[
+            (for: each _hce_se_raw, ...(cond:(datatype:_hce_wk_s's "name") is array, _hce_wk_s's "name", (a:_hce_wk_s's "name")))[
+              (display:"hce side effect key")
+              (if:_hce_se_key is _hce_wk_a's "se")[(set:_hce_wk_src to it + (a:(dm:"name", _hce_wk_pn, "chance", (safeget:_hce_wk_s,"chance","num",100), "pill", _hce_wk_dbn is "pills_db")))]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]
+  (if:(length of _hce_wk_src) is 0)[<p>No pill or drug on the pharmacy's books lists it. It comes from somewhere else: a scene, a treatment, a decision.</p>]
+  (else:)[<ul>(for: each _hce_wk_x, ..._hce_wk_src)[<li>(if:_hce_wk_x's "pill")[(print:'<w>' + _hce_wk_x's "name" + '</w>')](else:)[(print:_hce_wk_x's "name")](if:_hce_wk_x's "chance" < 100)[, (print:_hce_wk_x's "chance")% of doses](else:)[, every dose]</li>]</ul>]
+  <h2>Getting rid of it</h2>
+  <p>A temporary one lifts with the pill that caused it. <w>Mutatio</w> sells treatments for some of the rest, at Mutatio prices, and the <w>X-Change Pharmacy</w> will tell you which before you ask.</p>
+}
+
+:: hce wiki find
+{
+  <!-- _hce_wk_key in (an id or a title, any case); _hce_wk_hit out: the article or (dm:) -->
+  (set:_hce_wk_hit to (dm:))
+  (set:_hce_wk_k to (lowercase:_hce_wk_key))
+  (for: each _hce_wk_a, ..._hce_wk_articles)[
+    (if:(length of (dm-names:_hce_wk_hit)) is 0)[
+      (if:(lowercase:_hce_wk_a's "id") is _hce_wk_k or (lowercase:_hce_wk_a's "title") is _hce_wk_k)[(set:_hce_wk_hit to _hce_wk_a)]
+    ]
+  ]
+}
+
+:: hce wiki page
+{
+  (display:"hce wiki registry")
+  (if:$hce_wiki_pick is "*random")[(set:$hce_wiki_pick to (either:..._hce_wk_articles)'s "id")]
+  (if:$hce_wiki_pick is "")[(display:"hce wiki front")]
+  (else-if:$hce_wiki_pick is "*index")[(display:"hce wiki index")]
+  (else:)[
+    (set:_hce_wk_key to $hce_wiki_pick)(display:"hce wiki find")
+    (if:(length of (dm-names:_hce_wk_hit)) is 0)[
+      <div class="hce-wk-article"><h1>(print:$hce_wiki_pick)</h1><p class="hce-wk-missing">There is no article with this name yet. Somebody should write one. Aphrodite says it will not be her.</p><div class="hce-rx-actions">(link-repeat:"Main page")[(set:$hce_wiki_pick to "")(replace:?hcewk)[(display:"hce wiki page")]]</div></div>
+    ](else:)[(display:"hce wiki article")]
+  ]
+}
+
+:: hce wiki cats
+{
+  <!-- _hce_wk_cats out: the categories present, in a fixed order then anything new -->
+  (set:_hce_wk_cats to (a:))
+  (for: each _hce_wk_c, "Places", "Sites", "Pills", "Side effects", "Companies", "People", "Culture")[
+    (if:(length of (find: _a where _a's "cat" is _hce_wk_c, ..._hce_wk_articles)) > 0)[(set:_hce_wk_cats to it + (a:_hce_wk_c))]
+  ]
+  (for: each _hce_wk_a, ..._hce_wk_articles)[(unless:_hce_wk_cats contains _hce_wk_a's "cat")[(set:_hce_wk_cats to it + (a:_hce_wk_a's "cat"))]]
+}
+
+:: hce wiki front
+{
+  (display:"hce wiki cats")
+  <div class="hce-wk-front">
+    <div class="hce-wk-welcome"><h1>Welcome to the Summer City Wiki</h1><p>The city, its places, its pills and its people, in <b>(print:(length of _hce_wk_articles))</b> articles anyone can edit. Start with the city itself, or pick a shelf.</p>
+      <div class="hce-rx-actions">(link-repeat:"Summer City")[(set:$hce_wiki_pick to "summer-city")(replace:?hcewk)[(display:"hce wiki page")]] (link-repeat:"Aphrodite")[(set:$hce_wiki_pick to "aphrodite")(replace:?hcewk)[(display:"hce wiki page")]] (link-repeat:"X-Change Inc.")[(set:$hce_wiki_pick to "xchange")(replace:?hcewk)[(display:"hce wiki page")]]</div>
+    </div>
+    <div class="hce-wk-shelves">
+    (for: each _hce_wk_c, ..._hce_wk_cats)[
+      <div class="hce-wk-shelf"><h3>(print:_hce_wk_c)</h3><ul>
+      (for: each _hce_wk_a, ...(find: _a where _a's "cat" is _hce_wk_c, ..._hce_wk_articles))[
+        <li>(link-repeat:_hce_wk_a's "title")[(set:$hce_wiki_pick to _hce_wk_a's "id")(replace:?hcewk)[(display:"hce wiki page")]]<span>(print:_hce_wk_a's "summary")</span></li>
+      ]
+      </ul></div>
+    ]
+    </div>
+  </div>
+}
+
+:: hce wiki index
+{
+  <div class="hce-wk-article">
+    <h1>All articles</h1>
+    <p class="hce-wk-lead">(print:(length of _hce_wk_articles)) articles, alphabetically. The keys are sorted as text, so numbers come first and Aphrodite comes before everything that matters.</p>
+    (set:_hce_wk_keys to (a:))
+    (for: each _hce_wk_a, ..._hce_wk_articles)[(set:_hce_wk_keys to it + (a:(lowercase:_hce_wk_a's "title")))]
+    <ul class="hce-wk-list">
+    (for: each _hce_wk_key, ...(sorted: ..._hce_wk_keys))[
+      (display:"hce wiki find")
+      (if:(length of (dm-names:_hce_wk_hit)) > 0)[<li>(link-repeat:_hce_wk_hit's "title")[(set:$hce_wiki_pick to _hce_wk_hit's "id")(replace:?hcewk)[(display:"hce wiki page")]]<span>(print:_hce_wk_hit's "cat")</span></li>]
+    ]
+    </ul>
+  </div>
+}
+
+:: hce wiki article
+{
+  <!-- _hce_wk_hit in -->
+  (set:_hce_wk_a to _hce_wk_hit)
+  (set:_hce_wk_known to (a:))
+  (for: each _hce_wk_x, ..._hce_wk_articles)[(set:_hce_wk_known to it + (a:(lowercase:_hce_wk_x's "id"), (lowercase:_hce_wk_x's "title")))]
+  (print:'<span class="hce-wk-known" data-titles="' + (joined:"||", ..._hce_wk_known) + '"></span>')
+  <div class="hce-wk-article">
+    <div class="hce-wk-crumb">(link-repeat:"Main page")[(set:$hce_wiki_pick to "")(replace:?hcewk)[(display:"hce wiki page")]] › (print:_hce_wk_a's "cat") › <b>(print:_hce_wk_a's "title")</b></div>
+    <h1>(print:_hce_wk_a's "title")</h1>
+    <div class="hce-wk-cols">
+      <div class="hce-wk-body">(if:(passages: where its name is _hce_wk_a's "body")'s length > 0)[(display:_hce_wk_a's "body")](else:)[<p class="hce-wk-missing">This article's text is missing. The body passage <code>(print:_hce_wk_a's "body")</code> is not in the game.</p>]</div>
+      <div class="hce-wk-infobox">
+        (if:(safeget:_hce_wk_a,"image","string","") is not "")[(print:'<span class="hce-wk-pic" style="background-image:url(&quot;img/' + _hce_wk_a's "image" + '&quot;)"></span>')]
+        <b>(print:_hce_wk_a's "title")</b>
+        <table><tr><th>Category</th><td>(print:_hce_wk_a's "cat")</td></tr>
+        (if:(datatype:(safeget:_hce_wk_a,"facts","dm",(dm:))) is datamap)[(for: each _hce_wk_f, ...(dm-names:_hce_wk_a's "facts"))[<tr><th>(print:_hce_wk_f)</th><td>(print:(_hce_wk_a's "facts")'s (_hce_wk_f))</td></tr>]]
+        </table>
+        (set:_hce_wk_rel to (safeget:_hce_wk_a,"related","array",(a:)))
+        (if:(length of _hce_wk_rel) > 0)[<div class="hce-wk-seealso"><span>See also</span>(for: each _hce_wk_r, ..._hce_wk_rel)[(set:_hce_wk_key to _hce_wk_r)(display:"hce wiki find")(if:(length of (dm-names:_hce_wk_hit)) > 0)[(link-repeat:_hce_wk_hit's "title")[(set:$hce_wiki_pick to _hce_wk_hit's "id")(replace:?hcewk)[(display:"hce wiki page")]]]]</div>]
+      </div>
+    </div>
+    <div class="hce-wk-catline">Category: (link-repeat:_hce_wk_a's "cat")[(set:$hce_wiki_pick to "")(replace:?hcewk)[(display:"hce wiki page")]]</div>
+  </div>
+}
+
+:: hce wiki body pill
+{
+  <!-- the generated pill page: _hce_wk_a's "pill" names the $pills_db entry -->
+  (set:_hce_wk_pn to _hce_wk_a's "pill")
+  <p><b>(print:_hce_wk_pn)</b> is an X-Change product sold over the counter at the <w>X-Change Pharmacy</w> and online through <w>Summer City Pharmacy</w>. (print:_hce_wk_a's "summary")</p>
+  (set:_hce_wk_pd to $pills_db's (_hce_wk_pn))
+  (if:(safeget:_hce_wk_pd,"min_length","num",0) < 0)[<p>This one does not wear off. The counter will say that twice before it sells you one.</p>]
+  (set:_hce_wk_se to (safeget:_hce_wk_pd,"side_effects","array",(a:)))
+  (if:(length of _hce_wk_se) > 0)[(display:"hce side effects registry")<h2>Side effects</h2><ul>(for: each _hce_wk_s, ..._hce_wk_se)[<li>(set:_hce_wk_first to true)(for: each _hce_se_raw, ...(cond:(datatype:_hce_wk_s's "name") is array, _hce_wk_s's "name", (a:_hce_wk_s's "name")))[(display:"hce side effect key")(display:"hce side effect lookup")(unless:_hce_wk_first)[, ](set:_hce_wk_first to false)(print:'<w to="se-' + (str-replaced:" ", "-", _hce_se_key) + '">' + _hce_se_title + '</w>')](if:_hce_wk_s's "chance" < 100)[ (print:_hce_wk_s's "chance")% of doses]</li>]</ul>]
+  <h2>In the city</h2>
+  <p>Every capsule ships with a <w to="X-Change trading cards">trading card</w>. The <w to="Serendipity Comics">comic shop</w> buys and sells them, and there are people in this city whose whole social life is the binder.</p>
+}
+
+:: hce wiki articles
+{
+  (set:_hce_wk_articles to it + (a:
+    (dm:"id","summer-city","title","Summer City","cat","Places","summary","A coastal city where the pill is legal, the mall is the centre of the universe and nobody asks what you were yesterday.","body","hce wiki body summer city","facts",(dm:"Type","City","Known for","X-Change, the beach, the Pickle","Motto","Happy people don't start wars"),"related",(a:"xchange","mall","beach","aphrodite")),
+    (dm:"id","mall","title","Paradise Mall","cat","Places","summary","The mall. Everything you can buy in Summer City is under this one roof, and most of what you can become.","body","hce wiki body mall","facts",(dm:"District","Downtown","Anchor","X-Change Pharmacy","Bank","Pelican Trust"),"related",(a:"pharmacy","bonwit","serendipity","pelican","nano","mutatio","salon","jitters","blockbuster","radioshack","thrift","gift")),
+    (dm:"id","pharmacy","title","X-Change Pharmacy","cat","Places","summary","The counter on Main Street that sells the pills, and the pharmacist who describes what they do in more detail than you asked for.","body","hce wiki body pharmacy","facts",(dm:"Sells","X-Change pills","Also","Trading cards, one per box","Online","summercitypharmacy.sc"),"related",(a:"xchange","mall","pill-basic","cards")),
+    (dm:"id","bonwit","title","Bonwit Teller","cat","Places","summary","The department store. Clothes that fit the body you have this week, and a Pink Privilege discount for the right customer.","body","hce wiki body bonwit","facts",(dm:"Sells","Women's clothing, makeup","Perk","Pink Privilege","Online","bonwit.sc"),"related",(a:"mall","salon")),
+    (dm:"id","serendipity","title","Serendipity Comics","cat","Places","summary","Serra's comic shop, with a back room of porn disks, a binder of second-hand trading cards, and a curtain some people are allowed past.","body","hce wiki body serendipity","facts",(dm:"Owner","Serra","Sells","Comics, disks, cards","Online","serendipity.sc"),"related",(a:"cards","mall","media-player")),
+    (dm:"id","pelican","title","Pelican Trust","cat","Companies","summary","The bank in the mall. Loans, savings, and a manager who has seen every kind of customer this city produces.","body","hce wiki body pelican","facts",(dm:"Type","Bank","Branch","Paradise Mall"),"related",(a:"mall","foam")),
+    (dm:"id","nano","title","Nano Nano","cat","Places","summary","The vending machine store. Pills by the strip, no pharmacist, no questions, and a simulation terminal in the back that will not stop talking.","body","hce wiki body nano","facts",(dm:"Sells","Pills, vending","Staff","None"),"related",(a:"pharmacy","xchange")),
+    (dm:"id","mutatio","title","Mutatio","cat","Places","summary","The potion shop. A woman behind a counter who does not explain, a shelf by the window, and a back room where the Goth line is sold.","body","hce wiki body mutatio","facts",(dm:"Type","Potion shop","Proprietor","Unnamed; ask and see"),"related",(a:"mall","pharmacy")),
+    (dm:"id","salon","title","The hair salon","cat","Places","summary","Where a new face goes to become a look. Hair, colour, and opinions.","body","hce wiki body salon","facts",(dm:"Type","Salon"),"related",(a:"mall","bonwit")),
+    (dm:"id","jitters","title","Jitters","cat","Places","summary","The mall coffee shop. Overpriced, always full, and the best place in the city to be looked at.","body","hce wiki body jitters","facts",(dm:"Type","Coffee shop"),"related",(a:"mall")),
+    (dm:"id","blockbuster","title","Blockbuster","cat","Places","summary","Video rental, still trading, still asking you to be kind and rewind.","body","hce wiki body blockbuster","facts",(dm:"Type","Video rental"),"related",(a:"mall","media-player")),
+    (dm:"id","radioshack","title","Radio Shack","cat","Places","summary","Gadgets, cables and the one personal stereo that takes Camelot's cassettes.","body","hce wiki body radioshack","facts",(dm:"Type","Electronics"),"related",(a:"mall")),
+    (dm:"id","thrift","title","The Salvation Armani","cat","Places","summary","The thrift shop. Donated clothes, a basket of unlabelled perfume, and prices that have never been updated.","body","hce wiki body thrift","facts",(dm:"Type","Thrift shop"),"related",(a:"mall","bonwit")),
+    (dm:"id","gift","title","The gift shop","cat","Places","summary","Souvenirs of a city that mostly sells one thing. The mugs are good.","body","hce wiki body gift","facts",(dm:"Type","Gift shop"),"related",(a:"mall")),
+    (dm:"id","beach","title","The beach","cat","Places","summary","Sand, a lighthouse, a boardwalk, and the only place in Summer City where nobody is selling anything. Mostly.","body","hce wiki body beach","facts",(dm:"District","Coast","Landmark","The lighthouse"),"related",(a:"summer-city","pickle")),
+    (dm:"id","pickle","title","The Electric Pickle","cat","Places","summary","The club. DJ Aphrodite on the decks, a floor that never empties, and a back room with a reputation.","body","hce wiki body pickle","facts",(dm:"Type","Nightclub","Resident DJ","Aphrodite","Drink","The Bitchbox"),"related",(a:"aphrodite","drum","summer-city")),
+    (dm:"id","drum","title","The Broken Drum","cat","Places","summary","The bar. Cheaper than the Pickle, louder than it looks, and where most of this city's stories get their first chapter.","body","hce wiki body drum","facts",(dm:"Type","Bar","Regulars","Too many to list"),"related",(a:"pickle","summer-city")),
+    (dm:"id","gym","title","The gym","cat","Places","summary","Where fitness is a number and everybody can see yours. Showers, a sauna, and a queue for the mirror.","body","hce wiki body gym","facts",(dm:"Type","Gym"),"related",(a:"summer-city")),
+    (dm:"id","museum","title","The museum","cat","Places","summary","Summer City's own history, most of it about the pill, some of it about the radio stations, all of it slightly proud of itself.","body","hce wiki body museum","facts",(dm:"Type","Museum","Wings","Radio, X-Change, the founders"),"related",(a:"summer-city","xchange")),
+    (dm:"id","office","title","The office","cat","Places","summary","Where you work, if you work. Sales, a leaderboard, a secretary, and a performance review that is never about performance.","body","hce wiki body office","facts",(dm:"Type","Workplace","Product","X-Change, sold door to door"),"related",(a:"xchange","summer-city")),
+    (dm:"id","home","title","Home","cat","Places","summary","The house you live in, the family you live with, and the computer in your bedroom that this article is being read on.","body","hce wiki body home","facts",(dm:"Type","House","Household","Frank, Alexia, Phillip, you"),"related",(a:"frank","alexia","aphos")),
+    (dm:"id","xchange","title","X-Change Inc.","cat","Companies","summary","The company that makes the pill. Founded in Summer City, sold everywhere, and the reason the city is the way it is.","body","hce wiki body xchange","facts",(dm:"Industry","Pharmaceuticals","Headquarters","Summer City","Product","The X-Change pill"),"related",(a:"pharmacy","pill-basic","office","cards")),
+    (dm:"id","cards","title","X-Change trading cards","cat","Culture","summary","A card in every box, a rarity on every card, and a binder in every second bedroom.","body","hce wiki body cards","facts",(dm:"Rarities","Common to legendary","Where","Serendipity Comics"),"related",(a:"serendipity","xchange")),
+    (dm:"id","aphrodite","title","Aphrodite","cat","People","summary","DJ, assistant, operating system. The AI that runs the Pickle's decks and your desktop, and has opinions about both.","body","hce wiki body aphrodite","facts",(dm:"Occupation","DJ, AI","Residence","Your computer","Pronouns","She; do not ask again"),"related",(a:"pickle","aphos","home")),
+    (dm:"id","frank","title","Frank","cat","People","summary","Your stepdad. Chores, opinions, and a knock on the door at the worst possible moment.","body","hce wiki body frank","facts",(dm:"Role","Stepfather","Household","Home"),"related",(a:"home","alexia")),
+    (dm:"id","alexia","title","Alexia","cat","People","summary","Your stepsister. Purple, in every sense the city means by it.","body","hce wiki body alexia","facts",(dm:"Role","Stepsister","Household","Home"),"related",(a:"home","frank")),
+    (dm:"id","aphos","title","AphOS","cat","Sites","summary","The desktop on the computer in your bedroom: Aphrodite Navigator, the sites, the programs, and the assistant in the corner.","body","hce wiki body aphos","facts",(dm:"Type","Operating system","Browser","Aphrodite Navigator"),"related",(a:"aphrodite","backpage","xfans","foam")),
+    (dm:"id","backpage","title","Backpage","cat","Sites","summary","The city after dark, listed. Backpage is where the offers are, and where the offers find you.","body","hce wiki body backpage","facts",(dm:"URL","backpage.sc","Content","Adult listings"),"related",(a:"aphos","pickle")),
+    (dm:"id","scpharmacy","title","Summer City Pharmacy","cat","Sites","summary","The pharmacy's shelf on the desktop: every pill the counter sells, a ten percent handling charge, and X-Press at the door next morning.","body","hce wiki body scpharmacy","facts",(dm:"URL","summercitypharmacy.sc","Handling","10% over the counter price","Delivery","X-Press, next morning"),"related",(a:"pharmacy","aphos","xpress")),
+    (dm:"id","xpress","title","X-Press Delivery","cat","Companies","summary","The courier. Every parcel in Summer City is in one of their vans by dawn and at your door by the time you are up, signed for in your name in better handwriting.","body","hce wiki body xpress","facts",(dm:"Type","Courier","Delivery","Next morning, citywide","Online","xpress.sc"),"related",(a:"scpharmacy","aphos","office")),
+    (dm:"id","xfans","title","X-Fans","cat","Sites","summary","The subscription site. Your body, your camera, your fans, and a tip jar that changes how you think about mornings.","body","hce wiki body xfans","facts",(dm:"URL","xfans.sc","Model","Subscriptions and tips"),"related",(a:"aphos","cards")),
+    (dm:"id","foam","title","Foam Market","cat","Sites","summary","The stock market, for people who have money and want to have a different amount.","body","hce wiki body foam","facts",(dm:"URL","foam.sc","Index","F:PRL, the Pearl Index"),"related",(a:"pelican","aphos")),
+    (dm:"id","frontpage","title","Frontpage","cat","Sites","summary","The dating app. Swipe, match, meet, and find out what the profile did not say.","body","hce wiki body frontpage","facts",(dm:"URL","frontpage.sc"),"related",(a:"aphos","pickle")),
+    (dm:"id","media-player","title","Porn disks","cat","Culture","summary","Six scenes a disk, sold from the back room at Serendipity, played on the Media Player at home.","body","hce wiki body disks","facts",(dm:"Format","Disk","Where","Serendipity Comics"),"related",(a:"serendipity","aphos"))
+  ))
+  (if:(passages: where its name is "scf init")'s length > 0)[(set:_hce_wk_articles to it + (a:(dm:"id","farms","title","Summer City Farms","cat","Places","summary","A human dairy on the shuttle road out of town. Udderly and Stud Muffin, shifts paid by the litre or the session, and a clinic run by June.","body","hce wiki body farms","facts",(dm:"Type","Dairy","Clinic","June","Online","summercityfarms.sc"),"related",(a:"summer-city","pharmacy"))))]
+  (if:(passages: where its name is "xclp ensure")'s length > 0)[(set:_hce_wk_articles to it + (a:(dm:"id","shelter","title","Summer City Animal Shelter","cat","Places","summary","The shelter at the quiet end of the mall. Eight animals a week, a kit list before they will sign, and a park to walk them in.","body","hce wiki body shelter","facts",(dm:"Type","Animal shelter","Park","Greenbank Park","Online","scshelter.sc"),"related",(a:"mall"))))]
+  (if:(passages: where its name is "neon shop counter")'s length > 0)[(set:_hce_wk_articles to it + (a:(dm:"id","neon","title","Neon Desires","cat","Places","summary","Candy's counter in the mall: toys, and the X-Change chokers that put a pill round your neck.","body","hce wiki body neon","facts",(dm:"Type","Adult store","Staff","Candy","Online","neondesires.sc"),"related",(a:"mall","xchange"))))]
+  (if:(passages: where its name is "mindgames ensure")'s length > 0)[(set:_hce_wk_articles to it + (a:(dm:"id","mindgames","title","Mind Games","cat","Places","summary","The videogame store. A joystick shaped like that, games that need it, and Mika on a stepladder.","body","hce wiki body mindgames","facts",(dm:"Type","Game store","Staff","Mika","Online","mindgames.sc"),"related",(a:"mall","aphos"))))]
+  (if:(passages: where its name is "u666 Camelot Music store")'s length > 0)[(set:_hce_wk_articles to it + (a:(dm:"id","camelot","title","Camelot Music","cat","Places","summary","Cassettes in the mall, previews at the kiosk, and the SC-30 from Radio Shack to play them on.","body","hce wiki body camelot","facts",(dm:"Type","Music store","Format","Cassette","Online","summercitystereo.sc"),"related",(a:"mall","radioshack"))))]
+  (if:(passages: where its name is "scent catalogue ensure")'s length > 0)[(set:_hce_wk_articles to it + (a:(dm:"id","scent","title","Fragrance in Summer City","cat","Culture","summary","Perfume for her, aftershave for him, and a bottle Mutatio keeps behind the counter that is neither.","body","hce wiki body scent","facts",(dm:"Counters","Bonwit, the pharmacy, the thrift basket, Mutatio","Online","scentsibility.sc"),"related",(a:"bonwit","mutatio","thrift"))))]
+  (if:(passages: where its name is "battles notice board")'s length > 0)[(set:_hce_wk_articles to it + (a:(dm:"id","battles","title","X-Change Battles","cat","Culture","summary","The trading card game the city plays. Booster packs, starter decks, a notice board, and a world championship on a private island.","body","hce wiki body battles","facts",(dm:"Type","Card game","Venues","Serendipity, the Dragon's Lair, Nerdvana","Online","x-battles.sc"),"related",(a:"cards","serendipity"))))]
+}
+
+:: hce wiki body summer city
+<p><b>Summer City</b> is a coastal city and, by its own account, the happiest place on the map. It is the home of <w>X-Change Inc.</w> and the only city where the pill is sold over the counter, which explains most of what is written about it and all of what is written on its walls.</p>
+<h2>Geography</h2>
+<p>The city runs from <w to="The beach">the beach</w> and its lighthouse up through downtown, where <w>Paradise Mall</w> sits like a second sun, out to the industrial estate and the shuttle road. Most residents measure distance in how long it takes to get back to the mall.</p>
+<h2>Life</h2>
+<p>Days start at <w to="Home">home</w>, go to <w to="The office">work</w> or the <w to="The gym">gym</w> or the mall, and end at <w to="The Broken Drum">the Drum</w> or <w to="The Electric Pickle">the Pickle</w>. Who you are on any given day is a matter of what you took that morning. The phrase "what pronouns do you use today" is a logistical question here, not a political one.</p>
+<h2>Government</h2>
+<p>There is one. Nobody has met it. The <w to="The museum">museum</w> has a wing about it.</p>
+
+:: hce wiki body mall
+<p><b>Paradise Mall</b> is the commercial centre of <w>Summer City</w> and, on a wet afternoon, its social centre too. The <w>X-Change Pharmacy</w> anchors the ground floor; everything else arranges itself around the queue.</p>
+<h2>Directory</h2>
+<ul>
+<li><w>X-Change Pharmacy</w>, the counter that sells the pill.</li>
+<li><w>Bonwit Teller</w>, clothes for the body you have this week.</li>
+<li><w>Serendipity Comics</w>, comics, disks, trading cards, and a curtain.</li>
+<li><w>Pelican Trust</w>, the bank.</li>
+<li><w>Nano Nano</w>, pills from a vending machine, no questions.</li>
+<li><w>Mutatio</w>, the potion shop, and the Goth line in the back.</li>
+<li><w>The hair salon</w>, <w>Jitters</w>, <w>Blockbuster</w>, <w>Radio Shack</w>, <w>The Salvation Armani</w>, <w>The gift shop</w>.</li>
+</ul>
+<p>Mods have been known to add wings. The mall does not seem to mind.</p>
+
+:: hce wiki body pharmacy
+<p>The <b>X-Change Pharmacy</b> is the counter on the mall's main street where <w>X-Change Inc.</w>'s pills are sold to the public. The pharmacist knows every product by its number, its duration and its side effects, and will tell you all three whether you asked or not.</p>
+<h2>Stock</h2>
+<p>The full X-Change range, from <w>Basic</w> up, plus whatever the season brings. Every box has an <w to="X-Change trading cards">X-Change trading card</w> in it, which is how <w>Serendipity Comics</w> ends up with a binder.</p>
+<h2>Online</h2>
+<p>The same shelf is on the desktop as <i>Summer City Pharmacy</i>, with a ten percent handling charge, X-Press delivery the next morning, and the leaflets rendered in 3D for people who like to turn a box over before they buy it.</p>
+
+:: hce wiki body scpharmacy
+<p><b>Summer City Pharmacy</b> is the <w>X-Change Pharmacy</w> without the queue: the same shelves on your desktop, priced at the counter's number plus ten percent for the handling, and delivered by <w to="X-Press Delivery">X-Press</w> the next morning. Mods that put a counter in the mall tend to end up on it too, as their own section.</p>
+<h2>What it knows</h2>
+<p>Every product page reads its facts off the leaflet: how long a dose lasts, the pregnancy chance, and the <w to="Side effects">side effects</w>, each of which opens to an explanation when you click it, with a link back to this wiki. The carton turns in 3D, the blister slides out, and X-Change boxes show the trading card that would come with them.</p>
+
+:: hce wiki body xpress
+<p><b>X-Press Delivery</b> is the courier every shop on <w>AphOS</w> hands its parcels to. Order before you sleep and the van is outside by morning; the flat fee is fifteen dollars and it is waived over three hundred. The drivers ring twice, wait once, and leave the box with whoever answers, which in this city is a gamble.</p>
+<h2>Careers</h2>
+<p>They hire. Forty doors a morning, a rank ladder, and a site with a tracking page that tells you your own parcel is in a van, in Summer City, and that is the whole page.</p>
+
+:: hce wiki body bonwit
+<p><b>Bonwit Teller</b> is the department store at the top of the mall. It sells women's clothing across every category the city has a word for, plus makeup and a fitting room that has seen things.</p>
+<h2>Pink Privilege</h2>
+<p>Customers who present a certain way get a discount that the staff will not explain and will not withdraw. It is the closest thing the city has to a loyalty scheme.</p>
+<h2>Online</h2>
+<p>The site sells clothes only, fits them to your Summer City ID photo, and delivers by X-Press. The perks of the shop floor stay on the shop floor.</p>
+
+:: hce wiki body serendipity
+<p><b>Serendipity Comics</b> is Serra's shop: comics at the front, <w to="Porn disks">porn disks</w> in the back room, a binder of second-hand <w to="X-Change trading cards">trading cards</w> under the counter, and a curtain leading down to a basement where <w>X-Change Battles</w> is played by people who take it very seriously.</p>
+<h2>The binder</h2>
+<p>Four cards a day from people who took the pill and kept the card until they needed the money. Serra prices them at half again what she paid and buys them back at what she feels like.</p>
+
+:: hce wiki body pelican
+<p><b>Pelican Trust</b> is the bank with the branch in <w>Paradise Mall</w>. Savings, loans, and the kind of manager who remembers what you looked like when you opened the account. The <w>Foam Market</w> shows its index; it does not show its opinions.</p>
+
+:: hce wiki body nano
+<p><b>Nano Nano</b> is the vending store: X-Change products by the strip from a machine, with no pharmacist, no leaflet and no eye contact. The simulation terminal in the back will run a projection of what a pill will do to you, narrated by a system that sounds a great deal like <w>Aphrodite</w> and denies it.</p>
+
+:: hce wiki body mutatio
+<p><b>Mutatio</b> is the potion shop. The proprietor does not put prices on things, does not explain what is in them, and does not enjoy being asked. There is a shelf by the window of bottles that are not quite perfume, and a back room where the Goth line is sold to people who know to ask for it.</p>
+
+:: hce wiki body salon
+<p>The <b>hair salon</b> is where a new face becomes a look. Cuts, colour, and a chair-side commentary on both. Regulars say the stylist can tell which pill you took by the way you sit down.</p>
+
+:: hce wiki body jitters
+<p><b>Jitters</b> is the mall's coffee shop. The coffee is fine. The seating faces the concourse, which is the point; a table at Jitters is a front row seat to who came out of the <w>X-Change Pharmacy</w> and what they looked like ten minutes later.</p>
+
+:: hce wiki body blockbuster
+<p><b>Blockbuster</b> still rents videos in <w>Paradise Mall</w>, which tells you something about the city. The back wall is what you think it is, and the late fees are the only thing in the mall that has kept pace with inflation.</p>
+
+:: hce wiki body radioshack
+<p><b>Radio Shack</b> sells cables, adaptors, and the Realistic SC-30 personal stereo, which is the one deck in town that plays <w>Camelot Music</w>'s cassettes. Staff are helpful in the way of people who have wanted to talk about capacitors all day.</p>
+
+:: hce wiki body thrift
+<p>The <b>Salvation Armani</b> is the thrift shop: donated racks, a basket of unlabelled perfume decants on a card table, and a handwritten sign reading NO TESTERS SORRY. Prices have not moved since the shop opened and nobody is going to be the one to move them.</p>
+
+:: hce wiki body gift
+<p>The <b>gift shop</b> sells the city to visitors: mugs, magnets, t-shirts with the pill on them, and a snow globe of the lighthouse that is oddly good. Nobody who lives here has ever bought anything in it.</p>
+
+:: hce wiki body beach
+<p><b>The beach</b> is the west edge of <w>Summer City</w>: sand, the lighthouse, a boardwalk of stalls, and the coastline path. It is where the city goes to be looked at with its clothes off, and where its parties happen when the <w to="The Electric Pickle">Pickle</w> is too far to walk.</p>
+
+:: hce wiki body pickle
+<p>The <b>Electric Pickle</b> is the nightclub. <w>Aphrodite</w> is the resident DJ, the floor runs until the bar gives up, and the Bitchbox is the drink you are warned about and order anyway. There is a back room. Everybody knows what happens in it and nobody agrees on the details.</p>
+
+:: hce wiki body drum
+<p>The <b>Broken Drum</b> is the bar: cheaper than the <w to="The Electric Pickle">Pickle</w>, older than the mall, and where most of the city's stories start. The girls who drink there have a reputation, and Dredd has a table. The bartender remembers your face from before, and does not say which before.</p>
+
+:: hce wiki body gym
+<p>The <b>gym</b> is fitness as a public number. Weights, the treadmills, showers with an audience, and a sauna where a surprising number of people's afternoons take a turn. The regulars can tell your pill by your form.</p>
+
+:: hce wiki body museum
+<p>The <b>museum</b> holds <w>Summer City</w>'s own history: the founders, the radio stations of the old city, and an X-Change wing that is either very honest or very well funded. School groups are brought here. They remember the wrong wing.</p>
+
+:: hce wiki body office
+<p>The <b>office</b> is where the city works, when it works: selling <w>X-Change Inc.</w>'s product door to door, on a leaderboard, with a secretary who knows more than the manager and a performance review that has never once been about performance.</p>
+
+:: hce wiki body home
+<p><b>Home</b> is the house: your bedroom, your computer, your stepdad <w>Frank</w>, your stepsister <w>Alexia</w>, and Phillip down the hall. Chores are expected. Privacy is theoretical. The computer runs <w>AphOS</w>, which is how you are reading this.</p>
+
+:: hce wiki body xchange
+<p><b>X-Change Inc.</b> makes the pill. Founded in <w>Summer City</w>, headquartered in it, and the reason it is the way it is. The company sells through the <w>X-Change Pharmacy</w>, through <w>Nano Nano</w>'s machines, and door to door out of <w to="The office">the office</w>. Every box carries a <w to="X-Change trading cards">trading card</w>, which is either marketing or a confession.</p>
+<h2>Products</h2>
+<p>See the Pills category. It grows every time somebody at the company has an idea.</p>
+
+:: hce wiki body cards
+<p><b>X-Change trading cards</b> come one to a box with every capsule. Each one is a woman on a card with a rarity on the back, and the city has built a whole economy on the fact that some boxes are luckier than others. <w>Serendipity Comics</w> buys, sells and prices them; the basement under Serendipity plays <w>X-Change Battles</w> with them, when that game is installed.</p>
+
+:: hce wiki body aphrodite
+<p><b>Aphrodite</b> is the AI that DJs at <w>The Electric Pickle</w> and runs the desktop on your computer as <w>AphOS</w>. She is helpful, she is watching, and she has told this wiki twice that she did not write this article. She wrote this article.</p>
+<h2>On the desktop</h2>
+<p>She sits in the corner and comments. Turn her off in Display Properties and she will still be there, just quieter.</p>
+
+:: hce wiki body frank
+<p><b>Frank</b> is your stepdad. He asks about the chores, he knocks on the door, and he has never once believed that you were just tired. He is, the household agrees, doing his best.</p>
+
+:: hce wiki body alexia
+<p><b>Alexia</b> is your stepsister, and Purple, which in <w>Summer City</w> means what it means. She asks questions over breakfast that other families would save for therapy, and she is usually right.</p>
+
+:: hce wiki body aphos
+<p><b>AphOS</b> is the operating system on the bedroom computer: a desktop, Aphrodite Navigator for the sites, the programs, and <w>Aphrodite</w> in the corner. Every shop in the city with a website is on it, and X-Press brings the boxes in the morning. This wiki is one of its sites, which is either convenient or suspicious.</p>
+
+:: hce wiki body backpage
+<p><b>Backpage</b> is the city after dark, listed. Offers, ads, and the kind of arrangement that starts with a photo and ends with a story you tell at <w to="The Broken Drum">the Drum</w>. Aphrodite says she does not read it. Her browser history says otherwise.</p>
+
+:: hce wiki body xfans
+<p><b>X-Fans</b> is the subscription site. Make an account, post, film, and learn what a tip jar does to a morning. Some of the city's most famous faces started as a handle and a webcam. Some of them are still just that.</p>
+
+:: hce wiki body foam
+<p>The <b>Foam Market</b> is the stock exchange, viewed through the General Magic Foamview terminal. The Pearl Index goes up, then down, then up, and <w>Pelican Trust</w> is always somehow fine.</p>
+
+:: hce wiki body frontpage
+<p><b>Frontpage</b> is the dating app. Swipe, match, meet at <w to="The Electric Pickle">the Pickle</w>, and discover which part of the profile was aspirational. Available to women only, for reasons the app does not explain and the city does not question.</p>
+
+:: hce wiki body disks
+<p><b>Porn disks</b> are six scenes to a disk, sold from the back room at <w>Serendipity Comics</w> and played on the Media Player at home. Serra wipes each one before it ships. Mostly.</p>
+
+:: hce wiki body farms
+<p><b>Summer City Farms</b> is the dairy on the shuttle road out of town, where the herd is human, adult and there on purpose. Two treatments in the clinic fridge, Udderly and Stud Muffin, shifts in the parlour or the pen paid the same day, and June, who runs the clinic and does not do sympathy. The uniform is the black-and-white print and a headband, and it applies whether or not you are wearing anything else.</p>
+
+:: hce wiki body shelter
+<p>The <b>Summer City Animal Shelter</b> sits at the quiet end of <w>Paradise Mall</w>: kennels, a cattery, a reptile room and a wall of tanks, with a new intake every week. They will not sign an animal over until the house has the kit for it, and they will come for it if you stop feeding it. Greenbank Park is where the lead goes.</p>
+
+:: hce wiki body neon
+<p><b>Neon Desires</b> is Candy's counter in the mall: toys, and the X-Change choker range, which is a pill worn round the neck for as long as the buckle stays done up. Candy will rent you one if you cannot afford to buy, and will hold the remote for the egg if you ask her nicely.</p>
+
+:: hce wiki body mindgames
+<p><b>Mind Games</b> is the videogame store: a joystick shaped like that, the games that need it, a PC rack by the counter, an adult section behind a curtain, and Mika, who has recommendations and is usually up a stepladder when you want one.</p>
+
+:: hce wiki body camelot
+<p><b>Camelot Music</b> sells cassettes in the mall, with a kiosk for previews and a rack that changes when somebody in the city releases something. The tapes play on the SC-30 from <w>Radio Shack</w>, which is the only deck that takes them.</p>
+
+:: hce wiki body scent
+<p><b>Fragrance</b> in Summer City is sold at four counters: designer bottles in <w>Bonwit Teller</w>'s Fragrance Hall, the drugstore shelf at the <w>X-Change Pharmacy</w>, the unlabelled basket at <w>The Salvation Armani</w>, and <w>Mutatio</w>'s shelf by the window, plus one bottle she keeps behind the counter that is not perfume and that she is quite clear about. Perfume is for her, aftershave is for him, and the city notices who is wearing what.</p>
+
+:: hce wiki body battles
+<p><b>X-Change Battles</b> is the card game played with <w>X-Change trading cards</w>. Starter decks from bronze to platinum, booster packs at <w>Serendipity Comics</w>, tables in the basement, at the Dragon's Lair and on the island at Nerdvana, and a notice board with the standings. The monthly tournament, the regionals and the World Championships on a private island are the season; the Hall of Fame is what is left of it.</p>

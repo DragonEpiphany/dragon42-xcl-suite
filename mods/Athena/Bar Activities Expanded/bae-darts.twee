@@ -1,0 +1,833 @@
+:: bae darts start
+{
+    (display:"bar blackjack clear meters")
+
+    (set:_bae_girl to (npc:"gender") is "female")
+    (set:_bae_friendly to (_bae_girl and (is_fem:)))
+    (display:"bae settings init")
+    (set:_bae_id to (npc:"id"))
+
+    (set:$blackjack_params to (dm:
+        "challenge", (cond:
+            _bae_friendly, "Outthrow your bar buddy at 501!",
+            _bae_girl, "Win the friendly leg of 501!",
+            "Win the leg of 501!"
+        ),
+        "near victory", "dynamic",
+        "near defeat", "dynamic",
+        "difficulty", (cond:_bae_girl, "easy", "medium"),
+        "npc", "enabled",
+        "type", "darts",
+        "victory", (cond:
+            _bae_friendly, "Bragging rights, secured!",
+            _bae_girl, "Checked out!",
+            "Good darts!"
+        ),
+        "defeat", (cond:
+            _bae_friendly, "She takes this one.",
+            _bae_girl, "She got you this time.",
+            "Shit..."
+        ),
+        "good icon", (cond:_bae_friendly, "🤝", _bae_girl, "💘", "🎯"),
+        "bad icon", (cond:_bae_girl, "🍸", "🎯"),
+        "good action", (cond:_bae_friendly, "outthrow her", _bae_girl, "impress her", "win the leg"),
+        "bad action", (cond:_bae_girl, "let her win", "lose the leg"),
+
+        "skill check", "fitness",
+        "skill check difficulty", (cond:
+            _bae_id is "dredd", 110,
+            _bae_id is "bruce", 100,
+            _bae_girl, 90,
+            95
+        ),
+
+        "result passage", "bae darts result",
+        "backdrop", "places/bar/wide vignette.jpg"
+    ))
+
+    (if:_bae_id is "dredd")[
+        (set:$xchange_bet to "false")
+    ]
+
+    (cs:"bae darts initialize")
+}
+
+
+:: bae darts initialize
+{
+(set:$bae_darts_state to "loading")
+(set:$bae_darts_ton to false)
+(set:$bae_darts_bullfinish to false)
+(set:$style to "bae darts")
+
+(set:_bae_id to (npc:"id"))
+(set:_bae_girl to (npc:"gender") is "female")
+(set:_bae_traits to (cond:_bae_girl, (npc:"traits"), (a:)))
+
+(set:_bae_opp_aim to "single")
+(set:_bae_opp_sigma to 105)
+(set:_bae_opp_streaky to 0)
+(set:_bae_opp_lucky to 0)
+
+(if:_bae_id is "bruce")[
+    (set:_bae_opp_aim to "treble")
+    (set:_bae_opp_sigma to 72)
+    (set:_bae_opp_streaky to 1)
+](else-if:_bae_id is "dredd")[
+    (set:_bae_opp_aim to "single")
+    (set:_bae_opp_sigma to 55)
+](else-if:_bae_traits contains "bimbo")[
+    (set:_bae_opp_aim to "chaos")
+    (set:_bae_opp_sigma to 135)
+    (set:_bae_opp_lucky to 8)
+](else-if:_bae_traits contains "sporty")[
+    (set:_bae_opp_aim to "treble")
+    (set:_bae_opp_sigma to 78)
+](else-if:_bae_traits contains "bitch")[
+    (set:_bae_opp_aim to "treble")
+    (set:_bae_opp_sigma to 88)
+](else-if:_bae_traits contains "nerdy")[
+    (set:_bae_opp_sigma to 86)
+](else-if:_bae_traits contains "feminist")[
+    (set:_bae_opp_sigma to 88)
+](else-if:_bae_traits contains "religious")[
+    (set:_bae_opp_sigma to 115)
+](else-if:_bae_traits contains "kind")[
+    (set:_bae_opp_sigma to 120)
+]
+
+(set:$bae_darts_config to (dm:
+    "fitness", (cond:$bae_darts_penalties is "Darts: No Penalties", 10, (get_fitness:)),
+    "drink", (cond:$bae_darts_penalties is "Darts: No Penalties", 0, (safeget:$character,"alcohol status","number",0)),
+    "opp name", (cond:_bae_girl, (npc:"name"), _bae_id is "bruce", "Bruce", _bae_id is "dredd", "Dredd", (npc:"name")),
+    "opp aim", _bae_opp_aim,
+    "opp sigma", _bae_opp_sigma,
+    "opp streaky", _bae_opp_streaky,
+    "opp lucky", _bae_opp_lucky
+))
+
+<style id="bae-darts-inline-style">
+  #baedartsheader {
+    width: 100%;
+    text-align: center;
+    padding: 0.3em 0 0.5em 0;
+    position: relative;
+    z-index: 3;
+    font-size: 1.1em;
+  }
+  #baedartsscreen {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    max-height: 62vh;
+    min-height: 24vh;
+    overflow: hidden;
+    border: 0 !important;
+    border-radius: var(--border-radius-xcl-sm);
+    background:
+      radial-gradient(circle at 50% 42%, rgba(46, 34, 24, 0.92) 0%, rgba(22, 16, 12, 0.96) 68%, rgba(12, 9, 7, 1) 100%);
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  /* tw-hook containing-block trap: see the vault gotcha. */
+  #baedartsscreen > tw-hook { position: static; }
+  #baedartsgame { position: absolute; inset: 0; }
+  #baedartsscreen canvas.bae-darts-canvas {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+    background: transparent !important;
+    touch-action: none;
+  }
+
+  /* The 501 scoreboard, under the board where there is room for it. */
+  #baedartsboard { width: 100%; margin: 0.5em 0 0.2em 0; font-family: sans-serif; }
+  #baedartsboard .bae-d-row {
+    display: flex; align-items: center; gap: 0.5em;
+    background: rgba(0,0,0,0.42);
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 0.3em;
+    padding: 0.25em 0.6em; margin-bottom: 4px;
+  }
+  #baedartsboard .bae-d-live { border-color: rgba(255,213,74,0.85); box-shadow: 0 0 0.4em rgba(255,213,74,0.3); }
+  #baedartsboard .bae-d-name { flex: 0 0 auto; min-width: 6em; font-weight: 700; }
+  #baedartsboard .bae-d-score { flex: 0 0 auto; min-width: 2.6em; text-align: right; font-weight: 800; font-size: 1.5em; }
+  #baedartsboard .bae-d-darts { flex: 1 1 auto; display: flex; gap: 4px; justify-content: flex-end; }
+  #baedartsboard .bae-d-dart {
+    min-width: 2.2em; text-align: center; font-size: 0.85em;
+    border: 1px solid rgba(255,255,255,0.18); border-radius: 0.25em;
+    padding: 0.05em 0.2em; color: rgba(245,240,225,0.95);
+  }
+  #baedartsboard .bae-d-you .bae-d-name, #baedartsboard .bae-d-you .bae-d-score { color: #ffd54a; }
+  #baedartsboard .bae-d-opp .bae-d-name, #baedartsboard .bae-d-opp .bae-d-score { color: #7fd4ff; }
+</style>
+
+<div id="baedartsheader">
+    <mark>|challenge_text>[(print:$blackjack_params's "challenge")]</mark>
+</div>
+
+<div id="baedartsscreen">[]<game_screen|</div>
+
+<div id="baedartsboard"></div>
+
+<div class="xp-display-slot">|xp_display>[]</div>
+
+<div class='options'>[]<score|</div>
+
+(replace:?right_options)[{
+    <div id="bae-darts-instructions" class='shadow'>(if:$mobile_mode is "Real Time Minigames: Disabled")[(Real Time Minigames are Disabled.)](else:)[Straight 501, three darts a turn, and you must finish on a double. Move to aim; the sight drifts with your nerves, so pick your moment and click or tap to throw. Go below zero, land on one, or hit zero without a double and the turn busts back to where it started.(nl:2)(if:$bae_darts_penalties is "Darts: No Penalties")[<b>Your hands:</b> rock steady, whatever shape you are in. Fitness and drink are switched off for darts in the mod options, so the only thing deciding the leg is when you let go.](else:)[<b>Your hands:</b> Fitness (print:(get_fitness:)) of 10, so your throw is (print:(cond:(get_fitness:) >= 9, "rock steady", (get_fitness:) >= 7, "steady", (get_fitness:) >= 4, "a little loose", "all over the place"))(if:(safeget:$character,"alcohol status","number",0) > 0)[, and the drink is not helping](print:".")]]</div>
+
+    (if:_bae_id is "bruce" and (is_male:) and ($xchange_bet is "true" or $xchange_bet is "match"))[
+        <div class='shadow'>(display:"bae bruce darts stakes line")</div>
+    ]
+
+    <div id='baebegindarts'>|enter>[
+        (unless:$mobile_mode is "Real Time Minigames: Disabled")[
+            (display:"bae darts setup")
+            (link:"Play darts")[(display:"bae darts begin")]
+        ]
+    ]</div>
+
+    (display:"blackjack skill check link")
+
+    (if:$minigame_skip is "Skippable Minigames: On")[
+        (link:"Skip (win)")[
+            (replace:?right_options)[]
+            (set:$result to "pass")
+            (cs:$blackjack_params's "result passage")
+        ]
+        (link:"Skip (lose)")[
+            (replace:?right_options)[]
+            (set:$result to "fail")
+            (cs:$blackjack_params's "result passage")
+        ]
+    ]
+}]
+}
+
+
+:: bae bruce darts stakes line
+{
+    (twirl:
+        "\"Five-oh-one, double out. Miss your double often enough and you'll be picking out a bra instead.\"",
+        "\"I grew up on this board, man.\" Bruce pulls his darts out of a jacket pocket like he carries them everywhere. He does.",
+        "\"Every dart you throw wide, picture it. The heels. The skirt. The lipstick.\" Bruce grins. \"No pressure.\"",
+        "\"Treble twenty or triple D, my man. One of those is in your future.\"",
+        "\"I'll even let you throw first.\" Bruce spreads his hands. \"Condemned man's courtesy.\""
+    )
+}
+
+
+:: bae darts setup
+{
+    (live:0.5s)[
+        (replace:?game_screen)[
+            <div id="baedartsgame"></div>
+        ]
+        {
+            (display:"bae darts javascript")
+        }
+        (stop:)
+    ]
+}
+
+
+:: bae darts javascript
+{<script after>
+(function () {
+  'use strict';
+  try {
+
+  var H = window.XLowe || window.Harlowe;
+  if (!H || typeof H.variable !== 'function') { return; }
+
+  function cfgGet(key, dflt) {
+    try {
+      var m = H.variable('$bae_darts_config');
+      if (m && typeof m.get === 'function' && m.has(key)) { return m.get(key); }
+    } catch (e) {}
+    return dflt;
+  }
+
+  var FITNESS = Math.max(1, Math.min(10, Number(cfgGet('fitness', 5)) || 5));
+  var DRINK = Math.max(0, Math.min(5, Number(cfgGet('drink', 0)) || 0));
+  var OPP = {
+    name: String(cfgGet('opp name', 'Your opponent')),
+    aim: String(cfgGet('opp aim', 'single')),
+    sigma: Number(cfgGet('opp sigma', 105)) || 105,
+    streaky: Number(cfgGet('opp streaky', 0)) === 1,
+    lucky: Number(cfgGet('opp lucky', 0)) || 0
+  };
+
+  var START_SCORE = 501;
+
+  // ------- board -------------------------------------------------------------
+  var SECTORS = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
+  var RING = { bull: 0.05, outerBull: 0.11, trebleIn: 0.56, trebleOut: 0.63, doubleIn: 0.92, doubleOut: 1.0 };
+
+  function scoreAt(nx, ny) {
+    var r = Math.sqrt(nx * nx + ny * ny);
+    if (r > RING.doubleOut) { return { score: 0, label: 'MISS', dbl: false }; }
+    if (r <= RING.bull) { return { score: 50, label: 'BULL', dbl: true }; }      // bull counts as D25
+    if (r <= RING.outerBull) { return { score: 25, label: '25', dbl: false }; }
+    var ang = Math.atan2(nx, -ny);
+    if (ang < 0) { ang += Math.PI * 2; }
+    var idx = Math.floor(((ang + Math.PI / 20) % (Math.PI * 2)) / (Math.PI / 10)) % 20;
+    var base = SECTORS[idx];
+    if (r >= RING.trebleIn && r <= RING.trebleOut) { return { score: base * 3, label: 'T' + base, dbl: false }; }
+    if (r >= RING.doubleIn) { return { score: base * 2, label: 'D' + base, dbl: true }; }
+    return { score: base, label: String(base), dbl: false };
+  }
+
+  function sectorAngle(num) {
+    var idx = SECTORS.indexOf(num);
+    if (idx < 0) { idx = 0; }
+    return idx * (Math.PI / 10);
+  }
+  function sectorPoint(num, r) {
+    var a = sectorAngle(num);
+    return { x: Math.sin(a) * r, y: -Math.cos(a) * r };
+  }
+  function doublePoint(num) { return sectorPoint(num, (RING.doubleIn + RING.doubleOut) / 2); }
+  function treblePoint(num) { return sectorPoint(num, (RING.trebleIn + RING.trebleOut) / 2); }
+
+  // ------- your hands ---------------------------------------------------------
+  var fit = FITNESS, drink = DRINK;
+  var WOBBLE_AMP = 0.090 + 0.022 * (10 - fit) + 0.030 * drink;
+  var RESIDUAL_SIGMA = 0.034 + 0.009 * (10 - fit) + 0.010 * drink;
+  var phases = [Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28];
+  function wobbleAt(t) {
+    return {
+      x: WOBBLE_AMP * (0.55 * Math.sin(1.9 * t + phases[0]) + 0.45 * Math.sin(3.1 * t + phases[1])),
+      y: WOBBLE_AMP * (0.55 * Math.cos(2.3 * t + phases[2]) + 0.45 * Math.sin(2.7 * t + phases[3]))
+    };
+  }
+  function gauss() {
+    var u = 0, v = 0;
+    while (u === 0) { u = Math.random(); }
+    while (v === 0) { v = Math.random(); }
+    return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+  }
+
+  // ------- state --------------------------------------------------------------
+  var mount = document.getElementById('baedartsgame');
+  if (!mount) { return; }
+  var screenEl = document.getElementById('baedartsscreen') || mount.parentNode;
+
+  var canvas = document.createElement('canvas');
+  canvas.className = 'bae-darts-canvas';
+  mount.appendChild(canvas);
+  var ctx = canvas.getContext('2d');
+
+  var view = { w: 0, h: 0, dpr: 1, cx: 0, cy: 0, R: 100 };
+  var rafId = 0, destroyed = false, timeouts = [];
+
+  var score = { you: START_SCORE, opp: START_SCORE };
+  var turnStart = START_SCORE;
+  var turnDarts = [];          // labels thrown this turn
+  var dartMarks = [];          // {x, y, mine} on the board this turn
+  var dartsLeft = 3;
+  // Set the instant a turn stops accepting throws, cleared when the next one
+  // opens. `phase` cannot do this job: endTurn() hands over on a timer, so
+  // phase stays 'player' for a full second (2.2 on a bust) after your last
+  // dart, and a fast clicker could keep throwing into that window - past three
+  // darts, and even after busting, with every extra dart still scoring.
+  var turnClosed = false;
+  var thrower = 'you';
+  var phase = 'idle';          // idle | player | throwing | opponent | over
+  var aim = { x: 0, y: -0.6 };
+  var toast = null;
+  var oppSigmaNow = OPP.sigma;
+  var floats = [];
+
+  function later(fn, ms) {
+    var id = setTimeout(function () { if (!destroyed) { try { fn(); } catch (e) {} } }, ms);
+    timeouts.push(id);
+  }
+  function showToast(t, cls, ms, sub) {
+    toast = { text: t, cls: cls || '', sub: sub || '', until: performance.now() + (ms || 1500) };
+  }
+
+  // ------- sound --------------------------------------------------------------
+  function synth(p) {
+    try {
+      var mgr = window.xclAudioManager;
+      if (!mgr || typeof mgr.playSynth !== 'function') { return; }
+      p.id = 'bae-darts-' + Math.floor(Math.random() * 100000);
+      mgr.playSynth(p);
+    } catch (e) {}
+  }
+  var sfxLast = {};
+  function sfx(kind) {
+    var now = performance.now();
+    if (sfxLast[kind] && now - sfxLast[kind] < 45) { return; }
+    sfxLast[kind] = now;
+    if (kind === 'thock') {
+      synth({ oscillators: [{ wave: 'triangle', frequency: 190, frequencyEnd: 120, sweepTime: 0.05, gain: 0.5, attack: 0.001, peak: 0.28, sustain: 0.01, decay: 0.03, release: 0.05, duration: 0.09 }],
+        noiseLayers: [{ gain: 0.14, attack: 0.001, peak: 0.10, sustain: 0.008, duration: 0.04, release: 0.03, filterType: 'bandpass', filterFrequency: 1400, filterQ: 0.8 }],
+        attack: 0.001, peak: 0.34, sustain: 0.012, decay: 0.03, release: 0.05, duration: 0.1, filterType: 'lowpass', filterFrequency: 2400, filterQ: 0.5 });
+    } else if (kind === 'good') {
+      synth({ oscillators: [{ wave: 'sine', frequency: 880, frequencyEnd: 1180, sweepTime: 0.06, gain: 0.5, attack: 0.001, peak: 0.22, sustain: 0.01, decay: 0.02, release: 0.06, duration: 0.1 }],
+        attack: 0.001, peak: 0.26, sustain: 0.012, decay: 0.02, release: 0.06, duration: 0.11, filterType: 'lowpass', filterFrequency: 5200, filterQ: 0.3 });
+    } else if (kind === 'bust') {
+      synth({ oscillators: [{ wave: 'sawtooth', frequency: 200, frequencyEnd: 120, sweepTime: 0.14, gain: 0.45, attack: 0.003, peak: 0.22, sustain: 0.05, decay: 0.05, release: 0.12, duration: 0.28 }],
+        attack: 0.003, peak: 0.26, sustain: 0.05, decay: 0.05, release: 0.12, duration: 0.3, filterType: 'lowpass', filterFrequency: 1200, filterQ: 0.5 });
+    } else if (kind === 'checkout') {
+      synth({ oscillators: [
+        { wave: 'triangle', frequency: 660, frequencyEnd: 1180, sweepTime: 0.12, gain: 0.5, attack: 0.003, peak: 0.32, sustain: 0.09, decay: 0.05, release: 0.16, duration: 0.34 },
+        { wave: 'sine', frequency: 1320, frequencyEnd: 1980, sweepTime: 0.12, gain: 0.22, attack: 0.003, peak: 0.18, sustain: 0.06, decay: 0.04, release: 0.14, duration: 0.3, startDelay: 0.05 }],
+        attack: 0.003, peak: 0.42, sustain: 0.1, decay: 0.05, release: 0.16, duration: 0.38, filterType: 'lowpass', filterFrequency: 5000, filterQ: 0.32 });
+    } else if (kind === 'lose') {
+      synth({ oscillators: [{ wave: 'sawtooth', frequency: 220, frequencyEnd: 160, sweepTime: 0.16, gain: 0.45, attack: 0.004, peak: 0.2, sustain: 0.08, decay: 0.05, release: 0.14, duration: 0.3 }],
+        attack: 0.004, peak: 0.26, sustain: 0.08, decay: 0.05, release: 0.14, duration: 0.32, filterType: 'lowpass', filterFrequency: 1400, filterQ: 0.5 });
+    }
+  }
+
+  // ------- the sheet ----------------------------------------------------------
+  function renderSheet() {
+    var el = document.getElementById('baedartsboard');
+    if (!el) { return; }
+    var rows = [
+      { who: 'you', label: 'You', cls: 'bae-d-you' },
+      { who: 'opp', label: OPP.name, cls: 'bae-d-opp' }
+    ];
+    var html = '';
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      var live = (thrower === r.who && phase !== 'over');
+      var darts = '';
+      if (live) {
+        for (var d = 0; d < 3; d++) {
+          darts += '<span class="bae-d-dart">' + (turnDarts[d] !== undefined ? turnDarts[d] : '') + '</span>';
+        }
+      }
+      html += '<div class="bae-d-row ' + r.cls + (live ? ' bae-d-live' : '') + '">' +
+                '<div class="bae-d-name">' + String(r.label).slice(0, 12) + '</div>' +
+                '<div class="bae-d-score">' + score[r.who] + '</div>' +
+                '<div class="bae-d-darts">' + darts + '</div>' +
+              '</div>';
+    }
+    el.innerHTML = html;
+  }
+
+  // ------- turn logic ---------------------------------------------------------
+  function endTurn(bustMsg, bustSub) {
+    turnClosed = true;
+    if (bustMsg) {
+      score[thrower] = turnStart;
+      sfx('bust');
+      showToast(bustMsg, thrower === 'you' ? 'lose' : 'win', 2600, bustSub || '');
+    }
+    var next = thrower === 'you' ? 'opp' : 'you';
+    later(function () { beginTurn(next); }, bustMsg ? 2200 : 1000);
+  }
+
+  function beginTurn(who) {
+    if (phase === 'over') { return; }
+    thrower = who;
+    turnStart = score[who];
+    turnDarts = [];
+    dartMarks = [];
+    dartsLeft = 3;
+    turnClosed = false;
+    oppSigmaNow = OPP.sigma;
+    renderSheet();
+    if (who === 'you') {
+      phase = 'player';
+      showToast('Your throw. ' + score.you + ' to go.', '', 1200);
+    } else {
+      phase = 'opponent';
+      showToast(OPP.name + ' steps up on ' + score.opp + '.', '', 1200);
+      later(function () { opponentThrow(); }, 1100);
+    }
+  }
+
+  function endGame(won) {
+    phase = 'over';
+    renderSheet();
+    showToast(won ? 'Game shot! Checked out on a double.' : OPP.name + ' checks out.', won ? 'win' : 'lose', 2800);
+    sfx(won ? 'checkout' : 'lose');
+    try { H.variable('$bae_darts_state', won ? 'won' : 'lost'); } catch (e) {}
+  }
+
+  // A dart landed. Apply 501 rules: bust below zero, on one, or on zero
+  // without a double.
+  function applyDart(res) {
+    var who = thrower;
+    turnDarts.push(res.label);
+    var left = score[who] - res.score;
+
+    if (left < 0 || left === 1 || (left === 0 && !res.dbl)) {
+      // Every bust restates the rule, since the double-out requirement is the
+      // thing that catches people out.
+      var why, sub;
+      if (left < 0) {
+        why = 'Bust. You went past zero.';
+        sub = 'You have to land on exactly zero, and the last dart must be a double.';
+      } else if (left === 1) {
+        why = 'Bust. That leaves you on one.';
+        sub = 'One cannot be finished: you have to end on a double, and the smallest is two.';
+      } else {
+        why = 'Bust. Zero, but not on a double.';
+        sub = 'The dart that takes you out has to land in the double ring, or the bull.';
+      }
+      renderSheet();
+      if (who === 'you') { endTurn(why, sub); }
+      else { endTurn(OPP.name + ' busts.', ''); }
+      return;
+    }
+
+    score[who] = left;
+    renderSheet();
+
+    if (left === 0) {
+      if (who === 'you') {
+        if (res.label === 'BULL') { try { H.variable('$bae_darts_bullfinish', true); } catch (e) {} }
+        endGame(true);
+      } else {
+        endGame(false);
+      }
+      return;
+    }
+
+    dartsLeft -= 1;
+    if (dartsLeft <= 0) {
+      var turnTotal = turnStart - score[who];
+      if (who === 'you' && turnTotal >= 110) { try { H.variable('$bae_darts_ton', true); } catch (e) {} }
+      if (turnTotal >= 100) { showToast((who === 'you' ? 'You score ' : OPP.name + ' scores ') + turnTotal + '!', who === 'you' ? 'win' : 'lose', 1500); }
+      endTurn(null);
+    } else if (who === 'opp') {
+      later(function () { opponentThrow(); }, 800);
+    }
+  }
+
+  function throwDart(bx, by, mine) {
+    var res = scoreAt(bx, by);
+    dartMarks.push({ x: bx, y: by, mine: mine });
+    floats.push({ text: res.label, x: bx, y: by, born: performance.now(), mine: mine });
+    if (res.label === 'BULL') { sfx('good'); }
+    else if (res.score >= 40) { sfx('good'); }
+    else if (res.score === 0) { sfx('thock'); }
+    else { sfx('thock'); }
+    applyDart(res);
+  }
+
+  // ------- opponent -----------------------------------------------------------
+  function opponentTarget() {
+    var s = score.opp;
+    // On a finish, go for the double. Otherwise set one up, or pile on score.
+    if (s === 50) { return { p: { x: 0, y: 0 }, note: 'bull' }; }
+    if (s <= 40 && s % 2 === 0) { return { p: doublePoint(s / 2), note: 'double' }; }
+    if (s <= 40) { return { p: sectorPoint(1, 0.78), note: 'setup' }; }   // shave one off to leave even
+    if (s <= 60 && s > 40) { return { p: sectorPoint(Math.min(20, s - 40), 0.78), note: 'setup' }; }
+
+    if (OPP.aim === 'chaos') {
+      if (OPP.lucky > 0 && Math.random() * 100 < OPP.lucky) { return { p: { x: 0, y: 0 }, note: 'lucky' }; }
+      var sec = SECTORS[Math.floor(Math.random() * 20)];
+      return { p: sectorPoint(sec, 0.45 + Math.random() * 0.4), note: 'chaos' };
+    }
+    // Everyone who can throw goes at the treble twenty; only the chaotic
+    // thrower sprays the board. Aiming at the fat twenty capped a thrower at
+    // 60 a turn and no opponent could stay with a decent player.
+    return { p: treblePoint(20), note: 'treble' };
+  }
+
+  function opponentThrow() {
+    if (destroyed || phase === 'over' || thrower !== 'opp') { return; }
+    var tgt = opponentTarget();
+    var sig = oppSigmaNow / 1000;
+    var bx = tgt.p.x + gauss() * sig;
+    var by = tgt.p.y + gauss() * sig;
+    var res = scoreAt(bx, by);
+    if (OPP.streaky) {
+      oppSigmaNow = (res.score >= 40) ? OPP.sigma * 0.8 : Math.min(OPP.sigma * 1.2, oppSigmaNow + 8);
+    }
+    throwDart(bx, by, false);
+  }
+
+  // ------- drawing ------------------------------------------------------------
+  var WEDGE_DARK = '#171512', WEDGE_LIGHT = '#e8ddc4', RING_RED = '#a8271f', RING_GREEN = '#1f6b3a';
+
+  function fit_canvas() {
+    var rect = screenEl.getBoundingClientRect();
+    var dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+    view.w = Math.max(200, rect.width);
+    view.h = Math.max(200, rect.height);
+    view.dpr = dpr;
+    canvas.width = Math.round(view.w * dpr);
+    canvas.height = Math.round(view.h * dpr);
+    view.cx = view.w / 2;
+    view.cy = view.h / 2 + view.h * 0.03;
+    view.R = Math.min(view.w, view.h) * 0.40;
+  }
+  function toPx(bx, by) { return { x: view.cx + bx * view.R, y: view.cy + by * view.R }; }
+  function toBoard(px, py) { return { x: (px - view.cx) / view.R, y: (py - view.cy) / view.R }; }
+
+  function drawBoard() {
+    var i, a0, a1;
+    ctx.save();
+    ctx.translate(view.cx, view.cy);
+    ctx.beginPath();
+    ctx.arc(0, 0, view.R * 1.13, 0, Math.PI * 2);
+    ctx.fillStyle = '#0d0b09';
+    ctx.fill();
+    for (i = 0; i < 20; i++) {
+      a0 = i * (Math.PI / 10) - Math.PI / 20 - Math.PI / 2;
+      a1 = a0 + Math.PI / 10;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, view.R * RING.doubleOut, a0, a1); ctx.closePath();
+      ctx.fillStyle = (i % 2 === 0) ? WEDGE_DARK : WEDGE_LIGHT; ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 0, view.R * RING.trebleOut, a0, a1); ctx.arc(0, 0, view.R * RING.trebleIn, a1, a0, true); ctx.closePath();
+      ctx.fillStyle = (i % 2 === 0) ? RING_RED : RING_GREEN; ctx.fill();
+      ctx.beginPath(); ctx.arc(0, 0, view.R * RING.doubleOut, a0, a1); ctx.arc(0, 0, view.R * RING.doubleIn, a1, a0, true); ctx.closePath();
+      ctx.fillStyle = (i % 2 === 0) ? RING_RED : RING_GREEN; ctx.fill();
+    }
+    ctx.beginPath(); ctx.arc(0, 0, view.R * RING.outerBull, 0, Math.PI * 2); ctx.fillStyle = RING_GREEN; ctx.fill();
+    ctx.beginPath(); ctx.arc(0, 0, view.R * RING.bull, 0, Math.PI * 2); ctx.fillStyle = RING_RED; ctx.fill();
+    ctx.fillStyle = '#d8cfae';
+    ctx.font = '600 ' + Math.round(view.R * 0.11) + 'px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (i = 0; i < 20; i++) {
+      var na = i * (Math.PI / 10);
+      ctx.fillText(String(SECTORS[i]), Math.sin(na) * view.R * 1.06, -Math.cos(na) * view.R * 1.06);
+    }
+    ctx.restore();
+  }
+
+  function drawDart(d) {
+    var p = toPx(d.x, d.y);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, Math.max(3, view.R * 0.028), 0, Math.PI * 2);
+    ctx.fillStyle = d.mine ? '#ffd54a' : '#7fd4ff';
+    ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 1.5;
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawReticle(t) {
+    // Matches the throw gate, so the sight vanishes the moment the turn stops
+    // accepting darts rather than hanging there through the hand-over looking
+    // like you still have a throw.
+    if (phase !== 'player' || turnClosed || dartsLeft <= 0) { return; }
+    var w = wobbleAt(t);
+    var p = toPx(aim.x + w.x, aim.y + w.y);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 235, 170, 0.95)';
+    ctx.lineWidth = Math.max(1.2, view.R * 0.012);
+    var s = Math.max(8, view.R * 0.09);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, s * 0.45, 0, Math.PI * 2);
+    ctx.moveTo(p.x - s, p.y); ctx.lineTo(p.x - s * 0.55, p.y);
+    ctx.moveTo(p.x + s * 0.55, p.y); ctx.lineTo(p.x + s, p.y);
+    ctx.moveTo(p.x, p.y - s); ctx.lineTo(p.x, p.y - s * 0.55);
+    ctx.moveTo(p.x, p.y + s * 0.55); ctx.lineTo(p.x, p.y + s);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawHud() {
+    ctx.save();
+    ctx.textBaseline = 'top';
+    var pad = Math.max(6, view.w * 0.015);
+    var fs = Math.max(11, Math.round(view.w * 0.03));
+    ctx.font = '600 ' + fs + 'px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(230, 220, 190, 0.78)';
+    var sub = '';
+    if (phase === 'idle') { sub = 'Press Play to step up to the oche'; }
+    else if (phase === 'player') { sub = 'You need ' + score.you + '. ' + dartsLeft + (dartsLeft === 1 ? ' dart left' : ' darts left'); }
+    else if (phase === 'opponent') { sub = OPP.name + ' is throwing'; }
+    ctx.fillText(sub, view.cx, pad);
+
+    var now = performance.now();
+    var keep = [];
+    for (var fi = 0; fi < floats.length; fi++) {
+      var f = floats[fi];
+      var age = (now - f.born) / 900;
+      if (age < 1) {
+        var fp = toPx(f.x, f.y);
+        ctx.globalAlpha = 1 - age;
+        ctx.fillStyle = f.mine ? '#ffe9a8' : '#c9ecff';
+        ctx.font = '700 ' + Math.max(11, Math.round(view.R * 0.1)) + 'px sans-serif';
+        ctx.fillText(f.text, fp.x, fp.y - view.R * 0.1 - age * view.R * 0.18);
+        keep.push(f);
+      }
+    }
+    floats = keep;
+    ctx.globalAlpha = 1;
+
+    if (toast && now < toast.until) {
+      var big = Math.max(14, Math.round(view.w * 0.042));
+      ctx.fillStyle = toast.cls === 'win' ? '#ffd54a' : (toast.cls === 'lose' ? '#ff9d8a' : '#e8ddc4');
+      ctx.font = '800 ' + big + 'px sans-serif';
+      ctx.fillText(toast.text, view.cx, pad + fs * 1.6);
+      if (toast.sub) {
+        // wrap the reminder so it never runs off the board
+        var small = Math.max(10, Math.round(view.w * 0.023));
+        ctx.font = '600 ' + small + 'px sans-serif';
+        ctx.fillStyle = 'rgba(240, 232, 214, 0.92)';
+        var words = toast.sub.split(' ');
+        var line = '', lines = [], maxW = view.w * 0.86;
+        for (var wi = 0; wi < words.length; wi++) {
+          var test = line ? line + ' ' + words[wi] : words[wi];
+          if (ctx.measureText(test).width > maxW && line) { lines.push(line); line = words[wi]; }
+          else { line = test; }
+        }
+        if (line) { lines.push(line); }
+        for (var li = 0; li < lines.length; li++) {
+          ctx.fillText(lines[li], view.cx, pad + fs * 1.6 + big * 1.15 + li * small * 1.25);
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  function frame(ms) {
+    if (destroyed) { return; }
+    if (!canvas.isConnected) { destroy(); return; }
+    ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
+    ctx.clearRect(0, 0, view.w, view.h);
+    drawBoard();
+    for (var i = 0; i < dartMarks.length; i++) { drawDart(dartMarks[i]); }
+    drawReticle(ms / 1000);
+    drawHud();
+    rafId = requestAnimationFrame(frame);
+  }
+
+  // ------- input --------------------------------------------------------------
+  function onPointerMove(ev) {
+    var rect = canvas.getBoundingClientRect();
+    var b = toBoard((ev.clientX - rect.left) * (view.w / Math.max(1, rect.width)),
+                    (ev.clientY - rect.top) * (view.h / Math.max(1, rect.height)));
+    var lim = 1.25;
+    aim.x = Math.max(-lim, Math.min(lim, b.x));
+    aim.y = Math.max(-lim, Math.min(lim, b.y));
+  }
+  function onPointerDown(ev) {
+    if (phase !== 'player' || turnClosed || dartsLeft <= 0) { return; }
+    if (ev.pointerType === 'touch') { onPointerMove(ev); }
+    var t = performance.now() / 1000;
+    var w = wobbleAt(t);
+    throwDart(aim.x + w.x + gauss() * RESIDUAL_SIGMA, aim.y + w.y + gauss() * RESIDUAL_SIGMA, true);
+    ev.preventDefault();
+  }
+  function onResize() { fit_canvas(); }
+
+  // ------- lifecycle ----------------------------------------------------------
+  function destroy() {
+    if (destroyed) { return; }
+    destroyed = true;
+    try { canvas.removeEventListener('pointermove', onPointerMove); } catch (e) {}
+    try { canvas.removeEventListener('pointerdown', onPointerDown); } catch (e) {}
+    try { window.removeEventListener('resize', onResize); } catch (e) {}
+    for (var t = 0; t < timeouts.length; t++) { try { clearTimeout(timeouts[t]); } catch (e) {} }
+    timeouts = [];
+    if (rafId) { try { cancelAnimationFrame(rafId); } catch (e) {} }
+    rafId = 0;
+    if (canvas && canvas.parentNode) { try { canvas.parentNode.removeChild(canvas); } catch (e) {} }
+    canvas = null; ctx = null;
+  }
+
+  function start() {
+    if (destroyed || phase !== 'idle') { return; }
+    beginTurn('you');
+  }
+
+  canvas.style.pointerEvents = 'auto';
+  canvas.addEventListener('pointermove', onPointerMove);
+  canvas.addEventListener('pointerdown', onPointerDown);
+  window.addEventListener('resize', onResize);
+
+  window.GE = window.GE || {};
+  window.GE.baeDarts = { start: start, destroy: destroy };
+
+  fit_canvas();
+  renderSheet();
+  try { H.variable('$bae_darts_state', 'ready'); } catch (e) {}
+  rafId = requestAnimationFrame(frame);
+
+  } catch (e) {
+    try { console.error('bae darts failed to initialize', e); } catch (e2) {}
+  }
+})();
+</script>}
+
+
+:: bae darts begin
+{
+    (replace:?right_options)[]
+    {
+        <script after>
+        try { window.GE && window.GE.baeDarts && window.GE.baeDarts.start && window.GE.baeDarts.start(); } catch (e) {}
+        </script>
+    }
+    (live:0.5s)[
+        (if:$bae_darts_state is "won" or $bae_darts_state is "lost")[
+            (replace:?right_options)[(display:"bae darts finish")]
+            (stop:)
+        ]
+    ]
+}
+
+
+:: bae darts finish
+{
+    (if:$bae_darts_state is "won")[(display:"bae darts win")]
+    (if:$bae_darts_state is "lost")[(display:"bae darts lose")]
+}
+
+
+:: bae darts win
+{
+    (set:$result to "pass")
+    (replace:?score)[($highlight:[(font-size:1.6)[<span class='shadow'>You (print:$blackjack_params's "good action").</span>]])]
+    (replace:?xp_display)[(display:"blackjack gain xp")]
+    (replace:?right_options)[
+        (link:"Next")[{
+            <script after>
+            try { window.GE && window.GE.baeDarts && window.GE.baeDarts.destroy && window.GE.baeDarts.destroy(); } catch (e) {}
+            </script>
+            (set:$result to "pass")
+            (cs:$blackjack_params's "result passage")
+            (replace:?right_options)[]
+        }]
+    ]
+}
+
+
+:: bae darts lose
+{
+    (set:$result to "fail")
+    (replace:?score)[(font-size:1.6)[<span class='shadow'>You (print:$blackjack_params's "bad action").</span>]]
+    (replace:?xp_display)[(display:"blackjack gain xp")]
+    (replace:?right_options)[
+        (link:"Next")[{
+            <script after>
+            try { window.GE && window.GE.baeDarts && window.GE.baeDarts.destroy && window.GE.baeDarts.destroy(); } catch (e) {}
+            </script>
+            (set:$result to "fail")
+            (cs:$blackjack_params's "result passage")
+            (replace:?right_options)[]
+        }]
+        (if:$action_points > 0)[
+            (link:"Use Action Point")[
+                (set:$action_params to (dm:"cost",1,"result",$blackjack_params's "result passage","type","minigame"))
+                (display:"use action point")
+            ]
+        ]
+    ]
+}
+
+
+:: bae darts clean vars
+{
+    (del:
+    "bae_darts_state",
+    "bae_darts_config",
+    "bae_darts_ton",
+    "bae_darts_bullfinish"
+    )
+}

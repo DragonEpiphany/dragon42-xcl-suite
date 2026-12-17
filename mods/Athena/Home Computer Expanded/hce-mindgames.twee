@@ -1,0 +1,297 @@
+:: hce mindgames notes
+<!--
+Mind Games online (mindgames.sc): the videogame store from the desk, present only when the Mind
+Games mod is installed (the app registration checks for its ensure passage).
+
+The shelves are the mod's own: $mg_database (every game record, built by its stock generators and
+the [mindgames_pc_games] registry, so a third-party PC game is on the site untouched) and the
+joystick, which is an $items entry. Four shelves:
+
+  joystick   "mindgames joystick", $300, one only; every game needs it
+  console    genre not Adult, not a PC-rack game
+  pc         the PC rack (records with "pc" true)
+  adult      genre Adult, behind its own tab
+
+Counter prices, no markup. One copy of a game. Mika's staff picks stay in the shop: they are her
+scene, and buying her recommendation there is what moves her. Delivery does the counter's own
+writes: $mg_owned + name for a game, $items + "mindgames joystick" for the stick.
+
+The product page hands a `.hce-mg-stage` to hce-shops.js: a game case whose cover is a frame from
+the game's own clip (`img/mindgames/games/<name>.mp4`, part 1 for a multi-part game), or the
+joystick modelled.
+
+State: $hce_mg_tab (shelf), $hce_mg_pick (game id, or "joystick"). Basket and orders are the
+framework's, shop key "Mind Games".
+-->
+
+:: hce mindgames app [hce_apps]
+{
+  (if:(passages: where its name is "mindgames ensure")'s length > 0)[
+    <span class="hce-app" data-id="mindgames" data-kind="site" data-label="Mind Games" data-icon="🕹️"
+          data-url="mindgames.sc" data-open="hce mindgames" data-minutes="5" data-desktop="1"
+          data-tooltip="The videogame store online: console games, the PC rack, the adult section and the joystick, delivered by X-Press"></span>
+  ]
+}
+
+:: hce mindgames ensure
+{
+  (display:"hce shop ensure")
+  (display:"mindgames stock check")
+  (if:(passages: where its name is "mindgames adult stock check")'s length > 0)[(display:"mindgames adult stock check")]
+  (if:(passages: where its name is "mindgames pc registry")'s length > 0)[(display:"mindgames pc registry")]
+  (if:$hce_mg_tab is 0)[(set:$hce_mg_tab to "console")]
+  (if:$hce_mg_pick is 0)[(set:$hce_mg_pick to "")]
+}
+
+:: hce mindgames
+{
+  (display:"hce mindgames ensure")
+  <div class="hce-rx hce-mg">
+    <div class="hce-rx-appbar">
+      <span class="hce-rx-logo"><i>M</i>Mind Games<small>the home of great entertainment</small></span>
+      <span class="hce-rx-nav">|hcemgnav>[(display:"hce mindgames nav")]</span>
+    </div>
+    <div class="hce-rx-main">|hcemg>[(display:"hce mindgames shop")]</div>
+    <div class="hce-rx-foot">Delivered next morning by <b>X-Press</b>, $15 per order, free over $300. Every game needs the Mind Games joystick and a computer. Staff picks are in-store only; Mika does not do the internet.</div>
+  </div>
+}
+
+:: hce mindgames nav
+{
+  (set:_hce_shop to "Mind Games")(display:"hce basket total")
+  (link-repeat:"Shop")[(replace:?hcemg)[(display:"hce mindgames shop")]]
+  (link-repeat:"Basket (" + (text:_hce_count) + ")")[(replace:?hcemg)[(display:"hce mindgames basket")]]
+  (link-repeat:"Orders")[(replace:?hcemg)[(display:"hce mindgames orders")]]
+}
+
+:: hce mindgames refresh nav
+{(replace:?hcemgnav)[(display:"hce mindgames nav")]}
+
+:: hce mindgames game
+{
+  <!-- _hce_mg_id in; _hce_mg_g out: one game record as the site reads it -->
+  (set:_hce_mg_rec to $mg_database's (_hce_mg_id))
+  (set:_hce_mg_name to (safeget:_hce_mg_rec,"name","string",_hce_mg_id))
+  (set:_hce_mg_parts to (safeget:_hce_mg_rec,"parts","number",1))
+  (set:_hce_mg_clip to "")
+  (if:(datanames:_hce_mg_rec) contains "backdrop")[
+    (set:_hce_mg_clip to (safeget:_hce_mg_rec,"backdrop","string",""))
+  ](else:)[
+    (set:_hce_mg_clip to "mindgames/games/" + _hce_mg_name + (cond:_hce_mg_parts > 1, " 1", "") + ".mp4")
+  ]
+  (if:_hce_mg_clip is not "")[(set:_hce_mg_clip to "img/" + _hce_mg_clip)]
+  (set:_hce_mg_pc to (safeget:_hce_mg_rec,"pc","boolean",false))
+  (set:_hce_mg_genre to (safeget:_hce_mg_rec,"genre","string",""))
+  (set:_hce_mg_g to (dm:
+    "id", _hce_mg_id,
+    "name", _hce_mg_name,
+    "price", (safeget:_hce_mg_rec,"price","number",0),
+    "genre", _hce_mg_genre,
+    "subgenre", (safeget:_hce_mg_rec,"subgenre","string","nil"),
+    "difficulty", (safeget:_hce_mg_rec,"difficulty","string",""),
+    "length", (safeget:_hce_mg_rec,"length","number",0),
+    "parts", _hce_mg_parts,
+    "blurb", (safeget:_hce_mg_rec,"blurb","string",""),
+    "clip", _hce_mg_clip,
+    "shelf", (cond:_hce_mg_genre is "Adult", "adult", _hce_mg_pc is true, "pc", "console"),
+    "owned", $mg_owned contains _hce_mg_name
+  ))
+}
+
+:: hce mindgames shelf
+{
+  <!-- _hce_mg_shelf in; _hce_mg_games out: that shelf, in the database's order (release order) -->
+  (set:_hce_mg_games to (a:))
+  (if:(datatype:$mg_database) is datamap)[
+    (for: each _hce_mg_id, ...(datanames:$mg_database))[
+      (display:"hce mindgames game")
+      (if:_hce_mg_g's "shelf" is _hce_mg_shelf)[(set:_hce_mg_games to it + (a:_hce_mg_g))]
+    ]
+  ]
+}
+
+:: hce mindgames tab label
+{
+  <!-- _hce_mg_shelf in; _hce_mg_label, _hce_mg_sub out -->
+  (set:_hce_mg_label to (cond:
+    _hce_mg_shelf is "console", "Games",
+    _hce_mg_shelf is "pc", "PC rack",
+    _hce_mg_shelf is "adult", "Adult section",
+    _hce_mg_shelf is "joystick", "Joystick",
+    _hce_mg_shelf))
+  (set:_hce_mg_sub to (cond:
+    _hce_mg_shelf is "console", "the main shelves, everything the joystick plays",
+    _hce_mg_shelf is "pc", "the rack by the counter, boxed PC games from people you have never heard of",
+    _hce_mg_shelf is "adult", "behind the curtain, over eighteens only",
+    _hce_mg_shelf is "joystick", "the one thing every game needs",
+    ""))
+}
+
+:: hce mindgames shop
+{
+  <div class="hce-mg-hero"><div><span class="hce-rx-eyebrow">Summer City Mall · Mind Games Incorporated</span><h2>Welcome to Mind Games! The home of great entertainment!</h2><p>The cardboard cutout says hello. The shelves, the PC rack and the room behind the curtain, delivered by X-Press so nobody at the counter has to see what you picked.</p></div></div>
+  <div class="hce-rx-tabs">
+  (for: each _hce_mg_shelf, "console", "pc", "adult", "joystick")[
+    (display:"hce mindgames tab label")
+    (if:_hce_mg_shelf is $hce_mg_tab)[<span class="hce-rx-tab-on">(print:_hce_mg_label)</span>]
+    (else:)[(link-repeat:_hce_mg_label)[(set:$hce_mg_tab to _hce_mg_shelf)(replace:?hcemg)[(display:"hce mindgames shop")]]]
+  ]
+  </div>
+  (set:_hce_mg_shelf to $hce_mg_tab)(display:"hce mindgames tab label")
+  <h3 class="hce-rx-h">(print:_hce_mg_label)<small>(print:_hce_mg_sub)</small></h3>
+  (if:_hce_mg_shelf is "joystick")[
+    <div class="hce-rx-grid hce-mg-grid">
+      <div class="hce-rx-card">
+        <span class="hce-mg-cover"><img src="img/mindgames/joystick.jpg" alt=""></span>
+        <span class="hce-rx-meta">
+          <b>Mind Games Joystick</b>
+          (if:$items contains "mindgames joystick")[<em>Already yours</em>](else:)[<em>$300 · required for every game</em>]
+          (link-repeat:"View")[(set:$hce_mg_pick to "joystick")(replace:?hcemg)[(display:"hce mindgames product")]]
+        </span>
+      </div>
+    </div>
+  ](else:)[
+    (if:_hce_mg_shelf is "adult")[<p class="hce-rx-banner">You are pushing through the curtain. The site takes your word that you are over eighteen; the courier will take your signature.</p>]
+    (display:"hce mindgames shelf")
+    (if:(length of _hce_mg_games) is 0)[<p class="hce-rx-muted">(if:_hce_mg_shelf is "pc")[The rack is empty. Nothing new has come in.](else:)[Nothing on this shelf today.]</p>]
+    <div class="hce-rx-grid hce-mg-grid">
+    (for: each _hce_mg_g, ..._hce_mg_games)[
+      <div class="hce-rx-card">
+        (if:_hce_mg_g's "clip" is not "")[(print:'<span class="hce-mg-cover"><video src="' + _hce_mg_g's "clip" + '" autoplay loop muted playsinline></video></span>')]
+        (else:)[<span class="hce-mg-cover hce-mg-blank"><b>(print:_hce_mg_g's "name")</b></span>]
+        <span class="hce-rx-meta">
+          <b>(print:_hce_mg_g's "name")</b>
+          (if:_hce_mg_g's "owned")[<em>Already yours</em>](else:)[<em>(currency:_hce_mg_g's "price") · (print:_hce_mg_g's "genre")</em>]
+          (link-repeat:"View")[(set:$hce_mg_pick to _hce_mg_g's "id")(replace:?hcemg)[(display:"hce mindgames product")]]
+        </span>
+      </div>
+    ]
+    </div>
+  ]
+}
+
+:: hce mindgames product
+{
+  (if:$hce_mg_pick is "joystick")[
+    <div class="hce-rx-product">
+      <div class="hce-mg-stage hce-mg-joystick" data-item="joystick"></div>
+      <div class="hce-rx-leaflet">
+        <span class="hce-rx-eyebrow">Mind Games · hardware</span>
+        <h1>Mind Games Joystick</h1>
+        <div class="hce-rx-price">(if:$items contains "mindgames joystick")[<b>Already yours</b><span>Plugged into your Commander.</span>](else:)[<b>$300</b><span>the counter price</span>]</div>
+        <p class="hce-rx-desc">The proprietary joystick of Mind Games Incorporated, required to play any of their licensed video games. Plugs straight into a Silicon Graphics Commander.</p>
+        <p class="hce-rx-desc hce-rx-muted">Looks a little phallic. This is Summer City.</p>
+        <div class="hce-rx-facts">
+          <div class="hce-rx-fact"><span>Needs</span><b>(if:$items contains "computer")[Your computer, which you have](else:)[A computer]</b></div>
+          <div class="hce-rx-fact"><span>Delivery</span><b>Tomorrow morning</b></div>
+        </div>
+        <div class="hce-rx-buy">|hcemgbuy>[(display:"hce mindgames buy")]</div>
+        <div class="hce-rx-actions">(link-repeat:"◀ Back to the shop")[(replace:?hcemg)[(display:"hce mindgames shop")]]</div>
+      </div>
+    </div>
+  ](else:)[
+    (set:_hce_mg_ok to false)
+    (if:(datatype:$mg_database) is datamap)[(if:$mg_database contains $hce_mg_pick)[(set:_hce_mg_ok to true)]]
+    (unless:_hce_mg_ok)[(replace:?hcemg)[(display:"hce mindgames shop")]]
+    (if:_hce_mg_ok)[
+      (set:_hce_mg_id to $hce_mg_pick)(display:"hce mindgames game")
+      (set:_hce_mg_shelf to _hce_mg_g's "shelf")(display:"hce mindgames tab label")
+      <div class="hce-rx-product">
+        (print:'<div class="hce-mg-stage hce-mg-case" data-item="' + _hce_mg_g's "id" + '" data-clip="' + _hce_mg_g's "clip" + '" data-name="' + _hce_mg_g's "name" + '" data-genre="' + _hce_mg_g's "genre" + '" data-shelf="' + _hce_mg_g's "shelf" + '" data-price="' + (currency:_hce_mg_g's "price") + '"></div>')
+        <div class="hce-rx-leaflet">
+          <span class="hce-rx-eyebrow">Mind Games · (print:_hce_mg_label)</span>
+          <h1>(print:_hce_mg_g's "name")</h1>
+          <div class="hce-rx-price">(if:_hce_mg_g's "owned")[<b>Already yours</b><span>On your shelf at home.</span>](else:)[<b>(currency:_hce_mg_g's "price")</b><span>the counter price</span>]</div>
+          <p class="hce-rx-desc">(print:_hce_mg_g's "blurb")</p>
+          <div class="hce-rx-facts">
+            <div class="hce-rx-fact"><span>Genre</span><b>(print:_hce_mg_g's "genre")(if:_hce_mg_g's "subgenre" is not "nil" and _hce_mg_g's "subgenre" is not "")[ · (print:_hce_mg_g's "subgenre")]</b></div>
+            <div class="hce-rx-fact"><span>Difficulty</span><b>(if:_hce_mg_g's "difficulty" is "")[Unrated](else:)[(print:_hce_mg_g's "difficulty")]</b></div>
+            <div class="hce-rx-fact"><span>Length</span><b>(if:_hce_mg_g's "length" > 0)[About (print:_hce_mg_g's "length") hours](else:)[As long as you like](if:_hce_mg_g's "parts" > 1)[, (print:_hce_mg_g's "parts") parts]</b></div>
+            <div class="hce-rx-fact"><span>Needs</span><b>(if:$items contains "mindgames joystick")[Your joystick, which you have](else:)[The Mind Games joystick]</b></div>
+          </div>
+          <div class="hce-rx-buy">|hcemgbuy>[(display:"hce mindgames buy")]</div>
+          <div class="hce-rx-actions">(link-repeat:"◀ Back to the shop")[(replace:?hcemg)[(display:"hce mindgames shop")]]</div>
+        </div>
+      </div>
+    ]
+  ]
+}
+
+:: hce mindgames buy
+{
+  (set:_hce_shop to "Mind Games")(display:"hce basket total")
+  (set:_hce_mg_lines to (a:))(if:$hce_basket contains _hce_shop)[(set:_hce_mg_lines to $hce_basket's (_hce_shop))]
+  (set:_hce_mg_have to (length of (find: _l where _l's "id" is $hce_mg_pick, ..._hce_mg_lines)))
+  (if:$hce_mg_pick is "joystick")[
+    (if:$items contains "mindgames joystick")[<span class="hce-rx-muted">Already yours. One is enough, honestly.</span>]
+    (else-if:_hce_mg_have > 0)[<span class="hce-rx-added">In your basket.</span> (link-repeat:"View basket")[(replace:?hcemg)[(display:"hce mindgames basket")]]]
+    (else:)[
+      (link-repeat:"Add to basket")[
+        (set:_hce_kind to "joystick")(set:_hce_id to "joystick")(set:_hce_label to "Mind Games Joystick")(set:_hce_qty to 1)(set:_hce_price to 300)
+        (display:"hce basket add")(display:"hce mindgames refresh nav")
+        (replace:?hcemgbuy)[<span class="hce-rx-added">Added to basket.</span> (link-repeat:"View basket")[(replace:?hcemg)[(display:"hce mindgames basket")]]]
+      ]
+    ]
+  ](else:)[
+    (set:_hce_mg_id to $hce_mg_pick)(display:"hce mindgames game")
+    (if:_hce_mg_g's "owned")[<span class="hce-rx-muted">Already yours.</span>]
+    (else-if:_hce_mg_have > 0)[<span class="hce-rx-added">In your basket.</span> (link-repeat:"View basket")[(replace:?hcemg)[(display:"hce mindgames basket")]]]
+    (else:)[
+      (link-repeat:"Add to basket")[
+        (set:_hce_kind to "game")(set:_hce_id to _hce_mg_g's "id")(set:_hce_label to _hce_mg_g's "name")(set:_hce_qty to 1)(set:_hce_price to _hce_mg_g's "price")
+        (display:"hce basket add")(display:"hce mindgames refresh nav")
+        (replace:?hcemgbuy)[<span class="hce-rx-added">Added to basket.</span> (link-repeat:"View basket")[(replace:?hcemg)[(display:"hce mindgames basket")]]]
+      ]
+    ]
+  ]
+}
+
+:: hce mindgames basket
+{
+  (set:_hce_shop to "Mind Games")(display:"hce basket total")
+  <h3 class="hce-rx-h">Your basket</h3>
+  (if:_hce_count is 0)[
+    <p class="hce-rx-muted">Nothing in it yet.</p>
+    <div class="hce-rx-actions">(link-repeat:"Back to the shop")[(replace:?hcemg)[(display:"hce mindgames shop")]]</div>
+  ](else:)[
+    <table class="hce-rx-table">
+    (for: each _hce_line, ...($hce_basket's (_hce_shop)))[
+      <tr><td>(print:_hce_line's "qty") x (print:_hce_line's "label")</td><td class="num">(currency:_hce_line's "price" * _hce_line's "qty")</td><td>(link-repeat:"Remove")[(set:_hce_kind to _hce_line's "kind")(set:_hce_id to _hce_line's "id")(display:"hce basket remove")(display:"hce mindgames refresh nav")(replace:?hcemg)[(display:"hce mindgames basket")]]</td></tr>
+    ]
+    <tr class="sum"><td>Subtotal</td><td class="num">(currency:_hce_sub)</td><td></td></tr>
+    <tr class="sum"><td>X-Press delivery, tomorrow morning</td><td class="num">(if:_hce_fee is 0)[Free](else:)[(currency:_hce_fee)]</td><td></td></tr>
+    <tr class="total"><td>Total</td><td class="num">(currency:_hce_total)</td><td></td></tr>
+    </table>
+    <div class="hce-rx-actions">
+      (link-repeat:"Place order")[
+        (display:"hce checkout")
+        (set:_hce_paid to _hce_total)
+        (display:"hce mindgames refresh nav")
+        (replace:?hcemg)[
+          (if:_hce_result is "ok")[<h3 class="hce-rx-h">Order placed</h3><p>Paid (currency:_hce_paid). The clerk is bagging it without looking at you, which is the service you came here for. At your door tomorrow morning.</p><div class="hce-rx-actions">(link-repeat:"Orders")[(replace:?hcemg)[(display:"hce mindgames orders")]] (link-repeat:"Back to the shop")[(replace:?hcemg)[(display:"hce mindgames shop")]]</div>]
+          (else-if:_hce_result is "poor")[<h3 class="hce-rx-h">Card declined</h3><p>You have (currency:(money:)) and the order is (currency:_hce_paid).</p><div class="hce-rx-actions">(link-repeat:"Back to basket")[(replace:?hcemg)[(display:"hce mindgames basket")]]</div>]
+          (else:)[(display:"hce mindgames basket")]
+        ]
+      ]
+      (link-repeat:"Keep shopping")[(replace:?hcemg)[(display:"hce mindgames shop")]]
+    </div>
+  ]
+}
+
+:: hce mindgames orders
+{
+  (display:"hce shop ensure")
+  <h3 class="hce-rx-h">Your orders</h3>
+  (set:_hce_mine to (find: _o where _o's "shop" is "Mind Games", ...$hce_orders))
+  (if:(length of _hce_mine) is 0)[<p class="hce-rx-muted">No orders yet.</p>]
+  (for: each _hce_o, ...(reversed:..._hce_mine))[
+    <div class="hce-rx-order">
+      <span class="id">(print:_hce_o's "id")</span>
+      <span class="when">Ordered day (print:_hce_o's "day")</span>
+      (print:'<span class="status ' + _hce_o's "status" + '">' + (cond:_hce_o's "status" is "delivered", "Delivered day " + (text:_hce_o's "due"), "Arrives tomorrow morning") + '</span>')
+      <span class="lines">(for: each _hce_line, ...(_hce_o's "items"))[(print:_hce_line's "qty") x (print:_hce_line's "label")(nl:1)]</span>
+      <span class="total">(currency:_hce_o's "total")</span>
+    </div>
+  ]
+  <div class="hce-rx-actions">(link-repeat:"Back to the shop")[(replace:?hcemg)[(display:"hce mindgames shop")]]</div>
+}

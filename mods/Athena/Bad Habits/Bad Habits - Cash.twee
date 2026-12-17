@@ -1,0 +1,1013 @@
+<!--
+  ═══════════════════════════════════ CASH ═══════════════════════════════════
+
+  Street name Cash, real name Erric. The club's dealer, and the mod's second.
+
+  He is the registry's first NON-BAR consumer, which is the point of him as much as the
+  content is: until now "venue" was a field the framework read but nothing exercised. The
+  club wiring below is deliberately thin, and all of it is the venue's job rather than the
+  dealer's, so a third mod can add a venue the same way.
+
+  He does NOT transform. He is not a mirror of Callum, and the contrast is the character:
+  Callum is a gentle stoner who sells naturals and would be embarrassed to take money off
+  you, Cash sells synthetics and will take something else instead.
+
+  See "SCOPE - The Club Dealer.md" for the locked decisions and the media manifest.
+-->
+
+:: add cash npc [initialize init_new]
+{
+  (unless:(datanames:$npcs_men) contains "cash")[
+    (set:$relationships's cash to (dm:
+      "id","cash",
+      "name","Cash",
+      "gender","male",
+      "race","black",
+      "respect",0,
+      "dom",0,
+      "friendship",0,
+      "attraction",0,
+      "tags",(a:),
+      "events",(a:)
+    ))
+
+    <!--
+      "npc kind", "npc schema version" and "gender" are set from the very first write.
+      Catherine shipped without them and failed XCLNPCs.validate() outright, which meant the
+      repair and backfill passes could not recognise what she was. Cheaper to carry three
+      keys than to add a migration later.
+
+      "cockimg" points at BASE art. Thirty-two BBC images already ship in
+      img/minigame/masculinity/cocks/bbc/, so referencing one costs zero package weight,
+      exactly as Callum references the bwc folder. They are 540x540, not 540x960.
+
+      "unfamiliar name" is what the game calls him before an introduction. He gives the
+      street name first and "Erric" only once she has been to his place, so the reveal has
+      somewhere to go.
+    -->
+    (set:$npcs_men to it + (dm:"cash", (dm:
+      "id", "cash",
+      "npc kind", "male",
+      "npc schema version", 1,
+      "gender", "male",
+      "img", "img/npc/guys/cash/portrait_normal.jpg",
+      "first name", "Erric",
+      "last name", "Mbeki",
+      "name", "Cash",
+      "sex name", "Cash",
+      "unfamiliar name", "Dealer",
+      "race", "black",
+      "generation", "millennial",
+      "type", "chad",
+      "breath", "mint and smoke",
+      "age", 31,
+      "agecat", "thirties",
+      "looks", 12,
+      "wealth", 14,
+      "stamina", 16,
+      "oral skill", 7,
+      "fitness", 14,
+      "intellect", 11,
+      "dominance", 14,
+      "hygiene", 9,
+      "personality", 6,
+      "kissing style", "dominant",
+      "tags", (a:"cool", "confident", "rough"),
+      "favorite color", "black",
+      "favorite style", "slutty",
+      "preference", "ass",
+      "alternate names", (a:"he", "the dealer", "Cash"),
+      "alternate possessive names", (a:"his", "the dealer's", "Cash's"),
+      "hands", "heavy",
+      "events", (a:""),
+      "cock",999,
+      "ballsdesc","heavy",
+      "cockdesc","thick",
+      "tipdesc","broad",
+      "cockrating",12,
+      "cockfatness",11,
+      "cocklength",11,
+      "ballsize",8,
+      "cockimg","img/minigame/masculinity/cocks/bbc/14.jpg"
+    )))
+  ](if:$npcs_dealers_present is 0)[(set:$npcs_dealers_present to (a:))]
+}
+
+:: cash dealer [register_dealers]
+{
+    <!--
+      NO COMMENTS INSIDE THE (dm:) BELOW. An HTML comment in a macro argument list silently
+      swallows every key/value pair that follows it, with no error. It has already cost this
+      mod two records: Callum's, and Catherine's.
+
+      "venue","club" is the whole reason this file exists. Everything downstream reads it.
+
+      He works most nights rather than Callum's single Friday, because the broke gate is what
+      paces him. Being unable to find him AND unable to pay would just read as the mod being
+      broken.
+    -->
+    (set:$registered_dealers to it + (a:(dm:
+        "id","cash",
+        "npc list","men",
+        "venue","club",
+        "days",(a:"Thursday","Friday","Saturday"),
+        "chance",3,
+        "icon","npc/guys/cash/bar_icon.jpg",
+        "chat passage","club chat cash",
+        "stock",(a:"cocaine","ecstasy"),
+        "blocked global events",(a:),
+        "visible passage","cash dealer visible"
+    )))
+}
+
+:: cash dealer visible
+{
+    (if:$bh_cash is "Club Dealer: Disabled")[(set:$registry_visible to false)]
+    (if:$excluded_npcs_from_club is an array)[
+        (if:$excluded_npcs_from_club contains "cash")[(set:$registry_visible to false)]
+    ]
+    <!--
+      Gone for the rest of the night once the arrangement is settled. Coming back to the
+      club and finding him sat in his booth as if nothing happened read as a bug in the
+      playtest, and he has what he came for. "cash traded today" is set by the payout, and
+      the eligibility re-check runs on every club entry, so he simply is not there again
+      until tomorrow.
+    -->
+    (if:$today_events is an array)[
+        (if:$today_events contains "cash traded today")[(set:$registry_visible to false)]
+    ]
+}
+
+:: the electric pickle [around]
+{
+    <!--
+      The club's once-per-entry passage, the analogue of "bar current patrons". It is NOT the
+      options passage: the presence roll must happen once per visit, and a roll sat in the
+      options passage would re-roll on every render and flicker him in and out of the room.
+
+      The refresh runs BEFORE (display:_around), unlike the bar wrapper which runs after. The
+      club dispatches ($passage_tags:"club_options") from INSIDE its own body, so by the time
+      the base body has finished, the option that reads $npcs_dealers_present has already
+      rendered.
+
+      $bh_dealer_back is a GLOBAL, not a temp. The picker runs on a later screen and temps do
+      not survive a screen change. Any mod wiring a further venue sets these two and gets the
+      picker for free.
+    -->
+    (set:_bhd_venue to "club")
+    (set:$bh_dealer_venue to "club")
+    <!--
+      NEVER "the electric pickle" (1.1.2): that is the club's ENTRY passage, and base's
+      club flow is one-way (interior to dance/bar, never back). Returning the player
+      into the entry body re-ran its once-per-visit state: options vanished from the
+      floor and the Great Weekend Bonus counter reset (wild report). "club bar" is a
+      real mode screen and the natural place to step back to from the dealer.
+    -->
+    (set:$bh_dealer_back to "club bar")
+    (display:"bad habits refresh dealers")
+    (display:_around)
+}
+
+:: club dealer appear [club_options]
+{
+    <!-- Generic: any registered dealer working the club opens the picker, not just Cash.
+
+         TWO guards (1.1.1), for the wild report of Callum outside the Electric Pickle
+         with Back walking the player to the Broken Drum:
+
+         1. NEVER in entrance mode. Base renders "club options" on the OUTSIDE queue
+            screen too ($mode "entrance"), and the [club_options] dispatch lives in that
+            shared passage, so this link was rendering before "the electric pickle" (and
+            with it our once-per-entry refresh) had run for the day. At that moment
+            $npcs_dealers_present and $bh_dealer_back still hold the LAST refreshed
+            venue: a previous day's bar. You find your dealer inside the club.
+
+         2. The venue stamp: only offer the picker if the CLUB built the current list,
+            so a third-party mod that stops "the electric pickle" from displaying leaves
+            no dealer rather than the wrong venue's dealer. -->
+    (unless:$mode is "entrance")[
+        (if:$bh_dealer_venue is "club")[
+            (if:$npcs_dealers_present is an array)[
+                (if:$npcs_dealers_present's length > 0)[
+                    (link:"Find your dealer")[(set:$next to "club chat dealer patrons")(display:"change screen")]
+                ]
+            ]
+        ]
+    ]
+}
+
+:: club chat dealer patrons
+{
+    <!--
+      The club's entry point into the shared picker. Both venues keep their own named passage
+      so existing $next targets stay valid, and both delegate the body, so the loop that reads
+      the registry exists once.
+
+      Back lands on the mode screen the player came from, resolved from live $mode at
+      picker time (1.1.2). Never "the electric pickle": re-entering the club's entry
+      passage re-ran its once-per-visit state (vanishing floor options, Great Weekend
+      Bonus counter reset). Interior and anything unrecognised fall back to the club
+      bar, a real mode screen.
+    -->
+    (set:$bh_dealer_back to (cond:$mode is "dancing" or $mode is "waiting","club dance","club bar"))
+    (display:"bad habits dealer picker")
+}
+
+<!-- ─────────────────────────────── TALKING TO HIM ─────────────────────────────── -->
+
+:: club chat cash
+{
+    [
+        (display:"load npc male")
+        (set:$npc's "gender" to "male")
+        (set:$npc_select to "cash")
+        (display:"load relationship")
+        (display:"npc screen update")
+        (pic:"npc/guys/" + (text:"id" of $npc) + "/bar_normal.jpg")    ]<center_picture|
+    [[
+        (display:"club chat cash greeting")
+    ]<chat_text|
+    (print:"")
+    (set:$events to (a:"", ""))
+    (display:"club chat cash options")]<text|
+}
+
+:: club chat cash greeting
+{
+    (if:$global_events contains "met cash")[
+        (if:$global_events contains "cash real name")[
+            "(twirl:"Back again.","There she is.","Evening.")" Erric says, without getting up.
+        ](else:)[
+            "(twirl:"Back again.","There she is.","Evening.")" Cash says, without getting up.
+        ]
+        (nl:2)
+        (twirl:
+            "He is in the same booth he is always in, where the light does not quite reach and he can see the whole floor.",
+            "He does not look at you when he talks. He watches the room over your shoulder, the way he always does.",
+            "The music is loud enough out on the floor. Back here it is just a thud you feel through the seat."
+        )
+    ](else:)[
+        (set:$global_events to it + (a:"met cash"))
+        You find him in a booth at the back, where the light does not quite reach. He is not dancing and he is not drinking, which in here makes him the only one.
+        (nl:2)
+        "(twirl:"You're looking for something.","You've got that look.","Someone send you?")" he says. It is not really a question.
+        (nl:2)
+        He nods at the seat opposite. "They call me Cash. That's all you need."
+        (set:$gain_friendship to 1,$max_friendship to 25)(display:"change relationship")
+    ]
+}
+
+:: club chat cash options
+{
+    <div class='options'>
+        <!--
+          Stock-driven from the registry, the same shape as Callum's option block, so a mod that
+          extends his "stock" array gets a buy option without touching this passage.
+
+          Ecstasy is gated on $ecstasy EXISTING rather than on a setting. He is written as an
+          ecstasy dealer from the start and his registry record says so, but the mechanic ships
+          in a later pass. Gating on the state datamap means the option is dead until the file
+          that creates it is loaded, and lights up on its own when it is, instead of rendering a
+          link into a passage that is not there yet.
+        -->
+        (set:_bhk_stock to (a:))
+        (if:$registered_dealers is an array)[
+            (for: each _bhk_r, ...$registered_dealers)[
+                (if:(safeget:_bhk_r,"id","string","") is (safeget:$npc,"id","string",""))[
+                    (set:_bhk_stock to (safeget:_bhk_r,"stock","array",(a:)))
+                ]
+            ]
+        ]
+        (if:_bhk_stock contains "cocaine")[
+            (unless:$bh_coke is "Cocaine: Disabled")[
+                (link:"Buy Coke")[
+                    (set:$next to "buy coke")
+                    (display:"change screen")
+                ]
+            ]
+        ]
+        (if:_bhk_stock contains "ecstasy" and $ecstasy is a datamap)[
+            (unless:$bh_ecstasy is "Ecstasy: Disabled")[
+                (link:"Buy Pills")[
+                    (set:$next to "buy ecstasy")
+                    (display:"change screen")
+                ]
+            ]
+        ]
+        (unless:$today_events contains "cash club chat")[
+            (link:"Chat")[
+                (replace:?chat_text)[(display:"club cash chat")]
+            ]
+        ]
+        (link:"Leave")[
+            (display:"save npc male")
+            (set:$next to "club chat dealer patrons")
+            (display:"change screen")
+        ]
+    </div>
+}
+
+<!-- ─────────────────────────────── THE OFFER ─────────────────────────────── -->
+
+:: cash offer
+{
+    <!--
+      Reached ONLY by clicking a wrap she cannot pay for, so $bh_cash_debt is already exactly
+      the price of the thing she reached for. Nothing here invents a number.
+    -->
+    (display:"bad habits cash state init")
+    [[(pic:"npc/guys/cash/portrait_normal.jpg",(dm:"class","greyborder"))]<center_picture|
+    (if:$global_events contains "cash traded")[
+        You put the money on the table anyway. He counts it without touching it, which takes him about a second, and pushes it back.
+        (nl:2)
+        "(twirl:"You're short again.","Not enough. You know that.","That's not the number.")" he says. "(twirl:"But you know how this works now.","Same as before, if you want.","Say the word and it's the same arrangement.")"
+    ](else:)[
+        You reach for the wrap and then you stop, because you already know what is in your account and it is not $(print:$bh_cash_debt).
+        (nl:2)
+        He watches you work it out. He does not enjoy it and he does not look away either.
+        (nl:2)
+        "(twirl:"Short.","You're short.","Thought so.")" he says. It is not unkind. That is somehow worse.
+        (nl:2)
+        He leans back. "I'm not a bank. But I am having people over Thursday, and the company's usually thin." He lets that sit. "Come keep me and my friends company. You walk out with the (print:$bh_cash_want_name) and we're square."
+        (nl:2)
+        "Company," you repeat.
+        (nl:2)
+        "You know what I'm saying."
+    ]
+    (nl:2)
+    <div class='options'>
+        (link:"How many friends?")[
+            (replace:?cash_offer_reply)[
+                (nl:2)
+                "Four," he says. "Five with me." He says it like a delivery time.
+                (nl:2)
+                (if:$global_events contains "cash traded")[
+                    "Same five. They ask after you."
+                ](else:)[
+                    "And before you ask, no, they won't know you. There's a pill for that. You won't be you in there." He taps the table twice. "That part's not for them. That part's for you."
+                ]
+            ]
+        ]
+        (link:"Agree to it")[
+            (set:$bh_cash_pending to true)
+            (set:$next to "cash place arrival")(display:"change screen")
+        ]
+        (link:"Not for that")[
+            (set:$next to $bh_dealer_chat)(display:"change screen")
+        ]
+    </div>
+    []<cash_offer_reply|]<text|
+}
+
+:: bad habits cash state init
+{
+    <!--
+      Idempotent, and called from the offer rather than only from [initialize], because
+      [init_new] is skipped on an auto-resume: a page refresh leaves new state keys
+      unbackfilled on a save that predates them. Calling it from the one choke point every
+      route passes through is what makes a version bump safe.
+    -->
+    (if:$bh_cash_debt is 0)[(set:$bh_cash_debt to 0)]
+    (if:$bh_cash_times is 0)[(set:$bh_cash_times to 0)]
+    (if:$bh_cash_want_name is 0)[(set:$bh_cash_want_name to "it")]
+    (if:$bh_cash_want_kind is 0)[(set:$bh_cash_want_kind to "coke")]
+    (if:$bh_cash_media is 0)[(set:$bh_cash_media to "clips")]
+}
+
+<!-- ─────────────────────────────── HIS PLACE ─────────────────────────────── -->
+
+:: cash place arrival
+{
+    (masteraudio:"stopall")
+    (set:$current_location to "Erric's Building")(set:$mode to "exterior")
+    (set:$ambience to "street night")(display:"play ambience")
+    (unless:$global_events contains "visited cash place")[(set:$global_events to it + (a:"visited cash place"))]
+    (screen:"location and time and inventory",[{
+        [(pic:"places/cash place/street outside.jpg")]<image|
+        [
+            (if:$bh_cash_times > 0)[
+                You know the street now. You know which buzzer, and you know he will not say anything when he opens it.
+            ](else:)[
+                The address is twenty minutes from the club and a different city entirely. No shutters, no bins out front. A doorway with a light over it that actually works.
+                (nl:2)
+                You stand there long enough to notice you are still deciding.
+            ]
+            (nl:2)
+            <div class='options'>
+                (link:"Go up")[(set:$next to "cash place living room")(display:"change screen")]
+                (link:"Change your mind")[
+                    (set:$bh_cash_pending to false)
+                    (set:$next to "the electric pickle")(display:"change screen")
+                ]
+            </div>
+        ]<text|
+    }])
+}
+
+:: cash place living room
+{
+    (set:$current_location to "Erric's Place")(set:$mode to "interior")
+    (set:$ambience to "bedroom")(display:"play ambience")
+    (screen:"location and time and inventory",[{
+        [(pic:"places/cash place/living room.jpg")]<image|
+        [
+            (if:$bh_cash_times > 0)[
+                The same room. The same four men, spread out like they live here, and Cash in the chair by the window.
+                (nl:2)
+                "She's back," one of them says, to nobody.
+            ](else:)[
+                The room is better than his booth suggested. Glass on two sides, the city laid out below it, and not one thing in here that looks cheap.
+                (nl:2)
+                Four men. None of them look up for long. Cash takes the chair by the window, which leaves you standing.
+                (nl:2)
+                "Relax," he says. "Nobody here's in a hurry."
+            ]
+            (nl:2)
+            He holds out a pill, flat on his palm. It is not one you recognise.
+            (nl:2)
+            "Bathroom's through there. Take your time."
+            (nl:2)
+            <div class='options'>
+                (link:"Take it")[(set:$next to "cash transform")(display:"change screen")]
+                (link:"Ask what it is")[
+                    (replace:?cash_place_reply)[
+                        (nl:2)
+                        "Something borrowed," he says. "Wears off when you leave. You'll be somebody else for a couple of hours and then you won't."
+                        (nl:2)
+                        "Whose somebody else?"
+                        (nl:2)
+                        "Nobody's. She's not real." He shrugs. "That's the point of her."
+                    ]
+                ]
+                (link:"Leave")[
+                    (set:$bh_cash_pending to false)
+                    (set:$next to "the electric pickle")(display:"change screen")
+                ]
+            </div>
+            []<cash_place_reply|
+        ]<text|
+    }])
+}
+
+:: cash transform
+{
+    <!--
+      The clone pill. Two lines of base machinery, exactly as Dredd's foursome does it, and
+      "madi" resolves her portrait from img/characters/temp/madi/normal.jpg.
+
+      $bh_cash_real_gender is stashed BEFORE the pill so the revert at the end restores what
+      she actually was, rather than assuming she walked in female.
+    -->
+    (set:$bh_cash_real_gender to $character's "gender")
+    (set:$temp_pill to (dm:
+        "id","madi",
+        "name","Madi"
+    ))
+    (display:"take temporary pill")
+    (set:$bh_cash_pending to false)
+
+    (screen:"location and time and inventory",[{
+        [(pic:"characters/temp/madi/normal.jpg",(dm:"class","greyborder"))]<image|
+        [
+            (if:$bh_cash_times > 0)[
+                It is quicker this time, and that is the part you think about afterwards. You know the drop in your stomach, you know the weight arriving in your chest, and you know the face in the mirror before it finishes forming.
+                (nl:2)
+                Madi looks back at you. She has been waiting.
+            ](else:)[
+                It goes down dry and does nothing for almost a minute. Long enough that you look at yourself in the mirror and think about walking out.
+                (nl:2)
+                Then it starts, and it is not gentle. Your hips go first. Your hair comes down red and heavy past your shoulders, and your chest fills out the shirt you came in wearing until it does not fit anywhere it used to.
+                (nl:2)
+                The face is the part that stops you. It is a good face. It is not remotely yours.
+                (nl:2)
+                *Nobody in that room has ever seen this woman,* you think. *So nothing that happens to her happened to me.*
+                (nl:2)
+                You are still working out whether that is a comfort or the trick when you hear the door.
+            ]
+            (nl:2)
+            (display:"reluctance choice")
+            (nl:2)
+            <div class='options'>(link:"Go through")[(set:$next to "cash scene begin")(display:"change screen")]</div>
+        ]<text|
+    }])
+}
+
+<!-- ─────────────────────────────── THE SCENE ─────────────────────────────── -->
+
+:: cash scene begin
+{
+    <!--
+      Self-contained loop. It follows the SHAPE of the Dredd foursome (an active option that
+      costs stamina against a passive option with sub-choices, and sequential partner
+      orgasms) but shares none of its state: that engine is welded to $bar_dance, and the
+      earlier attempt to re-enter a base sex engine cold produced a wall of errors.
+
+      Pleasure is tracked in this mod's own variables for the same reason. Base stat macros
+      that stand alone safely (arousal, stamina) are still called, so the scene is not
+      isolated from the character.
+
+      FIVE MEN, FIXED. $bh_cash_left counts them down and every orgasm beat has its own clip.
+    -->
+    <!--
+      FIVE MEN, and the clips are why the count works: two of them finish together in the
+      first, two more in the second, and Cash last on his own. So the scene has THREE finish
+      events for five men, not five events. Anything that assumed one clip per man would have
+      demanded media that does not exist.
+    -->
+    (set:$bh_cash_left to 5)
+    (set:$bh_cash_pleasure to 0)
+    (set:$bh_cash_theirs to 0)
+    (set:$bh_cash_came to false)
+    (set:$song to "club ambience")
+    (set:$ambience to "bedroom")(display:"play ambience")
+    <!--
+      The ⚡ the loop charges is base's stamina stat, so it gets base's own sidebar meter,
+      exactly as the base sex scenes mount it (sex common initialize). Teardown is free:
+      "cash scene end" runs "temp pill expires", which calls (remove_meters:) itself.
+      Athena's playtest call: energy always reads as a meter in the left menu, never text.
+    -->
+    (insert_meters:"your","stamina")
+
+    (screen:"location and time and inventory",[{
+        [(pic:"places/cash place/bedroom.jpg")]<image|
+        [
+            (if:$bh_cash_times > 0)[
+                They do not need telling where to be. Somebody puts music on. Somebody hands you a drink you do not finish.
+            ](else:)[
+                They are not rough about it, which you did not expect. Somebody takes your jacket. Somebody asks if you want a drink and means it.
+                (nl:2)
+                Then the room narrows down to the bed and the four of them and him by the window, and you stop being asked things.
+            ]
+            (nl:2)
+            <div class='options'>(link:"Begin")[(set:$next to "cash scene opening")(display:"change screen")]</div>
+        ]<text|
+    }])
+}
+
+:: cash scene opening
+{
+    <!--
+      The fixed opening. Both bj clips are shot before anything else happens and she is still
+      dressed in them, so they cannot sit in the random pool: the loop would eventually play a
+      clothed beat after the airtight one. Pinning them here turns a continuity problem into
+      the scene's first act.
+
+      It also fixes the pacing. The loop proper starts once she is already committed, which is
+      the point at which "just take it" stops being an easy choice.
+    -->
+    (set:$bh_cash_clip to "opening")
+    (display:"cash play media")
+    (if:$bh_cash_times > 0)[
+        You do not wait to be asked. You go down onto the rug and let them close in around you, and you do not need telling where to put your hands.
+    ](else:)[
+        It starts more slowly than you had braced for. Somebody puts a hand on your shoulder, not pushing, and you go down onto a rug that costs more than your rent.
+        (nl:2)
+        Then they are all around you, close enough that the room disappears behind them, and there is nowhere to look that is not somebody.
+        (nl:2)
+        One of them says something about how she is prettier than Cash said. Cash says he never said anything.
+    ]
+    ($gain_arousal:2)
+    (set:$bh_cash_theirs to it + 2)
+    (nl:2)
+    <div class='options'>(link:"Start with your mouth")[(set:$next to "cash scene opening 2")(display:"change screen")]</div>
+}
+
+:: cash scene opening 2
+{
+    <!--
+      Second half of the opening act, and still fixed rather than pooled: she is dressed in both
+      of these too. Once this beat is done she is committed, which is the point at which the
+      loop's "just take it" stops being an easy choice.
+    -->
+    (set:$bh_cash_clip to 1st of (twisted:"bj 1","bj 2"))
+    (display:"cash play media")
+    (if:$bh_cash_times > 0)[
+        You work through them without being told, and you take your time about it, because you have learned that taking your time is the part they talk about afterwards.
+    ](else:)[
+        You are still fully dressed. That is the thing you keep noticing. Your own clothes, on somebody else's body, in a room where nobody has asked your name.
+        (nl:2)
+        Somewhere in there you stop counting whose hands are whose.
+    ]
+    ($gain_arousal:2)
+    (set:$bh_cash_theirs to it + 3)
+    (nl:2)
+    <div class='options'>(link:"Let it start properly")[(set:$next to "cash sex")(display:"change screen")]</div>
+}
+
+:: cash sex
+{
+    <!--
+      The hub. The media lives in a NAMED HOOK, and every later beat in the same render
+      (the finish events, the face beat) REPLACES it rather than displaying a second
+      video. The clips carry audio, so two rendered videos meant two soundtracks at once.
+      Found in Athena's playtest.
+    -->
+    [(display:"cash play media")]<cash_media|
+    (display:"cash beat text")
+    (if:$bh_cash_pleasure > 9 and $bh_cash_came is false)[(display:"cash her orgasm")]
+    (if:$bh_cash_theirs > 9)[(display:"cash they orgasm")](else:)[(display:"cash sex options")]
+}
+
+:: cash play media
+{
+    <!--
+      One place where media resolves, so a missing file is a one-line switch rather than a
+      hunt. $bh_cash_media is "clips" normally; setting it to "stills" runs the whole scene on
+      Madi's portrait, which always exists.
+
+      Harlowe cannot ask whether a file is present, so this is the degradation path: the
+      manifest in SCOPE - The Club Dealer.md is the contract for what "clips" requires.
+    -->
+    (if:$bh_cash_clip is 0)[(set:$bh_cash_clip to "ride 1")]
+    (if:$bh_cash_media is "clips")[
+        (vid:"scenes/cash/" + $bh_cash_clip + ".mp4")
+    ](else:)[
+        (pic:"characters/temp/madi/full.jpg",(dm:"class","greyborder"))
+    ]
+}
+
+:: cash move info
+{
+    <!--
+      The position database. Every entry carries the CLIP NAME it plays, which is what makes
+      the media manifest a contract rather than a guess: the set of "clip" values below is
+      exactly the set of files the scene can ask for, and nothing else is ever requested.
+
+      "yours" and "theirs" are pleasure per use, "effort" is stamina. Active moves cost
+      stamina and pay her more; passive moves cost nothing and pay them more, which is what
+      makes lying still the fast way through and taking part the expensive one.
+    -->
+    (set:$bh_cash_act to $bh_cash_act of (dm:
+        "ride 1",(dm:
+            "id","ride 1","link","Ride him","clip","ride 1",
+            "yours",3,"theirs",2,"effort",2),
+        "ride 2",(dm:
+            "id","ride 2","link","Turn around","clip","ride 2",
+            "yours",3,"theirs",3,"effort",3),
+        "ride 3",(dm:
+            "id","ride 3","link","Set the pace yourself","clip","ride 3",
+            "yours",4,"theirs",2,"effort",3)
+    ))
+    (set:$bh_cash_pas to $bh_cash_pas of (dm:
+        "doggy 1",(dm:
+            "id","doggy 1","link","Let him take you from behind","clip","doggy 1",
+            "yours",2,"theirs",3,"effort",0),
+        "doggy 2",(dm:
+            "id","doggy 2","link","Brace against the bed","clip","doggy 2",
+            "yours",2,"theirs",3,"effort",0),
+        "dp 1",(dm:
+            "id","dp 1","link","Take them both, bent over","clip","dp 1",
+            "yours",3,"theirs",4,"effort",0),
+        "dp 2",(dm:
+            "id","dp 2","link","Take them both on your back","clip","dp 2",
+            "yours",3,"theirs",4,"effort",0),
+        "airtight",(dm:
+            "id","airtight","link","Let them fill every part of you","clip","airtight",
+            "yours",4,"theirs",5,"effort",0)
+    ))
+}
+
+:: cash sex options
+{
+    <!--
+      One active and one passive move offered per round, drawn fresh each time, so the player
+      picks between two real options rather than reading a menu of ten.
+    -->
+    <!--
+      bj 1 and bj 2 are NOT in this pool. Both clips are shot before anything else happens and
+      she is still dressed in them, so drawing them at random would land a clothed beat after
+      the DP and airtight ones. They are the fixed opening instead, in "cash scene opening".
+
+      Every id below is bound to a clip that exists. A roll wider than the shipped files 404s
+      in play and no static check catches it.
+    -->
+    (set:$bh_cash_act to 1st of (twisted:"ride 1","ride 2","ride 3"))
+    (set:$bh_cash_pas to 1st of (twisted:"doggy 1","doggy 2","dp 1","dp 2","airtight"))
+    (display:"cash move info")
+
+    <div class='options'>[
+        (set:_bhk_a to $bh_cash_act)
+        (set:_bhk_label to "link" of _bhk_a)
+        (if:"effort" of _bhk_a > 0)[(set:_bhk_label to _bhk_label + " " + (repeat:"effort" of _bhk_a,"⚡"))]
+        (link:_bhk_label)[
+            (if:(get_stamina:) >= "effort" of $bh_cash_act)[
+                (set:$bh_cash_move to $bh_cash_act)
+                (set:$bh_cash_type to "active")
+                (gain_stamina: - ("effort" of $bh_cash_act))
+                (cs:"cash sex apply")
+            ](else:)[ *Not enough ⚡.* ]
+        ]
+        (link:"link" of $bh_cash_pas)[
+            (set:$bh_cash_move to $bh_cash_pas)
+            (replace:?cash_sex_options)[
+                (link:"Just take it")[
+                    (set:$bh_cash_type to "take")(cs:"cash sex apply")
+                ]
+                (link:"Push back into it ⚡")[
+                    (if:(get_stamina:) >= 1)[
+                        (set:$bh_cash_type to "push")(gain_stamina:-1)(cs:"cash sex apply")
+                    ](else:)[ *Not enough ⚡.* ]
+                ]
+                (if:(get_stamina:) < (get_stamina:"max"))[
+                    (link:"Catch your breath")[
+                        (set:$bh_cash_type to "recover")(cs:"cash sex apply")
+                    ]
+                ]
+            ]
+        ]
+    ]<cash_sex_options|</div>
+}
+
+:: cash sex apply
+{
+    <!--
+      Applies one round, then hands straight back to the hub. "recover" deliberately advances
+      nobody: it is the option that costs a turn, which is what makes stamina a real budget
+      rather than a number that only ever goes down.
+    -->
+    (set:$bh_cash_clip to (safeget:$bh_cash_move,"clip","string","ride 1"))
+    (set:_bhk_y to (safeget:$bh_cash_move,"yours","num",1))
+    (set:_bhk_t to (safeget:$bh_cash_move,"theirs","num",1))
+
+    (if:$bh_cash_type is "active")[
+        (set:$bh_cash_pleasure to it + _bhk_y)
+        (set:$bh_cash_theirs to it + _bhk_t)
+        ($gain_arousal:2)
+    ]
+    (if:$bh_cash_type is "take")[
+        (set:$bh_cash_pleasure to it + (max:1,_bhk_y - 1))
+        (set:$bh_cash_theirs to it + _bhk_t + 1)
+        ($gain_arousal:1)
+    ]
+    (if:$bh_cash_type is "push")[
+        (set:$bh_cash_pleasure to it + _bhk_y + 1)
+        (set:$bh_cash_theirs to it + _bhk_t)
+        ($gain_arousal:2)
+    ]
+    (if:$bh_cash_type is "recover")[
+        (gain_stamina:3)
+        (set:$bh_cash_theirs to it + 1)
+    ]
+    (cs:"cash sex")
+}
+
+:: cash beat text
+{
+    (if:$bh_cash_type is "recover")[
+        You put a hand flat on the sheets and take a second. Nobody stops, exactly, but nobody makes you move either.
+    ](else:)[
+        (if:$bh_cash_left is 5)[
+            (twirl:
+                "The first one does not say anything to you at all. He says something to Cash, over your shoulder, and laughs at whatever it was.",
+                "You had expected to be nervous. What you had not expected is how quickly it stops being a decision.",
+                "Someone's hand settles on the back of your neck. Not pushing. Just resting there, so you know where it is."
+            )
+        ](else-if:$bh_cash_left is 1)[
+            (twirl:
+                "It is only Cash left now. He has been watching the whole time and he does not hurry.",
+                "The others have gone quiet, somewhere behind you. Cash takes his time getting to you.",
+                "\"Come here,\" Cash says. It is the first thing he has said in a while."
+            )
+        ](else:)[
+            (twirl:
+                "They swap without discussing it. You have stopped keeping track of which one is which.",
+                "Someone finishes a drink. Someone else takes their place. The music has looped twice.",
+                "You catch your own reflection in the window glass and it takes you a second to recognise her.",
+                "Madi is very good at this, you think, and then you think about whose thought that was."
+            )
+        ]
+    ]
+    (nl:2)
+}
+
+:: cash her orgasm
+{
+    (set:$bh_cash_came to true)
+    (unless:$global_events contains "cash came")[(set:$global_events to it + (a:"cash came"))]
+    ($gain_arousal:-6)
+    (nl:1)
+    It goes through you badly, in the sense that you do not get to decide when. You hear the noise you make and it is not one of yours. It is hers.
+    (nl:2)
+    Somebody laughs, low and pleased. Cash does not.
+    (nl:2)
+}
+
+:: cash they orgasm
+{
+    <!--
+      THREE finish events for five men. The clips dictate the shape: two men finish together in
+      "finish 1", two more in "finish 2", and Cash alone in "finish cash". "finish 2 after" is
+      not a finish at all, it is the beat straight after the second pair, so it is played as a
+      follow-on rather than being drawn into the count.
+
+      Branching on how many are LEFT rather than counting events up means the arithmetic reads
+      the same as the fiction: five, then three, then one, then done.
+    -->
+    (set:$bh_cash_theirs to 0)
+
+    (if:$bh_cash_left > 3)[
+        (set:$bh_cash_clip to "finish 1")(replace:?cash_media)[(display:"cash play media")]
+        (set:$bh_cash_left to it - 2)
+        Two of them go almost together, one after the other, close enough that you cannot tell where the first ends.
+        (nl:2)
+        Nobody says anything for a moment. Then somebody laughs, and the room starts up again.
+        (nl:2)
+        (print:$bh_cash_left) left.
+        (nl:2)
+        <div class='options'>(link:"Keep going")[(cs:"cash sex")]</div>
+    ](else-if:$bh_cash_left > 1)[
+        (set:$bh_cash_clip to "finish 2")(replace:?cash_media)[(display:"cash play media")]
+        (set:$bh_cash_left to it - 2)
+        The next two do not last much longer, and they do not aim anywhere careful.
+        (nl:2)
+        <div class='options'>(link:"Let them look at you")[(cs:"cash finish face")]</div>
+    ](else:)[
+        (set:$bh_cash_clip to "finish cash")(replace:?cash_media)[(display:"cash play media")]
+        (set:$bh_cash_left to 0)
+        Cash takes his time, the way he has taken his time all night, and finishes last with one hand wrapped in that red hair. When he lets go he does it carefully.
+        (nl:2)
+        Then the others come back. Not to touch you. They just gather in, close, looking down at what they made, and somebody says something admiring that you do not entirely catch.
+        (nl:2)
+        You hear yourself laugh. It is her laugh.
+        (nl:2)
+        "So," you say, to the room. "You lot going to have another afterparty like this any time soon?"
+        (nl:2)
+        <div class='options'>(link:"Wait for an answer")[(set:$next to "cash payout")(display:"change screen")]</div>
+    ]
+}
+
+:: cash finish face
+{
+    <!--
+      42 is the tail of 41 rather than its own finish, so it consumes nobody. It exists because
+      it is a beat the prose could not otherwise earn: the moment she stops enduring it and
+      starts performing it.
+    -->
+    <!--
+      This beat is its own SCREEN (reached via (cs:)), so the ?cash_media hook from the
+      hub no longer exists here and a (replace:) into it renders nothing: the beat played
+      with no video at all in the playtest. It renders its own media instead. The finish
+      events keep their (replace:) because they display INSIDE the hub's screen.
+    -->
+    [(set:$bh_cash_clip to "finish 2 after")(display:"cash play media")]<cash_media|
+    You do not wipe your face. You turn it up instead, into the light, and hold still long enough for all of them to see.
+    (nl:2)
+    Somewhere behind you Cash makes a sound that might be approval. It is the first time all night you have felt like you were the one doing something to them.
+    (nl:2)
+    (print:$bh_cash_left) left.
+    (nl:2)
+    <div class='options'>(link:"Keep going")[(cs:"cash sex")]</div>
+}
+
+:: cash payout
+{
+    <!--
+      Paid in product, and the product is EXACTLY the wrap she reached for and could not
+      afford. Not more. The trade is a lateral move by design: she gets the drugs, she does
+      not get ahead, so this never becomes the efficient way to score. It stays the thing you
+      do when the habit has already taken the money.
+    -->
+    (set:$bh_cash_times to it + 1)
+    (unless:$global_events contains "cash traded")[(set:$global_events to it + (a:"cash traded"))]
+    (set:$today_events to it + (a:"cash traded today"))
+
+    (if:$bh_cash_want_kind is "coke")[
+        (display:"bad habits cocaine state init")
+        (if:(datanames:$coke) contains $bh_cash_want)[
+            (set:$coke's $bh_cash_want's "lines" to it + 5)
+            (display:"refresh item inventory")
+        ]
+        (set:_bhk_seen to "bh tried " + $bh_cash_want)
+        (unless:$global_events contains _bhk_seen)[(set:$global_events to it + (a:_bhk_seen))]
+    ]
+    (if:$bh_cash_want_kind is "ecstasy")[
+        (display:"bad habits ecstasy state init")
+        (if:(datanames:$ecstasy) contains $bh_cash_want)[
+            (set:$ecstasy's $bh_cash_want's "pills" to it + 1)
+            (display:"refresh item inventory")
+        ]
+        (set:_bhk_seen to "bh tried " + $bh_cash_want)
+        (unless:$global_events contains _bhk_seen)[(set:$global_events to it + (a:_bhk_seen))]
+    ]
+
+    (screen:"location and time and inventory",[{
+        [(pic:"places/cash place/living room.jpg")]<image|
+        [
+            <!--
+              She asks about another afterparty at the end of the last clip, so he has to answer
+              it here or the scene ends on a dropped line. He does not offer her another night
+              like this one: he offers her a real party, which is a different kind of invitation
+              and leaves somewhere for this to go later.
+            -->
+            "This wasn't a party," Cash says.
+            (nl:2)
+            You look up at him.
+            (nl:2)
+            "Four guys and a Thursday. That's not a party." He is almost amused. "I throw a real one twice a year. Rooftop, proper people, nobody counting what anybody owes." He lets that sit exactly as long as he let the first offer sit. "You'd be invited. As you, if you wanted. Not as her."
+            (nl:2)
+            (if:$bh_cash_times > 1)[
+                You say you will think about it. He says that is what you said last time.
+            ](else:)[
+                It takes you a second to work out why that lands harder than anything else he has said tonight.
+            ]
+            (nl:2)
+            You get dressed in the bathroom, alone, which he does not comment on.
+            (nl:2)
+            (if:$bh_cash_want_kind is "ecstasy")[
+                The pill is on the counter by the door when you come out. One pill, sat on its own on the marble. Exactly the one you reached for in the club, and nothing beside it.
+            ](else:)[
+                The wrap is on the counter by the door when you come out. Just the one. Exactly the one you reached for in the club, and not a gram more.
+            ]
+            (nl:2)
+            (if:$bh_cash_times > 1)[
+                "Same time," Cash says. It is not a question and you do not answer it.
+            ](else:)[
+                "We're square," Cash says.
+                (nl:2)
+                You want him to say something else. Something that would make it a bigger thing than a receipt. He does not, and you understand that he never will, and that this is the arrangement working exactly as described.
+            ]
+            (nl:2)
+            <div class='options'>(link:"Leave")[(set:$next to "cash scene end")(display:"change screen")]</div>
+        ]<text|
+    }])
+}
+
+:: cash scene end
+{
+    <!--
+      THE TRANSFORMATION ENDS WITH THE SCENE. Locked decision, and it is an explicit revert
+      rather than a pill duration, so it cannot survive a save/load or trail into the next
+      day's content. She walks out as herself.
+    -->
+    (display:"temp pill expires")
+    (set:$bh_cash_clip to 0)
+
+    (screen:"location and time and inventory",[{
+        [(pic:"places/cash place/street outside.jpg")]<image|
+        [
+            It goes on the way down. By the second flight your centre of gravity is wrong, and by the door your own clothes fit again.
+            (nl:2)
+            (if:$bh_cash_times > 1)[
+                You are on the street before you notice you did not think about it once tonight.
+            ](else:)[
+                Madi is gone somewhere between the fourth floor and the lobby, and you cannot tell whether losing her is a relief.
+                (nl:2)
+                Outside it is cold and the street is empty and you have what you came for in your pocket.
+            ]
+            (nl:2)
+            <div class='options'>
+                <!--
+                  "go home" is not a passage. Going home is (display:"advance time"), which is
+                  what Callum's house does; routing $next at a passage of that name silently
+                  stranded the player at the end of the scene.
+                -->
+                (link:"Go home")[(display:"advance time")]
+                (link:"Back to the club")[(set:$next to "the electric pickle")(display:"change screen")]
+            </div>
+        ]<text|
+    }])
+}
+
+:: callum notices cash
+{
+    <!--
+      ONCE, AND QUIETLY. Callum is the gentle one and a recurring comment would turn him into
+      a scold, which would make the mod's own dealer the moral voice over the player. He says
+      it a single time and then never again, which is why the flag is set before the line is
+      even rendered.
+    -->
+    (set:$global_events to it + (a:"callum noticed cash"))
+    (nl:2)
+    He starts to say something about the weekend, then stops.
+    (nl:2)
+    "Hey, dude." He is not smiling. It is strange on him. "That guy at the Pickle. Cash." He turns his glass around on the table. "He's not, like... he's not a bad guy exactly. He's just not, y'know. Careful. With people."
+    (nl:2)
+    He shrugs, and the smile comes back on slightly crooked.
+    (nl:2)
+    "Anyway. I'm always here, dude. That's all."
+}
+
+:: club cash chat
+{
+    (set:$today_events to it + (a:"cash club chat"))
+    (set:$gain_friendship to 1,$max_friendship to 30)(display:"change relationship")
+    (if:$global_events contains "visited cash place" and not ($global_events contains "cash real name"))[
+        <!--
+          The real name is the only thing he gives away for free, and only after she has been to
+          his place. It is the one beat where he is not selling her anything.
+        -->
+        (set:$global_events to it + (a:"cash real name"))
+        "You keep calling me Cash," he says. "Nobody at home calls me that."
+        (nl:2)
+        You wait.
+        (nl:2)
+        "Erric," he says. "Two Rs. My mother's idea." He almost smiles at that, then it is gone. "Doesn't leave this booth."
+    ](else:)[
+        (twirl:
+            "\"Long night?\" he says. You say something about work. He nods like he already knew, and does not ask a second question.",
+            "He asks how you got here. Not tonight. Here. You do not have a short answer and he does not push for one.",
+            "\"You know what I like about this place?\" he says, watching the floor. \"Everyone's pretending. At least I'm honest about what I'm selling.\"",
+            "He tells you the bouncer used to be a boxer, and that he still moves like one. It is the most he has said all night."
+        )
+    ]
+}

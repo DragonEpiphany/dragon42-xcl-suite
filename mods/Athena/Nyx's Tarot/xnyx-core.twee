@@ -1,0 +1,137 @@
+:: xnyx info
+<!--
+Nyx's Tarot - core.
+
+State (all namespaced xnyx, all created by "xnyx ensure"):
+  $xnyx_cards      array of owned standard-print card ids, "<theme>-<nn>", duplicates allowed
+  $xnyx_holos      the same for holographic prints
+  $xnyx_slots      the custom deck: datamap "00".."21" -> 0 or (dm: deck, holo)
+  $xnyx_decks      LEGACY full-deck purchases; converted into cards by the ensure and emptied
+  $xnyx_active     0, or the datamap for the card in play:
+                     day (the $day it applies to), deck, card, reversed, holo,
+                     title, effects (array of (stat, delta) pairs), effect text
+  $xnyx_last_draw  the $day of the last draw; one draw a night
+  $xnyx_deck       the deck chosen for tonight's draw or browse
+  $xnyx_stats      datamap: draws, holos, tower (for the achievements)
+  $xnyx_reversed_setting / $xnyx_holo_setting  the two mod settings (strings,
+                   restored from local storage by the ensure, never hard-set)
+
+The effect is a BUFF, never a level change. "xnyx check buffs" [check_buffs]
+asserts one ($buff:) per stored pair while $xnyx_active's day is $day, so the
+card shows in the stat tooltip beside "+1 from showering", is clamped by base,
+and lifts itself the morning the day number moves on.
+
+"xnyx ensure" is idempotent and is displayed at every entry point (night
+option, counter, drops, buffs), because [init_new] does not fire on an
+auto-resume. It prints nothing.
+-->
+
+:: xnyx ensure [initialize init_new]
+{
+  (if:$xnyx_decks is not defined)[(set:$xnyx_decks to (a:))]
+  (if:$xnyx_cards is not defined)[(set:$xnyx_cards to (a:))]
+  (if:$xnyx_holos is not defined)[(set:$xnyx_holos to (a:))]
+  (if:$xnyx_slots is not defined)[(set:$xnyx_slots to (dm:))]
+  (if:$xnyx_cards_back is not defined)[(set:$xnyx_cards_back to "night screen")]
+  (if:$xnyx_decks's length > 0)[(set:_xnyx_converted to (xnyx_convert_decks:))]
+  (if:$xnyx_active is not defined)[(set:$xnyx_active to 0)]
+  (if:$xnyx_last_draw is not defined)[(set:$xnyx_last_draw to -1)]
+  (if:$xnyx_deck is not defined)[(set:$xnyx_deck to "")]
+  (if:$xnyx_drop is not defined)[(set:$xnyx_drop to 0)]
+  (if:$xnyx_browse_back is not defined)[(set:$xnyx_browse_back to "night screen")]
+  (if:$xnyx_stats is not defined)[(set:$xnyx_stats to (dm:"draws",0,"holos",0,"tower",0,"packs",0))]
+  (unless:$xnyx_stats contains "tower")[(set:$xnyx_stats's "tower" to 0)]
+  (unless:$xnyx_stats contains "packs")[(set:$xnyx_stats's "packs" to 0)]
+  (unless:$xnyx_reversed_setting is a string)[
+    (set:$xnyx_reversed_setting to (get_storage:"local","xnyx_reversed_setting","Reversed Cards: 25%"))
+  ]
+  (unless:$xnyx_opening_setting is a string)[
+    (set:$xnyx_opening_setting to (get_storage:"local","xnyx_opening_setting","Booster Opening: Animated"))
+  ]
+  (unless:$xnyx_holo_setting is a string)[
+    (set:$xnyx_holo_setting to (get_storage:"local","xnyx_holo_setting","Holographic Drops: Rare"))
+  ]
+}
+
+:: xnyx options [mod_options]
+{
+  (display:"xnyx ensure")
+  (css:"color: #e0c98a; font-weight: bold; padding: 2px;")[NYX'S TAROT] Settings:(nl:1)
+  (_setting_button:"$xnyx_reversed_setting",(a:
+      "Reversed Cards: 25%",
+      "Reversed Cards: Off",
+      "Reversed Cards: 10%",
+      "Reversed Cards: 50%"
+    ), "How often a nightly draw comes up reversed. A reversed card usually flips its effect; a few read differently (Death reversed does nothing, the Wheel has no up)."
+  )
+  (nl:1)
+  (_setting_button:"$xnyx_opening_setting",(a:
+      "Booster Opening: Animated",
+      "Booster Opening: Instant"
+    ), "Animated: tear the pack open by dragging across it, then turn each card over. Instant: the cards are simply laid out face up."
+  )
+  (nl:1)
+  (_setting_button:"$xnyx_holo_setting",(a:
+      "Holographic Drops: Rare",
+      "Holographic Drops: Off",
+      "Holographic Drops: Common"
+    ), "Holographic tarot cards can turn up tucked behind the X-Change trading card in a pill pack, or with the card a hookup pays you with. Cosmetic: a holo changes no odds and no effects. Rare is about one pack in twelve; Common one in four."
+  )
+}
+
+:: xnyx reversed chance
+{
+  (set:_xnyx_chance to (cond:
+    $xnyx_reversed_setting contains "Off", 0,
+    $xnyx_reversed_setting contains "10%", 10,
+    $xnyx_reversed_setting contains "50%", 50,
+    25))
+}
+
+:: xnyx check buffs [check_buffs]
+{
+  (display:"xnyx ensure")
+  (if:$xnyx_active is a datamap)[
+    (if:(safeget:$xnyx_active,"day","number",-1) is $day)[
+      (set:_xnyx_title to (safeget:$xnyx_active,"title","string","the card"))
+      (for: each _xnyx_pair, ...(safeget:$xnyx_active,"effects","array",(a:)))[
+        (if:_xnyx_pair's 2nd is not 0)[
+          ($buff: _xnyx_pair's 1st, _xnyx_pair's 2nd, (cond:_xnyx_pair's 2nd > 0,"+","") + (text:_xnyx_pair's 2nd) + " from " + _xnyx_title + " (Nyx's tarot)")
+        ]
+      ]
+    ]
+  ]
+}
+
+:: xnyx daily [daily]
+{
+  (display:"xnyx ensure")
+  (if:$xnyx_active is a datamap)[
+    (if:(safeget:$xnyx_active,"day","number",-1) is $day)[
+      🔮 Nyx's card for today: **(print:(safeget:$xnyx_active,"title","string","the card"))**(if:(safeget:$xnyx_active,"reversed","boolean",false))[, reversed]. (print:(safeget:$xnyx_active,"effect text","string","")) until you sleep.(nl:2)
+    ]
+  ]
+}
+
+:: xnyx record draw
+<!-- Called once per draw by "xnyx resolve draw" after $xnyx_active is set. Counters and achievements only. -->
+{
+  (set:$xnyx_stats's "draws" to (safeget:$xnyx_stats,"draws","number",0) + 1)
+  (achievement:"xnyx_first_draw")
+  (set:_xnyx_n to (safeget:$xnyx_active,"card","number",-1))
+  (set:_xnyx_rev to (safeget:$xnyx_active,"reversed","boolean",false))
+  (if:_xnyx_n is 21 and not _xnyx_rev)[(achievement:"xnyx_world_upright")]
+  (if:_xnyx_n is 16)[
+    (set:$xnyx_stats's "tower" to (safeget:$xnyx_stats,"tower","number",0) + 1)
+    (if:$xnyx_stats's "tower" >= 2)[(achievement:"xnyx_struck_twice")]
+  ]
+}
+
+:: xnyx record holo
+<!-- Called with $xnyx_new_holo set to the id just gained, from the drop and from the counter. -->
+{
+  (set:$xnyx_holos to it + (a:$xnyx_new_holo))
+  (set:$xnyx_stats's "holos" to (safeget:$xnyx_stats,"holos","number",0) + 1)
+  (achievement:"xnyx_first_holo")
+  (display:"xnyx check sets")
+}

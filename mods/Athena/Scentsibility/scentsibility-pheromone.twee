@@ -1,0 +1,133 @@
+<!--
+  Scentsibility - the Mutatio bottle, worn by the player.
+
+  The scope is explicit that this should be a TRADE, not a bigger number. It buys a great
+  deal of attention and gives you no say at all in whose. It feeds the base game's own
+  catcall pipeline rather than inventing one, so the attention arrives with all the
+  existing texture attached, including the people you would rather it did not.
+
+  Two levers, both on pipelines the base game already runs:
+
+  1. Rate and place, via an [around] on "make comment". $forced_comment normally bypasses
+     the one-in-three roll in "location event" that decides whether a comment happens at
+     all. Setting it probabilistically weights the rate heavily WITHOUT guaranteeing it,
+     which is what Athena asked for over a hard forcing.
+
+  2. Who, via the existing [male_npc_approach] hook. That fires at catcall action line 18,
+     and the base branches on (npc:"tags") at line 25, so a tag added here reaches the
+     prose the player actually reads.
+
+  The approach effect is (is_fem:) gated by the base pipeline, not by this mod: there is no
+  male equivalent of the catcall flow to feed. A male player wearing this still gets the
+  close-range arousal pull and every reaction bank. He does not get stopped in the street,
+  because the base game has nowhere for that to happen.
+
+  Every temp is _scent_ph_*.
+-->
+
+:: scent pheromone active
+{
+  <!-- Sets _scent_ph_on when the player is wearing the compound and it is still doing
+       something, and _scent_ph_strong for the window where it is at full force.
+       Intensity gates it: a nearly faded pheromone is just an odd warm smell. -->
+  (set:_scent_ph_on to false)
+  (set:_scent_ph_strong to false)
+  (display:"scent active")
+  (if:_scent_on)[
+    (if:(safeget:$scent_state,"class","string","normal") is "pheromone")[
+      (set:_scent_ph_int to (safeget:$scent_state,"intensity","num",0))
+      (if:_scent_ph_int >= 3)[(set:_scent_ph_on to true)]
+      (if:_scent_ph_int >= 6)[(set:_scent_ph_strong to true)]
+    ]
+  ]
+}
+
+
+:: scent pheromone weight
+{
+  <!-- Sets _scent_ph_odds, the chance out of 100 that an approach is forced through.
+       Breeder amplifies, following the Frosty Grape precedent: the magnitude changes and
+       the on-screen REASON is gated on $pill_known, because the game should not explain
+       to the player something their character has no way of knowing. -->
+  <!-- These stack on top of the base game's own one-in-three roll, so the EFFECTIVE
+       catcall rate is odds + (1 - odds) / 3. At the old 55/30 that meant 70% of location
+       events at full strength and 87% on a Breeder, against a 33% baseline, which is
+       less "heavily weighted" than "almost every time you move". 45/25 gives 63% and 77%,
+       roughly double the baseline, which is dramatic without being oppressive. -->
+  (set:_scent_ph_odds to (cond:_scent_ph_strong,45,25))
+  (if:(is_breeder:))[
+    (set:_scent_ph_odds to _scent_ph_odds + 20)
+  ]
+}
+
+
+:: make comment [around]
+{
+  (display:_around)
+
+  <!-- Runs after the base has chosen $comment, so this can override the outcome rather
+       than compete with it. TheWharf also wraps this passage; [around] chains compose, and
+       this only ever reads the base result and upgrades it. -->
+  (display:"scent pheromone active")
+  (if:_scent_ph_on and (is_fem:))[
+    (display:"scent pheromone weight")
+    (if:(twist:1,100) <= _scent_ph_odds)[
+      <!-- "where" as well as "how often". The base turns a comment into a mere thought
+           when a location is not crowded, which is why quiet streets are usually quiet.
+           The compound does not care how many people are about; it only needs one. -->
+      (set:$comment to "catcall")
+      (set:$forced_comment to true)
+    ]
+  ]
+}
+
+
+:: scent pheromone skew [male_npc_approach]
+{
+  <!-- Who shows up. The attention is indiscriminate, and indiscriminate includes the men
+       you would have preferred to walk past. The base already branches on these exact
+       tags a few lines later, so this reuses its existing texture rather than writing a
+       parallel one.
+
+       Only ever ADDS a tag, and only to a man the base generated for this encounter.
+       Authored NPCs carry no "tags" key at all, so this is guarded on the tag existing
+       before touching it. -->
+  (display:"scent pheromone active")
+  (if:_scent_ph_on)[
+    (if:(datanames:$npc) contains "tags")[
+      (if:(npc:"tags") contains "generic npc")[
+        (set:_scent_ph_skew to (cond:_scent_ph_strong,40,20))
+        (if:(is_breeder:))[(set:_scent_ph_skew to _scent_ph_skew + 10)]
+        (if:(twist:1,100) <= _scent_ph_skew)[
+          (npc_add_unique:"tags",(twirl:"creepy","fuckboy","bully"))
+        ]
+      ]
+    ]
+  ]
+}
+
+
+:: scent pheromone notice [daily]
+{
+  <!-- The one place the player is told what the bottle is doing to them, phrased as
+       something they notice rather than as a stat readout. A [daily] passage is used
+       because anything printed from the advance-time hooks is never seen. -->
+  (display:"scent pheromone active")
+  (if:_scent_ph_on)[
+    (if:(is_breeder:))[
+      (print:(twirl:
+        "Whatever you put on yesterday has not worn off so much as settled in, and today it is louder than it was. Something about the way your body is running right now is agreeing with it.",
+        "You can still smell it on yourself, warm and close, and it has got stronger overnight rather than weaker. That is presumably not how a perfume is supposed to work."
+      ))
+      (if:$pill_known is "true")[
+        (print:" The pill is not helping.")
+      ]
+      (nl:2)
+    ](else:)[
+      (print:(twirl:
+        "You are still wearing whatever she sold you, and it is still going. You are going to be noticed today whether or not you had planned on it.",
+        "The unlabelled stuff is still on you. It has not faded so much as gone quiet and stayed put."
+      ))(nl:2)
+    ]
+  ]
+}

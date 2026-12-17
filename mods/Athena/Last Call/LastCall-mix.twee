@@ -1,0 +1,508 @@
+:: xclo audition
+{
+    <!-- One round of the minigame for another venue's NPC to react to. Reads
+         $xclo_venue_id and $xclo_audition_result, the passage to (cs:) when the
+         round is over, with $xclo_mix_state set to perfect, sloppy or failed.
+         Reach it with (cs:) from a link in the NPC's conversation. -->
+    (display:"xclo ensure state")
+    (set:_xclo_vid to (cond:$xclo_venue_id is a string, $xclo_venue_id, "brokendrum"))
+    (unless:$xclo_venues contains _xclo_vid)[(set:_xclo_vid to "brokendrum")]
+    (set:$xclo_venue to $xclo_venues's _xclo_vid)
+    (set:$xclo_venue_id to _xclo_vid)
+    (display:"xclo venue names")
+    (set:$xclo_mix_context to "audition")
+    (set:$xclo_mix_drink to "")
+    (set:$xclo_mix_result_passage to "xclo serve resolve")
+    (cs:"xclo mix setup")
+}
+
+
+:: xclo mix setup
+{
+    (display:"xclo settings init")
+    (if:$xclo_mix_drink is not a string or $xclo_mix_drink is "")[
+        (set:$xclo_mix_drink to (xclo_pick_drink:(get_mixology:)))
+    ]
+    (if:$xclo_mix_context is "audition")[
+        <!-- Sal is not going to open with the one that catches fire. -->
+        (set:$xclo_mix_drink to "pixie pickle")
+    ]
+
+    (set:_xclo_tier to (xclo_drink_tier:$xclo_mix_drink))
+    (set:_xclo_seconds to (xclo_drink_timer:$xclo_mix_drink))
+    (if:$xclo_timer is "Cocktail Timer: Relaxed")[
+        (set:_xclo_seconds to (round:_xclo_seconds * 1.5))
+    ]
+    (if:$xclo_timer is "Cocktail Timer: Off")[
+        (set:_xclo_seconds to 0)
+    ]
+    <!-- Real-time minigames off is an accessibility setting, not a preference
+         about cocktails, so the game still runs, just without a clock. -->
+    (if:$mobile_mode is "Real Time Minigames: Disabled")[
+        (set:_xclo_seconds to 0)
+    ]
+
+    (set:$xclo_mix_config to (dm:
+        "drink", $xclo_mix_drink,
+        "level", (get_mixology:),
+        "seconds", _xclo_seconds
+    ))
+    (set:$xclo_mix_state to "none")
+
+    (set:$blackjack_params to (dm:
+        "challenge", "Build a " + (xclo_drink_name:$xclo_mix_drink) + ".",
+        "difficulty", (cond:_xclo_tier is 3, "easy", _xclo_tier is 4, "medium", "hard"),
+        "type", "cocktail",
+        "victory", "Straight across the bar.",
+        "defeat", "That is not the drink.",
+        "good icon", "🍸",
+        "bad icon", "🧹",
+        "good action", "build it clean",
+        "bad action", "ruin it",
+        "skill check", "intellect",
+        "skill check difficulty", (clamp:40 + (_xclo_tier * 10) - ((get_mixology:) * 3), 25, 95),
+        "result passage", $xclo_mix_result_passage,
+        "backdrop", (safeget:$xclo_venue,"mix backdrop","string",$xclo_backdrop)
+    ))
+    (cs:"xclo mix screen")
+}
+
+
+:: xclo mix screen
+{
+(set:_xclo_seconds to (safeget:$xclo_mix_config,"seconds","number",0))
+<!-- Reached with (cs:), so the panel is painted straight into the centre pane.
+     The sidebar refresh comes first because it is what recreates ?right_options,
+     which the instructions and the Start link below are written into. -->
+(display:"location and time and inventory")
+(pic:(safeget:$xclo_venue,"mix backdrop","string",$xclo_backdrop))
+{
+<style id="xclo-mix-inline-style">
+  #xclomixer { max-width: 40rem; margin: 0 auto; }
+  #xclomixticket {
+    background: rgba(255,248,225,0.92); color: #3a2f1b; border-radius: 0.25rem;
+    padding: 0.55rem 0.7rem; margin-bottom: 0.6rem; font-family: monospace;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.45); transform: rotate(-0.4deg);
+  }
+  #xclomixticket .xclo-ticket-head { font-weight: bold; letter-spacing: 0.04em; }
+  #xclomixticket ol { margin: 0.35rem 0 0 1.2rem; padding: 0; }
+  #xclomixticket li { padding: 0.05rem 0; }
+  #xclomixclock {
+    height: 0.7rem; border-radius: 0.35rem; overflow: hidden;
+    background: rgba(255,255,255,0.18); margin-bottom: 0.55rem;
+  }
+  #xclomixclockfill { height: 100%; width: 100%; background: #6edb6e; transition: width 0.1s linear; }
+  #xclomixshaker {
+    min-height: 2.1rem; border: 1px dashed rgba(255,255,255,0.35);
+    border-radius: 0.3rem; padding: 0.35rem 0.5rem; margin-bottom: 0.6rem;
+  }
+  .xclo-pour { display: inline-block; padding: 0.1rem 0.45rem; margin: 0.1rem;
+    border-radius: 0.8rem; background: rgba(224,163,92,0.35); font-size: 0.85em; }
+  #xclomixshelf { display: flex; flex-wrap: wrap; gap: 0.35rem; justify-content: center; }
+  .xclo-bottle {
+    flex: 1 1 8.5rem; min-width: 7rem; padding: 0.5rem 0.4rem; cursor: pointer;
+    border: 1px solid rgba(255,255,255,0.28); border-radius: 0.3rem;
+    background: rgba(0,0,0,0.32); text-align: center; font-size: 0.9em;
+    user-select: none;
+  }
+  .xclo-bottle:hover { background: rgba(224,163,92,0.28); }
+  .xclo-bottle.xclo-used { opacity: 0.35; cursor: default; }
+  #xclomixmsg { min-height: 1.4rem; text-align: center; margin-top: 0.5rem; }
+  #xclomixer.xclo-spoiled #xclomixshaker { border-color: #d96a6a; }
+</style>
+
+<div id="xclomixer">
+  <div id="xclomixticket"></div>
+  (if:_xclo_seconds > 0)[<div id="xclomixclock"><div id="xclomixclockfill"></div></div>]
+  <div id="xclomixshaker"></div>
+  <div id="xclomixshelf"></div>
+  <div id="xclomixmsg"></div>
+</div>
+
+<div class="xp-display-slot">|xp_display>[]</div>
+<div class='options'>[]<score|</div>
+
+(replace:?right_options)[{
+  <div class='shadow'>
+    (print:$blackjack_params's "challenge")(nl:2)
+    The list on the left is what you remember of the recipe, and it is only as reliable as you are. Read it, then say you are ready. Pour by clicking the bottles. Everything has to go in, and the order it goes in decides whether it is the drink or just the ingredients.(nl:2)
+    (if:_xclo_seconds > 0)[You have about (print:_xclo_seconds) seconds before they stop waiting.](else:)[There is no clock on this one. Take the time you need.](nl:2)
+    Reach for the wrong bottle and you tip the shaker out and start again. Do that three times and the drink is gone.
+  </div>
+  <div id='xclomixbegin'>|enter>[
+    (link:"Ready")[(display:"xclo mix begin")]
+  ]</div>
+  (display:"blackjack skill check link")
+  (if:$minigame_skip is "Skippable Minigames: On")[
+    (link:"Skip (perfect)")[
+      (replace:?right_options)[]
+      (set:$xclo_mix_state to "perfect")
+      (set:$result to "pass")
+      (cs:$blackjack_params's "result passage")
+    ]
+    (link:"Skip (ruined)")[
+      (replace:?right_options)[]
+      (set:$xclo_mix_state to "failed")
+      (set:$result to "fail")
+      (cs:$blackjack_params's "result passage")
+    ]
+  ]
+}]
+
+<script>
+(function () {
+  'use strict';
+  try {
+
+  var H = window.XLowe || window.Harlowe;
+  if (!H || typeof H.variable !== 'function') { return; }
+  var GE = window.GE || (window.GE = {});
+  var BOOK = GE.xcloRecipes;
+  if (!BOOK) { return; }
+
+  function cfg(key, dflt) {
+    try {
+      var m = H.variable('$xclo_mix_config');
+      if (m && typeof m.get === 'function' && m.has(key)) { return m.get(key); }
+    } catch (e) {}
+    return dflt;
+  }
+
+  var DRINK = BOOK.byId(String(cfg('drink', '')));
+  var LEVEL = Math.max(1, Math.min(10, Number(cfg('level', 1)) || 1));
+  var SECONDS = Math.max(0, Number(cfg('seconds', 0)) || 0);
+  var MAX_STRIKES = 3;
+
+  var root = null, ticketEl = null, clockEl = null, shakerEl = null;
+  var shelfEl = null, msgEl = null;
+  var poured = [], strikes = 0, finished = false, armed = false;
+  var deadline = 0, rafId = 0, penalty = 0;
+
+  function shuffle(list) {
+    var a = list.slice();
+    for (var i = a.length - 1; i > 0; i -= 1) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+
+  /* What the bartender remembers. At Mixology 1 none of the positions are
+     trustworthy; at 10 the whole list is in the right order. The positions that
+     stay correct are chosen at random, so a low-level ticket cannot be gamed by
+     assuming the front of it is right. */
+  function rememberedOrder(correct) {
+    var n = correct.length;
+    var sortedCount = Math.round(((LEVEL - 1) / 9) * n);
+    if (sortedCount >= n) { return correct.slice(); }
+
+    var indices = [];
+    for (var i = 0; i < n; i += 1) { indices.push(i); }
+    var loose = shuffle(indices).slice(0, n - sortedCount);
+
+    for (var attempt = 0; attempt < 8; attempt += 1) {
+      var out = correct.slice();
+      var values = shuffle(loose.map(function (idx) { return correct[idx]; }));
+      loose.forEach(function (idx, k) { out[idx] = values[k]; });
+      var identical = out.every(function (v, idx) { return v === correct[idx]; });
+      if (!identical || n < 2) { return out; }
+    }
+    return correct.slice().reverse();
+  }
+
+  function buildShelf(correct) {
+    var decoyTarget = correct.length >= 5 ? 3 : 4;
+    var pool = BOOK.ingredients.filter(function (ing) {
+      return correct.indexOf(ing) === -1;
+    });
+    return shuffle(correct.concat(shuffle(pool).slice(0, decoyTarget)));
+  }
+
+  function say(text, warn) {
+    if (!msgEl) { return; }
+    msgEl.textContent = text || '';
+    msgEl.style.color = warn ? '#e88d8d' : '';
+  }
+
+  function renderShaker() {
+    if (!shakerEl) { return; }
+    shakerEl.innerHTML = '';
+    if (!poured.length) {
+      var empty = document.createElement('span');
+      empty.className = 'shadow';
+      empty.textContent = 'The shaker is empty.';
+      shakerEl.appendChild(empty);
+      return;
+    }
+    poured.forEach(function (ing, i) {
+      var chip = document.createElement('span');
+      chip.className = 'xclo-pour';
+      chip.textContent = (i + 1) + '. ' + ing;
+      shakerEl.appendChild(chip);
+    });
+  }
+
+  function markUsed() {
+    if (!shelfEl) { return; }
+    Array.prototype.forEach.call(shelfEl.children, function (btn) {
+      var ing = btn.getAttribute('data-ing');
+      if (poured.indexOf(ing) !== -1) {
+        btn.classList.add('xclo-used');
+      } else {
+        btn.classList.remove('xclo-used');
+      }
+    });
+  }
+
+  function stopClock() {
+    if (rafId) {
+      try { cancelAnimationFrame(rafId); } catch (e) {}
+      rafId = 0;
+    }
+  }
+
+  function finish(state) {
+    if (finished) { return; }
+    finished = true;
+    stopClock();
+    try { H.variable('$xclo_mix_state', state); } catch (e) {}
+  }
+
+  function spoil(reason) {
+    strikes += 1;
+    poured = [];
+    penalty += 2000;
+    renderShaker();
+    markUsed();
+    if (root) {
+      root.classList.add('xclo-spoiled');
+      setTimeout(function () {
+        try { root.classList.remove('xclo-spoiled'); } catch (e) {}
+      }, 350);
+    }
+    if (strikes >= MAX_STRIKES) {
+      say('You tip it out for the third time. That one is not happening.', true);
+      finish('failed');
+      return;
+    }
+    say(reason + ' You tip the shaker out and start again.', true);
+  }
+
+  function pour(ing) {
+    if (finished || !DRINK) { return; }
+    /* The shelf is live from the moment the panel is drawn so the recipe can
+       be read before committing, but nothing pours until the clock is armed. */
+    if (!armed) {
+      say('Say when you are ready and the clock starts.');
+      return;
+    }
+    if (DRINK.ingredients.indexOf(ing) === -1) {
+      spoil('That does not belong anywhere near this glass.');
+      return;
+    }
+    if (poured.indexOf(ing) !== -1) {
+      spoil('It is already in there twice now.');
+      return;
+    }
+    poured.push(ing);
+    renderShaker();
+    markUsed();
+    say('');
+    if (poured.length === DRINK.ingredients.length) {
+      var perfect = poured.every(function (v, i) {
+        return v === DRINK.ingredients[i];
+      });
+      if (perfect) {
+        say('It layers exactly the way it is supposed to.');
+        finish('perfect');
+      } else {
+        say('Everything is in. It went in the wrong way round.');
+        finish('sloppy');
+      }
+    }
+  }
+
+  function tick() {
+    /* A frame loop outlives the passage that started it, and would happily
+       time out a drink on a screen the player left minutes ago. */
+    if (!root || !document.contains(root)) { stopClock(); return; }
+    if (finished) { stopClock(); return; }
+    var left = deadline - penalty - Date.now();
+    var total = SECONDS * 1000;
+    var pct = Math.max(0, Math.min(100, (left / total) * 100));
+    if (clockEl) {
+      clockEl.style.width = pct + '%';
+      clockEl.style.background = pct > 45 ? '#6edb6e' : (pct > 20 ? '#e0c05c' : '#d96a6a');
+    }
+    if (left <= 0) {
+      say('They give up on you and order a beer.', true);
+      finish('failed');
+      return;
+    }
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function build() {
+    root = document.getElementById('xclomixer');
+    if (!root || !DRINK) { return; }
+    ticketEl = document.getElementById('xclomixticket');
+    clockEl = document.getElementById('xclomixclockfill');
+    shakerEl = document.getElementById('xclomixshaker');
+    shelfEl = document.getElementById('xclomixshelf');
+    msgEl = document.getElementById('xclomixmsg');
+
+    poured = [];
+    strikes = 0;
+    penalty = 0;
+    finished = false;
+
+    if (ticketEl) {
+      ticketEl.innerHTML = '';
+      var head = document.createElement('div');
+      head.className = 'xclo-ticket-head';
+      head.textContent = DRINK.emoji + ' ' + DRINK.name;
+      ticketEl.appendChild(head);
+      var list = document.createElement('ol');
+      rememberedOrder(DRINK.ingredients).forEach(function (ing) {
+        var li = document.createElement('li');
+        li.textContent = ing;
+        list.appendChild(li);
+      });
+      ticketEl.appendChild(list);
+    }
+
+    if (shelfEl) {
+      shelfEl.innerHTML = '';
+      buildShelf(DRINK.ingredients).forEach(function (ing) {
+        var btn = document.createElement('div');
+        btn.className = 'xclo-bottle';
+        btn.setAttribute('data-ing', ing);
+        btn.setAttribute('role', 'button');
+        btn.textContent = ing;
+        btn.addEventListener('click', function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          pour(ing);
+        });
+        shelfEl.appendChild(btn);
+      });
+    }
+
+    renderShaker();
+    armed = false;
+    say('');
+  }
+
+  /* Called when the player says they are ready. Everything is already on
+     screen by then; this only starts the clock and opens the bottles. */
+  function start() {
+    if (!root) { build(); }
+    if (!root || !DRINK) { return; }
+    armed = true;
+    say('');
+    if (SECONDS > 0) {
+      deadline = Date.now() + SECONDS * 1000;
+      penalty = 0;
+      stopClock();
+      rafId = requestAnimationFrame(tick);
+    }
+  }
+
+  function destroy() {
+    stopClock();
+    finished = true;
+    root = null;
+  }
+
+  GE.xcloMixer = { build: build, start: start, destroy: destroy };
+
+  } catch (e) {
+    try { console.error('Last Call: the mixer failed to build.', e); } catch (_) {}
+  }
+})();
+</script>
+{
+<script after>
+/* Draw the ticket, the shaker and the shelf immediately, so the recipe can be
+   read before the clock is ever started. */
+try {
+    window.GE && window.GE.xcloMixer && window.GE.xcloMixer.build && window.GE.xcloMixer.build();
+} catch (e) {}
+</script>
+}
+}
+}
+
+
+:: xclo mix begin
+{
+    <!-- Deliberately clears nothing. This is displayed from inside the Start
+         link's own hook, so replacing the panel here would tear down the hook
+         the poll below is about to live in. The panel is replaced once, at the
+         end, by "xclo mix finish". -->
+    {
+        <script after>
+        try {
+            window.GE && window.GE.xcloMixer && window.GE.xcloMixer.start && window.GE.xcloMixer.start();
+        } catch (e) {}
+        </script>
+    }
+    <!-- The mixer reports through a plain string variable rather than by
+         mutating something in place, because a (live:) poll cannot see a
+         by-reference change made from JavaScript. -->
+    (live:0.3s)[
+        (if:$xclo_mix_state is "perfect" or $xclo_mix_state is "sloppy" or $xclo_mix_state is "failed")[
+            (replace:?right_options)[(display:"xclo mix finish")]
+            (stop:)
+        ]
+    ]
+}
+
+
+:: xclo mix finish
+{
+    (set:$result to (cond:$xclo_mix_state is "failed", "fail", "pass"))
+    (replace:?score)[($highlight:[(font-size:1.4)[<span class='shadow'>(cond:
+        $xclo_mix_state is "perfect", "That is the drink.",
+        $xclo_mix_state is "sloppy", "It will pass. Just.",
+        "Down the sink it goes."
+    )</span>]])]
+    (replace:?xp_display)[(display:"xclo mix gain xp")]
+    <div class='shadow'>The build order was (print:(xclo_drink_recipe:(safeget:$xclo_mix_config,"drink","string","")))<span>.</span></div>
+    <div class='options'>
+        (link:"Next")[{
+            <script after>
+            try {
+                window.GE && window.GE.xcloMixer && window.GE.xcloMixer.destroy && window.GE.xcloMixer.destroy();
+            } catch (e) {}
+            </script>
+            (cs:$blackjack_params's "result passage")
+            (replace:?right_options)[]
+        }]
+    </div>
+}
+
+
+:: xclo mix gain xp
+{
+    (display:"score multiplier recalc")
+    (set:_xclo_xp to (cond:
+        $xclo_mix_state is "perfect", 12,
+        $xclo_mix_state is "sloppy", 4,
+        0
+    ))
+    (if:_xclo_xp > 0)[
+        (gainxp:"mixology", _xclo_xp)
+    ]
+}
+
+
+:: xclo mix normalize
+{
+    <!-- The base skill-check route only ever reports pass or fail, so a drink
+         resolved that way has to be mapped onto the mod's three outcomes before
+         anything downstream reads it. -->
+    (if:$xclo_mix_state is not "perfect" and $xclo_mix_state is not "sloppy" and $xclo_mix_state is not "failed")[
+        (set:$xclo_mix_state to (cond:$result is "pass", "perfect", "failed"))
+    ]
+}

@@ -1,0 +1,70 @@
+<!-- ═══════════════ SUMMER CITY FARMS — X-Fans bridge ═══════════════
+     Filming a shift in the parlour. The farm does not care what you do with the footage; some of the
+     herd film themselves, some do not, and nobody makes it a thing either way. That is the tone rule
+     applied to this feature: no pressure, no judgement, just a second button.
+
+     EVERY X-Fans call here is guarded. Summer City Farms has no dependency on X-Fans and must keep
+     running perfectly well without it. -->
+
+:: scf xfans tags [xfans_capture]
+{
+  <!-- Contributor hook: X-Fans fires this while assembling a captured video's tags.
+       "milking" already resolves to the base `lactation` tag on its own, so the only thing missing is
+       the one that says what KIND of milking this is: a working dairy, not a clinic demo. -->
+  (if:$xfans_capture_add_tag is a macro)[
+
+    <!-- Registered lazily, add-if-missing, for the reason the Neon Desires bridge documents: a mod's
+         [initialize]/[init_new] can run before X-Fans has defined its macros and neither mod can rely on
+         load order, whereas this hook only ever fires mid-capture, when X-Fans is certainly up.
+         Weighted hard toward fetishists (5, one clear step above lactation's 4): hucow is the whole
+         lifestyle rather than a single act, and it is squarely their thing. #balance -->
+    (if:$xfans_register_tag is a macro and $xfans_tag_registry is a datamap)[
+      (unless:(datanames:$xfans_tag_registry) contains "hucow")[
+        ($xfans_register_tag: "hucow", (dm:"male",1,"female",0,"gooners",1,"fetishists",5))
+      ]
+    ]
+
+    (if:$xfans_capturing is a datamap and (datanames:$xfans_capturing) contains "type")[
+      (if:$xfans_capturing's "type" is "milking")[($xfans_capture_add_tag: "hucow")]
+    ]
+  ]
+}
+
+
+:: scf xfans can film
+{
+  <!-- Can the player film a shift right now? Sets $scf_can_film.
+       Mirrors the base auto-record check in x-fans-2.0-capture.twee: X-Fans running, an audience to film
+       for, and a camera that works away from home. The farm is emphatically not the player's bedroom, so
+       the handheld counts and so does the standard one if that is all they own. -->
+  (set:$scf_can_film to false)
+  (if:$x_fans_init is true and $x_fans is a datamap)[
+    (if:$x_fans's "subscribers" > 0)[
+      (if:$x_fans's "camera_owned" is true or $x_fans's "handheld_camera_owned" is true)[
+        (set:$scf_can_film to true)
+      ]
+    ]
+  ]
+}
+
+
+:: scf xfans capture session
+{
+  <!-- Called from the parlour result. Turns the shift into a video if one was armed, then disarms.
+       Reads $scf_capture_stars, set by the caller from how the session actually went.
+
+       No "frames" passed: the Milktris background clip is played through (vid:) inside the minigame, so
+       the clip recorder has already picked it up and the take marks itself. -->
+  (if:$xfans_capture is a macro and $x_fans is a datamap)[
+    (if:$x_fans's "recording_active" is true)[
+      (set:$x_fans's "recording_active" to false)
+      (set:$scf_armed_here to false)
+      ($xfans_capture: (dm:
+        "type","milking",
+        "quality",(cond:$scf_capture_stars is a number, $scf_capture_stars, 3),
+        "title","A shift at Summer City Farms - Day " + (text:$day)
+      ))
+      ($notification_still:"Filmed. The take is waiting in X-Fans.")
+    ]
+  ]
+}

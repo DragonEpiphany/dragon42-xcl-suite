@@ -1,0 +1,807 @@
+<!-- ============================================================================
+     X-Fans — Video Comments (Phase 1: default templated set, no LLM)
+
+     Generates fan comments for each uploaded video and stores the video in
+     $x_fans's "posted" (capped at $xfans_cfg's "posted_cap", default 50; evicted records fold their
+     views/revenue into lifetime_stats per 11.2) so it can be viewed later under "My Videos".
+
+     Comment sources:
+       • pool voices (male / female / gooners / fetishists) x quality band
+       • named-NPC comments from $x_fans's "secret_subs" (under pseudonyms)
+       • hater comments surfacing the consec_disliked streak mechanic
+       • an occasional toy reference when a toy is equipped
+
+     Data lives in $xfans_* globals set up in the init passage below; add lines
+     freely. The LLM layer (Phase 2) will slot in ahead of the default fill.
+     ============================================================================ -->
+
+:: x-fans comments init [initialize init_new]
+{
+  <!-- Settings + save migration -->
+  (unless:$xfans_comments_setting is a string)[(set:$xfans_comments_setting to (get_storage:"local","xfans_comments_setting","Video Comments: On"))]
+  (if:$x_fans is a datamap)[
+    (unless:(datanames:$x_fans) contains "posted")[(set:$x_fans's "posted" to (a:))]
+    (unless:(datanames:$x_fans) contains "unmasked")[(set:$x_fans's "unmasked" to (a:))]
+    (unless:(datanames:$x_fans) contains "confronted")[(set:$x_fans's "confronted" to (a:))]
+  ]
+  (unless:$xfans_video_sort is a string)[(set:$xfans_video_sort to "new")]
+
+  <!-- Generated usernames for anonymous commenters -->
+  (set:$xfans_handles to (a:
+    "goonlord420","thirsty_tim","xX_daddy_Xx","simp_no1","kneel4u","pixel_perv",
+    "hopeless_romantic","bigfan88","late_night_lurker","yourbiggestfan","mr_lonely",
+    "certified_freak","softboi_69","gymrat_greg","anon_admirer","drooling_dan",
+    "queenof_hearts","aesthetic_amy","bestie_vibes","glowup_gurl","kind_stranger",
+    "notorious_kink","machine_enjoyer","milk_enthusiast","the_connoisseur","edgemaster9000",
+    "cumcam_carl","breedherplz","toy_tester99","choker_chaser","velvet_void","one_more_vid",
+    "ruinedbyu","fap_scholar","midnight_muse","cant_be_normal","obsessed_owen","doomscroll_dave",
+    "hearteyes_harry","feralforyou","subscribed4life","the_watcher","quiet_admirer","weak_knees",
+    "gooned_again","professional_simp","down_bad_dan","screenshotted","refreshing_4ever","no_thoughts_hot"
+  ))
+
+  <!-- Anonymous pool voices: pool -> quality band -> lines -->
+  (set:$xfans_comment_lines to (dm:
+    "male", (dm:
+      <!-- §3.4a: CORE banks are creator-neutral. They used to assume a woman ("wife material") and fired on
+           male solos too. Gendered flavour now lives in $xfans_comment_gendered and is mixed in below. -->
+      "high", (a:"god i would ruin you 😩","perfection. no notes.","how are you even real","i'd sell a kidney for a night with you","obsessed with you","10/10 would risk it all","you're actual perfection 😩","every notification is you and i'm grateful","criminally attractive","take my whole paycheck","can't stop thinking about you","ruined me completely"),
+      "mid",  (a:"looking good as always","liked and saved 😌","keep em coming","you never miss","solid content","instant like","consistent as always","reliable W","showed up for this fr","saved to the vault"),
+      "low",  (a:"eh, you've done better","kinda mid ngl","not your best","expected more tbh","meh","feels phoned in","just okay tbh","come on, i know you can cook","we've seen better from you")
+    ),
+    "female", (dm:
+      "high", (a:"obsessed with your confidence 😍","the CONFIDENCE i'm screaming","goals honestly","you make it look effortless","the fit is everything","the aura is unmatched 💫","you invented confidence","genuinely inspiring 🥹","main character energy","i'd follow you anywhere","the poise is unreal"),
+      "mid",  (a:"cute! love the vibe","supporting always 💕","aesthetic on point","love this for you 💕","the vibe is immaculate","doing your thing 👏","this is a look","respect the consistency","showing up and it shows","solid as always 💫","the effort is noticed","always here for these"),
+      "low",  (a:"hmm not feeling this one","the lighting could be better","we know you can do more","not the vibe today","not your strongest","the concept was better than the execution","hmm, next one will be better","the styling let this one down","a bit rushed maybe?","not the one for me sorry")
+    ),
+    "gooners", (dm:
+      "high", (a:"EDGING TO THIS FOR HOURS","brain = completely gone 🫠","THERE GOES MY WHOLE EVENING","i have watched this 47 times","cannot be normal about this","help i'm feral","REPLAY VALUE INSANE","GONE. brain totally gone.","this broke me fr 🫠","stayed up til 4am rewatching","LOOPING THIS FOREVER","my dopamine receptors are cooked","zero survivors","found my new addiction"),
+      "mid",  (a:"back again lol","one more won't hurt","you know what you're doing to me","hooked","can't look away","pulled me back in again","dangerously rewatchable","losing hours to this","one more, i swear"),
+      "low",  (a:"not enough… need more","teasing us again smh","that's it??","blue-balled by the algorithm","cruel to end it there","need the full version smh","don't tease and run")
+    ),
+    "fetishists", (dm:
+      "high", (a:"finally someone who GETS it","this is exactly my thing 🙏","niche perfection","you understand the assignment","been waiting for content like this","chef's kiss for the freaks","you speak my language 🙏","niche done RIGHT","rare to find someone who gets it","obsessed with the details","this scratches the itch perfectly"),
+      "mid",  (a:"interesting direction 👀","i see the vision","respect the craft","noted and appreciated","intrigued 👀","you're onto something","noted, keep going","promising, keep pulling that thread","almost exactly my thing","closer than most get","watching this direction closely"),
+      "low",  (a:"where's the good stuff","you're holding back","play into it more","too tame for me","playing it too safe","lean into it more","barely getting started here","this is the sanitised version","commit or don't, honestly","surface level at best")
+    )
+  ))
+
+  <!-- §3.4a GENDERED FLAVOUR. Mixed into the neutral core so comments read like they can see who is on
+       screen. Keyed by the creator's presenting gender, then pool. Deliberately smaller than the core. -->
+  (set:$xfans_comment_gendered to (dm:
+    "female", (dm:
+      "male",       (a:"wife material fr fr","would marry immediately","she's perfect and i'm unwell","prettiest girl on this app","goddess behaviour","she could ruin my life and i'd thank her","that woman is a problem for me","hopelessly gone over a stranger","she's the reason i'm broke","no woman has any business looking like that","she's got me acting unwise","i'd propose on sight","she is simply unfair","every man in this comment section is defeated"),
+      "female",     (a:"you go girl","yes bestie 💕","teach me your ways queen","serving and serving","she ATE","mother is mothering","the way she carries herself 😍","girl you are THAT girl","she did not have to go this hard","obsessed with her energy","queen behaviour honestly","she's so effortlessly herself","the confidence is contagious","she makes the rest of us look lazy"),
+      "gooners",    (a:"she's ruined me","not a single thought behind my eyes because of her","she owns me now","gone. she did that.","that woman broke my brain","she has full control of me","no thoughts just her","she's rewired something in me","cannot function after her posts","she's the whole problem and the whole solution"),
+      "fetishists", (a:"she gets it","she understands the assignment","she leans into it properly","finally a woman who commits","she does the details right","she's not playing it safe and i love that","she knows exactly what we came for","rare to find a woman this deep in it")),
+    "male", (dm:
+      "male",       (a:"bro is BUILT","husband material honestly","he's unfairly hot","man knows what he's doing","the confidence on him","built like that and posting? unfair","he's got it and he knows it","man is thriving","respect the physique fr","he makes it look easy","that man is a whole meal","not fair to the rest of us","the way he moves, come on","genuinely intimidating in a good way"),
+      "female",     (a:"he's gorgeous actually","the arms. that's it that's the comment","genuinely fine 😳","respectfully, damn","he's so pretty it's rude","a man like that shouldn't be legal","okay he's stunning","the jawline alone","he's unfairly attractive","not usually my thing and yet here i am","the shoulders. hello.","he knows what he's doing to us"),
+      "gooners",    (a:"he ruined me","brain gone over this man","he owns me now","that man broke something in me","no thoughts just him","he's got me completely","gone. absolutely gone.","he did this to me on purpose","cannot think straight after that","he has ruined other men for me"),
+      "fetishists", (a:"he gets it","he understands the assignment","he commits properly","finally a guy who leans in","he does the details right","not playing it safe and i respect it","he knows exactly what we came for","rare to find a man this deep in it"))
+  ))
+
+  <!-- §3.4a TOPICAL. Drawn from the video's scene_tags so a fan sounds like they watched THIS clip.
+       Keys match the capture pipeline's tag vocabulary. -->
+  (set:$xfans_comment_topical to (dm:
+    "breeding",   (a:"the breeding angle is doing things to me","you were MADE for this","that's what that's for 😩","built for exactly this","the whole point, right there","hits different when it's the real thing","no notes on the breeding at all","this is the content i pay for","primal and perfect"),
+    "creampie",   (a:"the finish. THE FINISH.","that ending replayed six times","messy and perfect","the last thirty seconds are art","worth the wait for that ending","the payoff 😩","could not have ended better","that's the money shot fr","stuck the landing"),
+    "pregnant",   (a:"the bump makes this unreal","glowing honestly 🥹","this is a whole different level for me","never seen it done this beautifully","the glow is real and it shows","exactly my niche and perfectly done","stunning like this","suits you more than anything else has","genuinely the best you've looked"),
+    "anal",       (a:"took that like a champ","that was brave and i respect it","the commitment 😳","didn't think that was going to happen","absolute trooper","that took actual nerve","no hesitation, full respect","went there and delivered","not everyone would have done that"),
+    "toy",        (a:"the toy work is elite","best use of that i've seen on here","genuinely skilled with that","knows exactly what to do with it","the technique 😩","that toy earned its keep","practiced hands fr","better with that than most people are","the control is impressive"),
+    "public",     (a:"OUTSIDE?? the nerve","you could have been caught and that's the point","risky and i'm obsessed","the audacity and i love it","bold. so bold.","anyone could have walked past 😳","the risk is what makes it","doing this in public is insane","adrenaline is doing half the work here"),
+    "lactation",  (a:"this is exactly my niche 🙏","never seen it done this well","specific and perfect","finally someone doing this properly","been waiting for this exact thing","this is what i subscribed for","rare and done right","perfect execution of my thing","nobody else on here does this"),
+    "blowjob",    (a:"the eye contact ruined me","technique is unreal","best one on this app fr","the enthusiasm is what does it","no notes on that at all","put in actual work there","the commitment 😩","genuinely skilled","made that look effortless"),
+    "solo-female",(a:"just you and the camera. perfect.","solo stuff suits you honestly","didn't need anyone else","better alone than most are with a partner","this is where you shine","no one else required","just you is more than enough","the solo content is the best content","you carry the whole thing yourself"),
+    "solo-male",  (a:"solo suits you","just you and the camera, no notes","didn't need a partner for this","this is where you're at your best","better on your own honestly","no one else needed","just you and it absolutely works","the solo stuff hits hardest","you don't need a scene partner"),
+    "bimbo",      (a:"the bimbo era is WORKING","dumb and gorgeous, ideal","full transformation and i'm here for it","the airhead energy is perfect","brain gone and it suits you","this era is the best one yet","peak bimbo and i'm not complaining","never go back","the vacant look is doing numbers"),
+    "futa",       (a:"best of both and i'm not okay","this is the content i subscribed for","unreal 😳","exactly what i wanted and then some","the combination is everything","never seen it done better","this is the niche done right","perfect, genuinely","nothing else on here compares"),
+    "group",      (a:"a whole cast?? spoiling us","the logistics alone deserve respect","chaos and i loved it","how do you even organise this","everyone earned their place","more people, more chaos, perfect","a full production honestly","worth every second","the scale of this one 😳"),
+    "gangbang",   (a:"absolute carnage 😳","you handled all of them","insane scene fr","how are you still standing","that was a lot and you took it","respect is the only word","complete chaos and you ran it","genuinely impressive stamina","nobody else would attempt this")
+  ))
+
+  <!-- §3.4a NAME LINES. Used sparingly (a small chance) so being addressed by name stays a treat.
+       {name} is filled from the player's real X-Fans username. -->
+  <!-- §5c Tip lines. {amt} is replaced with the formatted amount INCLUDING the currency symbol, so the
+       dollar sign never sits next to a brace - Harlowe would try to read "$" + a placeholder as a
+       variable, the same trap that once rendered a "$11k" label as 0. -->
+  (set:$xfans_comment_tips to (a:
+    "{amt} tipped. worth every penny",
+    "took my money already {amt} 💸",
+    "{amt}. do NOT stop making these",
+    "here's {amt}, buy yourself something",
+    "{amt} 🙏 you have no idea",
+    "tipping {amt} and logging off to think about my life",
+    "{amt}. that's my lunch money for the week and i regret nothing",
+    "sent {amt}. this deserved more",
+    "{amt} from me. keep going 🔥",
+    "just tipped {amt}, tell me you saw it"
+  ))
+
+  (set:$xfans_comment_named to (a:
+    "{name} you are going to be the death of me","okay {name} that's not fair","{name} posting again, my day is made",
+    "the way {name} just does this casually","i'd do anything for {name} honestly","{name} never misses 🙌",
+    "{name} has no business being this good at this","not {name} doing it again 😩","every time {name} posts i lose an hour",
+    "{name} is single-handedly ruining my sleep schedule","god bless {name} honestly","{name} understood the assignment again",
+    "waiting on {name} notifications like a lunatic","{name} could charge triple and i'd still pay"
+  ))
+
+  <!-- Hater comments (fire when a pool's consec_disliked streak is high) -->
+  (set:$xfans_hater_lines to (a:
+    "stop posting this, unsubbing 👎","this isn't what i followed you for","fell off honestly","hard pass","who is this even for","give us what we actually want smh","downgrade fr","unfollowed. do better.","this ain't it chief","losing me with these","muted. sorry not sorry.","this is a nothingburger","recycled content much","the fall from grace is real","who approved this","skip.","we deserve better","zero effort detected","hard unfollow","not what i signed up for"
+  ))
+
+  <!-- Toy reference lines (when a toy is equipped) -->
+  (set:$xfans_toy_lines to (a:
+    "that toy is UNREAL 😳","where do i buy what she's using","the toy choice… inspired","that thing is doing numbers","obsessed with the gear ngl","10/10 accessory game","the gear is doing WORK 😳","need that toy in my life","where's the shopping link 🙏","the setup is elite","accessory game unmatched","that's a premium collection fr"
+  ))
+
+  <!-- State-reactive lines: keyed by the player's current state -->
+  (set:$xfans_state_lines to (dm:
+    "bimbo", (a:"the bimbofication arc is INSANE 🥴","she got so dumb and so hot omg","brain empty, body perfect 💗","giggle for us bimbo 🎀","she can barely finish a sentence and i'm obsessed","she's all giggles and no thoughts 🎀","the transformation is unreal","dumb and gorgeous, the dream","pink brain, we love to see it 💗"),
+    "pregnant", (a:"breeding content 🙏🙏","she's absolutely glowing 🤰","knocked up and thriving fr","the maternity era we needed","someone did their job 😩","the glow is unreal 🤰","breeding arc undefeated","she's radiant honestly","full send on the maternity content 🙏"),
+    "exhibitionist", (a:"she LIVES to be watched 👀","no shame and we love her for it","filming this took real confidence, iconic","she wants everyone to see 🔥","born to perform honestly","she needs an audience and we're happy to oblige 👀","zero shame, all confidence 🔥","the exhibitionist arc is elite","made to be watched, simple as"),
+    "stuckchoker", (a:"wait… is she stuck like that?? 👀","permanent bimbo? based","she can't change back can she 💀","trapped and thriving honestly","that choker broke didn't it lmao","no take-backs on that transformation huh 💀","the choker won lmao","permanent and unbothered","she can't undo it and she's thriving")
+  ))
+
+  <!-- X-Con tie-in lines (used when the player attended the convention recently) -->
+  (set:$xfans_con_lines to (a:
+    "saw you at X-Con!! even hotter irl 😩","met you at the con and i'm still not over it","got your autograph at X-Con 🥹 framing it","your X-Con panel was iconic btw","you were the best thing at X-Con fr","recognised you from the con!! 🎪","that line at your X-Con booth was so worth it","waited two hours to meet you at X-Con, no regrets","your con booth was the whole reason i went 🎪","still buzzing from meeting you at X-Con","got a selfie at the con, it's my lockscreen now","you signed my poster at X-Con 🥹","queued forever at your con booth, 10/10","spotted you at X-Con and forgot how to speak"
+  ))
+
+  <!-- Named-NPC voices: id -> pseudonym + persona lines. "generic" is the fallback. -->
+  (set:$xfans_npc_voices to (dm:
+    "stepdad", (dm:
+      "handle","just_a_dad_69",
+      "real","your stepdad",
+      "lines",(a:"you shouldn't be doing this… but i can't look away","proud of you? conflicted honestly","delete this before your mother sees. …actually don't.","this is so wrong 😳","we are NOT telling your mother about this","god help me i keep coming back","you didn't get this from me 🤐")
+    ),
+    "alexia", (dm:
+      "handle","not_your_sis_xo",
+      "real","Alexia",
+      "lines",(a:"lmaooo i KNOW who this is 💀","doing a little show for the internet, sis?","embarrassing. (i've watched twice)","you're such a loser… keep going tho","posting this was a choice and i respect the chaos 💀","imagine your coworkers finding this lmao","cringe. (watched three times)")
+    ),
+    "stepsis", (dm:
+      "handle","not_your_sis_xo",
+      "real","your stepsister",
+      "lines",(a:"lmaooo i KNOW who this is 💀","doing a little show, sis?","embarrassing. (watched twice)","such a loser… keep going tho","posting this was a choice and i respect the chaos 💀","i'm telling everyone. jk. …maybe.")
+    ),
+    "generic", (dm:
+      "handle","we_filmed_once",
+      "real","a past filming partner",
+      "lines",(a:"still think about our shoot 😏","hit me up for round two","best collab i've done","you were incredible btw","we should shoot again sometime 😏","people still ask me about our collab","you carried that whole scene")
+    )
+  ))
+}
+
+
+:: x-fans build comments
+{
+  <!-- INPUT: $xfans_ci (video datamap). OUTPUT: $xfans_co (array of comment datamaps). -->
+  <!-- Defensive: make sure the line data exists (e.g. save predating this mod). -->
+  (unless:$xfans_handles is an array)[(display:"x-fans comments init")]
+  (set:_vid to $xfans_ci)
+  (set:_type to _vid's "type")
+  (set:_quality to _vid's "quality")
+  (set:_comments to (a:))
+  (set:_tiptotal to 0)
+
+  (set:_band to "mid")
+  (if:_quality >= 4)[(set:_band to "high")]
+  (else-if:_quality <= 2)[(set:_band to "low")]
+  <!-- §3.4a: what was actually IN this clip, so commenters can react to it rather than to nothing. -->
+  (set:_vtags to (cond:(datanames:_vid) contains "scene_tags" and _vid's "scene_tags" is an array, _vid's "scene_tags", (a:)))
+  (set:_myname to (cond:(datanames:$x_fans) contains "username" and $x_fans's "username" is not "", $x_fans's "username", "you"))
+
+  (set:_count to (max:3,(min:8, 3 + (floor:$x_fans's "fame" / 20))))
+  <!-- X-Con buzz: recent attendance spikes the comment count -->
+  (if:($xcon_last_day is defined) and ($day - $xcon_last_day) <= 3)[(set:_count to (min:8, _count + 1))]
+  <!-- COMMENT VOLUME (mod option). Default is the untouched formula above. The smaller tiers scale the
+       fame-driven target into their own band, and _cvTier/_stateCap shrink the per-source caps below
+       (named NPCs, haters, state reactions, tips) so the priority sources cannot stack past what the
+       player asked for. Applied AFTER the buzz so every input shrinks together. -->
+  (set:_cvTier to "default")
+  (if:$xfans_comment_volume is a string)[
+    (if:$xfans_comment_volume contains "Fewer")[(set:_cvTier to "fewer")]
+    (else-if:$xfans_comment_volume contains "Minimal")[(set:_cvTier to "minimal")]
+  ]
+  (if:_cvTier is "fewer")[(set:_count to (max:2,(min:5,(round:_count * 0.6))))]
+  (if:_cvTier is "minimal")[(set:_count to (max:1,(min:3,(round:_count * 0.35))))]
+  (set:_stateCap to (cond:_cvTier is "minimal", 1, 2))
+  <!-- Expose the fame-based target so the async LLM enrichment caps to the same count -->
+  (set:$xfans_co_target to _count)
+
+  <!-- ===== Named-NPC comments (0-2) ===== -->
+  (if:(datanames:$x_fans) contains "secret_subs" and $x_fans's "secret_subs"'s length > 0)[
+    (set:_npcPool to (unique:...$x_fans's "secret_subs"))
+    (set:_used to (a:))
+    (set:_tries to (min:(cond:_cvTier is "minimal", 1, 2), _npcPool's length))
+    (for: each _i, ...(range:1,_tries))[
+      (if:(random:1,100) <= 65)[
+        (set:_cand to (either:..._npcPool))
+        (if:(_used contains _cand) is false)[
+          (set:_used to it + (a:_cand))
+          (set:_voice to $xfans_npc_voices's "generic")
+          (if:(datanames:$xfans_npc_voices) contains _cand)[(set:_voice to $xfans_npc_voices's _cand)]
+          (set:_comments to it + (a:(dm:
+            "user",_voice's "handle",
+            "text",(either:..._voice's "lines"),
+            "pool","named",
+            "npc id",_cand,
+            "hater",false
+          )))
+        ]
+      ]
+    ]
+  ]
+
+  <!-- ===== Hater comments from consec_disliked (0-2) ===== -->
+  (set:_haterPools to (a:))
+  (for: each _p, "male","female","gooners","fetishists")[
+    (set:_cd to 0)
+    (if:(datanames:$x_fans's "consec_disliked") contains _p)[(set:_cd to $x_fans's "consec_disliked"'s _p)]
+    (if:_cd >= 2)[(set:_haterPools to it + (a:_p))]
+  ]
+  (if:_haterPools's length > 0)[
+    (set:_hn to (min:(cond:_cvTier is "minimal", 1, 2), _haterPools's length))
+    (for: each _i, ...(range:1,_hn))[
+      (set:_hp to (either:..._haterPools))
+      (set:_comments to it + (a:(dm:
+        "user",(either:...$xfans_handles),
+        "text",(either:...$xfans_hater_lines),
+        "pool",_hp,
+        "npc id","",
+        "hater",true
+      )))
+    ]
+  ]
+
+  <!-- ===== Toy reference (0-1), names the equipped toy when possible ===== -->
+  (set:_toy to "")
+  (if:$accessories is a datamap and (datanames:$accessories) contains "pussy" and $accessories's "pussy" is not "")[(set:_toy to $accessories's "pussy")]
+  (else-if:$accessories is a datamap and (datanames:$accessories) contains "asshole" and $accessories's "asshole" is not "")[(set:_toy to $accessories's "asshole")]
+  (if:_toy is not "" and (random:1,100) <= 45)[
+    (set:_toyName to _toy)
+    (if:$accessory_db is a datamap and (datanames:$accessory_db) contains _toy)[(set:_toyName to $accessory_db's _toy's "name")]
+    (set:_toyTxt to (either:...$xfans_toy_lines))
+    (if:(random:1,2) is 1)[(set:_toyTxt to (either:"where can i get that " + _toyName + " 😳","that " + _toyName + " is UNREAL","the " + _toyName + " choice… inspired"))]
+    (set:_comments to it + (a:(dm:
+      "user",(either:...$xfans_handles),
+      "text",_toyTxt,
+      "pool","gooners",
+      "npc id","",
+      "hater",false,
+      "plain",true
+    )))
+  ]
+
+  <!-- ===== State-reactive comments (0-2), react to the player's current form ===== -->
+  (set:_stateN to 0)
+  (if:(is_bim:) and _stateN < _stateCap and (random:1,100) <= 70)[
+    (set:_comments to it + (a:(dm:"user",(either:...$xfans_handles),"text",(either:...$xfans_state_lines's "bimbo"),"pool","gooners","npc id","","hater",false,"plain",true)))
+    (set:_stateN to it + 1)
+  ]
+  (if:(is_preg:) and _stateN < _stateCap and (random:1,100) <= 70)[
+    (set:_comments to it + (a:(dm:"user",(either:...$xfans_handles),"text",(either:...$xfans_state_lines's "pregnant"),"pool","fetishists","npc id","","hater",false,"plain",true)))
+    (set:_stateN to it + 1)
+  ]
+  (if:(is_exhib:) and _stateN < _stateCap and (random:1,100) <= 50)[
+    (set:_comments to it + (a:(dm:"user",(either:...$xfans_handles),"text",(either:...$xfans_state_lines's "exhibitionist"),"pool","gooners","npc id","","hater",false,"plain",true)))
+    (set:_stateN to it + 1)
+  ]
+  (if:($x_fans_choker_stuck is defined) and $x_fans_choker_stuck is not "" and _stateN < _stateCap and (random:1,100) <= 60)[
+    (set:_comments to it + (a:(dm:"user",(either:...$xfans_handles),"text",(either:...$xfans_state_lines's "stuckchoker"),"pool","fetishists","npc id","","hater",false,"plain",true)))
+    (set:_stateN to it + 1)
+  ]
+
+  <!-- ===== X-Con tie-in: a recent con attendee gushes about meeting you ===== -->
+  (if:($xcon_last_day is defined) and ($day - $xcon_last_day) <= 3 and (random:1,100) <= 60)[
+    (set:_comments to it + (a:(dm:"user",(either:...$xfans_handles),"text",(either:...$xfans_con_lines),"pool","gooners","npc id","","hater",false,"plain",true)))
+  ]
+
+  <!-- ===== TIP COMMENTS: a fan pays you, in public, on the video =====
+       New in §5c. Tipping already existed in DMs, but that is a private, one-to-one thing you have to
+       work for. A tip left ON a video is the other half of it: it is the crowd reacting with money, it is
+       visible to everyone reading the comments, and it arrives without you doing anything but posting
+       something good. It also gives a video a same-day payoff, which nothing else did - subscription
+       income lands overnight and the long tail takes weeks.
+
+       Chance and size both scale with quality and fame, so tips are rare and small early and become a
+       real line of income later. Paid into the in-app balance immediately, like every other X-Fans
+       earning, and cashed out from Settings. -->
+  (set:_tipchance to (round: (_quality * 4) + ($x_fans's "fame") * 0.35))
+  (set:_tipmax to (cond:(datanames:$xfans_cfg) contains "tip_cap", $xfans_cfg's "tip_cap", 3))
+  <!-- Volume tiers cap tips too - a tip IS a comment, and three of them on a "Minimal (1-3)" video
+       would defeat the option. The chance per slot is untouched, so smaller tiers earn a little less
+       tip income simply by rolling fewer slots; said plainly in the option's description. -->
+  (if:_cvTier is "fewer")[(set:_tipmax to (min:_tipmax, 2))]
+  (if:_cvTier is "minimal")[(set:_tipmax to (min:_tipmax, 1))]
+  (set:_tipsleft to _tipmax)
+  (for: each _ti, ...(range:1, _tipmax))[
+    (if:_tipsleft > 0 and (random:1,100) <= _tipchance)[
+      (set:_tipsleft to _tipsleft - 1)
+      <!-- amount tracks how good the video is, then the earnings-scale option, so a tip feels the same
+           size relative to everything else whichever band the player is on -->
+      (set:_amt to (round: ((random: 3, 12) + _quality * (random:2,6)) * ($xfans_scale_mult:)))
+      (set:_amt to (max:1, _amt))
+      (set:_comments to it + (a:(dm:
+        "user",(either:...$xfans_handles),
+        "text",(str-replaced:"{amt}", "$" + (text:_amt), (either:...$xfans_comment_tips)),
+        "pool",(either:"male","gooners","fetishists"),
+        "npc id","",
+        "hater",false,
+        "kind","tip",
+        "tip",_amt
+      )))
+      (set:$x_fans's "money" to (round:($x_fans's "money") + _amt))
+      (set:$x_fans's "lifetime_earned" to (round:($x_fans's "lifetime_earned") + _amt))
+      (set:_tiptotal to _tiptotal + _amt)
+    ]
+  ]
+
+  <!-- REQUEST COMMENTS REMOVED. A fan used to offer money in a comment and you accepted it from the
+       video screen, which duplicated the DM commission loop (§3.1c) badly: two routes to the same thing,
+       one of them buried in a comment thread. Commissions now arrive only through DMs, where a named fan
+       with a personality and a mood asks you directly - and they surface on the Upload tab as a
+       Commissions card. Nothing here generates "kind":"request" any more. -->
+
+  <!-- ===== De-dupe priority comments: no repeated username OR text on one video ===== -->
+  (set:_usedU to (a:))(set:_usedT to (a:))(set:_deduped to (a:))
+  (for: each _c, ..._comments)[
+    (if:(_usedU contains _c's "user") is false and (_usedT contains _c's "text") is false)[
+      (set:_usedU to it + (a:_c's "user"))(set:_usedT to it + (a:_c's "text"))
+      (set:_deduped to it + (a:_c))
+    ]
+  ]
+  (set:_comments to _deduped)
+
+  <!-- ===== Fill remaining with weighted anonymous pool voices (unique user + text) ===== -->
+  (set:_m to $x_fans's "sub_pools"'s "male")
+  (set:_f to $x_fans's "sub_pools"'s "female")
+  (set:_g to $x_fans's "sub_pools"'s "gooners")
+  (set:_ft to $x_fans's "sub_pools"'s "fetishists")
+  (set:_tot to (max:1, _m + _f + _g + _ft))
+  (set:_fill to (max:0, _count - _comments's length))
+  (if:_fill > 0)[
+    (for: each _i, ...(range:1,_fill))[
+      (set:_roll to (random:1,_tot))
+      (set:_pool to "male")
+      (if:_roll > _m)[(set:_pool to "female")]
+      (if:_roll > _m + _f)[(set:_pool to "gooners")]
+      (if:_roll > _m + _f + _g)[(set:_pool to "fetishists")]
+      (set:_lines to (a:"nice 🔥","🔥🔥","W","this is a whole vibe"))
+      (if:(datanames:$xfans_comment_lines) contains _pool)[
+        (set:_poolMap to $xfans_comment_lines's _pool)
+        (if:(datanames:_poolMap) contains _band)[(set:_lines to _poolMap's _band)]
+      ]
+      <!-- §3.4a: blend in lines that know WHO is on screen and WHAT was in the clip. Roughly a third of
+           comments react to a scene tag when the video has one, and on a strong post some commenters use
+           the creator's gendered flavour. Both fall back to the neutral core, so nothing can go blank. -->
+      (set:_cg to "female")
+      (if:$character is a datamap and (datanames:$character) contains "gender" and $character's "gender" is "male")[(set:_cg to "male")]
+      (if:_band is not "low" and (random:1,100) <= 35 and $xfans_comment_gendered is a datamap)[
+        (if:(datanames:$xfans_comment_gendered) contains _cg)[
+          (set:_gm to $xfans_comment_gendered's _cg)
+          (if:(datanames:_gm) contains _pool and (_gm's _pool)'s length > 0)[(set:_lines to _gm's _pool)]
+        ]
+      ]
+      (if:_band is not "low" and (random:1,100) <= 33 and _vtags's length > 0 and $xfans_comment_topical is a datamap)[
+        (set:_hits to (a:))
+        (for: each _tg, ..._vtags)[(if:(datanames:$xfans_comment_topical) contains _tg)[(set:_hits to it + (a:_tg))]]
+        (if:_hits's length > 0)[(set:_lines to $xfans_comment_topical's (either:..._hits))]
+      ]
+      <!-- pick a handle + line not already used on this video (available = pool minus used) -->
+      (set:_avU to (a:))
+      (for: each _h, ...$xfans_handles)[(if:(_usedU contains _h) is false)[(set:_avU to it + (a:_h))]]
+      (set:_avT to (a:))
+      (for: each _l, ..._lines)[(if:(_usedT contains _l) is false)[(set:_avT to it + (a:_l))]]
+      (if:_avU's length > 0 and _avT's length > 0)[
+        (set:_u to (either:..._avU))(set:_t to (either:..._avT))
+        <!-- §3.4a: occasionally a fan uses your actual handle. Kept rare so it stays a treat, and it uses
+             the real username instead of a hardcoded name. -->
+        (if:_band is "high" and (random:1,100) <= 14 and $xfans_comment_named is an array and $xfans_comment_named's length > 0)[
+          (set:_t to (str-replaced:"{name}", _myname, (either:...$xfans_comment_named)))
+        ]
+        (set:_usedU to it + (a:_u))(set:_usedT to it + (a:_t))
+        (set:_comments to it + (a:(dm:"user",_u,"text",_t,"pool",_pool,"npc id","","hater",false,"plain",true)))
+      ]
+    ]
+  ]
+
+  <!-- Hard cap: even an eventful video tops out at 8 comments -->
+  (if:_comments's length > 8)[(set:_comments to (subarray:_comments,1,8))]
+  (set:$xfans_co to _comments)
+  <!-- §5c what the crowd tipped on this video, so the post-upload screen can show it as a headline -->
+  (set:$xfans_co_tips to _tiptotal)
+}
+
+
+:: x-fans finalize post
+{
+  <!-- INPUT: $xfans_post_vid (the just-uploaded video datamap). Generates comments,
+       attaches metadata, and prepends to $x_fans's "posted" (cap: $xfans_cfg's "posted_cap", default 50). -->
+  (unless:(datanames:$x_fans) contains "posted")[(set:$x_fans's "posted" to (a:))]
+  (set:_v to $xfans_post_vid)
+  (set:_cmts to (a:))
+  (if:$xfans_comments_setting is not "Video Comments: Off")[
+    (set:$xfans_ci to _v)
+    (display:"x-fans build comments")
+    (set:_cmts to $xfans_co)
+  ]
+  <!-- llm_status drives the "comments loading" hold on the result screen: "pending" only
+       when an LLM is configured and comments are on (something to actually wait for);
+       otherwise "done" so it renders immediately. The JS flips it to "done"/"failed". -->
+  (set:_likes to (round:(_v's "quality") * (random:8,25)))
+  <!-- NB "posted_day" (underscore) is the real key - see the 2.0 enrichment block below and §11.4. A
+       second "posted day" (space) used to be written here as well: nothing ever read it, and it sat one
+       character away from the key that matters. -->
+  (set:_v to _v + (dm:"comments",_cmts,"likes",_likes,"llm_status",(cond:$xfans_llm_ready is true and $xfans_comments_setting is not "Video Comments: Off","pending","done")))
+  <!-- 2.0 enrichment (chunk 4): ensure the API is ready (a post reached via the old dashboard may predate
+       the app-open init), auto-seed a tag from type, score pool appeal, and stamp the rich-video fields. -->
+  <!-- Re-init when the API is missing OR the content registries are from an older build. Checking the
+       content version is what makes a version bump actually reach an existing save. -->
+  (display:"x-fans expected version")(if:$xfans_api_version is not a number or $xfans_content_version is not $xfans_expected_version)[(display:"x-fans init")]
+  <!-- §1.1: reshape the raw captured performance (1-5) through the capture-time gear ceiling + acting-skill
+       fill, and grant performance-scaled acting XP. Legacy videos (no gear_ceiling) use a 5 ceiling. -->
+  (if:$xfans_api_version is a number and (datanames:_v) contains "quality")[
+    (set:_perf to (max:0,(min:1,((_v's "quality") - 1) / 4)))
+    (set:_ceil to 5)(if:(datanames:_v) contains "gear_ceiling" and (_v's "gear_ceiling") > 0)[(set:_ceil to _v's "gear_ceiling")]
+    ($xfans_gain_acting: _perf)
+    (set:_v to _v + (dm:"quality", ($xfans_quality: _ceil, _perf)))
+    <!-- balance: posting builds fame (self-contained X-Fans loop), scaled by the final quality. -->
+    ($xfans_gain_fame: (_v's "quality") * (cond:(datanames:$xfans_cfg) contains "fame_per_post", $xfans_cfg's "fame_per_post", 0.6))
+    <!-- ONBOARDING: the finite-pool maths is correct but merciless at zero subs, so a player's very first
+         post can move nothing at all and the loop reads as broken at the exact moment they are deciding
+         whether it is worth engaging with. Guarantee a visible first-post audience, weighted to the pools
+         the post actually appeals to. One-off: it seeds the pool war rather than bending its curve. -->
+    (if:($x_fans's "videos_uploaded") <= 1 and ($x_fans's "subscribers") < 25)[
+      (set:_seed to 12 + (round:(_v's "quality") * 4))
+      (set:_ap to ($xfans_score_appeal: (cond:(datanames:_v) contains "scene_tags", _v's "scene_tags", (a:))))
+      (set:_tot to (_ap's "male") + (_ap's "female") + (_ap's "gooners") + (_ap's "fetishists"))
+      (for: each _pk, ...(a:"male","female","gooners","fetishists"))[
+        (set:_share to (cond:_tot > 0, (_ap's _pk) / _tot, 0.25))
+        (set:$x_fans's "sub_pools"'s _pk to ($x_fans's "sub_pools"'s _pk) + (round:_seed * _share))
+      ]
+      (set:$x_fans's "subscribers" to ($x_fans's "sub_pools"'s "male" + $x_fans's "sub_pools"'s "female" + $x_fans's "sub_pools"'s "gooners" + $x_fans's "sub_pools"'s "fetishists"))
+      (set:$x_fans's "first_post_seed" to _seed)
+    ]
+  ]
+  <!-- §1.2: prefer the full scene-tag snapshot taken at capture; fall back to the coarse type->tag for
+       legacy videos recorded before scene_tags existed. -->
+  (if:(datanames:_v) contains "scene_tags" and _v's "scene_tags" is an array and _v's "scene_tags"'s length > 0)[
+    (set:_tags to _v's "scene_tags")
+  ](else:)[
+    (set:_type to _v's "type")
+    (set:_tag to (cond:(datanames:$xfans_type_tag) contains _type, $xfans_type_tag's _type, "straight"))
+    (set:_tags to (a:_tag))
+  ]
+  <!-- §1.6: on-trend reach multiplier (saturated), and the viral flag (quality >= viral_quality OR on-trend)
+       that gives the video a bigger, longer lifecycle peak. -->
+  (set:_tmult to 1)(if:$xfans_api_version is a number)[(set:_tmult to ($xfans_trend_mult: _tags))]
+  (set:_viralq to (cond:$xfans_cfg is a datamap and (datanames:$xfans_cfg) contains "viral_quality", $xfans_cfg's "viral_quality", 4))
+  <!-- §3.4b BAIT: the title style chosen at upload. A baity title buys reach tonight (more views, a bigger
+       push into the pools) and books the cost as retention debt the churn collects over following nights.
+       Untitled/legacy videos are bait 0, so nothing changes for them. -->
+  (set:_bait to (cond:(datanames:_v) contains "bait" and (_v's "bait") is a number, _v's "bait", 0))
+  (set:_bmult to 1)
+  (if:_bait > 0 and $xfans_cfg is a datamap)[
+    (set:_bmult to 1 + _bait * (cond:(datanames:$xfans_cfg) contains "bait_pull", $xfans_cfg's "bait_pull", 0.12))
+    (if:(datanames:$x_fans) contains "bait_debt")[(set:$x_fans's "bait_debt" to ($x_fans's "bait_debt") + _bait)]
+  ]
+  <!-- §6 X-CON TOYS FINALLY DO SOMETHING. Candy's stall sells five toys for $300-700 whose descriptions
+       promise things like "+25% Gooner & Fetishist subs on solo videos". "x-con toy multipliers" computed
+       $xcon_mult_<pool> from the equipped toy on every upload, and NOTHING read those variables, so every
+       one of those purchases did nothing at all.
+       Same root cause as the undeliverable commissions: the multipliers were written for the pre-Phase-1
+       economy, where posting added subscribers to the pools directly and there was a number to scale.
+       Phase 1 deleted instant pool gains, and the toys were left multiplying nothing.
+       They now scale the video's APPEAL, which is the modern equivalent: appeal is what decides the
+       player's share of a pool. Note the clamp below caps the appeal term at 1 before the trend and bait
+       multipliers, so a toy helps a merely-good post reach the ceiling rather than blowing past it -
+       exactly how riding a trend already behaves. -->
+  (set:_vap to ($xfans_score_appeal: _tags))
+  (for: each _tp, ...(a:"male","female","gooners","fetishists"))[
+    (set:_tm to 1)
+    (if:_tp is "male" and $xcon_mult_male is a number)[(set:_tm to $xcon_mult_male)]
+    (if:_tp is "female" and $xcon_mult_female is a number)[(set:_tm to $xcon_mult_female)]
+    (if:_tp is "gooners" and $xcon_mult_gooners is a number)[(set:_tm to $xcon_mult_gooners)]
+    (if:_tp is "fetishists" and $xcon_mult_fetishists is a number)[(set:_tm to $xcon_mult_fetishists)]
+    (set:_vap's _tp to (_vap's _tp) * _tm)
+  ]
+  (set:_clockany to false)(display:"x-fans post clock")
+  (set:_v to _v + (dm:
+    "tags",_tags,
+    "appeal",_vap,
+    "thumb_ref","",
+    "posted_day",$day,
+    "posted_at",_clock,
+    "lifecycle","fresh",
+    "viral", (((_v's "quality") >= _viralq) or (_tmult > 1)),
+    "stats",(dm:"views",(round:_likes * (random:10,30) * _bmult),"likes",_likes,"revenue",0),
+    "bait",_bait,
+    "ext",(dm:)
+  ))
+  <!-- PHASE 1 (§13.2): a post contributes to the DAY's per-pool score, folded into rolling appeal nightly by
+       the churn (so a no-post day => today_score 0 => appeal fades = idle-fade). todayScore = normalized
+       tag-fit x quality x NOVELTY, where novelty falls as a tag's fatigue rises (diminishing returns for
+       spamming). Keep the MAX per pool across the day's posts (no within-day stacking); then raise the tags'
+       fatigue (which recovers each night). Provisional tuning in $xfans_cfg. -->
+  (if:(datanames:$x_fans) contains "today_score" and $xfans_cfg is a datamap)[
+    (set:_qmult to (min:1, (_v's "quality") / 5))
+    (set:_rawcap to (max:1, $xfans_cfg's "raw_cap"))
+    (set:_nov to 1)
+    (if:_tags's length > 0)[
+      (set:_novsum to 0)
+      (for: each _t, ..._tags)[
+        (set:_f to 0)(if:(datanames:$x_fans's "tag_fatigue") contains _t)[(set:_f to $x_fans's "tag_fatigue"'s _t)]
+        (set:_novsum to it + (1 / (1 + _f)))
+      ]
+      (set:_nov to _novsum / _tags's length)
+    ]
+    <!-- §1.2 CLAMPED. The (min:1, ...) only ever bounded the APPEAL term - trend and bait multiply after
+         it, so a trend-riding clickbait post could score up to ~3x the nominal maximum and feed that
+         straight into rolling appeal. The multipliers stay (they are what makes riding a trend or baiting
+         a title worth doing); they now help a merely-good post REACH the ceiling instead of blowing past
+         it. A post that was already perfect gains nothing from them, which is the right shape: you cannot
+         out-market being at the top. -->
+    (for: each _pk, ...(a:"male","female","fetishists","gooners"))[
+      (set:_score to (min:1, (_v's "appeal"'s _pk) / _rawcap) * _qmult * _nov * _tmult * _bmult)
+      (set:_score to (max:0, (min:1, _score)))
+      (if:_score > ($x_fans's "today_score"'s _pk))[(set:$x_fans's "today_score"'s _pk to _score)]
+    ]
+    <!-- §1.6: posting on-trend saturates the trend a little (early-mover wins; the boost shrinks as it's ridden) -->
+    (if:_tmult > 1 and $x_fans's "trends" is a datamap)[
+      (set:$x_fans's "trends"'s "current"'s "decay" to ($x_fans's "trends"'s "current"'s "decay") + (cond:(datanames:$xfans_cfg) contains "trend_post_sat", $xfans_cfg's "trend_post_sat", 1))
+    ]
+    (for: each _t, ..._tags)[
+      (set:_cur to 0)(if:(datanames:$x_fans's "tag_fatigue") contains _t)[(set:_cur to $x_fans's "tag_fatigue"'s _t)]
+      (set:$x_fans's "tag_fatigue"'s _t to _cur + ($xfans_cfg's "fatigue_gain"))
+    ]
+  ]
+  (set:$x_fans's "posted" to (a:_v) + $x_fans's "posted")
+  <!-- §5.1 A collab pays out ON POSTING, not on filming: the shoot is only worth something once it is
+       actually up. Moves subscribers between you and the partner by the fame gap, and puts their cut of
+       the same shoot on their feed. Runs AFTER the video is in "posted" so the payout screen can read
+       both. No-op for an ordinary video. -->
+  (if:(datanames:_v) contains "collab_partner")[
+    (if:_v's "collab_partner" is a string and _v's "collab_partner" is not "")[
+      (set:$xfans_collab_paid_vid to _v)
+      (display:"x-fans collab payoff")
+    ]
+  ]
+  <!-- Cap posted history (tunable via $xfans_cfg). lifetime_stats is accrued NIGHTLY by "x-fans age
+       content" now, not folded in here: views and revenue are counted while the video is alive, which is
+       the only way 11.10's by_pool could ever be filled (11.4's video record has no per-pool stats to fold
+       from). Folding here as well would double-count, so eviction only records that it happened. -->
+  (set:_cap to (cond:$xfans_cfg is a datamap and (datanames:$xfans_cfg) contains "posted_cap", $xfans_cfg's "posted_cap", 50))
+  (if:$x_fans's "posted"'s length > _cap)[
+    (if:(datanames:$x_fans) contains "lifetime_stats")[
+      (for: each _d, ...(subarray:$x_fans's "posted", _cap + 1, $x_fans's "posted"'s length))[
+        (set:$x_fans's "lifetime_stats"'s "archived_count" to it + 1)
+      ]
+    ]
+    (set:$x_fans's "posted" to (subarray:$x_fans's "posted",1,_cap))
+  ]
+  <!-- Optional LLM enrichment (Phase 2): async, falls back to the defaults above on any failure -->
+  (if:$xfans_comments_setting is not "Video Comments: Off")[(display:"x-fans llm kickoff")]
+  <!-- Fire the on_upload lifecycle event so mods can react to a new post ([xfans_on_upload] passages).
+       §5a "bait" and "title" added to the payload: the framing the player chose is a real decision with
+       real consequences (front-loaded reach, retention debt), so a listener reacting to a post should be
+       able to see how it was sold, not just what it was. -->
+  (if:$xfans_api_version is a number)[($xfans_emit:"upload",(dm:
+    "id",_v's "id","type",_v's "type","quality",_v's "quality","tags",_tags,
+    "bait",(cond:(datanames:_v) contains "bait", _v's "bait", 0),
+    "title",(cond:(datanames:_v) contains "title", _v's "title", "")
+  ))]
+}
+
+
+:: x-fans llm kickoff
+{
+  <!-- Builds the context the LLM client reads, then fires the async request (fire-and-forget).
+       If no AI model is configured/ready, the JS no-ops and the default comments stand. -->
+  (set:_v to $x_fans's "posted"'s 1st)
+
+  <!-- Pseudonyms of viewers who secretly know the player (for in-character named comments) -->
+  (set:_known to (a:))
+  (if:(datanames:$x_fans) contains "secret_subs")[
+    (for: each _s, ...(unique:...$x_fans's "secret_subs"))[
+      (set:_voice to $xfans_npc_voices's "generic")
+      (if:(datanames:$xfans_npc_voices) contains _s)[(set:_voice to $xfans_npc_voices's _s)]
+      (set:_known to it + (a:_voice's "handle"))
+    ]
+  ]
+
+  (set:_stuck to false)
+  (if:($x_fans_choker_stuck is defined) and $x_fans_choker_stuck is not "")[(set:_stuck to true)]
+
+  (set:_con to false)
+  (if:($xcon_last_day is defined) and ($day - $xcon_last_day) <= 3)[(set:_con to true)]
+
+  (set:_partner to "")
+  (if:(datanames:_v) contains "partner_name")[(set:_partner to _v's "partner_name")]
+  <!-- Only meaningful alongside a partner name, so it is read here rather than trusted blindly: a solo
+       video can still carry a stamped partner_race from whatever $npc happened to be loaded at capture. -->
+  (set:_prace to "")
+  (if:_partner is not "")[
+    (if:(datanames:_v) contains "partner_race")[(if:_v's "partner_race" is a string)[(set:_prace to _v's "partner_race")]]
+  ]
+
+  (set:$xfans_llm_context to (dm:
+    "id", _v's "id",
+    "type", _v's "type",
+    "quality", _v's "quality",
+    <!-- §3.4a: the model was never told who the creator IS or what was in the clip, so it assumed a woman,
+         invented a name, and guessed at the content. Pass the facts the capture pipeline already has. -->
+    "creator_gender", (cond:$character is a datamap and (datanames:$character) contains "gender", $character's "gender", "female"),
+    "creator_name", (cond:(datanames:$x_fans) contains "username" and $x_fans's "username" is not "", $x_fans's "username", ""),
+    <!-- WHOSE RACE. The tag list carries a race tag and nothing said who it belonged to, so on a collab
+         the model read it as describing the PARTNER: an asian player filming with a white bar girl drew
+         comments about "the asian girl". The tag itself is correct and stays as it is; what was missing
+         was the attribution, so pass it as a creator fact the prompt can name outright. -->
+    "creator_race", (cond:$character is a datamap and (datanames:$character) contains "race" and $character's "race" is a string, $character's "race", ""),
+    "scene_tags", (cond:(datanames:_v) contains "scene_tags" and _v's "scene_tags" is an array, _v's "scene_tags", (a:)),
+    "target", (cond:$xfans_co_target is a number, $xfans_co_target, 8),
+    "fame", $x_fans's "fame",
+    "male", $x_fans's "sub_pools"'s "male",
+    "female", $x_fans's "sub_pools"'s "female",
+    "gooners", $x_fans's "sub_pools"'s "gooners",
+    "fetishists", $x_fans's "sub_pools"'s "fetishists",
+    "bimbo", (is_bim:),
+    "pregnant", (is_preg:),
+    "exhib", (is_exhib:),
+    "stuck", _stuck,
+    "con", _con,
+    "partner", _partner,
+    "partner_race", _prace,
+    "known", _known
+  ))
+
+  <!-- The JS enrichment hook (window.XLowe.onRender) picks up the new $xfans_llm_context
+       on the next passage render and enriches once per video id - no inline <script>
+       needed, keeping X-Lowe's per-screen script scope clean. -->
+}
+
+
+:: x-fans render comments
+{
+  <!-- INPUT: $xfans_view_vid (video), $xfans_render_limit (0=all), $xfans_render_mode ("plain"|"detail"). -->
+  (set:_v to $xfans_view_vid)
+  (set:_mode to "plain")(if:$xfans_render_mode is "detail")[(set:_mode to "detail")]
+  (unless:(datanames:$x_fans) contains "unmasked")[(set:$x_fans's "unmasked" to (a:))]
+  (set:_cs to (a:))
+  (if:(datanames:_v) contains "comments")[(set:_cs to _v's "comments")]
+  (if:$xfans_render_limit > 0 and _cs's length > $xfans_render_limit)[
+    (set:_cs to (subarray:_cs,1,$xfans_render_limit))
+  ]
+  (if:_cs's length is 0)[
+    <i>No comments yet.</i>
+  ](else:)[
+    (set:_idx to 0)<div class='xf-comments'>{(for: each _c, ..._cs)[(set:_idx to _idx + 1)
+      <!-- Fast path: a "plain" comment (LLM/filler/toy/state - no hater, npc, or request controls)
+           renders as just handle + text, skipping all the per-row guard/branch macros below. Plain
+           rows are the bulk of a busy video, so this is where the render time actually goes. The
+           full path only runs for the few interactive/hater comments. (if:)/(unless:) not (else:),
+           to stay clear of the HTML-hook (else:) orphan trap.) -->
+      (if:(datanames:_c) contains "plain")[<div class='xf-comment'><span class='xf-comment-handle'>(verbatim-print:_c's "user")</span><span class='xf-comment-text'>(verbatim-print:_c's "text")</span></div>]
+      (unless:(datanames:_c) contains "plain")[
+      (set:_isHater to false)(if:(datanames:_c) contains "hater")[(set:_isHater to _c's "hater")]
+      (set:_npcId to "")(if:(datanames:_c) contains "npc id")[(set:_npcId to _c's "npc id")]
+      (set:_kind to "")(if:(datanames:_c) contains "kind")[(set:_kind to _c's "kind")]
+      <!-- The variant class has to be picked by BRANCHING to four literal wrappers, not built into one
+           dynamic attribute. X-Lowe does not evaluate a macro inside a raw HTML tag attribute: the old
+           `<div class='xf-comment (if:_isHater)[xf-hater]'>` shipped the macro SOURCE as the class name,
+           so xf-hater and xf-npc had never once applied and the new xf-tip would not have either
+           (verified in the DOM: class="xf-comment (if:_isHater)[xf-hater] ..."). The row body is shared
+           through a (display:), which reads the same temp vars because (display:) runs in the caller's
+           temp scope. Most specific wins: a tip is never a hater, and where a family member is also
+           hating, being family is the more interesting fact - the handle keeps its 👎 either way. -->
+      (set:_cls to "")
+      (if:_isHater)[(set:_cls to "xf-hater")]
+      (if:_npcId is not "")[(set:_cls to "xf-npc")]
+      (if:_kind is "tip")[(set:_cls to "xf-tip")]
+      (if:_cls is "")[<div class='xf-comment'>(display:"x-fans comment row")</div>]
+      (if:_cls is "xf-hater")[<div class='xf-comment xf-hater'>(display:"x-fans comment row")</div>]
+      (if:_cls is "xf-npc")[<div class='xf-comment xf-npc'>(display:"x-fans comment row")</div>]
+      (if:_cls is "xf-tip")[<div class='xf-comment xf-tip'>(display:"x-fans comment row")</div>]
+      ]
+    ]}</div>
+  ]
+}
+
+
+:: x-fans comment row
+<!-- One comment's INNARDS (the wrapper div is the caller's, so it can carry a literal variant class).
+     Runs in the caller's temp scope: _c, _npcId, _isHater and _mode all come from "x-fans render
+     comments". Handle and text stay on (verbatim-print:) because comment text is model-written and
+     could otherwise be read as markup. -->
+<span class='xf-comment-handle'>(verbatim-print:_c's "user")(if:_npcId is not "")[ 👤](if:_isHater)[ 👎]</span><span class='xf-comment-text'>(verbatim-print:_c's "text")</span>(if:_mode is "detail" and _npcId is not "")[<span class='xf-comment-extra'>{
+  (if:$x_fans's "unmasked" contains _npcId)[
+    (set:_real to _npcId)(set:_nv to $xfans_npc_voices's _npcId)(if:(datanames:$xfans_npc_voices) contains _npcId and (datanames:_nv) contains "real")[(set:_real to _nv's "real")]
+    👀 you're sure this is (print:_real).(if:(datanames:$x_fans) contains "confronted" and $x_fans's "confronted" contains _npcId)[ <i>(you've talked to them)</i>](else:)[ (print:'(link:"Confront them")[(set:$xfans_confront_npc to "' + _npcId + '")(cs:"x-fans confront")]')]
+  ](else:)[
+    (print:'(link:"🔍 do I know them?")[(set:$xfans_unmask_npc to "' + _npcId + '")(display:"x-fans unmask do")(set:$xf2_tab to "video")(cs:"xf2 app")]')
+  ]
+}</span>]
+
+
+:: x-fans unmask do
+{
+  <!-- Baked-link target: $xfans_unmask_npc holds the npc id captured at RENDER time, dodging the loop
+       temp-var closure trap that made "do I know them?" append the wrong/empty id (lag, no effect). -->
+  (unless:$x_fans's "unmasked" contains $xfans_unmask_npc)[
+    (set:$x_fans's "unmasked" to it + (a:$xfans_unmask_npc))
+    (display:"x-fans unmask reward")
+  ]
+}
+
+:: x-fans unmask reward
+{
+  <!-- One-time payoff for spotting a secret sub: they're a devoted fan (small gooner bump).
+       The $x_fans's "unmasked" flag is left for future confrontation content to read. -->
+  (if:(datanames:$x_fans) contains "sub_pools")[
+    (set:$x_fans's "sub_pools"'s "gooners" to it + (random:2,6))
+    (set:$x_fans's "subscribers" to ($x_fans's "sub_pools"'s "male" + $x_fans's "sub_pools"'s "female" + $x_fans's "sub_pools"'s "gooners" + $x_fans's "sub_pools"'s "fetishists"))
+  ]
+}
+
+
+:: x-fans confront
+{
+  (set:_npc to $xfans_confront_npc)
+  (set:_sel to _npc)(if:_npc is "alexia")[(set:_sel to "stepsis")]
+  (set:_name to "them")
+  (set:_nv to $xfans_npc_voices's "generic")
+  (if:(datanames:$xfans_npc_voices) contains _npc)[(set:_nv to $xfans_npc_voices's _npc)]
+  (if:(datanames:_nv) contains "real")[(set:_name to _nv's "real")]
+
+  <!-- Character portrait, floated left OUTSIDE ?confront so it stays put through the outcome swaps. -->
+  (set:_cimg to "")
+  (if:_npc is "stepdad")[(set:_cimg to "npc/family/stepdad/comment 1.jpg")]
+  (if:_npc is "alexia" or _npc is "stepsis")[(set:_cimg to "npc/family/stepsis/alexia/talk/" + (text:(random:1,11)) + ".jpg")]
+
+  <h3>Confrontation</h3>
+  (if:_cimg is not "")[(pic:_cimg,"left")]
+  |confront>[
+    (if:_npc is "stepdad")[
+      You corner your stepdad and tell him you spotted <b>(verbatim-print:"just_a_dad_69")</b> in your comments. He goes pale, then red. "I... I can explain," he stammers, unable to meet your eyes. "I just… couldn't help myself."
+    ]
+    (if:_npc is "alexia" or _npc is "stepsis")[
+      You confront Alexia about <b>(verbatim-print:"not_your_sis_xo")</b>. She doesn't even flinch, just smirks. "Took you long enough, sis. Yeah, I watch. Someone's gotta keep you humble."
+    ]
+    (if:_npc is not "stepdad" and _npc is not "alexia" and _npc is not "stepsis")[
+      You message (print:_name) about the comments. "Ha, busted," they reply. "What can I say? I'm a fan."
+    ]
+    (nl:2)
+    <div class='options'>
+      (link:"Call them out")[
+        (replace:?confront)[
+          (if:_npc is "stepdad")["This has to stop," you say firmly. He nods, ashamed, and mumbles a promise to keep his distance… for now.](if:_npc is "alexia" or _npc is "stepsis")["Stay out of my videos," you snap. Alexia just laughs, delighted to have gotten under your skin.](if:_npc is not "stepdad" and _npc is not "alexia" and _npc is not "stepsis")[You tell them to keep it professional. They apologise, a little embarrassed.]
+          (set:$npc_select to _sel)(set:$gain_attraction to 0)(set:$gain_dom to -1)(set:$gain_friendship to 0)(set:$gain_respect to 1)(display:"change relationship")
+          (display:"x-fans confront finish")
+          (nl:2)<div class='options'>(link:"Back")[(set:$xf2_tab to "video")(cs:"xf2 app")]</div>
+        ]
+      ]
+      (link:"Tease them about it")[
+        (replace:?confront)[
+          (if:_npc is "stepdad")["So you like watching me?" you tease, and watch him squirm. Something shifts between you, heavier, charged.](if:_npc is "alexia" or _npc is "stepsis")["Enjoy the show?" you shoot back with a wink. Alexia raises an eyebrow, intrigued despite herself.](if:_npc is not "stepdad" and _npc is not "alexia" and _npc is not "stepsis")[You lean into it and flirt a little. They clearly love the attention.]
+          (set:$npc_select to _sel)(set:$gain_attraction to 3)(set:$gain_dom to 0)(set:$gain_friendship to 1)(set:$gain_respect to 0)(display:"change relationship")
+          (display:"x-fans confront finish")
+          (nl:2)<div class='options'>(link:"Back")[(set:$xf2_tab to "video")(cs:"xf2 app")]</div>
+        ]
+      ]
+    </div>
+  ]
+}
+
+
+:: x-fans confront finish
+{
+  <!-- Marks this secret sub as confronted (one-time) + a small devoted-fan bump. -->
+  (unless:(datanames:$x_fans) contains "confronted")[(set:$x_fans's "confronted" to (a:))]
+  (unless:$x_fans's "confronted" contains $xfans_confront_npc)[(set:$x_fans's "confronted" to it + (a:$xfans_confront_npc))]
+  (if:(datanames:$x_fans) contains "sub_pools")[
+    (set:$x_fans's "sub_pools"'s "gooners" to it + (random:1,4))
+    (set:$x_fans's "subscribers" to ($x_fans's "sub_pools"'s "male" + $x_fans's "sub_pools"'s "female" + $x_fans's "sub_pools"'s "gooners" + $x_fans's "sub_pools"'s "fetishists"))
+  ]
+}
+

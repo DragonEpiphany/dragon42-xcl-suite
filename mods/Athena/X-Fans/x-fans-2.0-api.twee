@@ -1,0 +1,873 @@
+:: x-fans api init
+{
+  <!-- X-Fans 2.0 extension API (§11.11). Called from "x-fans init" AFTER $x_fans exists, so registration
+       can safely touch $x_fans. Registries are rebuilt every init (overwrite, no growth = not really saved).
+       Registration macros validate via typed params (a bad call errors at the macro boundary, not mid-game).
+       Called as ($xfans_register_tag: ...) etc. (standard Harlowe custom-macro $-notation). -->
+  (set:$xfans_api_version to 1)
+  (unless:$xfans_capturing is a datamap)[(set:$xfans_capturing to (dm:))]
+  (unless:$xfans_event is a datamap)[(set:$xfans_event to (dm:))]
+
+  <!-- §1.2 Tag registry: tag -> {M,F,G,Ft} weight vector (Appendix A). Only WEIGHTED tags live here; a
+       captured video may also carry non-weighted metadata tags (positions, race, finish, etc.) that
+       simply aren't in this map, so ($xfans_score_appeal:) scores them as 0. Mods register more via
+       ($xfans_register_tag:). Pool model: M = mass straight-male audience (wants female performers /
+       lesbian), F = women viewers (want male performers), G = gooners, Ft = fetishists. PROVISIONAL
+       weights for the balance pass. -->
+  (set:$xfans_tag_registry to (dm:
+    <!-- acts (gender-resolved: who's the star flips M vs F) -->
+    "het-female-creator",(dm:"male",3,"female",1,"gooners",1,"fetishists",0),
+    "het-male-creator",  (dm:"male",0,"female",3,"gooners",1,"fetishists",0),
+    "lesbian",           (dm:"male",3,"female",0,"gooners",1,"fetishists",0),
+    "gay",               (dm:"male",0,"female",2,"gooners",1,"fetishists",1),
+    "solo-female",       (dm:"male",3,"female",0,"gooners",2,"fetishists",0),
+    "solo-male",         (dm:"male",0,"female",2,"gooners",1,"fetishists",0),
+    "lactation",         (dm:"male",1,"female",0,"gooners",1,"fetishists",4),
+    <!-- transformation / kink / act -->
+    "breeding",          (dm:"male",0,"female",0,"gooners",1,"fetishists",3),
+    "creampie",          (dm:"male",1,"female",0,"gooners",1,"fetishists",2),
+    "pregnant",          (dm:"male",0,"female",0,"gooners",0,"fetishists",3),
+    "bimbo",             (dm:"male",1,"female",0,"gooners",3,"fetishists",1),
+    "futa",              (dm:"male",1,"female",1,"gooners",2,"fetishists",3),
+    <!-- §3.5d lingerie / try-on: a tease post rather than a sex scene. Sells to the people who like the
+         build-up more than the act, and to women watching it as fashion content. -->
+    <!-- §1.2 audit fix: TRANSFORMATION. Captures emit "pill:<Name>" (e.g. "pill:Breeder"), which is
+         useful metadata but was scoring ZERO - so the game's central mechanic contributed nothing to pool
+         fit. The proper noun is left unweighted on purpose: it is case-sensitive, mod-extensible and a
+         poor registry key. This generic tag rides alongside it and carries the weight instead, so a
+         mod-added pill works with no registration. Positions stay unweighted by contrast - that is
+         documented intent above, not an oversight. -->
+    "transformation",    (dm:"male",2,"female",1,"gooners",2,"fetishists",4),
+    "lingerie",          (dm:"male",1,"female",2,"gooners",2,"fetishists",2),
+    "public",            (dm:"male",1,"female",1,"gooners",2,"fetishists",2),
+    "submissive",        (dm:"male",1,"female",0,"gooners",1,"fetishists",2),
+    "dominant",          (dm:"male",0,"female",1,"gooners",1,"fetishists",2),
+    "toy",               (dm:"male",1,"female",0,"gooners",2,"fetishists",2),
+    "gooner-bait",       (dm:"male",0,"female",0,"gooners",3,"fetishists",0),
+    <!-- §4g a livestream VoD. Long, unscripted and rewatchable, which is gooner catnip; the mass audience
+         likes it fine; the appeal is that it really happened rather than any particular kink. -->
+    "livestream",        (dm:"male",2,"female",1,"gooners",3,"fetishists",1),
+    <!-- §3.6 The partner is famous. Weighted small and BROAD rather than deep: a celebrity is mainstream
+         interest, not a kink, so fetishists get nothing and the lift spreads across the three pools that
+         care who someone is. Deliberately not enough to max a pool on its own - a scene with the biggest
+         name in the city should be clearly worth filming without making gear, performance and acting
+         irrelevant for that video. Set by the capturing scene through $xfans_partner_celebrity. -->
+    "celebrity",         (dm:"male",1,"female",1,"gooners",1,"fetishists",0),
+    "anal",              (dm:"male",1,"female",0,"gooners",1,"fetishists",2),
+    "blowjob",           (dm:"male",2,"female",1,"gooners",2,"fetishists",0),
+    "group",             (dm:"male",1,"female",1,"gooners",2,"fetishists",1),
+    "gangbang",          (dm:"male",0,"female",1,"gooners",2,"fetishists",2),
+    "taboo",             (dm:"male",1,"female",0,"gooners",1,"fetishists",3),
+    <!-- legacy aliases: keep old saved videos + the type-tag fallback scoring sanely -->
+    "straight",          (dm:"male",2,"female",2,"gooners",1,"fetishists",0),
+    "solo",              (dm:"male",1,"female",1,"gooners",1,"fetishists",0),
+    "male-solo",         (dm:"male",0,"female",2,"gooners",1,"fetishists",0),
+    "milking",           (dm:"male",1,"female",0,"gooners",1,"fetishists",4)
+  ))
+  <!-- type -> starter tag: FALLBACK only, for legacy videos captured before scene_tags (§1.2). New
+       captures carry a full ($xfans_scene_tags:) snapshot instead. -->
+  (set:$xfans_type_tag to (dm:
+    "Sex with a guy","straight", "Sex with a girl","straight",
+    "Female Solo","solo-female", "Male Solo","solo-male", "milking","lactation",
+    "Blowjob","blowjob",
+    "Collaboration","straight", "chad","straight"
+  ))
+  <!-- §1.2 normalization maps: engine-specific position/event strings -> clean once-each tags. Anything
+       NOT in these maps is ignored, which also filters non-sex $events noise (drinks, navigation). -->
+  (set:$xfans_pos_map to (dm:
+    "bj","blowjob", "blowjob","blowjob", "blowjobs received","blowjob", "xx bj","blowjob", "bj active","blowjob",
+    "facefuck","facefuck", "titfuck","titfuck",
+    "lick","cunnilingus", "fingering","fingering",
+    "stroke","handjob", "handjob","handjob",
+    "missionary","missionary",
+    "doggy","doggystyle", "doggystyle","doggystyle",
+    "riding","cowgirl", "ride","cowgirl",
+    "side fuck","side-fuck",
+    "anal","anal"
+  ))
+  (set:$xfans_group_map to (dm:
+    "threesome","group", "foursome","group", "blowbang","gangbang", "gangbang","gangbang"
+  ))
+  <!-- §1.2 SNAPSHOT AT CAPTURE: read the just-finished scene's base state and return the full deduped tag
+       list (weighted appeal tags + non-weighted metadata). Called from every capture site with the video
+       _type. Reads $character (gender/side effects/pregnant/cocklength/race), $pill_taken, the scene mode/
+       intensity/finish, and the scene event logs. Every global is guarded (a solo scene has no partner
+       logs; some engines don't populate $scene). Uses $character's "gender" not (is_male:) to dodge the
+       masculinity-fallback trap. -->
+  (set:$xfans_scene_tags to (macro: str-type _type, [{
+    (set:_tags to (a:))
+    (set:_gender to "male")(if:$character is a datamap and (datanames:$character) contains "gender")[(set:_gender to $character's "gender")]
+    (set:_male to (_gender is "male"))
+    <!-- creator gender (non-weighted flag) -->
+    (set:_tags to it + (a: (cond:_male,"creator-male","creator-female")))
+    <!-- act (gender-resolved) + partner -->
+    (if:_type is "Male Solo")[(set:_tags to it + (a:"solo-male"))]
+    (else-if:_type is "Female Solo")[(set:_tags to it + (a:"solo-female"))]
+    (else-if:_type is "milking")[(set:_tags to it + (a:"lactation"))]
+    (else-if:_type is "Blowjob")[(set:_tags to it + (a:"with-a-guy","blowjob", (cond:_male,"gay","het-female-creator")))]
+    (else-if:_type is "Sex with a guy")[(set:_tags to it + (a:"with-a-guy", (cond:_male,"gay","het-female-creator")))]
+    <!-- A female partner who is currently packing is NOT a lesbian scene, and tagging it as one sells the
+         video to the wrong pool. The signal is $xfans_partner_has_cock, which the capturing scene sets
+         from the PARTNER'S PILL STATE - never from anatomy, because the base retains cock stats through a
+         transformation, which is what once mistagged every ordinary pill scene as futa (see the note
+         below). "with-a-girl" still holds: she is a woman, and that is most of the appeal. -->
+    (else-if:_type is "Sex with a girl")[
+      (if:$xfans_partner_has_cock is true)[(set:_tags to it + (a:"with-a-girl","futa"))]
+      (else:)[(set:_tags to it + (a:"with-a-girl", (cond:_male,"het-male-creator","lesbian")))]
+    ]
+    (else:)[(set:_tags to it + (a: (cond:_male,"het-male-creator","het-female-creator")))]
+    <!-- §3.6 celebrity partner (weighted). Same contract as $xfans_partner_has_cock above: the capturing
+         scene sets it just before the capture and clears it straight after, so nothing about the partner
+         has to be looked up from here and a mod's own famous NPC works with no change to X-Fans. -->
+    (if:$xfans_partner_celebrity is a string)[
+      (if:$xfans_partner_celebrity is not "")[(set:_tags to it + (a:"celebrity"))]
+    ]
+    <!-- WHERE IT WAS FILMED (weighted). "public" means somebody could have walked past, which is a fact
+         about where the RECORDING WAS ARMED, stamped there by the sites that know their context (the
+         $xfans_partner_has_cock contract). 2.0.12 read $location_params live from here instead, and the
+         base never rebuilds those when a scene leaves its venue, so the bar's "crowded" followed the
+         player to a bar girl's house and tagged a bedroom pegging public - with the Caught In Public
+         signature firing off the wrong tag. An unarmed capture (the mod shape) never gets the tag
+         automatically: missing data must not invent it. A mod filming genuinely public scenes sets
+         $xfans_take_public to true before its capture, or adds "public" via the tag hook. -->
+    (if:$xfans_take_public is true)[(set:_tags to it + (a:"public"))]
+    <!-- collab (non-weighted) -->
+    (if:$x_fans_collab_active is true)[(set:_tags to it + (a:"collab"))]
+    <!-- race (non-weighted) -->
+    (if:$character is a datamap and (datanames:$character) contains "race" and $character's "race" is a string)[(set:_tags to it + (a:$character's "race"))]
+    <!-- pill (non-weighted) -->
+    (if:$pill_taken is a string and $pill_taken is not "none" and $pill_taken is not "")[
+      <!-- Same rule as pregnancy above. She always knows she took SOMETHING - she swallowed it, and the
+           change is in the mirror - so "transformation" is hers to claim either way. Naming the pill is
+           not: a spiked drink sets $pill_known false precisely because she cannot say what it was, and a
+           video captioned "Bimbo" would be her telling an audience something she does not know.
+           Unknown drops the proper noun rather than inventing a "pill:Unknown" one, which would read as a
+           real pill name everywhere tags are matched and filtered. -->
+      (if:$pill_known is a string and $pill_known is not "true")[
+        (set:_tags to it + (a:"transformation"))
+      ](else:)[
+        <!-- the proper noun for display/filtering, plus a weighted generic so it actually scores -->
+        (set:_tags to it + (a:"pill:" + $pill_taken, "transformation"))
+      ]
+    ]
+    <!-- transformation / side effects (weighted) -->
+    (if:$character is a datamap and (datanames:$character) contains "side effects" and $character's "side effects" is an array)[
+      (set:_se to $character's "side effects")
+      (if:_se contains "milky")[(set:_tags to it + (a:"lactation"))]
+      (if:_se contains "breeder" or _se contains "breeder temp")[(set:_tags to it + (a:"breeding"))]
+      (if:_se contains "bimbo" or _se contains "bimbo temp")[(set:_tags to it + (a:"bimbo"))]
+      <!-- Exhibitionist deliberately maps to NOTHING here. It used to add "public", which made the tag a
+           property of the performer rather than of the video: an exhibitionist filming alone in her own
+           bedroom sold every clip as public, and the tag decides which audience a video is scored against.
+           Field-reported as a home recording coming back tagged public, and it sent the whole
+           investigation to the wrong place for a while. "public" is now derived from where you actually
+           filmed - see the location block below. Being an exhibitionist is a fact about you, not about
+           the footage, so it earns no content tag of its own. -->
+      (if:_se contains "people pleaser" or _se contains "people pleaser temp" or _se contains "Submissive pleasure")[(set:_tags to it + (a:"submissive"))]
+      (if:_se contains "creampie craving" or _se contains "creampie craving temp")[(set:_tags to it + (a:"creampie"))]
+    ]
+    <!-- pregnancy (weighted) -->
+    <!-- SHE TAGS WHAT SHE KNOWS. The player writes these tags in the fiction, so the video can only
+         carry what the character is aware of. Pregnancy the game knows about but she does not (the base
+         tracks the two separately in "pregnant" and "pregnancy known") must not appear on her own upload
+         screen, which is how she would find out. Both conditions, in the base's own string vocabulary. -->
+    (if:$character is a datamap and (datanames:$character) contains "pregnant" and $character's "pregnant" is not "false")[
+      (if:(datanames:$character) contains "pregnancy known")[
+        (if:$character's "pregnancy known" is "true")[(set:_tags to it + (a:"pregnant"))]
+      ]
+    ]
+    <!-- NO automatic futa tag. This used to read "female presenting AND cocklength > 0", which sounds
+         right and is always true: the base game RETAINS a character's cock stats through a transformation
+         so it can restore them when the pill wears off, and it has no concept of futa anywhere. So the
+         check fired for every ordinary pill scene, mistagging plain female content as futa and handing it
+         a spurious fetishist-pool boost. There is no state to detect this from, so X-Fans does not try.
+         "futa" stays in the weight registry: a mod that actually ships futa content can contribute the
+         tag itself through the [xfans_capture] hook (see the modders guide, §3). -->
+
+    <!-- dominance (weighted) -->
+    (if:$mode is a string and $mode is "dominating")[(set:_tags to it + (a:"dominant"))]
+    <!-- finish -->
+    (if:$his_choice is a string)[
+      (if:$his_choice is "creampie")[(set:_tags to it + (a:"creampie"))]
+      (else-if:$his_choice is "pull out")[(set:_tags to it + (a:"pull-out"))]
+      (else-if:$his_choice is "facial")[(set:_tags to it + (a:"facial"))]
+    ]
+    <!-- §1.2b Swallowing is logged in $today_events, which the base clears once a DAY. Without the mark
+         it stuck to every video filmed before midnight, so a creampie came back tagged "swallow" because
+         the player had swallowed with somebody else that morning. Only counts if it was not already
+         there when the camera was armed. -->
+    (set:_swpre to false)
+    (if:$xfans_event_mark is a datamap)[(if:(datanames:$xfans_event_mark) contains "swallow")[
+      (if:$xfans_event_mark's "swallow" is true)[(set:_swpre to true)]
+    ]]
+    (if:_swpre is false)[
+      (if:$today_events is an array and $today_events contains "swallow")[(set:_tags to it + (a:"swallow"))]
+    ]
+    <!-- intensity (non-weighted) -->
+    (if:$type is a string)[
+      (if:$type contains "rough")[(set:_tags to it + (a:"rough"))]
+      (else-if:$type is "slow")[(set:_tags to it + (a:"gentle"))]
+      (if:$type contains "edge")[(set:_tags to it + (a:"edging"))]
+    ]
+    <!-- §1.2b Positions and acts, normalised and deduped through the maps - but ONLY the ones logged
+         since the camera was armed. $scene is rebuilt per scene so it is taken whole; $events and
+         $sex_events are not, and reading them whole is what tagged a solo "blowjob" and "cowgirl" off
+         the encounter before it. The mark is set in "x-fans mark take" at every arm point.
+         Append-only slice rather than subtracting the old contents, so an act that happened both before
+         and during the recording still counts once for the recording. A log SHORTER than its mark means
+         the scene reset it after arming, in which case everything in it belongs to this scene.
+         That reset branch tests "shorter than the mark", NOT "not empty". Written the obvious way first
+         it fired whenever nothing new had been logged - length equal to the mark - and handed back the
+         whole log, which is exactly the leak this exists to stop. Equal means nothing happened since the
+         camera was armed, and nothing is the right answer. Caught by testing the arithmetic. -->
+    (set:_mkev to 0)(set:_mksx to 0)
+    (if:$xfans_event_mark is a datamap)[
+      (if:(datanames:$xfans_event_mark) contains "events")[(if:$xfans_event_mark's "events" is a number)[(set:_mkev to $xfans_event_mark's "events")]]
+      (if:(datanames:$xfans_event_mark) contains "sex_events")[(if:$xfans_event_mark's "sex_events" is a number)[(set:_mksx to $xfans_event_mark's "sex_events")]]
+    ]
+    (set:_evsrc to (a:))
+    (if:$sex_events is an array)[
+      (if:$sex_events's length > _mksx)[(set:_evsrc to it + (subarray:$sex_events, _mksx + 1, $sex_events's length))]
+      (else-if:$sex_events's length < _mksx)[(set:_evsrc to it + $sex_events)]
+    ]
+    (if:$scene is a datamap and (datanames:$scene) contains "events" and $scene's "events" is an array)[(set:_evsrc to it + $scene's "events")]
+    (if:$scene is a datamap and (datanames:$scene) contains "positions" and $scene's "positions" is an array)[(set:_evsrc to it + $scene's "positions")]
+    (if:$events is an array)[
+      (if:$events's length > _mkev)[(set:_evsrc to it + (subarray:$events, _mkev + 1, $events's length))]
+      (else-if:$events's length < _mkev)[(set:_evsrc to it + $events)]
+    ]
+    (for: each _e, ..._evsrc)[
+      (if:(datanames:$xfans_pos_map) contains _e)[(set:_tags to it + (a:$xfans_pos_map's _e))]
+      (if:(datanames:$xfans_group_map) contains _e)[(set:_tags to it + (a:$xfans_group_map's _e))]
+    ]
+    <!-- taboo: partner is a family / step relation (weighted). $npc id/relationship on the just-recorded partner. -->
+    (if:$npc is a datamap and (datanames:$npc) contains "id" and (a:"alexia","stepsis","stepmom","stepdad","mom","dad","sister","brother","aunt","cousin") contains ($npc's "id"))[(set:_tags to it + (a:"taboo"))]
+    <!-- fire the [xfans_capture] contributor hook so mods (Neon Desires accessories, toys, etc.) can add
+         their own tags via ($xfans_capture_add_tag:). Same ($passage_tags:)-in-macro pattern as $xfans_emit. -->
+    (set:$xfans_capturing to (dm:"type",_type,"tags",_tags))
+    ($passage_tags: "xfans_capture")
+    (if:$xfans_capturing is a datamap and (datanames:$xfans_capturing) contains "tags" and $xfans_capturing's "tags" is an array)[(set:_tags to $xfans_capturing's "tags")]
+    <!-- dedupe, preserve order -->
+    (set:_out to (a:))
+    (for: each _t, ..._tags)[(unless:_out contains _t)[(set:_out to it + (a:_t))]]
+    (output-data: _out)
+  }]))
+
+  <!-- §1.1 CAMERA GEAR CEILING: the max star rating your gear allows for THIS recording. Auto-detects the
+       context by location - inside the house uses the STANDARD camera, anywhere else the HANDHELD - and
+       returns that owned tier's cap (tier 1/2/3 -> 2/4/5, 0 -> none). If you don't own the context camera
+       but the recording still happened, fall back to the other clip camera you own so a valid clip never
+       scores a 0 ceiling. The webcam is streaming-only and never a clip ceiling. -->
+  (set:$xfans_gear_ceiling to (macro: [{
+    (set:_home to false)
+    (if:$current_location is a string and ($current_location contains "Bedroom" or $current_location contains "Home" or $current_location contains "House" or $current_location contains "Apartment" or $current_location contains "Room"))[(set:_home to true)]
+    (set:_primary to (cond:_home,"standard","handheld"))
+    (set:_other to (cond:_home,"handheld","standard"))
+    (set:_pt to 0)(set:_ot to 0)
+    (if:$x_fans's "gear" is a datamap)[
+      (if:(datanames:$x_fans's "gear") contains _primary)[(set:_pt to $x_fans's "gear"'s _primary)]
+      (if:(datanames:$x_fans's "gear") contains _other)[(set:_ot to $x_fans's "gear"'s _other)]
+    ]
+    (set:_cap to (cond:_pt is 1,2, _pt is 2,4, _pt is 3,5, 0))
+    (if:_cap is 0)[(set:_cap to (cond:_ot is 1,2, _ot is 2,4, _ot is 3,5, 0))]
+    (output-data: _cap)
+  }]))
+  <!-- Base-like escalating XP cost to advance FROM a level (skills cap at 10). PROVISIONAL curve. -->
+  (set:$xfans_skill_cost to (macro: num-type _level, [{(output-data: 50 + 40 * (_level - 1))}]))
+  <!-- General skill fill factor 0..1 from a $x_fans skill key ("acting" / "livestream"): level 1 -> 0, max -> 1. -->
+  <!-- §1.1/§3.7 audit fix: acting and livestream are REAL base talents now (registered from
+       x-fans-skills.js), so these read $acting_talent / $livestream_talent through the base stat registry
+       rather than a private datamap on $x_fans. The base talent is the single source of truth for level
+       and xp; $x_fans keeps only "trained_day", its own once-a-day training cooldown. -->
+  (set:$xfans_skill_factor to (macro: str-type _key, [{
+    (set:_lvl to (xfans_skill_level: _key))
+    (set:_max to (xfans_skill_max: _key))
+    (if:_max <= 1)[(output-data: 1)](else:)[(output-data: (max:0,(min:1,(_lvl - 1) / (_max - 1))))]
+  }]))
+  <!-- Grant XP to a skill and level up on the ramp, capped at its max level. Bounded loop resolves backlog. -->
+  <!-- Grant XP through the base system, which owns the ramp and the level-up. "float" sends the XP card
+       to the notification stack instead of rendering it inline, and the return value is ASSIGNED because
+       (gainxp:) falls back to returning inline markup when the floating stack is unavailable - a bare call
+       would paste a widget into whatever was mid-render. -->
+  (set:$xfans_gain_skill to (macro: str-type _key, num-type _xp, [{
+    (set:_out to (gainxp: _key, (max:0, (round:_xp)), "float"))
+    (out:)[]
+  }]))
+  <!-- Back-compat wrappers: acting factor + per-scene acting gain (performance-scaled 8..32). -->
+  (set:$xfans_acting_factor to (macro: [{(output-data: ($xfans_skill_factor: "acting"))}]))
+  (set:$xfans_gain_acting to (macro: num-type _perf, [{($xfans_gain_skill: "acting", 8 + 24 * (max:0,(min:1,_perf)))(out:)[]}]))
+  <!-- Final star quality (§1.1): gear ceiling caps it, performance + acting fill toward it. A ceiling of 0
+       (no clip camera) still yields 1 so a stray capture isn't a hard error. -->
+  (set:$xfans_quality to (macro: num-type _ceiling, num-type _perf, [{
+    (if:_ceiling <= 0)[(output-data: 1)]
+    (else:)[
+      (set:_fill to 0.35 + 0.65 * (0.5 * (max:0,(min:1,_perf)) + 0.5 * ($xfans_acting_factor:)))
+      (output-data: (max:1,(min:_ceiling,(round: _ceiling * _fill))))
+    ]
+  }]))
+  <!-- §1.1 gear catalog: per lane, tiers [T1,T2,T3] with name/cap/price. Webcam is streaming-only (Phase 2)
+       so it's defined but not sold yet. PROVISIONAL prices for the balance pass. -->
+  (set:$xfans_gear_catalog to (dm:
+    "standard", (a:
+      (dm:"name","Camcorder","cap",2,"price",300),
+      (dm:"name","DSLR Kit","cap",4,"price",1200),
+      (dm:"name","Cinema Rig","cap",5,"price",3000)
+    ),
+    "handheld", (a:
+      (dm:"name","Pocket Cam","cap",2,"price",300),
+      (dm:"name","HandyCam","cap",4,"price",1200),
+      (dm:"name","Action Pro","cap",5,"price",3000)
+    ),
+    "webcam", (a:
+      (dm:"name","Basic Webcam","cap",2,"price",300),
+      (dm:"name","HD Webcam","cap",4,"price",1200),
+      (dm:"name","Pro Stream Rig","cap",5,"price",3000)
+    )
+  ))
+
+  <!-- §1.1 PUBLIC CAPTURE ENTRY POINT. The ONE call a mod author (or a base scene) uses to turn a finished
+       scene/minigame into an X-Fans video. Pass a datamap of what you know; the macro snapshots the tags
+       (firing [xfans_capture] so contributor mods add theirs), snapshots the gear ceiling for the current
+       location, folds in any extra fields you passed, and queues it. Finalize handles the quality reshape,
+       appeal scoring and acting XP when it's uploaded. Minimal call: ($xfans_capture: (dm:"type","Sex with
+       a guy","quality",4)). Recognised fields: "type" (base type string), "quality" (raw 1-5 performance),
+       "title"; any other key (partner_name, collab, player_pill, id, ext, ...) is carried onto the record
+       verbatim. Only "scene_tags"/"gear_ceiling" are macro-owned and can't be overridden (use the
+       [xfans_capture] hook to add tags). -->
+  <!-- Player-authored text (handles, titles) ends up inside (print:)ed markup strings all over the app.
+       An underscore there is read as a temp-variable sigil, so "danny_after_dark" renders a Harlowe error
+       instead of a name. Escape to the HTML entity: the markup parser stops seeing an underscore, the
+       browser still draws one. -->
+  (set:$xfans_safe_text to (macro: str-type _s, [{
+    (out-data: (str-replaced:"_", "&#95;", _s))
+  }]))
+
+  <!-- §6.4b ALL FAME GAIN FLOWS THROUGH HERE, so the Fame Gain mod option can scale it in one place:
+       posts, streams, services, X-Con, recognition - every source calls this instead of writing the
+       key directly. Losses are deliberately untouched (a slower climb should not also mean softer
+       falls). PROBABILISTIC ROUNDING, not (round:): most gains are +1s, and rounding 0.5 flat would
+       turn "Half" into "never" for them - rolling the fraction keeps the long-run average exactly on
+       the multiplier while any single gain stays a whole number. -->
+  (set:$xfans_gain_fame to (macro: num-type _amt, [{
+    (set:_fmult to 1)
+    (if:$xfans_fame_gain is a string)[
+      (if:$xfans_fame_gain contains "66%")[(set:_fmult to 0.66)]
+      (else-if:$xfans_fame_gain contains "50%")[(set:_fmult to 0.5)]
+      (else-if:$xfans_fame_gain contains "25%")[(set:_fmult to 0.25)]
+    ]
+    (set:_fs to (max:0, _amt * _fmult))
+    (set:_fw to (floor:_fs))
+    (if:(random:1,100) <= (round:(_fs - _fw) * 100))[(set:_fw to _fw + 1)]
+    (if:$x_fans is a datamap)[
+      (if:(datanames:$x_fans) contains "fame")[
+        (set:$x_fans's "fame" to (min:100, ($x_fans's "fame") + _fw))
+      ]
+    ]
+    (out:)[]
+  }]))
+
+  (set:$xfans_capture to (macro: dm-type _info, [{
+    (set:_type to (cond:(datanames:_info) contains "type", _info's "type", "Sex with a guy"))
+    (set:_quality to (cond:(datanames:_info) contains "quality", _info's "quality", 3))
+    (set:_title to (cond:(datanames:_info) contains "title", _info's "title", _type + " - Day " + (text:$day)))
+    <!-- §3.4c FOOTAGE. The take is the set of CLIPS the encounter actually played, in the order it played
+         them: one for a solo session, the act plus the finish for a blowjob, several for a full scene. The
+         player picks which of them their post leads with, and that clip is what the feed plays.
+         x-fans-clips.js watches the page for <video> sources and keeps $xfans_js_clips in sync, because
+         clips reach the screen through (vid:), $sex_loop, ($play:) and others with no single hook to wrap.
+         An earlier pass tried to snapshot scene STILLS from $img and friends; that was wrong twice over -
+         solo scenes render procedurally and never set $img at all, so the capture picked up whatever
+         unrelated art was last on screen (a chores photo), and $img holds a bare logical name that only
+         the base (pic:) macro can resolve into a real path. Clip srcs are complete, playable paths. -->
+    <!-- §4g A caller that already KNOWS its footage can hand it over directly. The recorder deliberately
+         ignores any <video> inside #xf2-app, so content the app itself plays can never feed back into a
+         new capture - which also makes it blind to livestreaming, where the whole scene happens inside
+         the app. Passing "frames" is the supported way out of that, and it is more precise anyway: the
+         stream knows exactly which position clips it showed and in what order. -->
+    (set:_frames to (a:))
+    (if:(datanames:_info) contains "frames" and _info's "frames" is an array)[
+      (for: each _c, ..._info's "frames")[
+        (if:_c is a string and _c is not "" and (_frames contains _c) is false)[(set:_frames to _frames + (a:_c))]
+      ]
+    ](else:)[
+      <!-- Bring the take window up to date BEFORE reading it. $xfans_js_clips is only written when a clip
+           is recorded, and recording is asynchronous, so a scene that plays its clip in the same render as
+           its capture - or that was already playing when the player armed - would otherwise hand us a
+           stale, usually empty window. That is what shipped milking videos with "no footage".
+           An inline script runs at its render position, before the macros beneath it, so the read below
+           sees the refreshed value. Guarded because the recorder is optional: without it this is a no-op
+           and the mirror is read exactly as before. -->
+      <script>try{ if(window.GE && window.GE.xfansClips && window.GE.xfansClips.refresh){ window.GE.xfansClips.refresh(); } }catch(e){}</script>
+      (if:$xfans_js_clips is an array)[
+        (for: each _c, ...$xfans_js_clips)[
+          (if:_c is a string and _c is not "" and (_frames contains _c) is false)[(set:_frames to _frames + (a:_c))]
+        ]
+      ]
+    ]
+
+    <!-- §5.1 WHO the collab was with, stamped here rather than in each capture wrap. The wraps only ever
+         recorded "partner_name", a display string, which cannot be matched back to a rival on the board -
+         and the collab teardown clears $xfans_collab_active_id long before the video is posted, so by
+         payout time there would be nothing left to identify them by. Stamped once, centrally, so every
+         route gets it including any a mod adds. -->
+    (set:_cpartner to "")
+    (if:$x_fans_collab_active is true)[
+      (if:$xfans_collab_active_id is a string)[(set:_cpartner to $xfans_collab_active_id)]
+    ]
+    <!-- WHAT THE PARTNER LOOKS LIKE, for the comment writer. The video's race tag describes the PLAYER,
+         and with nothing recorded about the other person the comment model read that tag as describing
+         them instead - an asian player filming with a white bar girl drew comments about "the asian
+         girl". Stamped for any scene with an $npc, not just collabs, because an ordinary pickup video
+         carries a partner name and has exactly the same gap. Harmless on a solo: the record is written
+         but the comment side only reads it when the video also has a partner name. -->
+    (set:_prace to "")
+    (if:$npc is a datamap)[
+      (if:(datanames:$npc) contains "race")[(if:$npc's "race" is a string)[(set:_prace to $npc's "race")]]
+    ]
+    <!-- FALL BACK TO THE ROSTER RECORD. Not every scene keeps a partner in $npc: Alexia's Purple chain
+         leaves it unset entirely, so the same partner had a race on her "girl fuck" route and none on
+         her Purple one, and the comment writer was told her appearance was unknown for half her content.
+         A collab always knows who it booked, so look the id up on the roster when the scene did not
+         leave us anything. -->
+    (if:_prace is "")[(if:_cpartner is not "")[
+      (if:$npcs is a datamap)[(if:(datanames:$npcs) contains _cpartner)[
+        (set:_prec to $npcs's _cpartner)
+        (if:(datanames:_prec) contains "race")[(if:_prec's "race" is a string)[(set:_prace to _prec's "race")]]
+      ]]
+    ]]
+    (set:_rec to (dm:
+      "title", _title, "quality", _quality, "type", _type,
+      <!-- "Unknown" rather than the pill's name when she cannot identify it (a spiked drink), so a
+           request that asks for a specific pill cannot be filled by a video she could not honestly label.
+           Requests naming a pill are checkable again the moment the pill becomes known. -->
+      "player_pill", (cond:$pill_taken is not a string, "None", $pill_known is a string and $pill_known is not "true", "Unknown", $pill_taken),
+      <!-- WHICH Custom-U build was in effect, or "" when that mod is absent or the pill is shop-bought.
+           $pill_taken only ever reads as the BASE ("Basic"), so without this a request for a specific
+           Custom-U code could never be verified - which is exactly what happened: see req_code below. -->
+      "custom_u_code", (cond:$cuM_active_code is a string, $cuM_active_code, ""),
+      "scene_tags", ($xfans_scene_tags: _type),
+      "gear_ceiling", ($xfans_gear_ceiling:),
+      "collab_partner", _cpartner,
+      "partner_race", _prace,
+      "frames", _frames,
+      "thumb", (cond:_frames's length > 0, _frames's 1st, ""),
+      "bait", 0,
+      "id", (newseed:)
+    ))
+    (for: each _k, ...(datanames:_info))[(unless:(a:"title","quality","type","scene_tags","gear_ceiling","frames") contains _k)[(set:_rec's _k to _info's _k)]]
+    (unless:(datanames:$x_fans) contains "pending_content" and $x_fans's "pending_content" is an array)[(set:$x_fans's "pending_content" to (a:))]
+    (set:$x_fans's "pending_content" to it + (a:_rec))
+    <!-- §3.4c: consume the take. Every clip played since the LAST capture belongs to this video; advancing
+         the mark here means the next scene starts from a clean slate without any scene having to announce
+         itself.
+
+         THE SCRIPT MUST NOT LIVE INSIDE (out:). It used to, on the reasoning that the output hook is part
+         of the macro and would therefore run for mod-authored captures too. It does not run at all: a
+         <script> in a macro's body executes, one inside its (out:) hook never does, so this call has been
+         silently dead and the mark has only ever advanced when something ARMED a recording and called
+         mark(). Everything X-Fans arms itself was fine by luck. Everything that captures without arming -
+         the pegging, farm and Backpage mods, X-Con, the motel and the stepsis finish - inherited every
+         clip played since the last time any recording was armed, so a Backpage video could lead with
+         footage from a milking session hours earlier. Verified by counting calls: refresh() fired once per
+         capture, take() zero times. -->
+    <script>try{ window.GE && window.GE.xfansClips && window.GE.xfansClips.take(); }catch(e){}</script>
+    <!-- The public stamp describes ONE armed recording; consumed with the take so it can never leak
+         onto a later capture that armed nowhere. -->
+    (set:$xfans_take_public to false)(set:$xfans_ask_private to false)
+    (out:)[]
+  }]))
+
+  <!-- §1.6 WEEKLY TREND ROLLER: shuffle-bag pick a trait from $xfans_trend_registry, excluding trends.history
+       (reset the bag when exhausted), and set trends.current with a fresh mult + zeroed saturation. -->
+  (set:$xfans_roll_trend to (macro: [{
+    (if:$xfans_trend_registry is an array and $xfans_trend_registry's length > 0 and $x_fans's "trends" is a datamap)[
+      (set:_hist to $x_fans's "trends"'s "history")
+      (set:_pool to $xfans_trend_registry - _hist)
+      (if:_pool's length is 0)[(set:_hist to (a:))(set:_pool to $xfans_trend_registry)]
+      (set:_pick to (either: ..._pool))
+      (set:_mult to (cond:$xfans_cfg is a datamap and (datanames:$xfans_cfg) contains "trend_mult", $xfans_cfg's "trend_mult", 2))
+      (set:$x_fans's "trends"'s "current" to (dm:"trait",_pick,"kind","tag","mult",_mult,"started_day",$day,"decay",0))
+      (set:$x_fans's "trends"'s "history" to _hist + (a:_pick))
+    ]
+    (out:)[]
+  }]))
+  <!-- §1.6 EFFECTIVE TREND MULTIPLIER for content with these tags: 1 if not on-trend, else the saturated
+       boost 1 + (mult-1) x sat/(sat+decay) - full at decay 0, tapering toward 1 as the trend gets crowded. -->
+  (set:$xfans_trend_mult to (macro: array-type _tags, [{
+    (set:_m to 1)
+    (if:$x_fans's "trends" is a datamap)[
+      (set:_cur to $x_fans's "trends"'s "current")
+      (if:(_cur's "trait" is not "") and (_tags contains (_cur's "trait")))[
+        (set:_sat to (cond:$xfans_cfg is a datamap and (datanames:$xfans_cfg) contains "trend_sat", $xfans_cfg's "trend_sat", 4))
+        (set:_m to 1 + (_cur's "mult" - 1) * _sat / (_sat + (max:0, _cur's "decay")))
+      ]
+    ]
+    (output-data: _m)
+  }]))
+
+  <!-- §1.3/balance: superlinear PULL from appeal (Appendix A: Pull = appeal^gamma). gamma > 1 is
+       winner-take-most - concentrated appeal (a specialist) out-pulls spread appeal (a generalist). Implemented
+       for gamma 1.5 as a*sqrt(a); gamma <= 1 is the old linear pull. -->
+  (set:$xfans_pull to (macro: num-type _a, [{
+    (set:_a to (max:0, _a))
+    (set:_g to (cond:$xfans_cfg is a datamap and (datanames:$xfans_cfg) contains "gamma", $xfans_cfg's "gamma", 1))
+    (if:_g <= 1)[(output-data: _a)](else:)[(output-data: _a * (sqrt: _a))]
+  }]))
+
+  <!-- §2.2b Earnings-scale multiplier from the player's base mod-option ($xfans_income_scale). Multiplies the
+       income cap so the whole curve + hard ceiling scale linearly. Shared by subscription income (§2.2) and
+       whale tips (§2.4). Default Balanced = 1x; Grounded 0.5x; Ambitious 2x; Whale 3x (~$30k/mo). -->
+  (set:$xfans_scale_mult to (macro: [{
+    (set:_es to (cond: $xfans_income_scale is a string, $xfans_income_scale, ""))
+    (output-data: (cond: _es contains "Grounded", 0.5, _es contains "Ambitious", 2, _es contains "Whale", 3, 1))
+  }]))
+  <!-- §2.2 REVENUE ENGINE: net daily subscription income. SATURATING so it is bounded no matter how many subs
+       or creators exist (bar-girl-proof): income = income_cap x eff/(eff+K) x price_demand x (1-cut). eff =
+       pool subs weighted by sub_value (some audiences monetise better). price_demand = (price/ref) x a
+       clamped falloff, peaking ~1.5x the reference price (the pricing sweet spot). Wealth-endgame magnitude;
+       all values PROVISIONAL for tuning. -->
+  (set:$xfans_daily_income to (macro: [{
+    (set:_c to $xfans_cfg)
+    (set:_cap to (cond:_c is a datamap and (datanames:_c) contains "income_cap", _c's "income_cap", 650))
+    (set:_k to (cond:_c is a datamap and (datanames:_c) contains "income_k", _c's "income_k", 2000))
+    (set:_cut to (cond:_c is a datamap and (datanames:_c) contains "platform_cut", _c's "platform_cut", 0.2))
+    (set:_pref to (cond:_c is a datamap and (datanames:_c) contains "price_ref", _c's "price_ref", 9.99))
+    (set:_pel to (cond:_c is a datamap and (datanames:_c) contains "price_elasticity", _c's "price_elasticity", 0.5))
+    (set:_price to (cond:(datanames:$x_fans) contains "sub_price", $x_fans's "sub_price", _pref))
+    (set:_eff to 0)
+    (for: each _pk, ...(a:"male","female","gooners","fetishists"))[
+      (set:_sv to 1)
+      (if:_c is a datamap and (datanames:_c) contains "sub_value")[
+        (if:(datanames:_c's "sub_value") contains _pk)[(set:_sv to _c's "sub_value"'s _pk)]
+      ]
+      (set:_eff to it + ($x_fans's "sub_pools"'s _pk) * _sv)
+    ]
+    (set:_pf to (_price / _pref) * (max:0.05, (min:1.5, 1 - _pel * (_price - _pref) / _pref)))
+    (set:_scale to ($xfans_scale_mult:))
+    (output-data: (round: _cap * _scale * (_eff / (_eff + _k)) * _pf * (1 - _cut)))
+  }]))
+  <!-- Service registry: type -> default def. Built-ins; mods add types. -->
+  <!-- §1.7 fame_req gates each service: it stays LOCKED until the player's fame reaches the threshold, so
+       premium services unlock as you get established. Mods can set their own fame_req (defaults to 0 =
+       always available). PROVISIONAL thresholds for the balance pass. -->
+  <!-- "min"/"max" bound the price stepper and the services-init clamp migration: roughly a fifth of
+       the guide price up to five times it, in friendly numbers. Inside that band the demand curve
+       (demand = guide/price, clamped 0.15..1.6) stays meaningful - five-times-guide is already the
+       "few but rich" end. A mod service may declare its own; without them the stepper derives
+       max(1, ceil(guide/5)) .. guide*5. #balance -->
+  (set:$xfans_service_registry to (dm:
+    "sexting",      (dm:"label","Paid Sexting","price",5,"icon","💬","fame_req",0,"min",1,"max",25),
+    "dick_ratings", (dm:"label","Dick Ratings","price",25,"icon","🍆","fame_req",10,"min",5,"max",125),
+    "gfe",          (dm:"label","GFE Tier","price",50,"icon","💞","fame_req",25,"min",10,"max",250),
+    "custom_video", (dm:"label","Custom Video","price",100,"icon","🎬","fame_req",40,"min",20,"max",500),
+    "private_show", (dm:"label","Private Show","price",200,"icon","🔴","fame_req",60,"min",40,"max",1000)
+  ))
+  <!-- Trend trait pool: the weekly roller picks from here. Built-ins + mod contributions. -->
+  (set:$xfans_trend_registry to (a:"breeding","gooner-bait","toy","straight","milking"))
+
+  <!-- §6.5d SIGNATURE COMBOS. Tag pairings that are worth more together than apart, because they add up to
+       a coherent fantasy rather than a list of features. Names are player-facing: they appear on the Upload
+       screen when a video fires one, which is how the player discovers them.
+
+       Chosen so each one reads as a REASON the pairing works, not an arbitrary bundle. Every bonus is small
+       next to the additive weights it sits on top of (those run 0-4 per pool), so a signature is a reward
+       for coherence, not a way to skip having good tags. All PROVISIONAL. -->
+  (set:$xfans_combo_registry to (dm:
+    <!-- the breeding fantasy, complete: the act and the consequence in one video -->
+    "Breeding Season",   (dm:"tags",(a:"breeding","creampie"),      "bonus",(dm:"fetishists",2,"gooners",1)),
+    <!-- she is pregnant and lactating: the fetish audience's whole package -->
+    "Full Bloom",        (dm:"tags",(a:"pregnant","lactation"),     "bonus",(dm:"fetishists",3)),
+    <!-- mindless and made for it: exactly what the gooner pool is farming -->
+    "Switched Off",      (dm:"tags",(a:"bimbo","gooner-bait"),      "bonus",(dm:"gooners",3)),
+    <!-- transformed AND performing as the new thing, which is the game's own premise on camera -->
+    "New Girl Energy",   (dm:"tags",(a:"transformation","solo-female"), "bonus",(dm:"male",1,"fetishists",2)),
+    <!-- watched by strangers while it happens: the thrill is the audience, not the act -->
+    "Caught In Public",  (dm:"tags",(a:"public","submissive"),      "bonus",(dm:"gooners",1,"fetishists",2)),
+    <!-- two women and no one performing for a man: sells hard to the mass audience -->
+    "Just Us",           (dm:"tags",(a:"lesbian","toy"),            "bonus",(dm:"male",2,"gooners",1)),
+    <!-- a long unscripted stream where she comes undone: the appeal is that it really happened -->
+    "Live And Unedited", (dm:"tags",(a:"livestream","creampie"),    "bonus",(dm:"male",1,"gooners",2))
+  ))
+
+  <!-- ===== Registration macros (validated; mods call these from a [xfans_register]-tagged passage). ===== -->
+  (set:$xfans_register_tag to (macro: str-type _name, dm-type _weights, [{
+    (set:$xfans_tag_registry's _name to _weights)
+    (out:)[]
+  }]))
+  (set:$xfans_register_rival to (macro: dm-type _rival, [{
+    (if:(datanames:_rival) contains "id" and (find: _r where _r's "id" is _rival's "id", ...$x_fans's "rivals")'s length is 0)[
+      (set:$x_fans's "rivals" to it + (a:_rival))
+    ]
+    (out:)[]
+  }]))
+  (set:$xfans_register_service to (macro: str-type _type, dm-type _def, [{
+    (set:$xfans_service_registry's _type to _def)
+    (unless:(datanames:$x_fans's "services") contains _type)[
+      (set:$x_fans's "services"'s _type to (dm:"enabled",false,"price",(cond:(datanames:_def) contains "price",_def's "price",0),"queue",(a:),"completed",0,"ext",(dm:)))
+    ]
+    (out:)[]
+  }]))
+  (set:$xfans_register_trend to (macro: str-type _trait, [{
+    (unless:$xfans_trend_registry contains _trait)[(set:$xfans_trend_registry to it + (a:_trait))]
+    (out:)[]
+  }]))
+  <!-- Capture contributor helper: mods call this inside a [xfans_capture] passage to tag the in-progress video. -->
+  (set:$xfans_capture_add_tag to (macro: str-type _tag, [{
+    (if:$xfans_capturing is a datamap and (datanames:$xfans_capturing) contains "tags")[
+      (unless:$xfans_capturing's "tags" contains _tag)[(set:$xfans_capturing's "tags" to it + (a:_tag))]
+    ]
+    (out:)[]
+  }]))
+  <!-- §6.4 Is the gentler competition switched on? One place asks the question so the economy, the
+       trajectory roll and anything added later all agree, instead of each one string-matching the setting
+       and one of them eventually getting it wrong. The setting is a display string from a _setting_button,
+       so this reads it rather than comparing it. -->
+  (set:$xfans_relaxed_on to (macro: [{
+    (output-data: ($xfans_difficulty is a string) and ($xfans_difficulty contains "Relaxed"))
+  }]))
+
+  <!-- Event emit: set the payload then dispatch to every [xfans_on_<evt>] passage (tag-dispatch bus). -->
+  (set:$xfans_emit to (macro: str-type _evt, dm-type _payload, [{
+    (set:$xfans_event to (dm:"event",_evt,"payload",_payload))
+    ($passage_tags: "xfans_on_" + _evt)
+    (out:)[]
+  }]))
+
+  <!-- ===== Read helpers (used by the shell screens; value-return via (output-data:)). ===== -->
+  <!-- Sum the 4 pool values of a {male,female,gooners,fetishists} map (player sub_pools OR a rival's subs). -->
+  (set:$xfans_pool_sum to (macro: dm-type _pm, [{
+    (output-data: (_pm's "male") + (_pm's "female") + (_pm's "gooners") + (_pm's "fetishists"))
+  }]))
+  <!-- Rank of a given total-sub count among all creators (player + rivals): 1 + how many beat it. -->
+  (set:$xfans_rank_of to (macro: num-type _subs, [{
+    (set:_r to 1)
+    (if:$x_fans's "subscribers" > _subs)[(set:_r to it + 1)]
+    (for: each _c, ...$x_fans's "rivals")[(if:($xfans_pool_sum: _c's "subs_by_pool") > _subs)[(set:_r to it + 1)]]
+    (output-data: _r)
+  }]))
+
+  <!-- The rival record for a given npc id (matches on "id"), or an empty datamap if that npc isn't a
+       creator. Used by the bar hooks (§1.4d) to tell whether the girl in front of you is on X-Fans. -->
+  (set:$xfans_creator_for to (macro: str-type _id, [{
+    (set:_hit to (dm:))
+    (for: each _c, ...$x_fans's "rivals")[(if:(_c's "id") is _id)[(set:_hit to _c)]]
+    (output-data: _hit)
+  }]))
+
+  <!-- Score a video's pool appeal from its tags (Appendix A additive: sum each tag's {M,F,G,Ft} weight). -->
+  (set:$xfans_score_appeal to (macro: array-type _tags, [{
+    (set:_ap to (dm:"male",0,"female",0,"gooners",0,"fetishists",0))
+    (for: each _t, ..._tags)[
+      (if:(datanames:$xfans_tag_registry) contains _t)[
+        (set:_w to $xfans_tag_registry's _t)
+        (set:_ap's "male" to it + (_w's "male"))(set:_ap's "female" to it + (_w's "female"))(set:_ap's "gooners" to it + (_w's "gooners"))(set:_ap's "fetishists" to it + (_w's "fetishists"))
+      ]
+    ]
+    <!-- §6.5d SIGNATURE COMBOS, layered ON TOP of the additive sum rather than replacing it.
+         Tag scoring is additive, which means the whole is always exactly the sum of its parts: a video is
+         worth its ingredients and nothing more, so there is never a reason to put two particular things
+         together rather than the two highest-scoring things separately. A combo says some pairings are
+         more than their parts - a coherent fantasy rather than a list of features - and gives the player
+         something to work out rather than a table to optimise.
+         Bonuses ADD to the pools the combo serves. Nothing is ever subtracted: a combo should be a
+         discovery, never a trap that quietly makes a video worse than its tags promised. -->
+    (if:$xfans_combo_registry is a datamap)[
+      (for: each _cn, ...(datanames:$xfans_combo_registry))[
+        (set:_c to $xfans_combo_registry's _cn)
+        <!-- every tag of the combo must be present; a partial match is worth nothing -->
+        (set:_hit to true)
+        (for: each _ct, ..._c's "tags")[(unless:_tags contains _ct)[(set:_hit to false)]]
+        (if:_hit)[
+          (for: each _pk, ...(a:"male","female","gooners","fetishists"))[
+            (if:(datanames:_c's "bonus") contains _pk)[(set:_ap's _pk to it + (_c's "bonus"'s _pk))]
+          ]
+        ]
+      ]
+    ]
+    (output-data: _ap)
+  }]))
+
+  <!-- Which combos a tag list fires, by name. Read by the Upload screen so the player can SEE a signature
+       land, which is the whole discovery mechanism: you learn combos by noticing them, not from a list. -->
+  (set:$xfans_combos_hit to (macro: array-type _tags, [{
+    (set:_out to (a:))
+    (if:$xfans_combo_registry is a datamap)[
+      (for: each _cn, ...(datanames:$xfans_combo_registry))[
+        (set:_c to $xfans_combo_registry's _cn)
+        (set:_hit to true)
+        (for: each _ct, ..._c's "tags")[(unless:_tags contains _ct)[(set:_hit to false)]]
+        (if:_hit)[(set:_out to it + (a:_cn))]
+      ]
+    ]
+    (output-data: _out)
+  }]))
+
+  <!-- §6.5d Mods register their own signatures, per the extension-API-first rule: a mod that adds content
+       tags will want pairings for them, and retrofitting that later would mean every such mod waiting. -->
+  (set:$xfans_register_combo to (macro: str-type _name, array-type _tags, dm-type _bonus, [{
+    (if:_tags's length >= 2)[
+      (set:$xfans_combo_registry's _name to (dm:"tags",_tags,"bonus",_bonus))
+    ]
+    (out:)[]
+  }]))
+
+  <!-- Player's effective avatar path (relative to img/): their chosen avatar, else their current-gender face. -->
+  (set:$xfans_player_avatar to (macro: [{
+    (if:$x_fans's "avatar" is not "")[(output-data: $x_fans's "avatar")]
+    (else:)[(output-data: "characters/" + (cond:(is_male:),"male","female") + "/" + (text:$character's "id") + ".jpg")]
+  }]))
+
+  <!-- Build a mini AREA CHART (gridlines + filled area + line) from a numeric history array; "" if under 2
+       points. Styled via CSS classes (the macro-in-attribute trap means a class beats an inline stroke).
+       preserveAspectRatio="none" stretches the 100x40 viewBox to the card; vector-effect keeps strokes crisp. -->
+  (set:$xfans_sparkline to (macro: array-type _hist, [{
+    (if:_hist's length < 2)[(output-data: "")]
+    (else:)[
+      (set:_min to _hist's 1st)(set:_max to _hist's 1st)
+      (for: each _v, ..._hist)[(if:_v < _min)[(set:_min to _v)](if:_v > _max)[(set:_max to _v)]]
+      (set:_rng to (max:1, _max - _min))
+      (set:_n to _hist's length)
+      (set:_pts to "")(set:_i to 0)
+      (for: each _v, ..._hist)[
+        (set:_x to (round: (_i / (_n - 1)) * 100))
+        (set:_y to (round: 36 - ((_v - _min) / _rng) * 32))
+        (set:_pts to _pts + (text:_x) + "," + (text:_y) + " ")
+        (set:_i to it + 1)
+      ]
+      (output-data: '<svg viewBox="0 0 100 40" preserveAspectRatio="none" class="xf2-sparksvg"><line class="xf2-sparkgrid" x1="0" y1="13" x2="100" y2="13"/><line class="xf2-sparkgrid" x1="0" y1="27" x2="100" y2="27"/><polygon class="xf2-sparkarea" points="' + _pts + '100,40 0,40"/><polyline class="xf2-sparkline" points="' + _pts + '"/></svg>')
+    ]
+  }]))
+
+  <!-- §1.5 TAP-A-POOL LEADERBOARD: build the ranked rows of creators fighting over one pool (player +
+       every rival capable in it, sorted by subs in that pool), plus an "Unclaimed" row for the free
+       audience. Each row carries rank, avatar, name/handle, a share bar, subs, share %, and last night's
+       movement. Returns an HTML string; styled via the xf2-rank-* classes. Reads $x_fans globals. -->
+  (set:$xfans_pool_ranking to (macro: str-type _pk, [{
+    (set:_total to 1)
+    (if:$x_fans's "pools_meta" is a datamap and (datanames:$x_fans's "pools_meta") contains _pk)[(set:_total to (max:1, $x_fans's "pools_meta"'s _pk's "total"))]
+    (set:_free to 0)
+    (if:$x_fans's "pools_meta" is a datamap and (datanames:$x_fans's "pools_meta"'s _pk) contains "free")[(set:_free to (max:0, $x_fans's "pools_meta"'s _pk's "free"))]
+    <!-- entries: the player, then each capable rival -->
+    (set:_pd to 0)
+    (if:$x_fans's "report" is a datamap and (datanames:$x_fans's "report") contains "deltas")[(set:_pd to $x_fans's "report"'s "deltas"'s _pk)]
+    <!-- The name goes into a (print:)ed markup string below, so an underscore in it would be read as a
+         temp-var sigil - a handle like "ana_after_dark" threw "no temp variable named _after_dark" on
+         every one of the four pool leaderboards. Escaped at row-build time so it covers mod-registered
+         rival handles too, not just the player's. -->
+    (set:_pname to "You")(if:$x_fans's "username" is not "")[(set:_pname to $x_fans's "username")]
+    (set:_entries to (a:(dm:"you",true,"name",_pname,"avatar",($xfans_player_avatar:),"subs",$x_fans's "sub_pools"'s _pk,"delta",_pd)))
+    (for: each _r, ...$x_fans's "rivals")[
+      (if:_r's "capability"'s _pk is true)[
+        (set:_rd to 0)(if:(datanames:_r) contains "last_delta" and (datanames:_r's "last_delta") contains _pk)[(set:_rd to _r's "last_delta"'s _pk)]
+        (set:_entries to it + (a:(dm:"you",false,"name",_r's "handle","avatar",_r's "avatar","subs",_r's "subs_by_pool"'s _pk,"delta",_rd)))
+      ]
+    ]
+    (set:_entries to (sorted: via (its "subs") * -1, ..._entries))
+    <!-- rows -->
+    (set:_h to "")(set:_rank to 0)
+    (for: each _e, ..._entries)[
+      (set:_rank to it + 1)
+      (set:_share to (round: 100 * (_e's "subs") / _total))(if:_share < 0)[(set:_share to 0)](if:_share > 100)[(set:_share to 100)]
+      (set:_mv to _e's "delta")
+      (set:_mvcls to (cond:_mv > 0,"xf2-up",_mv < 0,"xf2-down","xf2-stat"))
+      (set:_mvtxt to (cond:_mv > 0,"▲ +" + (text:_mv),_mv < 0,"▼ " + (text:(abs:_mv)),"▬"))
+      (set:_av to (cond:_e's "avatar" is "","",'<img class=xf2-avimg src="img/' + (_e's "avatar") + '">'))
+      (set:_rowcls to (cond:_e's "you","xf2-rank-row you","xf2-rank-row"))
+      (set:_h to _h + '<div class="' + _rowcls + '"><div class="xf2-rank-n">' + (text:_rank) + '</div><div class="xf2-avatar xf2-rank-av">' + _av + '</div><div class="xf2-rank-main"><div class="xf2-rank-name">' + ($xfans_safe_text: _e's "name") + '</div><div class="xf2-bar"><div class="xf2-bar-fill" style="width:' + (text:_share) + '%"></div></div></div><div class="xf2-rank-figs"><div class="xf2-rank-subs">' + (text:_e's "subs") + '</div><div class="xf2-stat">' + (text:_share) + '% · <span class="' + _mvcls + '">' + _mvtxt + '</span></div></div></div>')
+    ]
+    <!-- unclaimed / free row -->
+    (set:_fshare to (round: 100 * _free / _total))(if:_fshare < 0)[(set:_fshare to 0)](if:_fshare > 100)[(set:_fshare to 100)]
+    (set:_h to _h + '<div class="xf2-rank-row free"><div class="xf2-rank-n">–</div><div class="xf2-avatar xf2-rank-av xf2-rank-free">🕳️</div><div class="xf2-rank-main"><div class="xf2-rank-name">Unclaimed</div><div class="xf2-bar"><div class="xf2-bar-fill xf2-bar-free" style="width:' + (text:_fshare) + '%"></div></div></div><div class="xf2-rank-figs"><div class="xf2-rank-subs">' + (text:_free) + '</div><div class="xf2-stat">' + (text:_fshare) + '% free</div></div></div>')
+    (output-data: _h)
+  }]))
+
+  <!-- §1.4c bar-girl creator profile: NPC trait -> female-form content weights (f/g/ft) + a niche label
+       (pri = priority for the displayed niche; "" = doesn't define a niche). Registry-shaped so mods can
+       extend. PROVISIONAL weights/labels for the balance pass. -->
+  (set:$xfans_trait_map to (dm:
+    "slut",       (dm:"f",1,"g",3,"ft",2,"niche","Hardcore queen","pri",9),
+    "size queen", (dm:"f",0,"g",1,"ft",3,"niche","Size queen","pri",8),
+    "bitch",      (dm:"f",1,"g",2,"ft",3,"niche","Brat domme","pri",8),
+    "bimbo",      (dm:"f",2,"g",3,"ft",1,"niche","Bimbo doll","pri",7),
+    "only bbc",   (dm:"f",0,"g",1,"ft",3,"niche","BBC specialist","pri",7),
+    "religious",  (dm:"f",1,"g",2,"ft",3,"niche","Forbidden fruit","pri",6),
+    "nerdy",      (dm:"f",2,"g",3,"ft",1,"niche","Cosplay cutie","pri",5),
+    "sporty",     (dm:"f",3,"g",2,"ft",0,"niche","Fitness babe","pri",4),
+    "rich",       (dm:"f",3,"g",1,"ft",1,"niche","Luxury GFE","pri",3),
+    "kind",       (dm:"f",3,"g",1,"ft",0,"niche","Girl next door","pri",2),
+    "feminine",   (dm:"f",3,"g",1,"ft",0,"niche","Soft girl","pri",1),
+    "feminist",   (dm:"f",2,"g",1,"ft",0,"niche","","pri",0),
+    "likes assertive",(dm:"f",1,"g",1,"ft",0,"niche","","pri",0),
+    "no bbc",     (dm:"f",1,"g",1,"ft",0,"niche","","pri",0),
+    "pill",       (dm:"f",1,"g",1,"ft",1,"niche","","pri",0),
+    <!-- 2.0.1: traits observed in the published bar-girl mods that scored nothing here. An unknown trait
+         is harmless (contributes zero), but these appear across real mods, so they should pull. Weights
+         #balance provisional like everything above. -->
+    "pegging",    (dm:"f",0,"g",1,"ft",3,"niche","Pegging queen","pri",8),
+    "big tits",   (dm:"f",1,"g",2,"ft",1,"niche","Busty bombshell","pri",5),
+    "huge tits",  (dm:"f",1,"g",3,"ft",1,"niche","Busty bombshell","pri",6),
+    "juicy ass",  (dm:"f",1,"g",2,"ft",1,"niche","All about the ass","pri",5),
+    "tattoos",    (dm:"f",1,"g",1,"ft",1,"niche","Inked bad girl","pri",4),
+    "tight",      (dm:"f",0,"g",1,"ft",2,"niche","","pri",0),
+    "sporty body",(dm:"f",2,"g",1,"ft",0,"niche","","pri",0),
+    "hot",        (dm:"f",1,"g",1,"ft",0,"niche","","pri",0)
+  ))
+  <!-- Sum a bar girl's traits into a female-form appeal vector (male 0) + pick her niche from her
+       highest-priority niche-bearing trait. -->
+  (set:$xfans_bargirl_profile to (macro: array-type _traits, [{
+    (set:_f to 0)(set:_g to 0)(set:_ft to 0)(set:_niche to "Rising creator")(set:_bestpri to 0)
+    (for: each _t, ..._traits)[
+      (if:(datanames:$xfans_trait_map) contains _t)[
+        (set:_m to $xfans_trait_map's _t)
+        (set:_f to it + (_m's "f"))(set:_g to it + (_m's "g"))(set:_ft to it + (_m's "ft"))
+        (if:(_m's "pri") > _bestpri and (_m's "niche") is not "")[(set:_bestpri to _m's "pri")(set:_niche to _m's "niche")]
+      ]
+    ]
+    (set:_cap to 6)
+    <!-- §6.6: the female-form trait score is this creator's pull on MEN (the audience), not on women.
+         See the roster note in x-fans-2.0.twee. -->
+    (output-data: (dm:"appeal",(dm:"male",(min:1,_f/_cap),"female",0,"gooners",(min:1,_g/_cap),"fetishists",(min:1,_ft/_cap)),"niche",_niche))
+  }]))
+
+  <!-- §1.4b: build the promo-comment pools + $xfans_gen_promo generator. -->
+  (display:"x-fans content init")
+
+  <!-- Let mods register now: their [xfans_register] passages run here (no-op if none exist). -->
+  ($passage_tags: "xfans_register")
+}
+
+:: x-fans api js [initialize]
+<!-- JS adjunct namespace (§11.11): a mirror for JS-heavy mods. Twee is the primary surface; JS-side event
+     subscription lives here. Twee<->JS event bridging is intentionally deferred until a JS mod needs it. -->
+<script>
+(function(){
+  window.GE = window.GE || {};
+  if (window.GE.xfans && window.GE.xfans.version) return;
+  // Deep-convert a plain JS object to Harlowe datamaps (arrays and primitives pass through), so JS values
+  // round-trip into Twee cleanly.
+  function toHarlowe(o){
+    if (o && typeof o === 'object' && !Array.isArray(o)) {
+      var m = new Map();
+      Object.keys(o).forEach(function(k){ m.set(k, toHarlowe(o[k])); });
+      return m;
+    }
+    if (Array.isArray(o)) return o.map(toHarlowe);
+    return o;
+  }
+  window.GE.xfans = {
+    version: 1,
+    _subs: {},
+    on:  function(evt, cb){ (this._subs[evt] = this._subs[evt] || []).push(cb); return this; },
+    off: function(evt, cb){ if(this._subs[evt]) this._subs[evt] = this._subs[evt].filter(function(f){ return f !== cb; }); return this; },
+    emit: function(evt, payload){ (this._subs[evt] || []).forEach(function(cb){ try{ cb(payload); }catch(e){ console.error('[xfans]', e); } }); return this; },
+    // Convenience for JS-only minigames: stash a capture payload (a plain object, e.g. {type, quality,
+    // title, ...}) as $xfans_js_capture so your result passage can call ($xfans_capture: $xfans_js_capture).
+    // JS can't run a Harlowe macro mid-scene, so this is the clean JS->Twee handoff.
+    capture: function(info){
+      try { Harlowe.API_ACCESS.STATE.variables.xfans_js_capture = toHarlowe(info || {}); }
+      catch(e){ console.error('[xfans] capture stash failed', e); }
+      return this;
+    }
+  };
+})();
+</script>

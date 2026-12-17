@@ -1,0 +1,288 @@
+:: xclo crowd refresh
+{
+    <!-- The venue decided who is in at the start of the shift. All this does is
+         split them into the two lists the customer roll draws from. An empty
+         list is a valid answer: it means strangers only. -->
+    (if:(datatype:$npcs_present) is not array)[
+        (set:$npcs_present to (a:))
+    ]
+    (set:$xclo_girls to (a:))
+    (set:$xclo_men to (a:))
+    (for: each _xclo_p, ...$npcs_present)[
+        (if:$npcs_men contains _xclo_p)[
+            (set:$xclo_men to it + (a:_xclo_p))
+        ](else:)[
+            (set:$xclo_girls to it + (a:_xclo_p))
+        ]
+    ]
+}
+
+
+:: xclo pick customer
+{
+    (display:"xclo crowd refresh")
+    <!-- Most of the bar is strangers. The named regulars are the exception, so
+         running into one of them is an event rather than the whole cast, and a
+         shift stops being the same two women every night. -->
+    (set:_xclo_roll to (twist:1,100))
+    (set:_xclo_kind to "guy")
+
+    (if:(is_male:))[
+        (if:_xclo_roll <= 40)[
+            (set:_xclo_kind to "generated girl")
+        ](else-if:_xclo_roll <= 60 and $xclo_girls's length > 0)[
+            (set:_xclo_kind to "girl")
+        ](else-if:_xclo_roll <= 80 and $xclo_men's length > 0)[
+            (set:_xclo_kind to "named man")
+        ]
+    ](else:)[
+        (if:_xclo_roll <= 30)[
+            (set:_xclo_kind to "generated girl")
+        ](else-if:_xclo_roll <= 50 and $xclo_girls's length > 0)[
+            (set:_xclo_kind to "girl")
+        ](else-if:_xclo_roll <= 75 and $xclo_men's length > 0)[
+            (set:_xclo_kind to "named man")
+        ]
+    ]
+
+    (if:_xclo_kind is "girl")[
+        (set:$xclo_shift's "kind" to "girl")
+        (set:$xclo_shift's "customer" to (either: ...$xclo_girls))
+    ](else-if:_xclo_kind is "named man")[
+        (set:$xclo_shift's "kind" to "named man")
+        (set:$xclo_shift's "customer" to (either: ...$xclo_men))
+    ](else-if:_xclo_kind is "generated girl")[
+        (set:$xclo_shift's "kind" to "generated girl")
+        (set:$xclo_shift's "customer" to "generated")
+    ](else:)[
+        (set:$xclo_shift's "kind" to "guy")
+        (set:$xclo_shift's "customer" to "generated")
+    ]
+}
+
+
+:: xclo load customer
+{
+    (set:_xclo_kind to (safeget:$xclo_shift,"kind","string","guy"))
+    (set:_xclo_id to (safeget:$xclo_shift,"customer","string","generated"))
+    (set:$xclo_customer_ok to false)
+
+    (if:_xclo_kind is "girl")[
+        (if:(load_npc:_xclo_id, false))[
+            (set:$xclo_customer_ok to true)
+            (set:$npc_select to (npc:"id"))
+            (if:(is_fem:) and not ((npc:"events") contains "knows xchange"))[
+                (set:$npc_select to it + " while female")
+            ]
+            (display:"load relationship")
+        ]
+    ](else-if:_xclo_kind is "named man")[
+        (if:(load_npc:_xclo_id, false, "male"))[
+            (set:$xclo_customer_ok to true)
+            (set:$npc_select to (npc:"id"))
+            (display:"load relationship")
+        ]
+    ](else-if:_xclo_kind is "generated girl")[
+        <!-- A stranger in for the night. LESBIANED owns the generated-woman
+             pipeline and tags what it makes, which is what later routes the
+             private rooms to its lesbian versions, so use its generator when it
+             is loaded and fall back to the base club pool when it is not. -->
+        (if:(exists:"generate random girl"))[
+            (display:"generate random girl")
+        ](else:)[
+            (set:$npc to (random_girl:"club","interactive:true"))
+            (display:"random girl generate traits")
+        ]
+        (set:$xclo_customer_ok to (datatype:$npc) is datamap)
+        (set:$xclo_shift's "customer" to "generated")
+    ](else:)[
+        <!-- A one-off punter. Generated fresh and never persisted, so the mod
+             cannot quietly grow the bar's permanent cast. -->
+        (set:$npc_type to "normal")
+        (display:"generate random guy")
+        (set:$xclo_customer_ok to (datatype:$npc) is datamap)
+        (set:$xclo_shift's "customer" to "generated")
+    ]
+
+    (if:$xclo_customer_ok is false)[
+        <!-- Nobody could be loaded. Fall back to a generated punter rather than
+             letting a scene run against an NPC that is not there. -->
+        (set:$xclo_shift's "kind" to "guy")
+        (set:$xclo_shift's "customer" to "generated")
+        (set:$npc_type to "normal")
+        (display:"generate random guy")
+        (set:$xclo_customer_ok to true)
+    ]
+}
+
+
+:: xclo serve begin
+{
+    (display:"xclo pick customer")
+    (display:"xclo load customer")
+    (set:$xclo_flirted_this_customer to false)
+    (set:$xclo_impressions to 0)
+    (set:$xclo_shift's "drink" to (xclo_pick_drink:(get_mixology:)))
+    (set:$xclo_mix_drink to (safeget:$xclo_shift,"drink","string",""))
+    (set:$xclo_mix_context to "shift")
+    (set:$xclo_mix_result_passage to "xclo serve resolve")
+    (cs:"xclo serve order")
+}
+
+
+:: xclo serve order
+{
+    (display:"xclo screen npc")
+    {
+            (display:"xclo customer order line")(nl:2)
+            ($passage_tags:"xclo_order_taken")
+            <div class='options'>
+                (link:"Make it")[(cs:"xclo mix setup")]
+                (link:"Tell them the machine is broken")[(cs:"xclo serve refuse")]
+            </div>
+    }
+}
+
+
+:: xclo customer order line
+{
+    (set:_xclo_kind to (safeget:$xclo_shift,"kind","string","guy"))
+    (set:_xclo_drink to (safeget:$xclo_shift,"drink","string",""))
+    (set:$xclo_order_name to (xclo_drink_name:_xclo_drink))
+    (set:$her_name to (npc:"name"))
+    (set:$his_name to (npc:"name"))
+
+    <!-- Branch on who is standing there, not on which pool they came out of,
+         or a generated woman gets the line written for a man. -->
+    (if:(npc:"gender") is "female")[
+        (if:(is_male:))[
+            (twirl:
+                "$her_name gets both elbows on the bar and reads the name off her phone before she says it, which everybody does and nobody admits to.",
+                "$her_name waits until you look up, and then takes her time about it.",
+                "$her_name leans in so she does not have to shout over the jukebox, close enough that you get her perfume before you get the order."
+            )
+        ](else:)[
+            (twirl:
+                "$her_name flags you down the way women flag down another woman behind a bar, which is to say without any of the performance.",
+                "$her_name puts a note on the counter and keeps her hand on it while she decides.",
+                "$her_name says your name first, which means she has been in enough times to have learned it."
+            )
+        ]
+    ](else-if:(npc:"id") is "bruce")[
+        (if:(is_male:))[
+            (twirl:
+                "Bruce takes the middle stool, which is not the free one, and the man who was on it does not argue about it.",
+                "Bruce puts a twenty on the counter and slides it about an inch toward you, which he thinks is charming."
+            )
+        ](else:)[
+            (twirl:
+                "Bruce watches you come down the bar to him, and he lets you get all the way there before he says anything.",
+                "Bruce leans back on the stool with his arms folded so you have to come to him, and he is enjoying that."
+            )
+        ]
+    ](else-if:(npc:"id") is "dredd")[
+        (if:(is_male:))[
+            (twirl:
+                "Dredd does not lean on the bar. He stands at it, and the space either side of him stays empty.",
+                "Dredd waits without any sign that waiting bothers him, which is somehow worse than being hurried."
+            )
+        ](else:)[
+            (twirl:
+                "Dredd looks at you a beat too long before he orders, and does not pretend he was doing anything else.",
+                "Dredd comes to the cocktail end of the bar rather than the taps, which is not where he usually drinks."
+            )
+        ]
+    ](else:)[
+        (if:(is_male:))[
+            (twirl:
+                "$his_name gets your attention with two fingers and the confidence of a man who has been served first his whole life.",
+                "$his_name asks for it like he is testing whether you know what it is."
+            )
+        ](else:)[
+            (twirl:
+                "$his_name orders while looking at you rather than at the bottles, and does not particularly hide it.",
+                "$his_name asks for it slowly, and adds your name at the end although you never gave it to him."
+            )
+        ]
+    ](nl:2)
+    "(twirl:
+        "Can you do a $xclo_order_name?",
+        "One $xclo_order_name.",
+        "A $xclo_order_name, if you actually do those here.",
+        "$xclo_order_name. You do do those, right?"
+    )"
+}
+
+
+:: xclo serve refuse
+{
+    (display:"xclo screen npc")
+    {
+            You tell them the blender is out, which is not true, and they take it the way people take being told no in a bar, which is badly and briefly.(nl:2)
+            (set:$npc_select to (npc:"id"))
+            (set:$gain_friendship to -2)
+            (set:$gain_attraction to -1)
+            (set:$gain_respect to -2)
+            (display:"change relationship")
+            <!-- Say nothing about what the barkeep saw: a venue's listener on
+                 the tag below may want to say she did. The tag fires after this
+                 line so a listener's text lands on its own line beneath it. -->
+            Nobody says anything. You know that you did it.
+            ($passage_tags:"xclo_order_refused")
+            <div class='options'>
+                (link:"Back to the bar")[(cs:"xclo shift hub")]
+            </div>
+    }
+}
+
+
+:: xclo work the room
+{
+    (display:"xclo crowd refresh")
+    (display:"xclo screen bar")
+    {
+            (if:$npcs_present's length is 0)[
+                There is nobody at the bar worth crossing it for.(nl:2)
+                <div class='options'>
+                    (link:"Get back to work")[(cs:"xclo shift hub")]
+                </div>
+            ](else:)[
+                You put the cloth down and go and stand where somebody can talk to you.(nl:2)
+                <div class='options'>
+                    (display:"xclo room links")
+                    (link:"Never mind")[(cs:"xclo shift hub")]
+                </div>
+            ]
+    }
+}
+
+
+:: xclo room links
+{
+    <!-- The link callbacks are baked as source strings with the id written into
+         them. A temp set inside a (for:) reads its LAST value when a hook is
+         finally clicked, so anything closing over the loop variable would send
+         every link to whoever happened to be last in the crowd. -->
+    (for: each _xclo_p, ...$npcs_present)[
+        (if:(load_npc:_xclo_p, false, (cond:$npcs_men contains _xclo_p, "male", "")))[
+            (print:'(link:"Have a word with ' + (npc:"name") + '")[(set:$xclo_target to "' + _xclo_p + '")(cs:"xclo room chat")]')
+        ]
+    ]
+}
+
+
+:: xclo room chat
+{
+    (set:$xclo_shift's "customer" to $xclo_target)
+    (set:$xclo_shift's "kind" to (cond:$npcs_men contains $xclo_target, "named man", "girl"))
+    (display:"xclo load customer")
+    (display:"xclo screen npc")
+    {
+            ($passage_tags:"xclo_room_chat")
+            (if:(is_male:))[
+                (display:"xclo male room chat")
+            ](else:)[
+                (display:"xclo female room chat")
+            ]
+    }
+}

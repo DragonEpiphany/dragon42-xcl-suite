@@ -1,0 +1,236 @@
+:: hce neon notes
+<!--
+Neon Desires online (neondesires.sc): Candy's counter from the desk. Present only when the Neon
+Desires mod is installed (the app registration checks for its counter passage).
+
+The shelf is the mod's own registry, read through its public API, so a third-party item registered
+with (neon_register:) is on the site with no changes on its side:
+
+  (neon_shop_list: "candy", category, "price")   the ids on Candy's shelf, cheapest first
+  (neon_field: id, key, fallback)                 name, price, img, blurb, bonus, requires
+  (neon_shop_line: id, "candy")                   Candy's patter for the product page
+
+Categories are the mod's: toys, wearables, devices, other. Prices are the counter's, no markup.
+Rentals, the fitting machine and the remote handover stay at the counter; those are Candy.
+
+The product page hands a `.hce-nd-stage[data-item]` to hce-shops.js, which draws the item on the
+counter with three.js (one model per catalogue id, the photo for anything it has no model for).
+Delivery adds the id to $items, the same write the counter makes.
+
+State: $hce_nd_tab (category), $hce_nd_pick (item id). Basket and orders are the framework's,
+shop key "Neon Desires".
+-->
+
+:: hce neon app [hce_apps]
+{
+  (if:(passages: where its name is "neon shop counter")'s length > 0)[
+    <span class="hce-app" data-id="neon" data-kind="site" data-label="Neon Desires" data-icon="img/places/mall/neon desires/neon_desires.png"
+          data-url="neondesires.sc" data-open="hce neon" data-minutes="5" data-desktop="1"
+          data-tooltip="Candy's counter online: toys and X-Change chokers, delivered by X-Press in a plain box"></span>
+  ]
+}
+
+:: hce neon
+{
+  (display:"hce shop ensure")
+  (if:(passages: where its name is "neon registry ensure")'s length > 0)[(display:"neon registry ensure")]
+  (if:$hce_nd_tab is 0)[(set:$hce_nd_tab to "toys")]
+  (if:$hce_nd_pick is 0)[(set:$hce_nd_pick to "")]
+  <div class="hce-rx hce-nd">
+    <div class="hce-rx-appbar">
+      <span class="hce-rx-logo"><img src="img/places/mall/neon desires/neon_desires.png" alt="Neon Desires"><small>Candy's counter, online</small></span>
+      <span class="hce-rx-nav">|hcendnav>[(display:"hce neon nav")]</span>
+    </div>
+    <div class="hce-rx-main">|hcend>[(display:"hce neon shop")]</div>
+    <div class="hce-rx-foot">Delivered next morning by <b>X-Press</b> in a plain box, $15 per order, free over $300. Rentals and the fitting machine are Candy's; come to the counter for those.</div>
+  </div>
+}
+
+:: hce neon nav
+{
+  (set:_hce_shop to "Neon Desires")(display:"hce basket total")
+  (link-repeat:"Shop")[(replace:?hcend)[(display:"hce neon shop")]]
+  (link-repeat:"Basket (" + (text:_hce_count) + ")")[(replace:?hcend)[(display:"hce neon basket")]]
+  (link-repeat:"Orders")[(replace:?hcend)[(display:"hce neon orders")]]
+}
+
+:: hce neon refresh nav
+{(replace:?hcendnav)[(display:"hce neon nav")]}
+
+:: hce neon item
+{
+  <!-- _hce_nd_id in; _hce_nd_it out: one shelf record read through the registry -->
+  (set:_hce_nd_owned to false)
+  (if:(datatype:$items) is array)[(if:$items contains _hce_nd_id)[(set:_hce_nd_owned to true)]]
+  (set:_hce_nd_img to (neon_field: _hce_nd_id, "img", ""))
+  (if:_hce_nd_img is not "")[(set:_hce_nd_img to "img/" + _hce_nd_img)]
+  (set:_hce_nd_it to (dm:
+    "id", _hce_nd_id,
+    "name", (neon_field: _hce_nd_id, "name", _hce_nd_id),
+    "price", (neon_field: _hce_nd_id, "price", -1),
+    "img", _hce_nd_img,
+    "blurb", (neon_field: _hce_nd_id, "blurb", ""),
+    "bonus", (neon_field: _hce_nd_id, "bonus", ""),
+    "requires", (neon_field: _hce_nd_id, "requires", "any"),
+    "owned", _hce_nd_owned
+  ))
+}
+
+:: hce neon shelf
+{
+  <!-- _hce_nd_cat in; _hce_nd_items out: Candy's shelf for that category, cheapest first, priced items only -->
+  (set:_hce_nd_items to (a:))
+  (for: each _hce_nd_id, ...(neon_shop_list: "candy", _hce_nd_cat, "price"))[
+    (display:"hce neon item")
+    (if:_hce_nd_it's "price" >= 0)[(set:_hce_nd_items to it + (a:_hce_nd_it))]
+  ]
+}
+
+:: hce neon tabs
+{
+  <!-- _hce_nd_tabs out: the categories with something on them, in the mod's order -->
+  (set:_hce_nd_tabs to (a:))
+  (for: each _hce_nd_cat, "toys", "wearables", "devices", "other")[
+    (display:"hce neon shelf")
+    (if:(length of _hce_nd_items) > 0)[(set:_hce_nd_tabs to it + (a:_hce_nd_cat))]
+  ]
+  (unless:_hce_nd_tabs contains $hce_nd_tab)[(if:(length of _hce_nd_tabs) > 0)[(set:$hce_nd_tab to 1st of _hce_nd_tabs)]]
+}
+
+:: hce neon tab label
+{
+  <!-- _hce_nd_cat in; _hce_nd_label out -->
+  (set:_hce_nd_label to (cond:
+    _hce_nd_cat is "toys", "Toys",
+    _hce_nd_cat is "wearables", "X-Change chokers",
+    _hce_nd_cat is "devices", "Devices",
+    "Everything else"))
+}
+
+:: hce neon shop
+{
+  (display:"hce neon tabs")
+  <div class="hce-nd-hero"><div><span class="hce-rx-eyebrow">Summer City Mall · open late</span><h2>Candy's counter, without Candy watching you choose.</h2><p>Toys and the X-Change choker range, the same stock as the shop, boxed plain and left at your door by X-Press.</p></div></div>
+  (if:(length of _hce_nd_tabs) is 0)[<p class="hce-rx-muted">The shelves are bare tonight. Candy is restocking.</p>]
+  (else:)[
+    <div class="hce-rx-tabs">
+    (for: each _hce_nd_cat, ..._hce_nd_tabs)[
+      (display:"hce neon tab label")
+      (if:_hce_nd_cat is $hce_nd_tab)[<span class="hce-rx-tab-on">(print:_hce_nd_label)</span>]
+      (else:)[(link-repeat:_hce_nd_label)[(set:$hce_nd_tab to _hce_nd_cat)(replace:?hcend)[(display:"hce neon shop")]]]
+    ]
+    </div>
+    (set:_hce_nd_cat to $hce_nd_tab)(display:"hce neon shelf")(display:"hce neon tab label")
+    <h3 class="hce-rx-h">(print:_hce_nd_label)<small>(if:_hce_nd_cat is "wearables")[one choker, one pill, worn until it comes off](else-if:_hce_nd_cat is "toys")[silicone, glass, steel and fur](else:)[from Candy's shelf]</small></h3>
+    <div class="hce-rx-grid hce-nd-grid">
+    (for: each _hce_nd_it, ..._hce_nd_items)[
+      <div class="hce-rx-card">
+        (if:_hce_nd_it's "img" is not "")[(print:'<span class="hce-nd-photo" style="background-image:url(&quot;' + _hce_nd_it's "img" + '&quot;)"></span>')]
+        <span class="hce-rx-meta">
+          <b>(print:_hce_nd_it's "name")</b>
+          (if:_hce_nd_it's "owned")[<em>Already yours</em>](else:)[<em>(currency:_hce_nd_it's "price")</em>]
+          (link-repeat:"View")[(set:$hce_nd_pick to _hce_nd_it's "id")(replace:?hcend)[(display:"hce neon product")]]
+        </span>
+      </div>
+    ]
+    </div>
+  ]
+}
+
+:: hce neon product
+{
+  (set:_hce_nd_id to $hce_nd_pick)(display:"hce neon item")
+  (if:_hce_nd_it's "price" < 0)[(replace:?hcend)[(display:"hce neon shop")]]
+  (else:)[
+    <div class="hce-rx-product">
+      (print:'<div class="hce-nd-stage" data-item="' + _hce_nd_it's "id" + '" data-name="' + _hce_nd_it's "name" + '" data-img="' + _hce_nd_it's "img" + '"></div>')
+      <div class="hce-rx-leaflet">
+        <span class="hce-rx-eyebrow">Neon Desires · (display:"hce neon product eyebrow")</span>
+        <h1>(print:_hce_nd_it's "name")</h1>
+        <div class="hce-rx-price">(if:_hce_nd_it's "owned")[<b>Already yours</b><span>It is in your drawer at home.</span>](else:)[<b>(currency:_hce_nd_it's "price")</b><span>the counter price</span>]</div>
+        (set:_hce_nd_say to (neon_shop_line: _hce_nd_it's "id", "candy"))
+        (if:_hce_nd_say is not "")[<p class="hce-nd-say"><b>Candy says</b>(print:_hce_nd_say)</p>]
+        (if:_hce_nd_it's "blurb" is not "")[<p class="hce-rx-desc">(print:_hce_nd_it's "blurb")</p>]
+        <div class="hce-rx-facts">
+          <div class="hce-rx-fact"><span>Fit</span><b>(if:_hce_nd_it's "requires" is "female")[A female body](else-if:_hce_nd_it's "requires" is "male")[A male body](else:)[Anyone]</b></div>
+          <div class="hce-rx-fact"><span>Delivery</span><b>Tomorrow, plain box</b></div>
+        </div>
+        (if:_hce_nd_it's "bonus" is not "")[<p class="hce-rx-desc hce-rx-muted">(print:_hce_nd_it's "bonus").</p>]
+        <div class="hce-rx-buy">|hcendbuy>[(display:"hce neon buy")]</div>
+        <div class="hce-rx-actions">(link-repeat:"◀ Back to the shop")[(replace:?hcend)[(display:"hce neon shop")]]</div>
+      </div>
+    </div>
+  ]
+}
+
+:: hce neon product eyebrow
+{
+  (set:_hce_nd_cat to $hce_nd_tab)(display:"hce neon tab label")(print:_hce_nd_label)
+}
+
+:: hce neon buy
+{
+  (set:_hce_nd_id to $hce_nd_pick)(display:"hce neon item")
+  (set:_hce_shop to "Neon Desires")(display:"hce basket total")
+  (set:_hce_nd_lines to (a:))(if:$hce_basket contains _hce_shop)[(set:_hce_nd_lines to $hce_basket's (_hce_shop))]
+  (set:_hce_nd_have to (length of (find: _l where _l's "id" is _hce_nd_id, ..._hce_nd_lines)))
+  (if:_hce_nd_it's "owned")[<span class="hce-rx-muted">Already yours. Candy sells one of each.</span>]
+  (else-if:_hce_nd_have > 0)[<span class="hce-rx-added">In your basket.</span> (link-repeat:"View basket")[(replace:?hcend)[(display:"hce neon basket")]]]
+  (else:)[
+    (link-repeat:"Add to basket")[
+      (set:_hce_kind to "accessory")(set:_hce_id to _hce_nd_it's "id")(set:_hce_label to _hce_nd_it's "name")(set:_hce_qty to 1)(set:_hce_price to _hce_nd_it's "price")
+      (display:"hce basket add")(display:"hce neon refresh nav")
+      (replace:?hcendbuy)[<span class="hce-rx-added">Added to basket.</span> (link-repeat:"View basket")[(replace:?hcend)[(display:"hce neon basket")]]]
+    ]
+  ]
+}
+
+:: hce neon basket
+{
+  (set:_hce_shop to "Neon Desires")(display:"hce basket total")
+  <h3 class="hce-rx-h">Your basket</h3>
+  (if:_hce_count is 0)[
+    <p class="hce-rx-muted">Nothing in it yet.</p>
+    <div class="hce-rx-actions">(link-repeat:"Back to the shop")[(replace:?hcend)[(display:"hce neon shop")]]</div>
+  ](else:)[
+    <table class="hce-rx-table">
+    (for: each _hce_line, ...($hce_basket's (_hce_shop)))[
+      <tr><td>(print:_hce_line's "qty") x (print:_hce_line's "label")</td><td class="num">(currency:_hce_line's "price" * _hce_line's "qty")</td><td>(link-repeat:"Remove")[(set:_hce_kind to _hce_line's "kind")(set:_hce_id to _hce_line's "id")(display:"hce basket remove")(display:"hce neon refresh nav")(replace:?hcend)[(display:"hce neon basket")]]</td></tr>
+    ]
+    <tr class="sum"><td>Subtotal</td><td class="num">(currency:_hce_sub)</td><td></td></tr>
+    <tr class="sum"><td>X-Press delivery, tomorrow morning</td><td class="num">(if:_hce_fee is 0)[Free](else:)[(currency:_hce_fee)]</td><td></td></tr>
+    <tr class="total"><td>Total</td><td class="num">(currency:_hce_total)</td><td></td></tr>
+    </table>
+    <div class="hce-rx-actions">
+      (link-repeat:"Place order")[
+        (display:"hce checkout")
+        (set:_hce_paid to _hce_total)
+        (display:"hce neon refresh nav")
+        (replace:?hcend)[
+          (if:_hce_result is "ok")[<h3 class="hce-rx-h">Order placed</h3><p>Paid (currency:_hce_paid). Candy is boxing it up, and the box says nothing at all. At your door tomorrow morning.</p><div class="hce-rx-actions">(link-repeat:"Orders")[(replace:?hcend)[(display:"hce neon orders")]] (link-repeat:"Back to the shop")[(replace:?hcend)[(display:"hce neon shop")]]</div>]
+          (else-if:_hce_result is "poor")[<h3 class="hce-rx-h">Card declined</h3><p>You have (currency:(money:)) and the order is (currency:_hce_paid).</p><div class="hce-rx-actions">(link-repeat:"Back to basket")[(replace:?hcend)[(display:"hce neon basket")]]</div>]
+          (else:)[(display:"hce neon basket")]
+        ]
+      ]
+      (link-repeat:"Keep shopping")[(replace:?hcend)[(display:"hce neon shop")]]
+    </div>
+  ]
+}
+
+:: hce neon orders
+{
+  (display:"hce shop ensure")
+  <h3 class="hce-rx-h">Your orders</h3>
+  (set:_hce_mine to (find: _o where _o's "shop" is "Neon Desires", ...$hce_orders))
+  (if:(length of _hce_mine) is 0)[<p class="hce-rx-muted">No orders yet.</p>]
+  (for: each _hce_o, ...(reversed:..._hce_mine))[
+    <div class="hce-rx-order">
+      <span class="id">(print:_hce_o's "id")</span>
+      <span class="when">Ordered day (print:_hce_o's "day")</span>
+      (print:'<span class="status ' + _hce_o's "status" + '">' + (cond:_hce_o's "status" is "delivered", "Delivered day " + (text:_hce_o's "due"), "Arrives tomorrow morning") + '</span>')
+      <span class="lines">(for: each _hce_line, ...(_hce_o's "items"))[(print:_hce_line's "qty") x (print:_hce_line's "label")(nl:1)]</span>
+      <span class="total">(currency:_hce_o's "total")</span>
+    </div>
+  ]
+  <div class="hce-rx-actions">(link-repeat:"Back to the shop")[(replace:?hcend)[(display:"hce neon shop")]]</div>
+}

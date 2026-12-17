@@ -1,0 +1,780 @@
+:: x-fans stream positions
+{
+  <!-- §4f Build the pool of positions this stream can draw on.
+       OUT: $xfans_pos_pool, an array of position datamaps.
+
+       Everything comes from the base game's own position_database: each record already carries
+       "roughness", "your pleasure", "his pleasure", a skill and a derivable video path. So the mod does
+       not invent a single number here - the scene is scored by the same data the base sex engine uses.
+
+       TWO SOURCES, because a stream is not a one-sided performance:
+         ACTIVE  - what she does. Taken from $position_inventory, so only things she has UNLOCKED, and
+                   chat can never ask for something she cannot do.
+         PASSIVE - what he does to her. The base game does not track passive unlocks for the player
+                   (passive positions are the NPC's to choose), so these come straight from the database,
+                   gated on his fitness the same way "npc position inventory" gates them.
+       Active alone was too thin: a fresh character has six.
+
+       MALE PARTNER ONLY. The lesbianed mod registers its own subtypes (scissoring, tribbing, oral,
+       fingering, toys) into the SAME database and the same $position_inventory, all tagged "lesbian".
+       Without this filter chat asks the man you invited for scissoring, which it did on the first
+       playtest. Female partners belong to lesbianed, not here. -->
+  (set:$xfans_pos_pool to (a:))
+  (set:_base_subs to (a:"cowgirl","doggy","missionary","service"))
+  <!-- NESTED, not `A and B`: Harlowe's `and` does NOT short-circuit, so a guard written as
+       "$character is a datamap and (datanames:$character) contains ..." still evaluates (datanames:) on a
+       non-datamap and errors out. Same everywhere below. -->
+  (set:_pid to "lana")
+  (if:$character is a datamap)[(if:(datanames:$character) contains "id")[(set:_pid to $character's "id")]]
+
+  <!-- his fitness caps what he can physically perform; matches the base athletics filter -->
+  (set:_pfit to 8)
+  (if:$xfans_stream_partner is a datamap)[(if:(datanames:$xfans_stream_partner) contains "fitness")[(set:_pfit to $xfans_stream_partner's "fitness")]]
+
+  <!-- §4f-b THE PARTNER'S RACE DECIDES WHICH POSITION SET HE PERFORMS FROM. The BLACKED mod registers its
+       position variants into the SAME database and the same $position_inventory, under the same subtypes,
+       tagged "black" - its media depicts black men, which is the whole point of that mod. Filtering only
+       on subtype swept those in for everybody, so a stream with a white guy could put a black man on the
+       feed whenever chat drew a BLACKED position. Field-reported exactly that way.
+       The discriminators are BOTH BLACKED's own: it tags its positions "black" and identifies its men by
+       $npcs_men race "black", so this stays correct without naming that mod anywhere. A black partner
+       draws from the black-tagged set; anyone else, and anyone whose race cannot be resolved, draws from
+       the untagged base set. Without BLACKED installed no "black"-tagged position exists and every
+       partner resolves to the base set, so vanilla behaviour is untouched. -->
+  (set:_prace to "")
+  (if:$xfans_stream_partner is a datamap)[(if:(datanames:$xfans_stream_partner) contains "id")[
+    (set:_prid to (text:$xfans_stream_partner's "id"))
+    (if:$npcs_men is a datamap)[(if:(datanames:$npcs_men) contains _prid)[
+      (set:_prec2 to $npcs_men's _prid)
+      (if:(datanames:_prec2) contains "race")[(if:_prec2's "race" is a string)[(set:_prace to _prec2's "race")]]
+    ]]
+    <!-- generated men live in $relationships under "npc <id>" (or bare id); the registry record wins -->
+    (if:_prace is "")[(if:$relationships is a datamap)[
+      (set:_prkey to (cond:(datanames:$relationships) contains _prid, _prid, "npc " + _prid))
+      (if:(datanames:$relationships) contains _prkey)[
+        (set:_prow2 to $relationships's _prkey)
+        (if:(datanames:_prow2) contains "race")[(if:_prow2's "race" is a string)[(set:_prace to _prow2's "race")]]
+      ]
+    ]]
+  ]]
+  (set:_want_black to (_prace is "black"))
+
+  <!-- Both sources partition into the black-tagged set and the base set as they collect, and the pool is
+       whichever set the partner belongs to. One pass, so the two sets cannot drift apart. -->
+  (set:_pool_black to (a:))
+  (set:_pool_base to (a:))
+
+  <!-- ACTIVE: her unlocked repertoire -->
+  (set:_act to (a:))
+  (if:$position_inventory is a datamap)[
+    (if:(datanames:$position_inventory) contains (text:_pid))[(set:_act to $position_inventory's (text:_pid))]
+  ]
+  (if:_act's length is 0)[
+    (display:"starting positions")
+    (if:$position_inventory is a datamap)[
+      (if:(datanames:$position_inventory) contains (text:_pid))[(set:_act to $position_inventory's (text:_pid))]
+    ]
+  ]
+  (for: each _p, ..._act)[
+    (if:_base_subs contains (_p's "subtype"))[
+      (unless:(_p's "tags") contains "lesbian")[
+        (if:(_p's "tags") contains "black")[(set:_pool_black to it + (a:_p))]
+        (else:)[(set:_pool_base to it + (a:_p))]
+      ]
+    ]
+  ]
+
+  <!-- PASSIVE: what he does to her, pulled from the database and filtered on his fitness -->
+  ($use_global: "$position_database", "window.GE.position_database", [{
+    (if:(datanames:$position_database) contains (text:_pid))[
+      (set:_ptypes to $position_database's (text:_pid)'s "passive")
+      (for: each _sub, ..._base_subs)[
+        (if:(datanames:_ptypes) contains _sub)[
+          (for: each _q, ...(dm-values: _ptypes's _sub))[
+            (if:(_q's "athletics") < (_pfit + 2))[
+              (unless:(_q's "tags") contains "lesbian")[
+                (if:(_q's "tags") contains "black")[(set:_pool_black to it + (a:_q))]
+                (else:)[(set:_pool_base to it + (a:_q))]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  }])
+
+  (set:$xfans_pos_pool to (cond:_want_black, _pool_black, _pool_base))
+  <!-- A black partner with nothing black-tagged to draw on - BLACKED absent, or its positions not
+       registered for this character - falls back to the base set. A mismatched clip is bad; a stream
+       with no positions at all cannot run. -->
+  (if:$xfans_pos_pool's length is 0)[(set:$xfans_pos_pool to _pool_base)]
+}
+
+
+:: x-fans stream feed pick
+{
+  <!-- §4f The feed is simply whatever position is currently being performed. No separate media system,
+       no manifest, no sourcing: the position IS the clip.
+       Path shape taken from the base game's own "get position" macro:
+         scenes/characters/<preset>/sex/<type>/<subtype>/<name>.mp4 -->
+  (set:_pos to $xfans_live's "pos")
+  (set:$xfans_live's "feed_kind" to "vid")
+  (if:_pos is a datamap)[(if:(datanames:_pos) contains "name")[
+    (set:_pid to "lana")
+    (if:$character is a datamap)[(if:(datanames:$character) contains "id")[(set:_pid to $character's "id")]]
+    (set:$xfans_live's "feed" to "img/scenes/characters/" + (text:_pid) + "/sex/" + (_pos's "type") + "/" + (_pos's "subtype") + "/" + (_pos's "name") + ".mp4")
+    <!-- §4g Keep the running tape. Everything the room actually watched, in the order it watched it,
+         becomes the VoD's frames when the stream ends. The clip recorder cannot do this for us: it
+         ignores any video inside #xf2-app so posted content can never feed back into a new capture, and
+         the whole stream happens inside the app. -->
+    (unless:($xfans_live's "clips") contains ($xfans_live's "feed"))[
+      (set:$xfans_live's "clips" to ($xfans_live's "clips") + (a:$xfans_live's "feed"))
+    ]
+  ]]
+}
+
+
+:: x-fans stream turn
+{
+  <!-- §4f Build the next turn: work out what the room is hot enough to ask for, then draw a position.
+
+       ROUGHNESS IS THE LADDER. A tier no longer describes an invented escalation of acts - it caps how
+       rough a position the chat dares ask for. Heat raises the cap, so the room works its way up through
+       what she can actually do. -->
+  (set:_heat to $xfans_live's "heat")
+  (set:_t to 1)(set:_tdm to $xfans_stream_tiers's 1st)
+  (for: each _row, ...$xfans_stream_tiers)[
+    (if:_heat >= (_row's "heat_req"))[(set:_t to _row's "tier")(set:_tdm to _row)]
+  ]
+  (set:_prev to $xfans_live's "tier")
+  (set:$xfans_live's "tier" to _t)
+  (set:$xfans_live's "tier_dm" to _tdm)
+  (if:_t > ($xfans_live's "top_tier"))[(set:$xfans_live's "top_tier" to _t)]
+  (if:_t is not _prev)[(set:$xfans_live's "tier_accepts" to 0)]
+
+  <!-- AMBIENT: room noise between asks, keyed by tier so the chat's voice escalates with the room.
+       §4h A private show has no room. It has HIM, one line at a time, from his own bank - which is what
+       makes it read as a different thing rather than the same stream with the numbers changed. -->
+  (set:_lines to (a:))
+  (if:($xfans_live's "private") is true)[
+    (for: each _i, ...(range:1, (either:1,1,2)))[
+      (set:_lines to _lines + (a:(dm:"who",$xfans_live's "whale","txt",(either:...$xfans_stream_private_chat),"kind","chat")))
+    ]
+  ](else:)[
+    (set:_amb to (a:))
+    (if:(datanames:$xfans_stream_ambient) contains (text:_t))[(set:_amb to $xfans_stream_ambient's (text:_t))]
+    (if:_amb's length > 0)[
+      (for: each _i, ...(range:1, (either:2,3,3)))[
+        (set:_lines to _lines + (a:(dm:"who",(either:...$xfans_handles),"txt",(either:..._amb),"kind","chat")))
+      ]
+    ]
+  ]
+  (set:$xfans_live's "ambient" to _lines)
+
+  <!-- DRAW A POSITION within the roughness cap, avoiding ones already used this session.
+       Named _rcap, not _cap: (display:) shares the caller's temp-variable scope, and "x-fans stream start"
+       is still holding a _cap of its own (the viewer ceiling) when it calls this. -->
+  (set:_rcap to _tdm's "rough_cap")
+  (set:_avail to (a:))
+  (set:_used to $xfans_live's "used")
+  (for: each _p, ...$xfans_pos_pool)[
+    (if:(_p's "roughness") <= _rcap)[
+      (unless:_used contains (_p's "id"))[(set:_avail to _avail + (a:_p))]
+    ]
+  ]
+  <!-- bag exhausted at this cap: allow repeats rather than stalling the scene -->
+  (if:_avail's length is 0)[
+    (for: each _p, ...$xfans_pos_pool)[(if:(_p's "roughness") <= _rcap)[(set:_avail to _avail + (a:_p))]]
+  ]
+  <!-- and if she has nothing unlocked that gentle at all, ignore the cap entirely. An empty draw would
+       leave the screen with no ask on it and no way forward, which is worse than an off-tier request. -->
+  (if:_avail's length is 0)[(set:_avail to $xfans_pos_pool)]
+
+  (if:_avail's length > 0)[
+    (set:_pick to (either:..._avail))
+    (set:$xfans_live's "req_pos" to _pick)
+    (set:$xfans_live's "req_who" to (cond:($xfans_live's "private") is true, $xfans_live's "whale", (either:...$xfans_handles)))
+    (set:$xfans_live's "req_line" to (str-replaced:"{pos}", _pick's "name", (either:...$xfans_stream_pos_asks)))
+  ]
+}
+
+
+:: x-fans stream start
+{
+  <!-- §4f Open a partnered session. Viewers seed from fame, appeal and the webcam tier. -->
+  (display:"x-fans stream state")
+  (display:"x-fans stream positions")
+  (set:_cfg to $xfans_stream_cfg)
+  (set:_gear to $x_fans's "gear"'s "webcam")
+  (set:_fame to $x_fans's "fame")
+  (set:_ap to ($x_fans's "appeal"'s "male") + ($x_fans's "appeal"'s "female") + ($x_fans's "appeal"'s "gooners") + ($x_fans's "appeal"'s "fetishists"))
+  <!-- your own subscribers are the bulk of the room; fame and appeal decide who ELSE finds you -->
+  (set:_subs to (cond:(datanames:$x_fans) contains "subscribers", $x_fans's "subscribers", 0))
+  <!-- gear still caps the room, but the cap scales with the following it has to hold: a better camera
+       lets more of your audience in, it does not decide how many of them exist. -->
+  (set:_cap to (round: 60 + _gear * 220 + _subs * (_cfg's "sub_viewers") * 1.5))
+  (set:_v to (round: (_cfg's "base_viewers") + _subs * (_cfg's "sub_viewers") + _fame * (_cfg's "fame_viewers") + _ap * (_cfg's "appeal_viewers")))
+  (set:_v to (max: 6, (min: _cap, _v)))
+  <!-- §4h A private show is an audience of one. No room to grow, no room to lose. -->
+  (set:_priv to ($xfans_stream_private is true))
+  (set:_whandle to "")
+  (if:_priv)[
+    (set:_v to 1)(set:_cap to 1)
+    (if:(datanames:$x_fans's "stream") contains "private_offer")[
+      (if:($x_fans's "stream"'s "private_offer") is a datamap)[(set:_whandle to $x_fans's "stream"'s "private_offer"'s "handle")]
+    ]
+  ]
+  (set:_pname to "him")
+  (if:$xfans_stream_partner is a datamap)[(if:(datanames:$xfans_stream_partner) contains "name")[(set:_pname to $xfans_stream_partner's "name")]]
+
+  <!-- The room opens at heat 20, not 0. Starting below the refusal penalty (18) made the first "no"
+       unrecoverable, which is a trap rather than a choice.
+       NO COMMENTS INSIDE THE (dm:) BELOW - one inside a macro argument list can silently swallow the key
+       that follows it, which cost several builds when it ate Alexia's "motel" entry. -->
+  (set:$xfans_live to (dm:
+    "active", true,
+    "turn", 0,
+    "tier", 1,
+    "top_tier", 1,
+    "tier_accepts", 0,
+    "heat", 20,
+    "viewers", _v,
+    "peak", _v,
+    "cap", _cap,
+    "tips", 0,
+    "her", 0,
+    "him", 0,
+    "orgasms", 0,
+    "partner", _pname,
+    "feed", "",
+    "feed_kind", "vid",
+    "pos", 0,
+    "req_pos", 0,
+    "req_line", "",
+    "req_who", "",
+    "used", (a:),
+    "ambient", (a:),
+    "log", (a:),
+    "clips", (a:),
+    "peak_clip", "",
+    "peak_rough", -1,
+    "private", _priv,
+    "whale", _whandle,
+    "whale_bar", ($xfans_stream_cfg's "whale_start"),
+    "move", "do",
+    "rolls", 0,
+    "roll_wins", 0,
+    "last_roll", 0,
+    "balked", false,
+    "ended", false,
+    "ending", ""
+  ))
+  <!-- Open on the kissing clip rather than a black rectangle. Every preset ships foreplay/kiss.mp4, so
+       this resolves for any character, and it is what the room would actually be watching while chat
+       files in and nobody has asked for anything yet. -->
+  (set:$xfans_live's "feed" to "img/scenes/characters/" + (text:_pid) + "/foreplay/kiss.mp4")
+  (set:$xfans_live's "clips" to (a:$xfans_live's "feed"))
+  (display:"x-fans stream turn")
+}
+
+
+:: x-fans stream risk calc
+{
+  <!-- §4f3 THE ONE PLACE THE RISK NUMBERS ARE COMPUTED. OUT (caller temps): _riskfam, _riskstr - the
+       per-accept percentages. Two readers: the roll below, and the session screen's risk pill - the
+       same single-source rule the roll-odds buttons already follow, so the pill can never say "Low"
+       while the roll plays "High". (display:) shares the caller's temp scope, which is what carries
+       the results out; the _rc_ prefix keeps its scratch from colliding with either caller's temps.
+       CAUGHT scales with real state: the base game has no "who is physically home" model - its own
+       stepsis-walks-in scene gates on time and relationship, not presence - so this follows that
+       precedent. Night is safer than evening; a household that already knows is less of a shock.
+       STRIKE only applies to the roughest tiers, and a private show cannot be reported. -->
+  (set:_rc_t to $xfans_live's "tier_dm")
+  (set:_rc_sk to ($xfans_skill_factor:"livestream"))
+  (set:_rc_cfg to $xfans_stream_cfg)
+  (set:_rc_tf to 1.3)
+  (if:$time is 4)[(set:_rc_tf to 0.6)](else-if:$time is 3)[(set:_rc_tf to 1)]
+  (set:_rc_kf to 1)
+  (if:$stepsis is a datamap)[(if:(datanames:$stepsis) contains "events")[
+    (if:$stepsis's "events" contains "caught wanking")[(set:_rc_kf to 0.7)]
+  ]]
+  (set:_riskfam to (_rc_t's "risk_family") * _rc_tf * _rc_kf * (1 - _rc_sk * (_rc_cfg's "skill_risk_cut")))
+  (set:_riskstr to (_rc_t's "risk_strike") * (1 - _rc_sk * (_rc_cfg's "skill_risk_cut") * 0.5))
+  (if:($xfans_live's "private") is true)[(set:_riskstr to 0)]
+}
+
+
+:: x-fans stream risk
+{
+  <!-- §4f The two danger rolls, against the shared numbers above. -->
+  (display:"x-fans stream risk calc")
+  (set:_famroll to (random:1,100))
+  (if:_riskfam > 0 and _famroll <= (round:_riskfam))[
+    (set:$xfans_live's "ending" to "caught")
+  ](else:)[
+    (if:_riskstr > 0 and (random:1,100) <= (round:_riskstr))[
+      (set:$xfans_live's "ending" to "strike")
+    ](else:)[
+      <!-- §4f3 NEAR MISS. The roll landed just above the caught threshold: nothing happens, but the
+           chat notices her flinch. This is how the mechanic announces itself BEFORE it ever ends a
+           stream - the player who reads "wait was that a door" learns the house is a live variable
+           while the night is still theirs. Only when a real risk exists, so tier 1 stays quiet. -->
+      (if:_riskfam >= 1 and _famroll <= (round:_riskfam) + 6)[
+        (set:$xfans_live's "log" to ($xfans_live's "log") + (a:(dm:"kind","room","txt",(either:...$xfans_stream_close_calls))))
+      ]
+    ]
+  ]
+}
+
+
+:: x-fans stream roll
+{
+  <!-- §4f2 The skill check behind "chase it" and "hold him back".
+       IN:  _pos (the position), _move ("chase" / "hold")
+       OUT: _won (boolean)
+
+       Athena's call: use the base game's own skills with a dice roll rather than the base game's own
+       MINIGAME. The base runs these two actions through blackjack and a quicktime sequence, which is
+       right for a bedroom scene and wrong for a livestream - the player is meant to stay in the room,
+       watching the chat, not drop into a card game every turn.
+
+       So the check is the same inputs, resolved as one roll: the position names the skill it exercises
+       and how good you have to be at it ("skill level"), and the player's own talent in that skill is
+       weighed against it. Livestreaming helps a little on top, because composure on camera is its own
+       ability. Win or lose, the attempt teaches you something, so both grant XP - less for a failure.
+
+       The skill string is resolved through the base stat registry rather than a hand-written mapping
+       (see x-fans-skills.js), so a mod that registers its own sex skill works here with no changes. -->
+  (set:_cfg to $xfans_stream_cfg)
+  (set:_pskill to (cond:(datanames:_pos) contains "skill", _pos's "skill", "active sex"))
+  (set:_preq to (cond:(datanames:_pos) contains "skill level", _pos's "skill level", 3))
+  (set:_plvl to (xfans_skill_level: _pskill))
+  (set:_lsk to ($xfans_skill_factor:"livestream"))
+
+  (set:_chance to (_cfg's "roll_base") + (_plvl - _preq) * (_cfg's "roll_per_level") + _lsk * (_cfg's "roll_skill_bonus"))
+  (set:_chance to (max:(_cfg's "roll_min"), (min:(_cfg's "roll_max"), (round:_chance))))
+  (set:_won to (random:1,100) <= _chance)
+
+  (set:$xfans_live's "last_roll" to (dm:"skill",_pskill,"chance",_chance,"won",_won,"move",_move))
+  (set:$xfans_live's "rolls" to ($xfans_live's "rolls") + 1)
+  (if:_won)[(set:$xfans_live's "roll_wins" to ($xfans_live's "roll_wins") + 1)]
+
+  <!-- "float" sends the XP card to the notification stack instead of rendering it inline, which is the
+       only sane place for it here: the app is a fixed layout and an inline widget would shove the whole
+       session UI down mid-turn. The return value is ASSIGNED rather than left bare, because gainxp falls
+       back to returning the inline markup if the floating stack is unavailable, and a bare call would
+       then paste that markup into the middle of the live screen. -->
+  (set:_xpout to (gainxp: _pskill, (cond:_won, _cfg's "xp_win", _cfg's "xp_lose"), "float"))
+}
+
+
+:: x-fans stream accept
+{
+  <!-- §4f Say yes to what chat asked for.
+
+       HE GETS A SAY. Before anything happens the partner weighs the position's roughness against his own
+       dominance. A submissive man balks at the rough asks; a dominant one does not. That keeps him a
+       person with limits rather than a prop, and gives the room something to react to. A balk costs heat
+       like a refusal, but it is HIS refusal - the player is not punished for having asked. -->
+  (set:_cfg to $xfans_stream_cfg)
+  (set:_t to $xfans_live's "tier_dm")
+  (set:_sk to ($xfans_skill_factor:"livestream"))
+  (set:_pos to $xfans_live's "req_pos")
+  (set:$xfans_live's "balked" to false)
+
+  <!-- No ask on screen means the draw came up empty, which can only happen if the character has no
+       unlocked positions at all. Redraw rather than dereference a 0 and paper the page in errors. -->
+  (if:_pos is not a datamap)[(display:"x-fans stream turn")](else:)[
+
+  (set:_dom to 5)(set:_cut to 0)
+  (if:$xfans_stream_partner is a datamap)[
+    (if:(datanames:$xfans_stream_partner) contains "dominance")[(set:_dom to $xfans_stream_partner's "dominance")]
+    (if:(datanames:$xfans_stream_partner) contains "cut")[(set:_cut to $xfans_stream_partner's "cut")]
+  ]
+  <!-- §4f2b DOMINANCE IS RESISTANCE TO BEING TOLD, and it is the only term. A dominant man does not take
+       direction from a chat room; a submissive one is happy to. Roughness is deliberately NOT in here:
+       a mismatch term made the figure quoted on the invite card wrong (see the cfg note), and the card
+       promising one number while the roll uses another is the one thing this feature must not do.
+       Paying him a cut buys most of the resistance off, never all of it. -->
+  (set:_balk to _dom * (_cfg's "balk_per_dom"))
+  (set:_balk to _balk * (1 - _cut * (_cfg's "balk_cut_relief") / 0.34))
+  (set:_balk to (max:0, (min:(_cfg's "balk_max"), _balk)))
+
+  (if:_balk > 0 and (random:1,100) <= (round:_balk))[
+    (set:$xfans_live's "balked" to true)
+    (set:$xfans_live's "heat" to (max:0, ($xfans_live's "heat") + (_cfg's "balk_heat")))
+    (set:$xfans_live's "log" to ($xfans_live's "log") + (a:(dm:"kind","you","txt",(either:...$xfans_partner_balk))))
+    <!-- §4h2 A refusal is a refusal to the man paying for it. Slightly cheaper than saying no yourself,
+         because he can see it was not you - but only slightly, which is what makes bringing a submissive
+         partner to a private show an actual gamble. -->
+    (if:($xfans_live's "private") is true)[
+      (set:$xfans_live's "whale_bar" to (max:0, ($xfans_live's "whale_bar") + (_cfg's "whale_balk")))
+      (set:$xfans_live's "log" to it + (a:(dm:"kind","room","txt",(either:...$xfans_stream_private_cool))))
+    ](else:)[
+      (set:$xfans_live's "log" to it + (a:(dm:"kind","room","txt",(either:...$xfans_stream_cool))))
+    ]
+    (if:($xfans_live's "private") is true and ($xfans_live's "whale_bar") <= 0)[
+      (set:$xfans_live's "ending" to "walked")
+      (display:"x-fans stream end")
+    ](else:)[
+      (set:$xfans_live's "turn" to ($xfans_live's "turn") + 1)
+      (display:"x-fans stream turn")
+    ]
+  ](else:)[
+    <!-- IT HAPPENS. The position's own numbers drive both bars, the tip and the heat - and HOW she does it
+         decides how those numbers are split. See "x-fans stream roll" for the skill check. -->
+    (set:$xfans_live's "pos" to _pos)
+    (set:$xfans_live's "used" to ($xfans_live's "used") + (a:_pos's "id"))
+    (display:"x-fans stream feed pick")
+    <!-- §4g Remember the roughest thing that actually happened, so the VoD can LEAD with it. The capture
+         macro defaults the thumbnail to the first frame, which here is the opening kiss - the single
+         least interesting moment of the night, and the one that has to sell the post in the feed. The
+         player never gets to pick, because the VoD auto-posts, so it has to be picked well. -->
+    (if:(_pos's "roughness") >= ($xfans_live's "peak_rough"))[
+      (set:$xfans_live's "peak_rough" to _pos's "roughness")
+      (set:$xfans_live's "peak_clip" to $xfans_live's "feed")
+    ]
+
+    (set:_move to $xfans_live's "move")
+    (set:_hermult to 1)(set:_himmult to 1)(set:_tipmult to 1)(set:_extraheat to 0)
+    (set:_won to false)(set:_rolled to false)
+    (if:_move is not "do")[
+      (display:"x-fans stream roll")
+      (set:_rolled to true)
+      (if:_move is "chase")[
+        (set:_hermult to (cond:_won, _cfg's "chase_win_her", _cfg's "chase_lose_her"))
+        (set:_himmult to (cond:_won, _cfg's "chase_win_him", _cfg's "chase_lose_him"))
+      ](else:)[
+        (set:_hermult to (cond:_won, _cfg's "hold_win_her", _cfg's "hold_lose_her"))
+        (set:_himmult to (cond:_won, _cfg's "hold_win_him", _cfg's "hold_lose_him"))
+        <!-- holding him back is the crowd-pleasing move: he is visibly being edged on camera -->
+        (if:_won)[(set:_tipmult to _cfg's "hold_tip_mult")(set:_extraheat to _cfg's "hold_heat")]
+      ]
+    ]
+    (set:$xfans_live's "her" to ($xfans_live's "her") + (round:(_pos's "your pleasure") * _hermult))
+    (set:$xfans_live's "him" to ($xfans_live's "him") + (round:(_pos's "his pleasure") * _himmult))
+
+    <!-- §4h2 You did as you were told, so he fills. A chase WIN fills him further: watching you lose
+         control is the thing he is actually paying for. Applied BEFORE the tip, because how content he is
+         scales what he pays. -->
+    (if:($xfans_live's "private") is true)[
+      (set:_wg to _cfg's "whale_gain")
+      (if:_move is "chase" and _won)[(set:_wg to _wg + (_cfg's "whale_chase_bonus"))]
+      (set:$xfans_live's "whale_bar" to (min:(_cfg's "whale_max"), ($xfans_live's "whale_bar") + _wg))
+    ]
+
+    <!-- §4h He pays like a full room would, which is the entire appeal of going private, and he pays in
+         proportion to how well he is being looked after. -->
+    (set:_aud to $xfans_live's "viewers")
+    (if:($xfans_live's "private") is true)[
+      (set:_aud to (_cfg's "private_tip_mult") * ((_cfg's "whale_tip_floor") + (1 - (_cfg's "whale_tip_floor")) * ($xfans_live's "whale_bar") / (_cfg's "whale_max")))
+    ]
+    (set:_tip to (round: _aud * (_cfg's "tip_per_viewer") * (_t's "tip_mult") * _tipmult * (1 + _sk * (_cfg's "skill_tip_bonus")) * ($xfans_scale_mult:)))
+    (set:_tip to (max:1, _tip))
+    (set:$xfans_live's "tips" to ($xfans_live's "tips") + _tip)
+
+    (set:_n to $xfans_live's "tier_accepts")
+    (set:_gain to (_t's "heat_gain") * (1 + _sk * (_cfg's "skill_heat_bonus")) / (1 + _n * 0.55))
+    (set:$xfans_live's "heat" to (min:100, ($xfans_live's "heat") + _gain + _extraheat))
+    (set:$xfans_live's "tier_accepts" to _n + 1)
+
+    (unless:($xfans_live's "private") is true)[
+      (set:_target to (min: ($xfans_live's "cap"), (round: ($xfans_live's "viewers") * (1 + (_cfg's "heat_viewer_pct") * ($xfans_live's "heat") / 40))))
+      (set:$xfans_live's "viewers" to (max:1, _target))
+    ]
+    (if:($xfans_live's "viewers") > ($xfans_live's "peak"))[(set:$xfans_live's "peak" to $xfans_live's "viewers")]
+
+    (set:_amt to "$" + (text:_tip))
+    (set:_tl to (either:...$xfans_stream_tip_lines))
+    (set:_tl to (str-replaced:"{who}", (cond:($xfans_live's "private") is true, $xfans_live's "whale", (either:...$xfans_handles)), _tl))
+    (set:_tl to (str-replaced:"{amt}", _amt, _tl))
+    <!-- the accept beat is the position's OWN flavour text. Note the key is "flavors" (plural array) on an
+         inventory record: the registry folds a singular "flavor" into it on load, and only the base "get
+         position" passage ever writes the singular back. Reading "flavor" here would silently fall through
+         to the bare name on every single position. -->
+    (set:_flav to _pos's "name")
+    (if:(datanames:_pos) contains "flavors")[
+      (if:(_pos's "flavors") is an array and (_pos's "flavors")'s length > 0)[(set:_flav to (either:...(_pos's "flavors")))]
+    ]
+    (set:$xfans_live's "log" to ($xfans_live's "log") + (a:(dm:"kind","you","txt",_flav)))
+    <!-- the outcome beat sits between what she did and what the room paid, so a failed chase reads as a
+         moment rather than as a silently smaller number -->
+    (if:_rolled)[
+      (set:_bank to (cond:
+        _move is "chase" and _won, $xfans_stream_chase_win,
+        _move is "chase", $xfans_stream_chase_lose,
+        _won, $xfans_stream_hold_win,
+        $xfans_stream_hold_lose))
+      (set:$xfans_live's "log" to it + (a:(dm:"kind","you","txt",(either:..._bank))))
+    ]
+    (set:$xfans_live's "log" to it + (a:
+      (dm:"kind","tip","txt",_tl),
+      (dm:"kind","room","txt",(either:...$xfans_stream_hype))
+    ))
+
+    <!-- SHE FINISHES: the room loses it. A one-off tip spike and a fame bump, then her bar resets so a
+         long scene can give her more than one. The scene does NOT end on her - it ends on him, which is
+         the whole reason there are two bars. -->
+    (if:($xfans_live's "her") >= (_cfg's "her_threshold"))[
+      (set:$xfans_live's "her" to 0)
+      (set:$xfans_live's "orgasms" to ($xfans_live's "orgasms") + 1)
+      <!-- HER ORGASM IS A REAL ORGASM. The session used to bank this in its own counter and nothing else,
+           so a stream was invisible to the entire body and status layer: $orgasms never moved, the day
+           never recorded one, sexual frustration never cleared, and X-Tend never saw it - no growth, no
+           unsafe-orgasm risk, no settlement. Reported as "streaming does not affect xtend other than the
+           orgasm counting", and it was true of far more than X-Tend.
+           "sex orgasm effects" is the base game's own hook for exactly this and drives all of it at once
+           (count, today_events, frustration reset, Resistance, Bruce's ground rules, X-Tend, and the
+           orgasm-linked side effects), so the fix is to stop being a special case rather than to
+           re-implement any of it. Verified safe from here: it reads $npc only through (checkdm:), which
+           returns false rather than erroring when a stream has no scene partner record. -->
+      (display:"sex orgasm effects")
+      (set:_oaud to $xfans_live's "viewers")
+      (if:($xfans_live's "private") is true)[
+        (set:_oaud to (_cfg's "private_tip_mult") * ((_cfg's "whale_tip_floor") + (1 - (_cfg's "whale_tip_floor")) * ($xfans_live's "whale_bar") / (_cfg's "whale_max")))
+      ]
+      (set:_bonus to (round: _oaud * (_cfg's "orgasm_tip") * ($xfans_scale_mult:)))
+      (set:$xfans_live's "tips" to ($xfans_live's "tips") + _bonus)
+      (set:$xfans_live's "heat" to (min:100, ($xfans_live's "heat") + (_cfg's "orgasm_heat")))
+      (set:$xfans_live's "log" to ($xfans_live's "log") + (a:
+        (dm:"kind","you","txt",(either:...$xfans_stream_her_orgasm)),
+        (dm:"kind","tip","txt","the room tips $" + (text:_bonus) + " at once")
+      ))
+    ]
+
+    <!-- HE FINISHES: that is the scene. -->
+    (if:($xfans_live's "him") >= (_cfg's "his_threshold"))[
+      (set:$xfans_live's "ending" to "finished")
+      (display:"x-fans stream end")
+    ](else:)[
+      (display:"x-fans stream risk")
+      (if:($xfans_live's "ending") is "")[
+        (set:$xfans_live's "turn" to ($xfans_live's "turn") + 1)
+        (display:"x-fans stream turn")
+      ](else:)[
+        (display:"x-fans stream end")
+      ]
+    ]
+  ]
+  ]
+}
+
+
+:: x-fans stream refuse
+{
+  <!-- §4f Turn down what chat asked for. No tip, the room cools hard and sheds viewers.
+       Deliberately expensive: a free "no" would remove the push and the luck both.
+       Always sheds at least one viewer - a pure percentage stalls at small numbers (round(4*0.88) is 4),
+       which once made the collapse ending unreachable. -->
+  (set:_cfg to $xfans_stream_cfg)
+  (set:$xfans_live's "heat" to (max:0, ($xfans_live's "heat") + (_cfg's "refuse_heat")))
+  (set:$xfans_live's "log" to ($xfans_live's "log") + (a:
+    (dm:"kind","you","txt",(either:...$xfans_stream_pos_refuse))
+  ))
+
+  <!-- §4h A room of one cannot empty out, so a private show spends his PATIENCE instead. Run it dry and
+       he stops asking and logs off, which costs the night's money and stings him besides. -->
+  (if:($xfans_live's "private") is true)[
+    (set:$xfans_live's "whale_bar" to (max:0, ($xfans_live's "whale_bar") + (_cfg's "whale_refuse")))
+    (set:$xfans_live's "log" to it + (a:(dm:"kind","room","txt",(either:...$xfans_stream_private_cool))))
+  ](else:)[
+    (set:_vnow to $xfans_live's "viewers")
+    (set:$xfans_live's "viewers" to (max:0, (min: _vnow - 1, (round: _vnow * (1 - (_cfg's "refuse_viewer_pct"))))))
+    (set:$xfans_live's "log" to it + (a:(dm:"kind","room","txt",(either:...$xfans_stream_cool))))
+  ]
+
+  (if:($xfans_live's "private") is true and ($xfans_live's "whale_bar") <= 0)[
+    (set:$xfans_live's "ending" to "walked")
+    (display:"x-fans stream end")
+  ](else-if:($xfans_live's "private") is false and ($xfans_live's "viewers") <= 3)[
+    (set:$xfans_live's "ending" to "collapse")
+    (display:"x-fans stream end")
+  ](else:)[
+    (set:$xfans_live's "turn" to ($xfans_live's "turn") + 1)
+    (display:"x-fans stream turn")
+  ]
+}
+
+
+:: x-fans stream end
+{
+  <!-- §4f Close the session and bank it. Streaming pays mostly CASH by design: posting is the career,
+       this is the rent. Fame and subscriber gain are deliberately small. -->
+  (if:($xfans_live's "ending") is "")[(set:$xfans_live's "ending" to "clean")]
+  (set:$xfans_live's "active" to false)
+  (set:$xfans_live's "ended" to true)
+  (set:_cfg to $xfans_stream_cfg)
+  (set:_tips to $xfans_live's "tips")
+
+  <!-- §4f2b He gets paid first. The cut was agreed before he came over, so it comes off the top whatever
+       happened afterwards - including a night that went badly. That is what makes offering a third to a
+       difficult man a real decision rather than a free upgrade. -->
+  (set:_cutpct to 0)
+  (if:$xfans_stream_partner is a datamap)[(if:(datanames:$xfans_stream_partner) contains "cut")[(set:_cutpct to $xfans_stream_partner's "cut")]]
+  (set:_hispay to (round: _tips * _cutpct))
+  (set:_tips to (max:0, _tips - _hispay))
+  (set:$xfans_live's "partner_paid" to _hispay)
+  (set:$xfans_live's "tips" to _tips)
+
+  <!-- Tips land in the X-FANS BALANCE, not straight in the wallet, because that is where every other
+       penny this mod pays out goes and Settings already has the one-click cash out. A second money path
+       would mean two numbers that both claim to be your X-Fans earnings. -->
+  (set:$x_fans's "money" to (round:($x_fans's "money") + _tips))
+  (set:$x_fans's "lifetime_earned" to (round:($x_fans's "lifetime_earned") + _tips))
+  (set:$x_fans's "stream"'s "sessions" to ($x_fans's "stream"'s "sessions") + 1)
+  (set:$x_fans's "stream"'s "lifetime_tips" to ($x_fans's "stream"'s "lifetime_tips") + _tips)
+  (if:_tips > ($x_fans's "stream"'s "best_session"))[(set:$x_fans's "stream"'s "best_session" to _tips)]
+  (if:($xfans_live's "peak") > ($x_fans's "stream"'s "peak_viewers"))[(set:$x_fans's "stream"'s "peak_viewers" to $xfans_live's "peak")]
+  (if:($xfans_live's "top_tier") > ($x_fans's "stream"'s "top_tier"))[(set:$x_fans's "stream"'s "top_tier" to $xfans_live's "top_tier")]
+
+  (set:_tt to $xfans_live's "top_tier")
+  (if:(datanames:$x_fans) contains "fame")[
+    ($xfans_gain_fame: _tt * (_cfg's "fame_per_session") + ($xfans_live's "orgasms") * (_cfg's "fame_per_orgasm"))
+  ]
+  <!-- an audience of one grows no audience; a private show pays in cash and nothing else -->
+  (set:_newsubs to (round: ($xfans_live's "peak") * (_cfg's "subs_per_session") * _tt / 5))
+  (if:($xfans_live's "private") is true)[(set:_newsubs to 0)]
+  (if:_newsubs > 0)[
+    (set:$x_fans's "sub_pools"'s "gooners" to ($x_fans's "sub_pools"'s "gooners") + _newsubs)
+    (set:$x_fans's "subscribers" to ($x_fans's "sub_pools"'s "male" + $x_fans's "sub_pools"'s "female" + $x_fans's "sub_pools"'s "gooners" + $x_fans's "sub_pools"'s "fetishists"))
+  ]
+  (set:$xfans_live's "gained_subs" to _newsubs)
+
+  ($xfans_gain_skill: "livestream", 4 + _tt * 3)
+
+  (if:($xfans_live's "ending") is "strike")[
+    (set:$x_fans's "stream"'s "strikes" to ($x_fans's "stream"'s "strikes") + 1)
+    (if:($x_fans's "stream"'s "strikes") >= (_cfg's "strike_limit"))[
+      (set:$x_fans's "stream"'s "banned_until" to $day + (_cfg's "ban_days"))
+      (set:$x_fans's "stream"'s "strikes" to 0)
+      (set:$xfans_live's "banned" to true)
+    ]
+  ]
+  (if:($xfans_live's "ending") is "caught")[
+    (set:$xfans_live's "banned" to false)
+    (if:$stepsis is a datamap)[(if:(datanames:$stepsis) contains "events")[
+      (unless:$stepsis's "events" contains "caught streaming")[
+        (set:$stepsis's "events" to ($stepsis's "events") + (a:"caught streaming"))
+      ]
+    ]]
+  ]
+
+  <!-- Keep a record of the night so the Stream tab can show it. The end screen only exists inside the
+       session: navigate away without reading it and the result was gone. -->
+  (set:$x_fans's "stream"'s "last_result" to (dm:
+    "day", $day, "tips", _tips, "peak", $xfans_live's "peak",
+    "tier", _tt, "ending", $xfans_live's "ending", "subs", _newsubs,
+    "partner", $xfans_live's "partner", "orgasms", $xfans_live's "orgasms"
+  ))
+
+  <!-- §4h Settle up with the whale. He watched a thing nobody else did, so it moves his relationship as
+       well as his wallet: delivering feeds him like any met demand, walking out does the opposite.
+       The offer is consumed either way - he does not get to ask twice off one yes. -->
+  (if:($xfans_live's "private") is true)[
+    (set:_wid to "")
+    (if:(datanames:$x_fans's "stream") contains "private_offer")[
+      (if:($x_fans's "stream"'s "private_offer") is a datamap)[(set:_wid to $x_fans's "stream"'s "private_offer"'s "whale_id")]
+    ]
+    (if:_wid is not "" and (datanames:$x_fans) contains "whales")[
+      <!-- §4h2 He is judged by his own bar, not just by whether the night reached an end. Leaving him
+           half-drained still counts as delivered, but a session that ended with him nearly gone is not
+           the same favour as one that kept him topped up all evening. -->
+      (set:_wbar to $xfans_live's "whale_bar")
+      (set:_delivered to ((a:"finished","clean") contains ($xfans_live's "ending")))
+      (set:_wellfed to (_delivered and _wbar >= ((_cfg's "whale_max") / 2)))
+      (set:$x_fans's "whales" to (altered: _w via
+        (cond: (_w's "id") is not _wid, _w,
+          _delivered, _w + (dm:
+            "spend_total", (cond:(datanames:_w) contains "spend_total", _w's "spend_total", 0) + _tips,
+            "demands_met", (cond:(datanames:_w) contains "demands_met", _w's "demands_met", 0) + (cond:_wellfed, 1, 0),
+            "jealousy", (cond:_wellfed, 0, (max:0, (cond:(datanames:_w) contains "jealousy", _w's "jealousy", 0) - 10)),
+            "last_fed_day", $day),
+          _w + (dm:"jealousy", (min:100, (cond:(datanames:_w) contains "jealousy", _w's "jealousy", 0) + (_cfg's "private_jealousy")))
+        ), ...$x_fans's "whales"))
+    ]
+    (set:$x_fans's "stream"'s "private_offer" to 0)
+    (set:$xfans_stream_private to false)
+  ]
+
+  <!-- §4g the recording posts itself, before the event fires, so a listener sees the finished feed.
+       NOT for a private show: he asked for something only he sees, and posting it would be exactly the
+       betrayal the whole demand was about. Losing the VoD is the real cost of taking his money. -->
+  (unless:($xfans_live's "private") is true)[(display:"x-fans stream vod")]
+
+  ($xfans_emit: "stream_end", (dm:"tips",_tips,"tier",_tt,"ending",$xfans_live's "ending","peak",$xfans_live's "peak","partner",$xfans_live's "partner","private",$xfans_live's "private"))
+}
+
+
+:: x-fans stream vod
+{
+  <!-- §4g THE VoD. A stream that ran its course leaves a recording, and the recording posts itself.
+
+       Athena's call: it AUTO-POSTS rather than landing in Upload. The stream already went out live to a
+       room of people, so making the player then "decide" whether to publish it would be pretending the
+       footage was ever private. The cost is that the Upload screen's framing choice does not apply, so
+       the VoD is always honest-titled with bait 0 - it never buys reach it has not earned.
+
+       WHICH STREAMS LEAVE ONE:
+         finished / clean  - it ran its course. Full quality.
+         collapse          - the room emptied, but the tape exists. Quality floored at 1.
+         caught / strike   - nothing. The feed was cut mid-scene or pulled by moderation, so losing the
+                             recording is part of what those endings cost you.
+
+       Footage is the session's own tape (see "x-fans stream feed pick"), handed to ($xfans_capture:)
+       through its "frames" override, because the clip recorder ignores anything inside the app. -->
+  (set:_end to $xfans_live's "ending")
+  (if:(a:"finished","clean","collapse") contains _end)[
+    (set:_clips to $xfans_live's "clips")
+    (if:_clips's length > 0)[
+      <!-- QUALITY out of what actually happened on air, not a flat number: how far the room pushed you,
+           whether you got yours, and how often the skill checks landed. -->
+      (set:_tt to $xfans_live's "top_tier")
+      (set:_org to $xfans_live's "orgasms")
+      (set:_rolls to $xfans_live's "rolls")
+      (set:_winrate to (cond:_rolls > 0, ($xfans_live's "roll_wins") / _rolls, 0))
+      (set:_q to 1 + (_tt - 1) * 0.5 + (min:1.2, _org * 0.6) + _winrate * 0.8)
+      (if:_end is "collapse")[(set:_q to 1)]
+      (set:_q to (max:1, (min:5, (round:_q))))
+
+      (set:_pname to $xfans_live's "partner")
+      (set:_title to (str-replaced:"{who}", _pname, (either:...$xfans_stream_vod_titles)))
+      (set:_title to (str-replaced:"{n}", (text:$xfans_live's "peak"), _title))
+
+      ($xfans_capture: (dm:
+        "type", "Sex with a guy",
+        "quality", _q,
+        "title", _title,
+        "frames", _clips,
+        "partner_name", _pname,
+        "vod", true,
+        "ext", (dm:"stream_tier",_tt,"stream_orgasms",_org,"stream_peak",$xfans_live's "peak","stream_tips",$xfans_live's "tips")
+      ))
+
+      <!-- Pull it straight back out of pending and post it. This is "x-fans process standard upload"
+           minus its closing (cs:), because that navigates to the upload-result screen and the player is
+           standing on the stream-over screen reading their night's takings. -->
+      (set:_pend to $x_fans's "pending_content")
+      (if:_pend's length > 0)[
+        (set:_rec to _pend's last)
+        (set:$x_fans's "pending_content" to _pend - (a:_rec))
+        <!-- the tag that makes a VoD score as a VoD; the rest of scene_tags is already derived from live
+             character state by ($xfans_scene_tags:) -->
+        (unless:(_rec's "scene_tags") contains "livestream")[
+          (set:_rec's "scene_tags" to (_rec's "scene_tags") + (a:"livestream"))
+        ]
+        <!-- lead with the peak of the night, not the opening kiss -->
+        (if:($xfans_live's "peak_clip") is not "")[(set:_rec's "thumb" to $xfans_live's "peak_clip")]
+        (set:$x_fans's "videos_uploaded" to ($x_fans's "videos_uploaded") + 1)
+        (if:_q >= 4)[($xfans_gain_fame: (random:1,2))]
+        (set:$x_fans's "last_upload" to $day)
+        (set:$x_fans's "content_rating_avg" to ((($x_fans's "content_rating_avg") * (($x_fans's "videos_uploaded") - 1)) + _q) / ($x_fans's "videos_uploaded"))
+        (set:$x_fans's "rating" to (round: $x_fans's "content_rating_avg"))
+        (set:$xfans_post_vid to _rec)
+        (display:"x-fans finalize post")
+        (display:"x-fans check achievements")
+        (set:$xfans_live's "vod_title" to _title)
+        (set:$xfans_live's "vod_quality" to _q)
+      ]
+    ]
+  ]
+}

@@ -1,0 +1,203 @@
+<!--
+  Scentsibility - who likes what on you.
+
+  Two sources, in priority order: an authored table for the recurring cast, and a
+  deterministic derivation for everyone else. A named character is a character, not a
+  statistic, so Alexia liking something heavy is a decision rather than a dice roll.
+
+  The table is rebuilt from "scent ensure" behind a version stamp, because a table guarded
+  only on existence keeps its old contents and old row SHAPE forever on an existing save.
+  Bump _scent_table_version in scentsibility.twee whenever anything here changes. The
+  [register_scent_npcs] tag fires AFTER this passage, so a mod that gives its own bar girl
+  a taste, or overrides a base one, wins.
+
+  Verified ids: authored women live in $npcs as leah / harley / kendra / gabbie /
+  mariselle / alexia / hailey; authored men in $npcs_men as bruce / hollis / stepdad.
+  Dredd is deliberately absent: he is written as prose inside the bar scene and has no
+  NPC record to hang a taste on.
+
+  Likes are spread two per family across the ten authored characters, so no family is
+  dead weight and no family is a safe universal choice.
+-->
+
+:: scent npc table
+{
+  <!-- "wears" is the family they have on themselves, "quality" is how well. "good" is
+       something decent worn properly, "cheap" is a drugstore standard, "coverup" is too
+       much of something nasty over a problem it is not solving. "none" wears nothing.
+
+       Nobody authored wears a pheromone. That is deliberately reserved for the rare
+       generated stranger and for the Mutatio bottle. -->
+  (set:$scent_npcs to it + (dm:
+
+    <!-- ===== The house ===== -->
+    "stepdad",(dm:"likes","woody","dislikes","gourmand","wears","woody","quality","cheap"),
+    "alexia",(dm:"likes","amber","dislikes","floral","wears","amber","quality","good"),
+
+    <!-- ===== The bar ===== -->
+    "leah",(dm:"likes","citrus","dislikes","gourmand","wears","citrus","quality","good"),
+    "harley",(dm:"likes","gourmand","dislikes","floral","wears","woody","quality","cheap"),
+    "kendra",(dm:"likes","gourmand","dislikes","woody","wears","gourmand","quality","good"),
+    "gabbie",(dm:"likes","floral","dislikes","woody","wears","floral","quality","cheap"),
+
+    <!-- ===== Elsewhere ===== -->
+    "bruce",(dm:"likes","woody","dislikes","citrus","wears","woody","quality","good"),
+    "hollis",(dm:"likes","citrus","dislikes","amber","wears","citrus","quality","cheap"),
+    "mariselle",(dm:"likes","amber","dislikes","citrus","wears","amber","quality","good"),
+    "hailey",(dm:"likes","floral","dislikes","amber","wears","floral","quality","good")
+  ))
+}
+
+
+:: scent families
+{
+  <!-- One definition of the five canon families, so nothing else hardcodes the list.
+       Order is load bearing: the derivation indexes into it. -->
+  (set:_scent_fams to (a:"floral","amber","citrus","woody","gourmand"))
+}
+
+
+:: scent npc taste
+{
+  <!-- Expects _scent_t_id, and a live $npc when the id is not in the authored table.
+       Sets _scent_t_likes and _scent_t_dislikes.
+
+       The derivation reads the NPC's own numbers rather than hashing the id, because a
+       generated man's traits are already stable for as long as he exists and this needs
+       no string maths. Every read is guarded: authored girls carry roughly 21 fields and
+       no "tags" key at all, so code written against generated-NPC shape errors on them
+       and silently skips. -->
+  (display:"scent families")
+  (set:_scent_t_likes to "none")
+  (set:_scent_t_dislikes to "none")
+
+  (if:(datanames:$scent_npcs) contains _scent_t_id)[
+    (set:_scent_t_rec to $scent_npcs's _scent_t_id)
+    (set:_scent_t_likes to (safeget:_scent_t_rec,"likes","string","none"))
+    (set:_scent_t_dislikes to (safeget:_scent_t_rec,"dislikes","string","none"))
+  ](else:)[
+    (set:_scent_t_seed to
+      (safeget:$npc,"personality","num",5) * 7 +
+      (safeget:$npc,"hygiene","num",5) * 3 +
+      (safeget:$npc,"fitness","num",5))
+    <!-- `%`, not `mod`. X-Lowe has no `mod` keyword and rejects it as invalid syntax
+         inside a macro call, which would have errored for every generated NPC. -->
+    (set:_scent_t_likes to _scent_fams's (1 + (_scent_t_seed % 5)))
+    (set:_scent_t_dislikes to _scent_fams's (1 + ((_scent_t_seed + 2) % 5)))
+  ]
+}
+
+
+<!--
+  ===================================================================
+  What they are wearing themselves.
+  ===================================================================
+-->
+
+:: scent npc wears
+{
+  <!-- Expects _scent_w_id and a live $npc. Sets _scent_w_has, and when true
+       _scent_w_family, _scent_w_quality ("good" / "cheap" / "coverup") and
+       _scent_w_class ("normal" / "pheromone").
+
+       hygiene decides BOTH whether they wear anything and how well, which is the whole
+       point: if everyone wore something the hygiene signal would flatten and every street
+       would read like a perfume counter. A smelly man is usually wearing nothing, and
+       occasionally wearing far too much of something cheap over a problem it is not
+       fixing, which is the funniest case and the one that gives the base game's existing
+       "smelly" tag a specific smell instead of a generic one. -->
+  (display:"scent families")
+  (set:_scent_w_has to false)
+  (set:_scent_w_family to "none")
+  (set:_scent_w_quality to "none")
+  (set:_scent_w_class to "normal")
+
+  (if:(datanames:$scent_npcs) contains _scent_w_id)[
+    (set:_scent_w_rec to $scent_npcs's _scent_w_id)
+    (set:_scent_w_family to (safeget:_scent_w_rec,"wears","string","none"))
+    (set:_scent_w_quality to (safeget:_scent_w_rec,"quality","string","none"))
+    (if:_scent_w_family is not "none")[(set:_scent_w_has to true)]
+  ](else:)[
+    <!-- Offset from the taste seed so a man's taste and his own bottle are not
+         correlated. Same guarded reads: authored girls carry no "tags" key and code
+         written against generated-NPC shape errors on them. -->
+    (set:_scent_w_hyg to (safeget:$npc,"hygiene","num",5))
+    (set:_scent_w_seed to
+      (safeget:$npc,"personality","num",5) * 3 +
+      _scent_w_hyg * 11 +
+      (safeget:$npc,"fitness","num",5) * 5)
+
+    (set:_scent_w_quality to (cond:
+      _scent_w_hyg >= 7,"good",
+      _scent_w_hyg >= 4,(cond:(_scent_w_seed % 2) is 0,"cheap","none"),
+      (cond:(_scent_w_seed % 3) is 0,"coverup","none")
+    ))
+
+    (if:_scent_w_quality is not "none")[
+      (set:_scent_w_has to true)
+      <!-- The NPC's own gender, never the player's. The world stays internally
+           consistent with the player's apply gate by reading the same split off
+           whoever is actually wearing the thing. -->
+      (set:_scent_w_male to (safeget:$npc,"current gender","string","male") is "male")
+      (set:_scent_w_pool to (cond:
+        _scent_w_male,(a:"woody","woody","amber","citrus","gourmand"),
+        (a:"floral","floral","amber","gourmand","citrus")
+      ))
+      (set:_scent_w_family to _scent_w_pool's (1 + (_scent_w_seed % 5)))
+
+      <!-- Rare, and only ever on someone already wearing something properly. This is the
+           stranger the player cannot quite account for. -->
+      (if:_scent_w_quality is "good" and (_scent_w_seed % 20) is 0)[
+        (set:_scent_w_class to "pheromone")
+      ]
+    ]
+  ]
+}
+
+
+<!--
+  ===================================================================
+  Context fit. Derived from the family, with a per-product override, so the
+  catalogue does not have to carry a context list on all 24 rows.
+  ===================================================================
+-->
+
+:: scent context fit
+{
+  <!-- Expects _scent_c_family and the product id in _scent_c_id. Sets _scent_c_fit to
+       "right", "wrong" or "neutral" by comparing against (presentation-context:), which
+       returns work / sales / club / bar / flirt / date / sex, or "general" when the base
+       game has not pushed a context. "general" is never a miss: a scent should not be
+       punished for being worn in an unremarkable room. -->
+  (set:_scent_c_now to (presentation-context:))
+
+  (set:_scent_c_good to (cond:
+    _scent_c_family is "citrus",(a:"work","sales"),
+    _scent_c_family is "floral",(a:"date","flirt"),
+    _scent_c_family is "woody",(a:"work","bar"),
+    _scent_c_family is "amber",(a:"club","date","sex"),
+    _scent_c_family is "gourmand",(a:"club","flirt","sex"),
+    (a:)
+  ))
+  <!-- A product may name its own contexts and override the family default. -->
+  (if:(datanames:$scent_catalogue) contains _scent_c_id)[
+    (set:_scent_c_rec to $scent_catalogue's _scent_c_id)
+    (if:(datanames:_scent_c_rec) contains "contexts")[
+      (set:_scent_c_good to _scent_c_rec's "contexts")
+    ]
+  ]
+
+  (set:_scent_c_fit to "neutral")
+  (if:_scent_c_now is not "general")[
+    (if:_scent_c_good contains _scent_c_now)[
+      (set:_scent_c_fit to "right")
+    ](else:)[
+      <!-- Only the two contexts where a scent is actually doing a job read as a miss.
+           Wearing the wrong thing to the bar is not a failure; wearing a vanilla bomb
+           into the office is. -->
+      (if:(a:"work","sales") contains _scent_c_now)[
+        (set:_scent_c_fit to "wrong")
+      ]
+    ]
+  ]
+}

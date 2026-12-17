@@ -1,0 +1,1374 @@
+:: bae poker option [bar_options]
+{
+    <!-- The bar fires ($passage_tags:"bar_options") inside `bar options`, so the
+         back room needs no [around] and overwrites nothing. Poker is deliberately
+         NOT in the game picker: it is a table event with its own money model. -->
+    (display:"bae poker pool")
+    (if:$today_events contains "bae poker")[
+        (link:"The back room (done for tonight)")[
+            (cs:"bae poker closed")
+        ]
+    ](else-if:$bae_poker_last_pool's length > 0)[
+        (link:"Play poker in the back room")[
+            (cs:"bae poker intro")
+        ]
+    ]
+    <!-- With nobody to play against the option is simply absent: an empty bar
+         should not advertise a game that cannot be dealt. -->
+}
+
+
+:: bae poker init
+{
+    <!-- Idempotent, and called from the bar every time rather than only from
+         [initialize]. A mod's initialize tag does NOT re-run on a save made
+         before the feature existed, so a resumed game would otherwise reach
+         the table with every one of these undefined. -->
+    (unless:$bae_poker_save is a string)[(set:$bae_poker_save to "")]
+    (unless:$bae_poker_event is a string)[(set:$bae_poker_event to "")]
+    (unless:$bae_poker_result is a string)[(set:$bae_poker_result to "")]
+    (unless:$bae_poker_forfeit is a string)[(set:$bae_poker_forfeit to "")]
+    (unless:$bae_poker_grant is a string)[(set:$bae_poker_grant to "")]
+    (unless:$bae_poker_strip_name is a string)[(set:$bae_poker_strip_name to "")]
+    (unless:$bae_poker_strip_kind is a string)[(set:$bae_poker_strip_kind to "girl")]
+    (unless:$bae_poker_strip_img is a string)[(set:$bae_poker_strip_img to "")]
+    (unless:$bae_poker_strip_girth is a num)[(set:$bae_poker_strip_girth to 0)]
+    (unless:$bae_poker_strip_length is a num)[(set:$bae_poker_strip_length to 0)]
+    (unless:$bae_poker_strip_balls is a num)[(set:$bae_poker_strip_balls to 0)]
+    (unless:$bae_poker_drink_from is a string)[(set:$bae_poker_drink_from to "")]
+    (unless:$bae_poker_last_name is a string)[(set:$bae_poker_last_name to "")]
+    (unless:$bae_poker_last_pic is a string)[(set:$bae_poker_last_pic to "")]
+    (unless:$bae_poker_arousal_pending is a num)[(set:$bae_poker_arousal_pending to 0)]
+    (unless:$bae_poker_drink_pending is a num)[(set:$bae_poker_drink_pending to 0)]
+    (unless:$bae_poker_drink_spiked is a num)[(set:$bae_poker_drink_spiked to 0)]
+    (unless:$bae_poker_exhib is a num)[(set:$bae_poker_exhib to 0)]
+    (unless:$bae_poker_preg is a num)[(set:$bae_poker_preg to 0)]
+    (unless:$bae_poker_spikeable is a num)[(set:$bae_poker_spikeable to 0)]
+    (unless:$bae_poker_male is a num)[(set:$bae_poker_male to 0)]
+    (unless:$bae_poker_sitout is a num)[(set:$bae_poker_sitout to 0)]
+    (unless:$bae_poker_refresh is a num)[(set:$bae_poker_refresh to 0)]
+    (unless:$bae_poker_bree is a num)[(set:$bae_poker_bree to 0)]
+    (unless:$bae_poker_bimbo is a num)[(set:$bae_poker_bimbo to 0)]
+    (unless:$bae_poker_swapped is a num)[(set:$bae_poker_swapped to 0)]
+    (unless:$bae_poker_rounds is a num)[(set:$bae_poker_rounds to 0)]
+    (unless:$bae_poker_naked_hands is a num)[(set:$bae_poker_naked_hands to 0)]
+    (unless:$bae_poker_buyin is a num)[(set:$bae_poker_buyin to 0)]
+    (unless:$bae_poker_cashout is a num)[(set:$bae_poker_cashout to 0)]
+    (unless:$bae_poker_outfit_stash is a num or $bae_poker_outfit_stash is a datamap)[
+        (set:$bae_poker_outfit_stash to 0)
+    ]
+    (unless:$bae_poker_stripped is a bool)[(set:$bae_poker_stripped to false)]
+    (unless:$bae_poker_ids is an array)[(set:$bae_poker_ids to (a:))]
+    (unless:$bae_poker_names is an array)[(set:$bae_poker_names to (a:))]
+    (unless:$bae_poker_kinds is an array)[(set:$bae_poker_kinds to (a:))]
+    (unless:$bae_poker_persons is an array)[(set:$bae_poker_persons to (a:))]
+    (unless:$bae_poker_pics is an array)[(set:$bae_poker_pics to (a:))]
+    (unless:$bae_poker_fams is an array)[(set:$bae_poker_fams to (a:))]
+    (unless:$bae_poker_last_pool is an array)[(set:$bae_poker_last_pool to (a:))]
+}
+
+
+:: bae poker pool
+{
+    (display:"bae poker init")
+    <!-- Everyone in the bar who could sit down. Reads $npcs_present so modded
+         girls seat themselves with no extra wiring. -->
+    (set:_bae_pool to (a:))
+    (if:$npcs_present is an array)[
+        (for:each _bp, ...$npcs_present)[
+            <!-- Bruce still sits down while dosed. He is just not Bruce any
+                 more: base renames him and swaps his portrait, and the table
+                 seats her as one of the girls. See `bae poker seat`. -->
+            (set:_bae_pool to it + (a:_bp))
+        ]
+    ]
+    (set:$bae_poker_last_pool to _bae_pool)
+}
+
+
+:: bae poker closed
+{
+    (pic:'places/bar/wide.jpg')
+    The door to the back room is propped open with a crate. The table is
+    bare felt, the chairs are stacked, and somebody has left a single chip
+    standing on its edge in the middle of it all.(nl:2)
+    That's tonight's game finished.
+    <div class='options'>
+        (link:"Back")[(display:"navigate to home location")]
+    </div>
+}
+
+
+:: bae poker intro
+{
+    (set:$bae_poker_event to "")
+    (display:"bae poker pool")
+    (set:_bae_pool to $bae_poker_last_pool)
+
+    (if:_bae_pool's length < 1)[
+        (display:"navigate to home location")
+    ](else:)[
+        (set:$style to "bae poker")
+        (pic:'places/bar/wide.jpg')
+
+        Past the end of the bar there's a door most people take for a store
+        cupboard. Behind it: one round table under one low lamp, a rack of
+        chips, and enough cigarette smoke in the ceiling to suggest the room
+        has been used this way for a very long time.(nl:2)
+
+        (set:_bae_money to (safeget:$character,"money",0))
+        (if:_bae_money < 50)[
+            You count what's in your pocket and put it straight back. You
+            need at least (currency:50) to sit down, and you are some way
+            short of that.
+            <div class='options'>
+                (link:"Back")[(display:"navigate to home location")]
+            </div>
+        ](else:)[
+            "Buying in?" The man on the door doesn't look up from his
+            crossword. "House takes nothing. Whatever's on the table is
+            between you and them."(nl:2)
+
+            You have (currency:_bae_money).(nl:2)
+
+            <b>Choose your buy-in.</b> Everyone at the table matches it, so
+            this is the size of the whole game.(nl:1)
+
+            <div class='options'>
+                (for:each _rung, ...(a:50,100,200,500,1000,1500,2000))[
+                    (if:_bae_money >= _rung)[
+                        (link:(currency:_rung))[
+                            (set:$bae_poker_buyin to _rung)
+                            (cs:"bae poker seat")
+                        ]
+                    ]
+                ]
+                (link:"Change your mind")[(display:"navigate to home location")]
+            </div>
+        ]
+    ]
+}
+
+
+:: bae poker seat
+{
+    <!-- Build the table. Parallel string arrays rather than an array of
+         datamaps: they cross into JS as plain arrays and cannot trip the
+         nested-Map reading traps. -->
+    (display:"bae poker pool")
+    (set:_bae_pool to $bae_poker_last_pool)
+
+    (set:$bae_poker_ids to (a:))
+    (set:$bae_poker_names to (a:))
+    (set:$bae_poker_kinds to (a:))
+    (set:$bae_poker_persons to (a:))
+    (set:$bae_poker_pics to (a:))
+    (set:$bae_poker_fams to (a:))
+
+    (for:each _bs, ..._bae_pool)[
+        (if:$bae_poker_ids's length < 3)[
+            (set:$bae_poker_ids to it + (a:_bs))
+
+            <!-- How well you know them decides how well you can read them at
+                 the table. Read straight off $relationships rather than via
+                 `load relationship`, which would write $npc_select and drag
+                 base relationship state around mid-seating. -->
+            (set:_bae_rel to (safeget:$relationships,_bs,(dm:)))
+            (set:$bae_poker_fams to it + (a:(max:0,
+                (safeget:_bae_rel,"friendship",0) +
+                (safeget:_bae_rel,"attraction",0) +
+                (safeget:_bae_rel,"respect",0)
+            )))
+
+            <!-- A dosed Bruce is Bree, and Bree plays as one of the girls:
+                 base itself rewrites his $npcs_men record to name "Bree" with
+                 img npc/guys/bruce/female.jpg when the pill lands, so the table
+                 follows base rather than inventing its own idea of who he is. -->
+            (set:_bae_is_bree to (_bs is "bruce" and (safeget:$bruce,"pill taken","none") is not "none"))
+
+            (if:_bae_is_bree)[
+                (set:$bae_poker_kinds to it + (a:"girl"))
+                (set:$bae_poker_names to it + (a:"Bree"))
+                (set:$bae_poker_pics to it + (a:"npc/guys/bruce/female.jpg"))
+                <!-- The pill's own videos live under female/bimbo/, so she
+                     plays the way it left her. -->
+                (set:$bae_poker_persons to it + (a:"bimbo"))
+            ](else-if:$npcs_men contains _bs)[
+                <!-- Dredd and Bruce: known quantities, known portraits. -->
+                (set:$bae_poker_kinds to it + (a:"man"))
+                (set:$bae_poker_persons to it + (a:_bs))
+                (set:$bae_poker_pics to it + (a:"npc/guys/" + _bs + "/bar_icon.jpg"))
+                (set:$bae_poker_names to it + (a:(cond:
+                    _bs is "dredd", "Dredd",
+                    _bs is "bruce", "Bruce",
+                    (upperfirst:_bs)
+                )))
+            ](else:)[
+                <!-- A bar girl. Her portrait may live under a variant folder,
+                     the same lookup `bar chat patron image` does. $select is
+                     deliberately NOT set: it is a shared lookup variable and
+                     writing it makes base outfit code fire. -->
+                (set:$bae_poker_kinds to it + (a:"girl"))
+                (set:_bae_varpath to "")
+                (set:$variant to 1)
+                (if:(exists:"bar girl variant " + (text:_bs)))[
+                    (display:"bar girl variant " + (text:_bs))
+                    (if:$variant > 1)[(set:_bae_varpath to "/" + (text:$variant))]
+                ]
+                (set:$bae_poker_pics to it + (a:"npc/girls/" + _bs + _bae_varpath + "/bar_icon.jpg"))
+
+                (set:_bae_rec to (safeget:$npcs,_bs,(dm:)))
+                (set:$bae_poker_names to it + (a:(safeget:_bae_rec,"name",(upperfirst:_bs))))
+
+                <!-- Traits drive how she plays. Bar girls and generated girls
+                     have different record shapes, so read defensively. -->
+                (set:_bae_traits to (cond:
+                    (datanames:_bae_rec) contains "traits", _bae_rec's "traits",
+                    (a:)
+                ))
+                (set:$bae_poker_persons to it + (a:(cond:
+                    _bae_traits contains "bimbo", "bimbo",
+                    _bae_traits contains "nerdy", "nerdy",
+                    _bae_traits contains "bitch", "bitch",
+                    _bae_traits contains "sporty", "sporty",
+                    _bae_traits contains "feminist", "feminist",
+                    _bae_traits contains "religious", "religious",
+                    _bae_traits contains "kind", "kind",
+                    "default"
+                )))
+            ]
+        ]
+    ]
+
+    <!-- Read once, here, so the table script does not have to reach into
+         character state for things Twee already knows. -->
+    (display:"bae poker spikeable")
+    (set:$bae_poker_male to (cond:(is_male:), 1, 0))
+    (set:$bae_poker_bimbo to (cond:(is_bim:), 1, 0))
+    (set:$bae_poker_exhib to (cond:(is_exhib:), 1, 0))
+    (set:$bae_poker_preg to (cond:(knows_preg:), 1, 0))
+    (set:$bae_poker_arousal_pending to 0)
+    (set:$bae_poker_drink_pending to 0)
+    (set:$bae_poker_drink_from to "")
+    (set:$bae_poker_drink_spiked to 0)
+    (set:$bae_poker_rounds to 0)
+
+    (set:$today_events to it + (a:"bae poker"))
+    (pay_money:$bae_poker_buyin)
+
+    (set:$bae_poker_save to "")
+    (set:$bae_poker_event to "")
+    (set:$bae_poker_stripped to false)
+    (set:$bae_poker_outfit_stash to 0)
+    (set:$bae_poker_result to "")
+    (set:$bae_poker_cashout to 0)
+    (set:$bae_poker_forfeit to "")
+
+    (cs:"bae poker table")
+}
+
+
+:: bae poker table
+{
+(set:$style to "bae poker")
+
+<style>
+  #baepokerscreen {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    max-height: 70vh;
+    margin: 0 auto;
+    border-radius: 10px;
+    overflow: hidden;
+    /* the room, not the table: the felt is its own element below */
+    background: radial-gradient(ellipse at 50% 40%, #241c15 0%, #150f0b 60%, #0a0705 100%);
+    box-shadow: inset 0 0 70px rgba(0,0,0,0.8);
+  }
+  /* A real table: an ellipse of felt inside a padded leather rail and a wooden
+     edge, rather than the whole rectangle being green. */
+  .bae-pk-felt {
+    position: absolute;
+    left: 19%; right: 19%; top: 16%; bottom: 16%;
+    border-radius: 50%;
+    background:
+      radial-gradient(ellipse at 50% 42%, #2a6a47 0%, #1d4d33 58%, #14371f 100%);
+    border: 0.9vmin solid #5a3f28;
+    box-shadow:
+      inset 0 0 5vmin rgba(0,0,0,0.55),
+      0 0 0 0.55vmin #2a1d12,
+      0 0.6vmin 2.2vmin rgba(0,0,0,0.6);
+  }
+  .bae-pk-felt::after {
+    /* faint centre line of the felt, the way a bar table wears */
+    content: "";
+    position: absolute;
+    inset: 6%;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.045);
+  }
+  /* tw-hook containing-block trap: game CSS makes every tw-hook position:
+     relative while it is an inline 0x0 element, so an absolutely positioned
+     child lays out at 0x0. Same fix as the other five tables. */
+  #baepokerscreen > tw-hook { position: static; }
+  #baepokergame { position: absolute; inset: 0; }
+
+  /* Seats sit ON the rail, centred on their point, so they ring the ellipse
+     instead of being pinned to the corners of a rectangle. */
+  .bae-pk-seat {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    width: 21%;
+    min-width: 108px;
+    text-align: center;
+    color: #e8e4d8;
+    font-size: 0.78em;
+    line-height: 1.25;
+  }
+  .bae-pk-seat .bae-pk-plate {
+    background: rgba(8,12,10,0.82);
+    border: 1px solid rgba(215,190,120,0.28);
+    border-radius: 8px;
+    padding: 4px 6px 3px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+  }
+  .bae-pk-seat.bae-pk-turn .bae-pk-plate {
+    border-color: #ffd777;
+    box-shadow: 0 0 12px rgba(255,215,119,0.45);
+  }
+  .bae-pk-seat.bae-pk-folded { opacity: 0.42; }
+  .bae-pk-seat.bae-pk-out { opacity: 0.2; }
+  .bae-pk-name { font-weight: bold; letter-spacing: 0.02em; }
+  .bae-pk-chips { color: #ffd777; }
+  .bae-pk-act {
+    min-height: 1.1em;
+    color: #9fd8ff;
+    font-style: italic;
+  }
+  .bae-pk-nude { color: #ff9ec2; font-size: 0.9em; }
+  .bae-pk-read { color: #ffd777; font-size: 0.82em; font-style: italic; }
+  .bae-pk-read.bae-pk-flashed { color: #ff9ec2; }
+  /* Portraits are arbitrary aspect ratios and were being laid out inline next
+     to the name, so every plate sat at a different height and the circles
+     drifted. Fixed box, cover-cropped from the top (bar icons are framed on
+     the face), on its own row in the flex column. */
+  .bae-pk-port {
+    width: 40px;
+    height: 40px;
+    flex: 0 0 auto;
+    object-fit: cover;
+    object-position: 50% 22%;
+    border-radius: 50%;
+    border: 2px solid rgba(215,190,120,0.42);
+    box-shadow: 0 1px 4px rgba(0,0,0,0.55);
+    display: block;
+    margin: 0 auto 1px;
+  }
+  .bae-pk-port-nude { border-color: #ff9ec2; }
+
+  /* Your own hand, out of the cramped seat plate and into the free space
+     between the table and the buttons, where it can actually be read. */
+  #baepokerhand {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.9em;
+    margin: 0.6em 0 0.2em;
+    flex-wrap: wrap;
+  }
+  #baepokerhand .bae-pk-handcards { display: flex; gap: 6px; }
+  #baepokerhand img {
+    height: 104px;
+    border-radius: 5px;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.6);
+  }
+  #baepokerhand .bae-pk-handtext { font-size: 1.05em; }
+  #baepokerhand .bae-pk-handtext b { color: #9fe8a8; }
+  .bae-pk-tell { color: #ff9ec2; font-size: 0.85em; font-style: italic; }
+
+  /* Hover to zoom. A bonus rather than the fix: it does nothing on touch,
+     which is why the hand strip above exists. */
+  .bae-pk-zoom {
+    position: relative;
+    transition: transform 0.13s ease, box-shadow 0.13s ease;
+    transform-origin: center center;
+  }
+  .bae-pk-zoom:hover {
+    transform: scale(1.9);
+    z-index: 60;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.75);
+  }
+  #baepokerhand .bae-pk-zoom:hover { transform: scale(1.45); }
+
+  .bae-pk-hole { margin-top: 2px; height: 34px; }
+  .bae-pk-hole img { height: 34px; margin: 0 1px; border-radius: 3px; }
+  .bae-pk-board {
+    position: absolute;
+    left: 50%; top: 46%;
+    transform: translate(-50%,-50%);
+    text-align: center;
+  }
+  .bae-pk-board img { height: 62px; margin: 0 3px; border-radius: 4px;
+    box-shadow: 0 3px 8px rgba(0,0,0,0.55); }
+  .bae-pk-pot {
+    margin-top: 6px;
+    color: #ffd777;
+    font-weight: bold;
+    text-shadow: 0 1px 3px #000;
+  }
+  .bae-pk-hint { opacity: 0.6; font-size: 0.85em; }
+  .bae-pk-msg {
+    position: absolute;
+    left: 50%; bottom: 4%;
+    transform: translateX(-50%);
+    width: 84%;
+    text-align: center;
+    color: #e8e4d8;
+    text-shadow: 0 1px 3px #000;
+    min-height: 1.2em;
+  }
+  .bae-pk-dealer {
+    display: inline-block;
+    width: 16px; height: 16px;
+    line-height: 16px;
+    border-radius: 50%;
+    background: #f2ead6;
+    color: #23211c;
+    font-weight: bold;
+    font-size: 0.72em;
+  }
+  /* The buttons themselves are .buttonlink, which is the game's own link/button
+     styling, so they are deliberately NOT restyled here. Only the row is. */
+  #baepokeractions {
+    width: 100%;
+    text-align: center;
+    margin: 1vmin 0;
+  }
+  #baepokeractions button:disabled { opacity: 0.4; cursor: default; }
+</style>
+
+<div id="baepokerscreen">[]<game_screen|</div>
+
+(replace:?right_options)[{
+    <div class='shadow'>
+        <b>Back room hold'em.</b> Four seats, one buy-in each, blinds climbing
+        every few hands so nobody sits on a stack all night. Play until
+        somebody is knocked out.(nl:2)
+        You get two cards of your own. Five more go face up in the middle and
+        belong to everybody. Your hand is the best five cards you can make out
+        of all seven, and the table tells you what you have got as you go.(nl:2)
+        Nobody is stopping you walking away between hands.
+    </div>
+
+    <div class='shadow'>
+        <b>What beats what</b>, best first.(nl:1)
+        1. Straight flush (nl:1)
+        2. Four of a kind (nl:1)
+        3. Full house (three of one, two of another) (nl:1)
+        4. Flush (five of one suit) (nl:1)
+        5. Straight (five in a row) (nl:1)
+        6. Three of a kind (nl:1)
+        7. Two pair (nl:1)
+        8. One pair (nl:1)
+        9. High card
+    </div>
+}]
+
+(display:"bae poker mount")
+}
+
+
+:: bae poker mount
+{
+    (live:0.5s)[
+        (replace:?game_screen)[
+            <div id="baepokergame"></div>
+        ]
+        {
+            (display:"bae poker javascript")
+        }
+        (stop:)
+    ]
+    (display:"bae poker watch")
+}
+
+
+:: bae poker watch
+{
+    <!-- The table runs in JS; every narrative beat comes back as a scalar.
+         A scalar is used deliberately: a (live:) poll cannot see a by-reference
+         mutation of a nested datamap. -->
+    (live:0.4s)[
+        <!-- Arousal and alcohol belong to Twee, but they have to land WITHOUT
+             leaving the table, so they are spent here rather than through an
+             event that would swap the screen mid-session. -->
+        (if:$bae_poker_drink_pending > 0)[
+            (set:$bae_poker_drink_pending to 0)
+            (display:"bae poker round")
+            (set:$bae_poker_refresh to 1)
+        ]
+        <!-- Arousal and alcohol are changed from JS, which moves the value but
+             does not repaint the status block: those meters are Harlowe hooks
+             and only a (rerun:) redraws them. Without this the arousal bar sat
+             perfectly still all session while the number behind it climbed to
+             the boil-over, so nothing the table did to you was legible. -->
+        (if:$bae_poker_refresh > 0)[
+            (set:$bae_poker_refresh to 0)
+            (display:"refresh stats")
+        ]
+        (if:$bae_poker_event is not "")[
+            (stop:)
+            (cs:"bae poker event")
+        ]
+    ]
+}
+
+
+:: bae poker event
+{
+    (set:_bae_ev to $bae_poker_event)
+    (set:$bae_poker_event to "")
+
+    (if:_bae_ev is "pc_bust")[
+        (cs:"bae poker pc bust")
+    ](else-if:_bae_ev is "npc_bust")[
+        (cs:"bae poker npc bust")
+    ](else-if:_bae_ev is "headsup_bruce")[
+        (cs:"bae poker headsup bruce")
+    ](else-if:_bae_ev is "headsup_dredd")[
+        (cs:"bae poker headsup dredd")
+    ](else-if:_bae_ev is "headsup_girl")[
+        (cs:"bae poker headsup girl")
+    ](else-if:_bae_ev is "headsup_bruce_female")[
+        (cs:"bae poker headsup bruce female")
+    ](else-if:_bae_ev is "boilover")[
+        (cs:"bae poker boilover")
+    ](else-if:_bae_ev is "spiked")[
+        (cs:"bae poker spiked")
+    ](else-if:_bae_ev is "forfeit_due")[
+        (cs:"bae poker forfeit due")
+    ](else-if:_bae_ev is "win")[
+        (cs:"bae poker win")
+    ](else-if:_bae_ev is "quit")[
+        (cs:"bae poker cashout")
+    ](else:)[
+        (cs:"bae poker cashout")
+    ]
+}
+
+
+:: bae poker javascript
+{<script after>
+(function () {
+  'use strict';
+  try {
+
+  var H = window.XLowe || window.Harlowe;
+  if (!H || typeof H.variable !== 'function') { return; }
+  var PK = window.GE && window.GE.baePoker;
+  if (!PK || typeof PK.newSession !== 'function') { return; }
+
+  var mount = document.getElementById('baepokergame');
+  if (!mount) { return; }
+
+  // ---- config from Twee -------------------------------------------------
+  function arr(name) {
+    try {
+      var v = H.variable(name);
+      if (!v) { return []; }
+      if (Array.isArray(v)) { return v.slice(); }
+      if (typeof v.length === 'number') { return Array.prototype.slice.call(v); }
+    } catch (e) {}
+    return [];
+  }
+  function num(name, dflt) {
+    try { var v = Number(H.variable(name)); return isNaN(v) ? dflt : v; } catch (e) { return dflt; }
+  }
+  function str(name, dflt) {
+    try { var v = H.variable(name); return (v === undefined || v === null) ? dflt : String(v); }
+    catch (e) { return dflt; }
+  }
+
+  // Cosmetic rolls only: who buys a round, whether Bruce spikes it. Plain
+  // Math.random on purpose, so it can never pull the DEALING sequence out of
+  // step with a resumed session.
+  //
+  // This used to be a seeded generator initialised to a constant at mount. Its
+  // first fourteen values all sat above the 0.22 round chance, and it is drawn
+  // once per hand, so no drink could appear before hand fifteen - longer than
+  // most sessions run. Nobody ever got a round.
+  function nextRandUI() { return Math.random(); }
+
+  var IDS     = arr('$bae_poker_ids');
+  var NAMES   = arr('$bae_poker_names');
+  var KINDS   = arr('$bae_poker_kinds');
+  var PERSONS = arr('$bae_poker_persons');
+  var PICS    = arr('$bae_poker_pics');
+  var FAMS    = arr('$bae_poker_fams');
+  var BUYIN   = num('$bae_poker_buyin', 200);
+  var EXHIB   = num('$bae_poker_exhib', 0) === 1;
+  var PREG    = num('$bae_poker_preg', 0) === 1;
+  // Every gate the base spike system applies, decided in Twee and passed in as
+  // one flag: male, the player's Non-con setting, and once per day.
+  var SPIKEABLE = num('$bae_poker_spikeable', 0) === 1;
+  var MALE = num('$bae_poker_male', 0) === 1;
+  // Re-read every mount, not once per session: Bruce can bimbo you mid-game
+  // and the table has to start playing worse from that moment on.
+  var BIMBO = num('$bae_poker_bimbo', 0) === 1;
+
+  // Card art lives with the base game. Canonicalise against document.baseURI
+  // rather than the origin, or every file:// and subpath install renders 52
+  // broken images while the dev server at / looks perfect.
+  function cardSrc(code) {
+    try { return new URL('img/minigame/cards/' + code + '.png', document.baseURI).href; }
+    catch (e) { return 'img/minigame/cards/' + code + '.png'; }
+  }
+  function picSrc(path) {
+    try { return new URL('img/' + path, document.baseURI).href; }
+    catch (e) { return 'img/' + path; }
+  }
+
+  // ---- session ----------------------------------------------------------
+  var st = null;
+  var saved = str('$bae_poker_save', '');
+  if (saved) {
+    try { st = JSON.parse(saved); } catch (e) { st = null; }
+  }
+  if (!st) {
+    var seats = [{ id: 'pc', name: 'You', kind: 'pc', personality: 'default' }];
+    for (var i = 0; i < IDS.length && i < 3; i++) {
+      seats.push({
+        id: String(IDS[i]),
+        name: String(NAMES[i] || IDS[i]),
+        kind: String(KINDS[i] || 'girl'),
+        personality: String(PERSONS[i] || 'default'),
+        fam: Number(FAMS[i]) || 0
+      });
+    }
+    // The seed used to be a pure function of the buy-in and the seat count, so
+    // every session at a given rung dealt the SAME deck, night after night and
+    // save after save: three opponents at $200 always seeded 42302, always dealt
+    // the ten and seven of hearts, and always played out identically. Picking a
+    // different rung only picked a different constant.
+    // Seeded from entropy ONCE, at creation. The seed still travels in the saved
+    // state from there, so a reloaded session continues exactly as it would have
+    // and a reported session can still be replayed from its seed.
+    var seed = (((Math.random() * 0x100000000) >>> 0) ^ (Date.now() >>> 0)) >>> 0;
+    st = PK.newSession(seats, BUYIN, seed || 1);
+    st.pics = [''].concat(PICS.map(String));
+    PK.startHand(st);
+  }
+  if (!st.pics) { st.pics = [''].concat(PICS.map(String)); }
+
+  // A glass swap mid-session turns Bruce into Bree. `bae poker seat` already
+  // does this conversion at sit-down time for a Bruce who was dosed before the
+  // game; this is the same thing for a Bruce dosed at the table. Twee owns the
+  // scene and the parallel arrays, this owns the seat inside the JSON, the same
+  // split the strip re-buy uses.
+  //
+  // Her id stays "bruce" deliberately. The cash-out screen excludes the
+  // "leave with" offer by id rather than by kind, so keeping it is what makes
+  // sure she is playable but has no sexual route.
+  (function applyBree() {
+    if (num('$bae_poker_bree', 0) !== 1) { return; }
+    for (var bi = 1; bi < st.seats.length; bi++) {
+      var b = st.seats[bi];
+      if (b.id !== 'bruce') { continue; }
+      b.kind = 'girl';
+      b.name = 'Bree';
+      b.personality = 'bimbo';       // the pill left her that way
+      st.pics[bi] = 'npc/guys/bruce/female.jpg';
+    }
+    try { H.variable('$bae_poker_bree', 0); } catch (e) {}
+  })();
+
+  function save() {
+    try {
+      H.variable('$bae_poker_save', JSON.stringify(st));
+      // The cash-out figure has to live in a scalar Twee can read: the results
+      // passage cannot pick it out of a JSON string.
+      H.variable('$bae_poker_cashout', st.seats[0].chips);
+      H.variable('$bae_poker_naked_hands', st.nakedHands || 0);
+    } catch (e) {}
+  }
+  function fire(ev) {
+    save();
+    try { H.variable('$bae_poker_event', ev); } catch (e) {}
+  }
+
+  // ---- chip grants ------------------------------------------------------
+  // A strip re-buy is decided in Twee (prose, undressing, arousal) but paid
+  // here, because the engine state is JSON that Twee cannot edit. Twee sets
+  // $bae_poker_grant and this consumes it exactly once.
+  var FORFEIT = str('$bae_poker_forfeit', '');
+  (function applyGrant() {
+    if (num('$bae_poker_sitout', 0) === 1) { st.sitOut = true; try { H.variable('$bae_poker_sitout', 0); } catch (e) {} }
+        var grant = str('$bae_poker_grant', '');
+    if (!grant) { return; }
+    try { H.variable('$bae_poker_grant', ''); } catch (e) {}
+
+    // A mid-game strip buys one more hand. A heads-up stake has to buy a real
+    // match, since every version of that deal is "play until one of us is
+    // knocked out", so it is sized against the opponent's stack.
+    //
+    // Sized on being HEADS-UP rather than on a forfeit being outstanding: the
+    // blowjob stake is paid up front and clears the forfeit, so keying off the
+    // forfeit handed her four big blinds against a full stack - about one hand,
+    // which is not the deal she was offered.
+    var stake = Math.max(1, st.bb * 4);
+    if (grant === 'pc') {
+      var live = st.seats.filter(function (s, i) { return i > 0 && !s.out; });
+      if (live.length === 1) {
+        stake = Math.max(stake, Math.floor(live[0].chips / 2));
+      }
+    }
+    if (grant === 'pc') {
+      st.seats[0].chips += stake;
+      st.seats[0].stripped = true;
+      st.seats[0].out = false;
+    } else if (grant === 'npc' && st.pendingStrip) {
+      var s = st.seats[st.pendingStrip];
+      if (s) { s.chips += stake; s.stripped = true; s.out = false; }
+      st.pendingStrip = 0;
+    }
+    // A grant always arrives between hands, so deal the next one.
+    st.handOver = false;
+    PK.startHand(st);
+  })();
+
+  // ---- layout -----------------------------------------------------------
+  // Points around the felt ellipse, each seat centred on its point by the
+  // translate(-50%,-50%) in the CSS. Seat 0 is the player, nearest the viewer,
+  // then clockwise. They sit slightly outside the felt so they read as players
+  // at the rail rather than cards lying on the table.
+  // Measured against the real layout, not eyeballed: a seat block is about
+  // 187px tall on a 630px table, so a centre any nearer than ~16% clips.
+  var SEAT_POS = [
+    { left: '50%', top: '84%' },   // you
+    { left: '14%', top: '50%' },   // left
+    { left: '50%', top: '16%' },   // across
+    { left: '86%', top: '50%' }    // right
+  ];
+
+  var message = '';
+  var showdown = false;
+  var busy = false;
+  // Survives into endHand(), which rebuilds `message` from the winners and
+  // would otherwise wipe the note explaining why the player was not in the hand.
+  var sitNote = '';
+
+  // Built from char codes on purpose. A regex literal holding a bare
+  // angle-bracket-then-slash reads as the start of an HTML end tag while the
+  // passage is parsed, and everything up to the next closing bracket is
+  // swallowed. That silently ate the middle of this function and left a stray
+  // bracket behind. A proper closing tag inside an ordinary string is fine,
+  // because it terminates immediately; it is the malformed one that does the
+  // damage. Note this comment cannot spell the sequence out either.
+  // See tests/script-lint.js.
+  var CH_AMP = String.fromCharCode(38);
+  var CH_LT = String.fromCharCode(60);
+  var CH_GT = String.fromCharCode(62);
+  function esc(s) {
+    return String(s)
+      .split(CH_AMP).join(CH_AMP + 'amp;')
+      .split(CH_LT).join(CH_AMP + 'lt;')
+      .split(CH_GT).join(CH_AMP + 'gt;');
+  }
+
+  // What a stripped seat shows instead of their bar portrait.
+  function hashId(s) {
+    var h = 0;
+    for (var i = 0; i < s.length; i++) { h = (h * 31 + s.charCodeAt(i)) & 0x7fffffff; }
+    return h;
+  }
+  // Men also hand their stats over, taken from the SAME database entry that
+  // chose the picture, so the meters in the reveal always describe the image
+  // on screen rather than whatever the NPC record happens to hold.
+  var lastCock = null;
+
+  function nudeSrc(i) {
+    var s = st.seats[i];
+    if (!s) { return ''; }
+    if (s.kind === 'man') {
+      // Men have no strip art, so they take a picture from the game's own cock
+      // database the way a generated NPC does: filtered by size rather than
+      // picked at random, then mapped into the folder that suits the character.
+      var folder = (s.id === 'dredd') ? 'bbc' : 'bwc';
+      var count = (folder === 'bbc') ? 32 : 193;
+      var num = 1;
+      try {
+        var pool = window.XCLNPCData && window.XCLNPCData.getPool
+                 ? window.XCLNPCData.getPool('anatomy.cocks') : null;
+        if (pool && pool.length) {
+          var big = pool.filter(function (e) {
+            return e && e.get && Number(e.get('cockrating')) >= 9;
+          });
+          var from = big.length ? big : pool;
+          var pick = from[hashId(s.id) % from.length];
+          if (pick && pick.get) {
+            num = Number(pick.get('cock')) || 1;
+            lastCock = {
+              girth:  Number(pick.get('cockfatness')) || 5,
+              length: Number(pick.get('cocklength'))  || 5,
+              balls:  Number(pick.get('ballsize'))    || 5,
+              rating: Number(pick.get('cockrating'))  || 5
+            };
+          }
+        }
+      } catch (e) {}
+      num = ((num - 1) % count) + 1;
+      return 'minigame/masculinity/cocks/' + folder + '/' + num + '.jpg';
+    }
+    // Girls: the bar portrait path already carries any variant folder, so the
+    // strip path derives straight from it. Frame 3 is the undressed one.
+    // Bree is the exception: she is seated as a girl but her portrait is
+    // Bruce's female.jpg, and there is no strip set under that path, so she
+    // keeps the picture she has rather than pointing at a 404.
+    var pic = st.pics[i] ? String(st.pics[i]) : '';
+    if (!pic) { return ''; }
+    if (pic.indexOf('bar_icon.jpg') < 0) { return pic; }
+    return pic.replace('bar_icon.jpg', 'strip/1 3.jpg');
+  }
+
+  function holeHtml(seat, idx) {
+    // Seat 0's cards live in the big strip below the table instead, so the
+    // player is not squinting at their own hand.
+    if (idx === 0) { return ''; }
+    if (!seat.hole || !seat.hole.length || seat.out) { return ''; }
+    var faceUp = showdown && !seat.folded;
+    var out = '';
+    for (var c = 0; c < seat.hole.length; c++) {
+      out += '<img class="bae-pk-zoom" alt="" src="' +
+             (faceUp ? cardSrc(seat.hole[c]) : cardSrc('back')) + '">';
+    }
+    return '<div class="bae-pk-hole">' + out + '</div>';
+  }
+
+  function render() {
+    var html = '';
+
+    // the table itself
+    html += '<div class="bae-pk-felt"></div>';
+
+    // board
+    html += '<div class="bae-pk-board">';
+    for (var b = 0; b < 5; b++) {
+      if (st.board[b]) {
+        html += '<img class="bae-pk-zoom" alt="" src="' + cardSrc(st.board[b]) + '">';
+      }
+    }
+    html += '<div class="bae-pk-pot">Pot ' + st.pot + '  &middot;  blinds ' + st.sb + '/' + st.bb + '</div>';
+    html += '</div>';
+
+    // seats
+    for (var i = 0; i < st.seats.length; i++) {
+      var s = st.seats[i];
+      var pos = SEAT_POS[i] || SEAT_POS[0];
+      var cls = 'bae-pk-seat';
+      if (s.out) { cls += ' bae-pk-out'; }
+      else if (s.folded) { cls += ' bae-pk-folded'; }
+      if (i === st.toAct && !busy) { cls += ' bae-pk-turn'; }
+
+      html += '<div class="' + cls + '" style="left:' + pos.left + ';top:' + pos.top + '">';
+      html += '<div class="bae-pk-plate">';
+      // A stripped seat keeps showing what they are playing in.
+      var portrait = s.stripped ? nudeSrc(i) : st.pics[i];
+      if (portrait) {
+        html += '<img class="bae-pk-port' + (s.stripped ? ' bae-pk-port-nude' : '') +
+                '" alt="" src="' + picSrc(portrait) +
+                '" onerror="this.style.display=\'none\'"> ';
+      }
+      html += '<span class="bae-pk-name">' + esc(s.name) +
+              (i === st.button ? ' <span class="bae-pk-dealer">D</span>' : '') + '</span>';
+      html += '<div class="bae-pk-chips">' + (s.out ? 'out' : s.chips + ' chips') + '</div>';
+      if (s.stripped) { html += '<div class="bae-pk-nude">playing naked</div>'; }
+      html += '<div class="bae-pk-act">' + esc(s.lastAction || '') +
+              (s.committed ? ' ' + s.committed : '') + '</div>';
+      var rl = readLabel(s);
+      if (rl) { html += '<div class="bae-pk-read' + (s.read === 'flashed' ? ' bae-pk-flashed' : '') + '">' + esc(rl) + '</div>'; }
+      html += '</div>';
+      html += holeHtml(s, i);
+      html += '</div>';
+    }
+
+    html += '<div class="bae-pk-msg">' + esc(message) + '</div>';
+    mount.innerHTML = html;
+    renderHand();
+    renderActions();
+  }
+
+  // The player's own hand, large, below the table and above the buttons.
+  function handHost() {
+    var host = document.getElementById('baepokerhand');
+    if (host) { return host; }
+    var screen = document.getElementById('baepokerscreen');
+    if (!screen || !screen.parentNode) { return null; }
+    host = document.createElement('div');
+    host.id = 'baepokerhand';
+    screen.parentNode.insertBefore(host, screen.nextSibling);
+    return host;
+  }
+
+  function renderHand() {
+    var host = handHost();
+    if (!host) { return; }
+    var pc = st.seats[0];
+    if (!pc || !pc.hole || !pc.hole.length || pc.out) { host.innerHTML = ''; return; }
+
+    var cards = '';
+    for (var c = 0; c < pc.hole.length; c++) {
+      cards += '<img class="bae-pk-zoom" alt="" src="' + cardSrc(pc.hole[c]) + '">';
+    }
+
+    // What the player actually holds, reading their cards together with the
+    // board. Spelled out in words so it is useful to somebody who does not
+    // play poker and cannot read five community cards at a glance.
+    var text = '';
+    if (!pc.folded) {
+      var mine = PK.evaluate(pc.hole.concat(st.board));
+      // A bimbo cannot hold the hand in her head. The table still knows what
+      // she has; she just cannot articulate it.
+      var said = BIMBO ? bimboDescribe(mine) : PK.describe(mine);
+      text = '<div class="bae-pk-handtext">You have: <b>' + esc(said) + '</b>' +
+             (st.board.length ? '' : ' <span class="bae-pk-hint">(before the board)</span>') +
+             '</div>';
+    } else {
+      text = '<div class="bae-pk-handtext bae-pk-hint">Folded.</div>';
+    }
+
+    // The tell has to be legible, or the table just feels unfair.
+    if (st.tell > 0 && pc.stripped) {
+      var level = st.tell >= 0.45 ? 'They have your number.'
+                : st.tell >= 0.28 ? 'They are starting to read you.'
+                : 'You are aware of being looked at.';
+      text += '<div class="bae-pk-tell">' + esc(level) + '</div>';
+    }
+
+    host.innerHTML = '<div class="bae-pk-handcards">' + cards + '</div>' + text;
+    host.style.opacity = pc.folded ? '0.5' : '1';
+  }
+
+  function actionsHost() {
+    var host = document.getElementById('baepokeractions');
+    if (host) { return host; }
+    // A plain sibling of the table rather than a named Twee hook: one less
+    // thing that has to still be in the DOM by the time this runs. Goes after
+    // the hand strip when there is one, so the order reads table, your cards,
+    // your options.
+    var anchor = document.getElementById('baepokerhand') ||
+                 document.getElementById('baepokerscreen');
+    if (!anchor || !anchor.parentNode) { return null; }
+    host = document.createElement('div');
+    host.id = 'baepokeractions';
+    anchor.parentNode.insertBefore(host, anchor.nextSibling);
+    return host;
+  }
+
+  function button(host, label, fn, disabled) {
+    var b = document.createElement('button');
+    // .buttonlink carries the game's own tw-link styling, so these read as
+    // ordinary XCL buttons rather than raw browser ones.
+    b.className = 'buttonlink';
+    b.type = 'button';
+    b.textContent = label;
+    if (disabled) { b.disabled = true; }
+    else { b.addEventListener('click', fn); }
+    host.appendChild(b);
+  }
+
+  function renderActions() {
+    var host = actionsHost();
+    if (!host) { return; }
+    host.innerHTML = '';
+
+    if (busy) { return; }
+
+    // Between hands.
+    if (st.toAct < 0 && st.handOver) {
+      button(host, 'Next hand', nextHand);
+      button(host, 'Cash out and leave', function () {
+        message = '';
+        fire('quit');
+      });
+      return;
+    }
+
+    if (st.toAct !== 0) { return; }
+
+    // Spend arousal to pull yourself together: clears any flash on the table
+    // and makes the next read you get an honest one. Only offered when you are
+    // actually worked up enough to have something to spend.
+    if (arousalNow() >= FOCUS_COST) {
+      button(host, 'Steady yourself (' + FOCUS_COST + ' arousal)', function () {
+        gainArousal(-FOCUS_COST);
+        st.focused = true;
+        for (var fi = 0; fi < st.seats.length; fi++) {
+          if (st.seats[fi].read === 'flashed') { st.seats[fi].read = ''; }
+        }
+        message = 'You breathe out and put your eyes back on the cards.';
+        save();
+        render();
+      });
+    }
+
+    var la = PK.legalActions(st);
+    if (!la) { return; }
+
+    button(host, 'Fold', function () { act('fold'); });
+    if (la.canCheck) { button(host, 'Check', function () { act('check'); }); }
+    else { button(host, (la.isAllInCall ? 'Call ' + la.owed + ' (all in)' : 'Call ' + la.owed),
+                  function () { act('call'); }); }
+
+    if (la.canRaise) {
+      var half = Math.min(la.maxRaiseTo, Math.max(la.minRaiseTo, st.currentBet + Math.round(st.pot / 2)));
+      var full = Math.min(la.maxRaiseTo, Math.max(la.minRaiseTo, st.currentBet + st.pot));
+      if (half < la.maxRaiseTo) {
+        button(host, 'Raise to ' + half, function () { act('raise', half); });
+      }
+      if (full < la.maxRaiseTo && full !== half) {
+        button(host, 'Raise to ' + full, function () { act('raise', full); });
+      }
+      button(host, 'All in (' + la.maxRaiseTo + ')', function () { act('raise', la.maxRaiseTo); });
+    }
+  }
+
+  function act(action, amount) {
+    if (busy) { return; }
+    PK.applyAction(st, action, amount);
+    afterAction();
+  }
+
+  function afterAction() {
+    render();
+    if (st.toAct < 0) { endHand(); return; }
+    if (st.toAct !== 0) { aiTurn(); }
+  }
+
+  // How well you know somebody is how well you can read them. Computed ONCE,
+  // when they act, and stored on the seat: recomputing it at render time would
+  // let the player reroll a bad read just by the table redrawing, and would
+  // flicker between answers while they thought about it.
+  function readOpponent(s, mv) {
+    if (!s) { return; }
+    s.read = '';
+    if (!mv || mv.action === 'fold' || mv.action === 'check') { return; }
+    if (mv.action === 'call') { return; }          // only aggression is worth reading
+    if (s.folded || s.out || !s.hole || !s.hole.length) { return; }
+
+    // They can break your concentration rather than let you read them. Only
+    // opponents the player is oriented toward can do it, which is what makes it
+    // a counter to the read rather than a flat tax on everyone.
+    var opposite = (MALE && s.kind === 'girl') || (!MALE && s.kind === 'man');
+    if (!st.focused && opposite && Math.random() < 0.40) {
+      s.read = 'flashed';
+      gainArousal(1);
+      return;
+    }
+
+    var fam = Number(s.fam) || 0;
+    if (fam < 5) { s.read = 'unreadable'; return; }
+
+    // Is the aggression backed by anything?
+    var eq = PK.equity(s.hole, st.board, 1, 90, function () { return Math.random(); });
+    var truth = eq < 0.45 ? 'bluff' : 'real';
+
+    // Accuracy climbs with familiarity: near a coin flip when you barely know
+    // them, up to about 90% once you do.
+    var acc = 0.15 + Math.min(1, fam / 60) * 0.75;
+    if (BIMBO) { acc = acc * 0.5; }              // not really watching their face
+    if (st.focused) { acc = 1; st.focused = false; }   // spent on this read
+    s.read = (Math.random() < acc) ? truth : (truth === 'bluff' ? 'real' : 'bluff');
+  }
+
+  var BIMBO_WORDS = [
+    'um... nothing? probably nothing',
+    'a pair! of the matching ones',
+    'two whole pairs, which is like double',
+    'three the same!! that is so many',
+    'all in a row? is that good',
+    'they are all the same shape, that is pretty',
+    'a big one. a really big one',
+    'FOUR of them. four!',
+    'okay this one is definitely good'
+  ];
+  function bimboDescribe(h) {
+    if (!h) { return ''; }
+    return BIMBO_WORDS[Math.max(0, Math.min(8, h.cat))];
+  }
+
+  function readLabel(s) {
+    if (!s || !s.read) { return ''; }
+    if (s.read === 'unreadable') { return 'You cannot read them at all'; }
+    if (s.read === 'flashed') {
+      return st.seats[0] && st.seats[0].stripped
+        ? 'They flash you. Fair is fair.'
+        : 'They flash you. You lose the thread completely.';
+    }
+    return s.read === 'bluff' ? 'Looks like a bluff' : 'Looks like they mean it';
+  }
+
+  function aiTurn() {
+    busy = true;
+    render();
+    // `busy` blanks the action area while an opponent is thinking, so anything
+    // that leaves it set strands the table with no buttons, no error and no way
+    // back except leaving the room. The mount's try/catch cannot help here: this
+    // body runs on a later tick, so a throw inside it escapes entirely. The
+    // catch below clears the flag and redraws, in that order, so the worst case
+    // is one opponent missing a turn rather than a dead table.
+    setTimeout(function () {
+      try {
+        if (st.toAct < 0) { busy = false; endHand(); return; }
+        var actor = st.seats[st.toAct];
+        var mv = PK.aiAction(st, 140);
+        PK.applyAction(st, mv.action, mv.amount);
+        readOpponent(actor, mv);
+        busy = false;
+        afterAction();
+      } catch (e) {
+        if (window.console && console.error) { console.error('bae poker aiTurn:', e); }
+        // Order matters, and getting it wrong recreates the exact fault this
+        // guard exists to stop: render() returns early while `busy` is set, so
+        // clearing it AFTER redrawing leaves the table blank with no buttons.
+        // Clear first, then redraw.
+        busy = false;
+        try { render(); } catch (e2) {}
+      }
+      // Deliberately no `finally`. On the success path afterAction() chains
+      // straight into the next aiTurn(), which sets `busy` again, and a finally
+      // here would clear that seat's flag out from under it.
+    }, 620);
+  }
+
+  // Arousal is a 0-10 bar, NOT 0-100: gain_arousal(20) and gain_arousal(500)
+  // both clamp to 10. Every number in this file is sized against ten.
+  var AROUSAL_MAX = 10;
+  var FOCUS_COST = 3;
+
+  function arousalNow() {
+    try {
+      var t = window.GE && window.GE.tertiaryStats;
+      if (t && t.get_arousal) { return Number(t.get_arousal()) || 0; }
+    } catch (e) {}
+    return 0;
+  }
+
+  // Twee owns arousal and alcohol, so the table just accrues them and the
+  // (live:) watcher in `bae poker watch` spends them without leaving the room.
+  function gainArousal(amount) {
+    // Applied straight through the stats API rather than queued for the
+    // watcher. The queue used a read-modify-write whose read did not reflect
+    // what had just been written, so every arousal gain was silently lost.
+    try {
+      var t = window.GE && window.GE.tertiaryStats;
+      if (t && t.gain_arousal) { t.gain_arousal(amount); }
+    } catch (e) {}
+    // Moving the value is not the same as showing it. The status meters are
+    // Harlowe hooks, so the watcher has to (rerun:) them or the bar never
+    // moves, which made every arousal gain and the "Steady yourself" spend
+    // invisible while they were happening.
+    try { H.variable('$bae_poker_refresh', 1); } catch (e) {}
+  }
+
+  function endHand() {
+    showdown = true;
+    var res = PK.finishHand(st);
+    st.handOver = true;
+
+    // Sitting there with nothing on gets harder to do the longer it lasts, and
+    // easier for everyone else to read.
+    if (st.seats[0].stripped && !st.seats[0].out) {
+      st.nakedHands = (st.nakedHands || 0) + 1;
+      st.tell = BIMBO
+        ? Math.min(0.75, 0.20 + 0.11 * st.nakedHands)
+        : Math.min(0.55, 0.10 + 0.07 * st.nakedHands);
+      gainArousal(EXHIB ? 2 : 1);
+    }
+
+    // Somebody buys a round. Not while the player is pregnant: the bar's own
+    // rules apply in the back room too.
+    var roundRoll = nextRandUI();
+    if (!PREG && st.handNo > 1 && roundRoll < 0.22) {
+      var buyer = st.seats.filter(function (s, i) { return i > 0 && !s.out; });
+      if (buyer.length) {
+        var who = buyer[Math.floor(nextRandUI() * buyer.length)];
+        var spiking = (who.id === 'bruce' && SPIKEABLE && nextRandUI() < 0.4);
+        try { H.variable('$bae_poker_drink_from', who.name); } catch (e) {}
+        if (spiking) {
+          // A spiked drink is its own scene, not a line in the live hook: the
+          // player gets a chance to notice it and the payload transforms them.
+          fire('spiked');
+          return;
+        }
+        // Set outright rather than read-modify-write. `fire()` sets values
+        // this way and always works; the accumulating version rolled a roll
+        // that the watcher then never saw. A drink does not need to stack.
+        try { H.variable('$bae_poker_drink_pending', 1); } catch (e) {}
+      }
+    }
+
+    var parts = [];
+    for (var w = 0; w < res.winners.length; w++) {
+      var win = res.winners[w];
+      // Seat 0 is called "You", so the verb has to agree: "You win", not
+      // "You wins". Same for the showdown description that follows it.
+      parts.push((win.seat === 0 ? 'You win ' : win.name + ' wins ') + win.amount +
+                 (res.showdown && win.hand ? ' with ' + PK.describeWithArticle(win.hand) : ''));
+    }
+    message = parts.join('.  ') + '.';
+    if (sitNote) { message = sitNote + '  ' + message; sitNote = ''; }
+    render();
+    save();
+  }
+
+  // Who is broke, and what should happen about it.
+  function nextHand() {
+    for (var ri = 0; ri < st.seats.length; ri++) { st.seats[ri].read = ''; }
+
+    // Hoard arousal instead of spending it and it goes off on its own. Only
+    // while naked: the whole point is that you are sitting there with nothing
+    // on and nothing to do with your hands.
+    if (st.seats[0].stripped && !st.seats[0].out && arousalNow() >= AROUSAL_MAX) {
+      fire('boilover');
+      return;
+    }
+    showdown = false;
+    st.handOver = false;
+    message = '';
+
+    // Broke enough to be finished, which is NOT the same as having no chips.
+    // Somebody who cannot cover the blind they are about to post has stopped
+    // playing: they just shove a fraction of a blind in every hand and wait to
+    // be knocked out. Measured against the NEXT hand's blind, because
+    // startHand has not raised them yet.
+    var nextBB = PK.blindsFor(st.buyIn, st.handNo + 1).bb;
+    function broke(s) { return s.chips < Math.max(1, nextBB); }
+
+    // The player first: their bust is a decision, not an outcome.
+    var pc = st.seats[0];
+    var others = st.seats.filter(function (s, i) { return i > 0 && !s.out; });
+
+    if (broke(pc)) {
+      // A stake already taken is a debt already owed: no second offer.
+      if (FORFEIT) { fire('forfeit_due'); return; }
+
+      var lastOpponent = others.length === 1 ? others[0] : null;
+      // With more than one opponent still sitting there, the ending still has
+      // to name somebody. Credit the biggest stack, which is who actually took
+      // it. Without this the losing screen printed a stale name, and widening
+      // the broke test above makes that case far easier to reach.
+      if (!lastOpponent && others.length > 1) {
+        var top = others.slice().sort(function (a, b) { return b.chips - a.chips; })[0];
+        try {
+          H.variable('$bae_poker_last_name', top.name);
+          H.variable('$bae_poker_last_pic', st.pics[st.seats.indexOf(top)] || '');
+        } catch (e) {}
+      }
+      // Name and picture of whoever is genuinely still sitting there. The
+      // girl ending used to print seats[1] regardless, so losing to a girl
+      // while Bruce sat in seat 1 credited Bruce and then called him "she".
+      if (lastOpponent) {
+        try {
+          H.variable('$bae_poker_last_name', lastOpponent.name);
+          H.variable('$bae_poker_last_pic', st.pics[st.seats.indexOf(lastOpponent)] || '');
+        } catch (e) {}
+      }
+      if (lastOpponent) {
+        // Heads-up. The offer depends on who is sitting opposite. Bruce's stake
+        // is the player's masculinity, so it only means anything to a male
+        // player; a dosed Bruce is Bree and plays as a girl either way.
+        if (lastOpponent.id === 'bruce' && lastOpponent.kind === 'man') {
+          // His stake is the player's masculinity, which only means
+          // something to a male player. A female player gets a different
+          // deal entirely - she earns the stake instead of forfeiting for it.
+          fire(MALE ? 'headsup_bruce' : 'headsup_bruce_female'); return;
+        }
+        if (lastOpponent.id === 'dredd') { fire('headsup_dredd'); return; }
+        // Bruce and Dredd make their own offers heads-up. A bar girl just takes
+        // the money, which meant a player who reached heads-up without ever
+        // busting was knocked straight out having never been offered the strip
+        // at all. Offer it here first if it is still unused; she takes the money
+        // after that, which is still where it ends.
+        if (!pc.stripped) { fire('pc_bust'); return; }
+        fire('headsup_girl'); return;
+      }
+      if (!pc.stripped) { fire('pc_bust'); return; }   // offer the strip re-buy
+      fire('headsup_girl'); return;                    // already naked and broke
+    }
+
+    // An NPC is broke. They strip to buy back in, once, and only while there
+    // are still more than two of them left.
+    for (var i = 1; i < st.seats.length; i++) {
+      var s = st.seats[i];
+      if (!s.out && broke(s)) {
+        if (!s.stripped && st.seats.filter(function (x) { return !x.out; }).length > 2) {
+          st.pendingStrip = i;
+          try {
+            H.variable('$bae_poker_strip_name', s.name);
+            H.variable('$bae_poker_strip_kind', s.kind === 'man' ? 'man' : 'girl');
+            // Hand the picture to Twee so the interstitial can show it.
+            lastCock = null;
+            H.variable('$bae_poker_strip_img', nudeSrc(i));
+            H.variable('$bae_poker_strip_girth',  lastCock ? lastCock.girth  : 0);
+            H.variable('$bae_poker_strip_length', lastCock ? lastCock.length : 0);
+            H.variable('$bae_poker_strip_balls',  lastCock ? lastCock.balls  : 0);
+          } catch (e) {}
+          fire('npc_bust');
+          return;
+        }
+        s.out = true;
+      }
+    }
+
+    if (st.seats.filter(function (s) { return !s.out; }).length < 2) {
+      fire('win');
+      return;
+    }
+
+    PK.startHand(st);
+    if (st.sitOut) {
+      // You are in no condition to play this one.
+      st.sitOut = false;
+      if (st.toAct === 0) { PK.applyAction(st, 'fold'); }
+      else { st.seats[0].folded = true; }
+      message = 'You sit this one out.';
+      sitNote = message;
+      save();
+      // This used to hand-roll the tail of afterAction() and leave out its
+      // "did that end the hand" check. Sitting out a HEADS-UP hand ends it the
+      // moment the player folds, so the table came back with the pot
+      // unawarded and handOver still false, and render() then offered neither
+      // an action nor "Next hand" - a dead end with no error to show for it.
+      // Route through the real handler so every path settles the same way.
+      afterAction();
+      return;
+    }
+    save();
+    render();
+    // The blinds on their own can finish a hand. Once they are big enough that
+    // posting them puts everybody all-in, startHand comes back with toAct -1
+    // and nobody left to act, so without this the table redrew offering
+    // neither an action nor "Next hand": the pot unawarded, handOver still
+    // false, no error. Same shape as the sit-out dead end.
+    if (st.toAct < 0) { endHand(); return; }
+    if (st.toAct !== 0) { aiTurn(); }
+  }
+
+  // ---- go ---------------------------------------------------------------
+  if (st.handOver) { showdown = true; }
+  render();
+  save();
+  // Covers the other two startHand callers, the session bootstrap and the
+  // strip re-buy grant, which both fall through to here.
+  if (!st.handOver && st.toAct < 0) { endHand(); }
+  else if (!st.handOver && st.toAct !== 0) { aiTurn(); }
+
+  } catch (e) {
+    if (window.console && console.error) { console.error('bae poker:', e); }
+  }
+})();
+</script>}

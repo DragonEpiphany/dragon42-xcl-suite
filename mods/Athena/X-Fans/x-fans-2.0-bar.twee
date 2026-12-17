@@ -1,0 +1,136 @@
+:: x-fans bar topic [bar_girl_topics]
+{
+  <!-- §1.4d SOCIAL COLOUR. When the bar girl you're chatting to is one of the X-Fans creators (the random
+       bargirl_creators picked per new game), add "x-fans" to the chat topic pool so she can bring it up.
+
+       This is FLAVOUR ONLY - she mentions she is on the platform and asks what you make of it. The actual
+       collab float is a deliberate button in the options row (see "x-fans bar chat option"), because
+       leaving it to the topic roller made it near-undiscoverable: one topic among several, chosen at
+       random, spent after a single showing, on one of only a few girls. A player could reasonably never
+       see it and conclude bar-girl collabs did not exist.
+
+       Gated on (not (is_fem:)) to match the base's OWN male/female routing for the interests hook below.
+       The base dedupes via $npc's "topics", so it surfaces once. -->
+  (if:$x_fans is a datamap and (datanames:$x_fans) contains "bargirl_creators" and $npc is a datamap and (datanames:$npc) contains "id" and $x_fans's "bargirl_creators" contains $npc's "id" and (not (is_fem:)))[
+    (set:$topics to it + (a:"x-fans"))
+  ]
+}
+
+
+:: x-fans bar interest [bar_girl_interests]
+{
+  <!-- The "x-fans" topic: she mentions her own account and asks what you think of the platform. Opinion
+       only. It builds rapport (or doesn't) like any other bar topic and records NOTHING - warming her for
+       a collab is the explicit ask in the options row, so the two cannot be confused and a bad answer
+       here never locks you out of collabing with her later. -->
+  (if:$topic is "x-fans")[
+    (set:_c to ($xfans_creator_for: $npc's "id"))
+    <!-- dominant voice: highest-pri niche trait that maps to a voice; else neutral -->
+    (set:_voice to "neutral")(set:_vpri to 0)
+    (if:(datanames:_c) contains "traits" and _c's "traits" is an array and $xfans_trait_map is a datamap and $xfans_trait_voice is a datamap)[
+      (for: each _t, ..._c's "traits")[
+        (if:(datanames:$xfans_trait_map) contains _t and (datanames:$xfans_trait_voice) contains _t and ($xfans_trait_map's _t's "pri") > _vpri)[
+          (set:_vpri to $xfans_trait_map's _t's "pri")(set:_voice to $xfans_trait_voice's _t)
+        ]
+      ]
+    ]
+    (set:_L to $xfans_optin_lines's "neutral")
+    (if:$xfans_optin_lines is a datamap and (datanames:$xfans_optin_lines) contains _voice)[(set:_L to $xfans_optin_lines's _voice)]
+
+    (print:_L's "q")
+    (set:$right_answer to _L's "right")(set:$wrong_answer to _L's "wrong")
+    (set:$right_response to _L's "right_r")(set:$wrong_response to _L's "wrong_r")
+    (set:$question_bonus to 2)
+    (set:$response to "true")
+  ]
+}
+
+
+:: bar chat girl options [around]
+{
+  <!-- §5.1 THE COLLAB FLOAT, as a deliberate option rather than a random topic.
+
+       The base builds its button row inside a plain <div class='options'>, with no named hook and no
+       passage tag to inject into - so this renders a SECOND row using the same class directly beneath.
+       It reads as part of the same block (the row already wraps to two lines at this width) and needs no
+       change to the base passage.
+
+       Shown only when it could actually go somewhere: you are male, she is one of the creator girls, you
+       have an account to collab on, and she is not already warm. Once she is warm the button retires -
+       the pitch itself lives in the app, on her Creators card. -->
+  (display:_around)
+  (set:_xfb to false)
+  (if:$x_fans_init is true)[(if:$x_fans is a datamap)[
+    (if:(not (is_fem:)))[
+      (if:(datanames:$x_fans) contains "bargirl_creators" and $npc is a datamap and (datanames:$npc) contains "id")[
+        (if:$x_fans's "bargirl_creators" contains $npc's "id")[
+          (if:$x_fans's "username" is not "")[
+            (if:(datanames:$x_fans) contains "collab_hooks")[
+              (unless:$x_fans's "collab_hooks" contains ($npc's "id"))[(set:_xfb to true)]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]]
+  <!-- and only while the conversation is actually open: no point offering it to someone who has turned
+       you down or has not been approached yet -->
+  (if:_xfb)[(if:$approachable is "false" or $approachable is "false bruce approach" or $uninterested is not "false")[(set:_xfb to false)]]
+  (if:_xfb)[
+    <div class='options'>(link:"Talk about X-Fans")[(cs:"x-fans bar collab float")]</div>
+  ]
+}
+
+
+:: x-fans bar collab float
+{
+  <!-- The explicit ask: you raise a collab with a creator you have just been talking to.
+       Moved here from the old [bar_girl_interests] topic handler, which is now opinion flavour.
+
+       GATE. A player who is already as famous as her needs no check - she has nothing to lose. Punching
+       up runs a charm check made harder by HER fame, because a bigger creator risks more of her own
+       audience on an unknown. Same shape as the in-app pitch, deliberately: this is the same negotiation
+       happening in a different room.
+
+       Only a genuine accept records $x_fans's "collab_hooks", which is what makes her pitchable on the
+       Creators tab. A refusal costs nothing and can be tried again another night - unlike the old topic
+       version, which was spent the moment it appeared. -->
+  (set:_c to ($xfans_creator_for: $npc's "id"))
+  (set:_voice to "neutral")(set:_vpri to 0)
+  (if:(datanames:_c) contains "traits" and _c's "traits" is an array and $xfans_trait_map is a datamap and $xfans_trait_voice is a datamap)[
+    (for: each _t, ..._c's "traits")[
+      (if:(datanames:$xfans_trait_map) contains _t and (datanames:$xfans_trait_voice) contains _t and ($xfans_trait_map's _t's "pri") > _vpri)[
+        (set:_vpri to $xfans_trait_map's _t's "pri")(set:_voice to $xfans_trait_voice's _t)
+      ]
+    ]
+  ]
+  (set:_L to $xfans_collab_lines's "neutral")
+  (if:$xfans_collab_lines is a datamap and (datanames:$xfans_collab_lines) contains _voice)[(set:_L to $xfans_collab_lines's _voice)]
+
+  (set:_myFame to 0)(if:(datanames:$x_fans) contains "fame")[(set:_myFame to $x_fans's "fame")]
+  (set:_herFame to 0)(if:(datanames:_c) contains "fame")[(set:_herFame to _c's "fame")]
+  (set:_accepts to false)
+  (if:_myFame >= _herFame)[(set:_accepts to true)]
+  (else:)[
+    (set:_diff to (max:2, 12 - (floor:_myFame / 10) + (floor:_herFame / 20)))
+    (if:(get_charm:) + (random:1,6) > _diff)[(set:_accepts to true)]
+  ]
+}
+(print:_L's "offer_q")
+(nl:2)
+(if:_accepts)[
+  (print:_L's "accept")
+  {
+    (if:$x_fans is a datamap and (datanames:$x_fans) contains "collab_hooks" and (not ($x_fans's "collab_hooks" contains $npc's "id")))[
+      (set:$x_fans's "collab_hooks" to it + (a:$npc's "id"))
+    ]
+    <!-- a warm creator is worth a little standing with her too -->
+    (set:$npc_select to $npc's "id")(set:$gain_attraction to 0)(set:$gain_dom to 0)
+    (set:$gain_friendship to 2)(set:$gain_respect to 1)(display:"change relationship")
+    ($notification: (($npc's "name") + " is up for a collab. Pitch it from the Creators tab."))
+  }
+](else:)[
+  (print:_L's "toosmall")
+]
+(nl:2)
+<div class='options'>(link:"Back")[(cs:"bar chat girl options")]</div>

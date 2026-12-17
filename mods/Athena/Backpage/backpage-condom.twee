@@ -1,0 +1,152 @@
+:: backpage condom notes
+{
+<!-- ═══════════════════════ PROTECTED GIGS — a wrapped, written scene ═══════════════════════
+     The base sex/bj acts have no condom concept and hardcode the cum finish (visuals, cum on face /
+     clothes, creampie) in passages a mod can't edit. So when a STREET gig is protected (the player
+     chose a condom at screening), we skip the base act entirely and run this compact, written scene
+     instead: a few technique beats that build a performance score, then a condom finish where nothing
+     lands on the player. It sets $backpage_stars itself and hands off to the SAME payout the base gigs
+     use (backpage award + backpage night settle), so pay / tips / reputation / energy are identical.
+     Only street condom gigs route here (see `backpage night act`); bareback, gloryhole, booked and maid
+     gigs still run the full base act. -->
+}
+
+<!-- Entries: stash a tiny performance state, then run the shared beat loop. -->
+:: backpage condom bj
+{
+  (set:$bp_perf to (dm:"act","bj","beat",1,"rounds",3,"score",0))
+  (cs:"backpage condom perform")
+}
+
+:: backpage condom sex
+{
+  (set:$bp_perf to (dm:"act","sex","beat",1,"rounds",3,"score",0))
+  (cs:"backpage condom perform")
+}
+
+<!-- Shared beat loop. Each beat you pick how much you put in (effort scores higher = a fatter tip;
+     phoning it in is faster and a touch colder). Escort skill tops the score up at the finish. -->
+:: backpage condom perform
+{
+  <!-- ─────────────────────────── SELF-HEAL ───────────────────────────
+       $bp_perf carries the beat counter, and every option advances it with
+       (set:$bp_perf's "beat" to it + 1). If $bp_perf has stopped being a well-formed
+       datamap, that write fails SILENTLY: no error, no advance. The scene still renders
+       perfectly (image, title, all three options), so the player clicks and clicks and
+       nothing ever happens, with no way out of the passage. That is the "stuck on
+       Wrapped and working" report, and it traps the save for good.
+       Rather than trust the state, validate it on every entry and rebuild it from the
+       client if anything is off. A mangled counter then costs a beat, not the save.
+       Beat is also floored at 1: a 0 renders the scene with no narration line at all
+       (the blank-text version of the report). -->
+  (set:_bp_ok to false)
+  (if:$bp_perf is a datamap)[
+    (if:(datanames:$bp_perf) contains "act")[
+      (if:(datanames:$bp_perf) contains "beat")[
+        (if:(datanames:$bp_perf) contains "rounds")[
+          (if:(datanames:$bp_perf) contains "score")[
+            (if:$bp_perf's "beat" is a number)[
+              (if:$bp_perf's "rounds" is a number)[
+                (if:$bp_perf's "score" is a number)[(set:_bp_ok to true)]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]
+  (unless:_bp_ok)[
+    <!-- Rebuild from the client so the act still matches the gig he actually paid for. -->
+    (set:_bp_fixact to "sex")
+    (if:$bp_client is a datamap)[
+      (if:(datanames:$bp_client) contains "act")[
+        (if:$bp_client's "act" is "bj")[(set:_bp_fixact to "bj")]
+      ]
+    ]
+    (set:$bp_perf to (dm:"act",_bp_fixact,"beat",1,"rounds",3,"score",0))
+  ]
+  (if:_bp_ok)[(if:$bp_perf's "beat" < 1)[(set:$bp_perf's "beat" to 1)]]
+
+  (set:_bpv_p to $bp_perf)
+  (set:_bpv_act to _bpv_p's "act")
+  (set:_bpv_beat to _bpv_p's "beat")
+
+  (if:_bpv_beat > _bpv_p's "rounds")[(cs:"backpage condom finish")]
+
+  (if:_bpv_beat <= _bpv_p's "rounds")[
+    (set:_bpv_dest to (cond: $bp_client is a datamap and (datanames:$bp_client) contains "dest", $bp_client's "dest", "alley"))
+    (set:_bpv_img to (cond:
+      _bpv_dest is "alley", "places/downtown/alley_night.jpg",
+      _bpv_dest is "treeline", "places/downtown/aphrodite_plaza/plaza_night.jpg",
+      _bpv_dest is "motel", "places/downtown/motel_room.jpg",
+      _bpv_dest is "his_place", "scenes/backpage/dates/his_place.jpg",
+      "places/downtown/hotel_suite.jpg"
+    ))
+    (set:$current_location to "With a client")
+    (screen:"location and time", [{
+      [(pic:_bpv_img)]<image|
+      [
+        <h3>(cond: _bpv_act is "bj", "💋 Wrapped and working", "🌙 Wrapped and working")</h3>
+        (if:_bpv_beat is 1)[
+          (if:_bpv_act is "bj")[You roll the rubber down him first, no argument, then take him in your mouth. Whatever he's carrying, it stays his problem tonight.]
+          (if:_bpv_act is "sex")[You roll the condom onto him before he can say otherwise, then guide him in. Wrapped, clean, on your terms.]
+        ]
+        (if:_bpv_beat is 2)[(print:(either:"He's finding a rhythm now, breath going ragged.","He's into it, hands roaming, muttering how good you feel.","His pace picks up, greedy for it."))]
+        (if:_bpv_beat is 3)[(print:(either:"He's close, right on the edge, chasing it.","He's almost there, grip tightening.","One more push and he's done."))]
+        (nl:2)
+        <small>How do you play it?</small>
+      ]<text|
+      [<div class='options'>
+        (if:_bpv_act is "bj")[
+          (link:"Give him your best 💋")[(set:$bp_perf's "score" to it + 2)(set:$bp_perf's "beat" to it + 1)(cs:"backpage condom perform")]
+          (link:"Keep him going")[(set:$bp_perf's "score" to it + 1)(set:$bp_perf's "beat" to it + 1)(cs:"backpage condom perform")]
+          (link:"Just work him to the finish")[(set:$bp_perf's "score" to it + 0)(set:$bp_rep_axis to "corruption")(set:$bp_rep_amount to 1)(display:"backpage rep change")(set:$bp_perf's "beat" to it + 1)(cs:"backpage condom perform")]
+        ]
+        (if:_bpv_act is "sex")[
+          (link:"Work him hard 🌙")[(set:$bp_perf's "score" to it + 2)(set:$bp_perf's "beat" to it + 1)(cs:"backpage condom perform")]
+          (link:"Keep a steady grind")[(set:$bp_perf's "score" to it + 1)(set:$bp_perf's "beat" to it + 1)(cs:"backpage condom perform")]
+          (link:"Lie back and let him finish")[(set:$bp_perf's "score" to it + 0)(set:$bp_rep_axis to "corruption")(set:$bp_rep_amount to 1)(display:"backpage rep change")(set:$bp_perf's "beat" to it + 1)(cs:"backpage condom perform")]
+        ]
+      </div>]<options|
+    }])
+  ]
+}
+
+<!-- The condom finish: nothing lands on you, written not shown. Score + escort skill sets the star
+     rating; then the standard payout (award + settle) runs, identical to a base gig. -->
+:: backpage condom finish
+{
+  (set:_bpv_p to $bp_perf)
+  (set:_bpv_act to _bpv_p's "act")
+  (set:_bpv_skill to (cond: (backpage_has_escort:), (get_escort:), 1))
+  (set:_bpv_total to _bpv_p's "score" + (round: _bpv_skill / 2))
+  (set:$backpage_stars to (cond: _bpv_total >= 8, 5, _bpv_total >= 6, 4, _bpv_total >= 4, 3, _bpv_total >= 2, 2, 1))
+  (set:_bpv_dest to (cond: $bp_client is a datamap and (datanames:$bp_client) contains "dest", $bp_client's "dest", "alley"))
+  (set:_bpv_img to (cond:
+    _bpv_dest is "alley", "places/downtown/alley_night.jpg",
+    _bpv_dest is "treeline", "places/downtown/aphrodite_plaza/plaza_night.jpg",
+    _bpv_dest is "motel", "places/downtown/motel_room.jpg",
+    _bpv_dest is "his_place", "scenes/backpage/dates/his_place.jpg",
+    "places/downtown/hotel_suite.jpg"
+  ))
+  (set:$current_location to "With a client")
+  (screen:"location and time", [{
+    [(pic:_bpv_img)]<image|
+    [
+      <h3>Done</h3>
+      (if:_bpv_act is "bj")[(print:(either:
+        "He tenses, fists a hand in your hair, and finishes with a groan. You feel the rubber pulse against your tongue, and then it's over. Nothing on your skin, nothing to wipe away. He peels it off and knots it while you sit back on your heels.",
+        "His whole body goes taut and he spills into the condom with a shudder. You feel it swell warm against your lips, but not a drop reaches you. He slides out, ties it off, and drops it into the dark."
+      ))]
+      (if:_bpv_act is "sex")[(print:(either:
+        "He drives in deep, shudders, and empties himself into the condom with a long groan. You feel it pulse inside you, but not a drop of it touches you. He pulls out, ties it off, and that's that.",
+        "He grinds in hard and finishes, and you feel the rubber swell and throb against you, all of it caught, none of it yours to deal with. He slips out, peels it away, and it's done, as clean as it started."
+      ))]
+      (nl:2)
+      (display:"backpage award")
+    ]<text|
+    [
+      (display:"backpage night settle")
+    ]<options|
+  }])
+}

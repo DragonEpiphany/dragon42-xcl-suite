@@ -1,0 +1,202 @@
+:: neon choker dna shuffle
+{
+    <!-- THE SHUFFLE CHOKER'S BODY ROLL. Runs on every equip, so the same choker gives a different body
+         each time it goes on.
+
+         "DNA" here is the base New-U body-swap system, not a stat of its own:
+            $character's "id"       the body you are currently in
+            $character's "real id"  the body you revert to - NEVER written here, it is the anchor the
+                                    restore below reads, and overwriting it would make the change permanent
+            $new_stats              a body's full stat block, loaded by "New-U select body <id>"
+         So a roll is: pick an id, load its stats, copy them onto $character. Same field list the base
+         "New-U change back" uses, because anything it copies is something a body needs. -->
+    (set:_pool to (a:"alina","cassidy","ella","jade","jia","lana","liya","mia","rae","scarlit"))
+    <!-- $character_list is only ever built inside "New-U begin", so on a save that has never walked into
+         the pharmacy it does not exist yet. Hence the literal fallback above rather than trusting it. -->
+    (if:$character_list is an array and $character_list's length > 0)[(set:_pool to $character_list)]
+    <!-- Exclude the body they revert to AND the one they are in, so the roll always visibly changes
+         something. Ten presets minus at most two still leaves plenty. -->
+    (set:_pool to _pool - (a:$character's "real id") - (a:$character's "id"))
+    (if:_pool's length > 0)[
+        (set:_pick to (either:..._pool))
+        (display:"New-U select body " + _pick)
+
+        <!-- Favourite outfits are stored per body, so park the current body's set and load the new one's,
+             exactly as "New-U change back" does. Skipped when the id is unchanged, same as the base. -->
+        (unless:$character's "id" is $new_stats's "id")[
+            (set:$favorite_outfits_character's (text:$character's "id") to $favorite_outfits)
+            (outfitprefs:"save character")
+            (if:(datanames:$favorite_outfits_character) contains (text:$new_stats's "id"))[
+                (set:$favorite_outfits to $favorite_outfits_character's (text:$new_stats's "id"))
+            ](else:)[
+                (set:$favorite_outfits to (dm:
+                    "beach",(a:), "casual",(a:), "office",(a:), "gym",(a:),
+                    "lounge",(a:), "lingerie",(a:), "stylin",(a:), "fetish",(a:)))
+            ]
+            (outfitprefs:"load character",$new_stats's "id")
+        ]
+
+        (set:$character's "id" to $new_stats's "id")
+        (set:$character's "race" to $new_stats's "race")
+        (set:$character's "breasts" to $new_stats's "breasts")
+        (set:$character's "butt" to $new_stats's "butt")
+        (set:$character's "hair" to $new_stats's "hair")
+        (set:$character's "body type" to $new_stats's "body type")
+        (set:$character's "height" to $new_stats's "height")
+        (set:$character's "weight kg" to $new_stats's "weight kg")
+        (set:$character's "weight lb" to $new_stats's "weight lb")
+        (set:$character's "height cm" to $new_stats's "height cm")
+        (set:$character's "height text" to $new_stats's "height text")
+        (set:$character's "bra" to $new_stats's "bra")
+        (set:$character's "eyes" to $new_stats's "eyes")
+        <!-- Mark that WE did this, and do it only NOW - after the body has actually moved. Setting the
+             flag up front meant an interrupted roll could leave it set with the body unchanged, and a
+             later unequip would then "restore" a body that was never shuffled. -->
+        (set:$neon_dna_shuffled to $character's "real id")
+        (set:$select to $character's "id")
+        (display:"apply character skin colors")
+        (display:"score multiplier recalc")
+        (display:"refresh purchasable outfits")
+        (display:"sex tracks")
+        (set:$new_stats to 0)
+        (set:$hairstyle to 0)
+        (set:$hairstyle_timer to 0)
+        (display:"starting positions")
+    ]
+}
+
+
+:: neon choker dna restore
+{
+    <!-- Undo a shuffle, and ONLY a shuffle. Gated on $neon_dna_shuffled so a player who walked into
+         New-U, bought a body, and then took off a plain choker keeps the body they paid for.
+
+         The base "New-U change back" is the restore: it reads $character's "real id", loads that body
+         into $new_stats and copies it back. Cleared BEFORE the display so a failure cannot leave the flag
+         set and have a later unequip try to restore a second time. -->
+    (if:$neon_dna_shuffled is a string and $neon_dna_shuffled is not "")[
+        (set:$neon_dna_shuffled to "")
+        (display:"New-U change back")
+    ]
+}
+
+
+:: pill expires [around]
+{
+    (display:_around)
+    <!-- BLUE PILLS! COMPAT - Athena's call: step aside entirely whenever that mod is installed, rather
+         than trying to work out which of the two expiry flows is running.
+
+         Blue Pills wraps this same passage and REPLACES rather than chains. When the pill is one of its
+         "Blue " pills, or the character's birth sex is female, it displays its own [fullscreen]
+         "blue pill expires" and never calls _around. Neon Desires sorts after "Blue Pills!", so THIS
+         wrap is the OUTER one: _around hands control to Blue Pills, which rebuilds the whole screen from
+         scratch, and our append then lands on top of the screen it just built. The offer is incoherent
+         there anyway - that mod's expiry returns the player to female, while these chokers are a
+         male-to-female device, and "neon choker equip at expiry" would run the male-to-female pill
+         machinery on someone who is already female.
+
+         Checked at RENDER time, like the mod's other cross-mod checks, so load order cannot matter. The
+         cost of the blanket rule is that a Blue Pills player on a standard male-birth character loses
+         this offer even though base expiry would have handled them fine; accepted deliberately. -->
+    (unless:(passage:"__mods__")'s source contains "Blue Pills")[
+        <!-- ATHENA: a choker you own but are not wearing is an alternative to popping another pill.
+             Runs after the base screen via [around], then appends INTO that screen's ?screen hook (see
+             the note at the append itself - emitting loose here put the offer off the bottom of the page).
+
+             Conditions mirror the base's own: it only offers the choice when the pill is genuinely
+             expiring, the player is in their real body, and they are not mid-Clone. Plus ours: a choker
+             is owned, none is already worn, and no choker is snapped and stuck. -->
+        (if:$pill_taken is not "none" and $wearable_active is "" and $x_fans_choker_stuck is "")[
+            (if:$character's "id" is $character's "real id" and (not:(pill:"Clone")))[
+                (set:_owned to (a:))
+                (for: each _cid, ...(datanames:$accessory_db))[
+                    (if:$accessory_db's _cid's "slot" is "neck")[
+                        (if:$items contains _cid)[(set:_owned to it + (a:_cid))]
+                    ]
+                ]
+                (if:_owned's length > 0)[
+                    <!-- MUST render INTO ?screen, never loose into the passage body. The base builds this
+                         screen with (screen:"location and time",[...]) and the layout is float-based: the
+                         centre column floats left, so anything emitted loose after that call lands AFTER
+                         the floats - below the centre box and off the bottom of the viewport. Measured
+                         before the fix: the base's own "Pop another pill" sat at y=93 inside the centre
+                         box (18-720) while this link sat at y=766 outside it, parented to
+                         div.options > tw-passage rather than to .center_screen.
+                         ?screen is the hook (screen:) builds for the centre and it holds the base's own
+                         option row, so appending there puts this directly under "Let it happen".
+                         When the base never builds a screen (the pregnant branch skips it) the hook is
+                         absent and the append is a silent no-op, which is the correct outcome anyway. -->
+                    (append:?screen)[
+                        <div class='options'>Or keep the change going another way:</div>
+                        <div class='options'>
+                        (for: each _ncid, ..._owned)[
+                            (link:"Put on the " + $accessory_db's _ncid's "name")[
+                                (set:$neon_expiry_choker to _ncid)
+                                (cs:"neon choker equip at expiry")
+                            ]
+                        ]
+                        </div>
+                    ]
+                ]
+            ]
+        ]
+    ]
+}
+
+
+:: neon choker equip at expiry
+{
+    <!-- Equipping a choker at the moment a pill runs out. Deliberately NOT routed through
+         "accessories choker equip": that passage is written for a male body reverting to female and calls
+         "take pill register core" directly, whereas here the player is already female and mid-expiry.
+         This mirrors the base "take another pill" sequence instead - the code that already handles
+         replacing one active pill with another - and only the prose differs. -->
+    (set:_cid to $neon_expiry_choker)
+    <!-- Same snapshot the manage-page equip takes, for the same reason: this route also reaches
+         "take pill register core" and can therefore cap intellect. -->
+    (display:"neon choker intellect snapshot")
+    (set:$select to $accessory_db's _cid's "pill")
+    (set:$global_events to it - (a:"take pill"))
+    (display:"remove current pill")
+    (set:$global_events to it + (a:"take pill"))
+    (set:$pill_known to "true")
+    (set:$accessories's "neck" to _cid)
+    (set:$wearable_active to _cid)
+    ($passage_tags:"af_changed_neck_accessory")
+    (achievement:"accessorize-xfans")
+    (achievement:"choker-hold-xfans")
+
+    (twirl:
+        "You get the choker out and clasp it around your neck before the change can take hold. The gem flares, and the unravelling stops.",
+        "You fasten the choker just in time. Heat blooms from the gem and floods back through you, catching the transformation before it slips away.",
+        "The clasp clicks shut. Whatever was starting to reverse turns around, and the gem's glow settles into your skin."
+    )
+    (nl:2)
+    <!-- The shuffle roll happens before the transformation registers, so the portrait and stats that get
+         rebuilt below are already the new body's. -->
+    (if:(datanames:$accessory_db's _cid) contains "dna")[
+        (if:$accessory_db's _cid's "dna" is "random")[
+            (display:"neon choker dna shuffle")
+            <!-- THE SHUFFLE CLOBBERS $select. It ends with (set:$select to $character's "id"), copied from
+                 the base "New-U change back", and "take pill register core" below reads $select to decide
+                 which pill was taken - so without this line $pill_taken became the BODY id ("lana"), the
+                 duration fell through to the 4-day default instead of the Basic pill's range, and every
+                 (pill:"Basic") check in the game would have been false.
+                 The normal equip path never hit this because it registers the pill BEFORE rolling. -->
+            (set:$select to $accessory_db's _cid's "pill")
+            <!-- Redraw the bar here too. The time advance below would eventually do it, but relying on that
+                 is what made the equip path show the wrong face in the first place. -->
+            (updatepalette:)
+            (display:"show portrait")
+            (display:"refresh stats")
+            (twirl:
+                "It does not stop there. Your reflection is not the girl you were a moment ago.",
+                "Then it keeps going, further than it should, and the body settling into place is not the one you started with.",
+                "The change overshoots. Whoever you are now, she is a stranger."
+            )
+            (nl:2)
+        ]
+    ]
+    (display:"take pill register and advance time")
+}

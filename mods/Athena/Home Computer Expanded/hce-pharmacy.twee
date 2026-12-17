@@ -1,0 +1,541 @@
+:: hce pharmacy notes
+<!--
+Summer City Pharmacy (pharmacy.sc), "Every pill in one place": the first shop on the ordering
+framework in hce-shop.twee, and a generic one. It sells every SHELF it can see, each as a section:
+
+  base       $pill_shop_inventory (X-Change and whatever mods merge into it, e.g. Mystery Pill)
+  goth       $xgoth_shop_inventory, Nyx's counter at Mutatio (Athena's X-Change Goth), when present
+  registered a passage tagged [hce_pharmacy] appends to _hce_rx_shelves; see `hce pharmacy shelves`
+
+A shelf is a datamap of name -> (dm:"price","discount","stock"), the shape base uses. The leaflet is
+$pills_db + $pill_descriptions (a shelf may override with "blurb"). Online prices carry a markup
+(`_hce_rx_markup`, percent) over the counter price; discounts apply first. "Plus" and anything a
+shelf lists in "instore" stays at the counter. The product page hands a `.hce-rx-stage` to
+hce-pharmacy.js, which draws the carton with three.js (vendored) or a printed flat carton.
+
+State: $hce_rx_pick (pill name) and $hce_rx_shelf (shelf index) for the product page. The basket and
+orders are the framework's, shop key "Summer City Pharmacy"; every pill delivers into $pill_inventory.
+-->
+
+:: hce pharmacy app [hce_apps]
+{
+  <span class="hce-app" data-id="pharmacy" data-kind="site" data-label="Summer City Pharmacy" data-icon="💊"
+        data-url="pharmacy.sc" data-open="hce pharmacy" data-minutes="5" data-desktop="1"
+        data-tooltip="Every pill in one place. Delivered next morning by X-Press"></span>
+}
+
+:: hce pharmacy colours
+{
+  <!-- carton and capsule colours per pill; anything unlisted takes its vendor's default -->
+  (set:_hce_rx_colours to (dm:
+    "Basic",          (dm:"a","#ff5fae","b","#ffffff","box","#ff4fa3"),
+    "Resistance",     (dm:"a","#7c8cff","b","#ffffff","box","#5a6bff"),
+    "Breeder",        (dm:"a","#d81e3f","b","#f6c453","box","#b8122f"),
+    "Compliant",      (dm:"a","#6fe0c6","b","#ffffff","box","#2fbfa6"),
+    "X-Tend",         (dm:"a","#4b7bec","b","#ffffff","box","#2c56c9"),
+    "Show-Off",       (dm:"a","#f2c14e","b","#ffffff","box","#e0a626"),
+    "Bimbo",          (dm:"a","#ff7ac8","b","#ffd6ec","box","#ff4fa3"),
+    "Cum-Cure",       (dm:"a","#ffffff","b","#e9e4d6","box","#b9b0a0"),
+    "X-Tra Strength", (dm:"a","#ff5fae","b","#3a3a55","box","#2b2b44"),
+    "Plus",           (dm:"a","#e9c46a","b","#ffffff","box","#8a6d1d"),
+    "Knockoff",       (dm:"a","#c9c9c9","b","#ffffff","box","#7a7a7a"),
+    "Mystery",        (dm:"a","#6a5acd","b","#d9d4ff","box","#3b2f7a"),
+    "Goth",           (dm:"a","#15151c","b","#c8102e","box","#0b0b10"),
+    "Goth Basic",     (dm:"a","#15151c","b","#ff5fae","box","#0b0b10"),
+    "Goth Resistance",(dm:"a","#15151c","b","#7c8cff","box","#0b0b10"),
+    "Goth Breeder",   (dm:"a","#15151c","b","#d81e3f","box","#0b0b10"),
+    "Goth Compliant", (dm:"a","#15151c","b","#6fe0c6","box","#0b0b10"),
+    "Goth Cum-Cure",  (dm:"a","#15151c","b","#e9e4d6","box","#0b0b10"),
+    "Goth X-Tend",    (dm:"a","#15151c","b","#4b7bec","box","#0b0b10")
+  ))
+  (set:_hce_rx_vendor_colours to (dm:
+    "X-Change", (dm:"a","#ff5fae","b","#ffffff","box","#ff4fa3"),
+    "DynaPill", (dm:"a","#37e6ff","b","#ffffff","box","#1a7f9c"),
+    "Nyx",      (dm:"a","#111116","b","#c8102e","box","#15151c")
+  ))
+}
+
+:: hce pharmacy vendor of
+{
+  <!-- _hce_rx_name in; _hce_rx_v out: the vendor from $pills_db, X-Change when unknown -->
+  (set:_hce_rx_v to "X-Change")
+  (set:_hce_rx_db to (safeget:"pills_db", _hce_rx_name))
+  (if:(datatype:_hce_rx_db) is datamap)[(if:_hce_rx_db contains "vendor")[(set:_hce_rx_v to _hce_rx_db's "vendor")]]
+}
+
+:: hce pharmacy facts
+{
+  <!-- _hce_rx_name in; _hce_rx_vendor, _hce_rx_lasts, _hce_rx_preg, _hce_rx_effects (a: (dm:name,chance)), _hce_rx_col out -->
+  (display:"hce pharmacy colours")
+  (set:_hce_rx_vendor to "X-Change")(set:_hce_rx_lasts to "unknown")(set:_hce_rx_preg to -1)(set:_hce_rx_effects to (a:))
+  (set:_hce_rx_db to (safeget:"pills_db", _hce_rx_name))
+  (if:_hce_rx_sh contains "db")[(if:(_hce_rx_sh's "db") contains _hce_rx_name)[(set:_hce_rx_db to (_hce_rx_sh's "db")'s (_hce_rx_name))]]
+  (if:(datatype:_hce_rx_db) is datamap)[
+    (if:_hce_rx_db contains "vendor")[(set:_hce_rx_vendor to _hce_rx_db's "vendor")]
+    (if:_hce_rx_db contains "min_length")[
+      (set:_hce_rx_min to _hce_rx_db's "min_length")
+      (set:_hce_rx_max to _hce_rx_min)(if:_hce_rx_db contains "max_length")[(set:_hce_rx_max to _hce_rx_db's "max_length")]
+      (if:_hce_rx_min < 0)[(set:_hce_rx_lasts to "permanent")]
+      (else:)[
+        (set:_hce_rx_d1 to (max: 1, (round:_hce_rx_min / 5)))(set:_hce_rx_d2 to (max: 1, (round:_hce_rx_max / 5)))
+        (set:_hce_rx_lasts to (cond:_hce_rx_d2 <= 1, "about a day", _hce_rx_d1 is _hce_rx_d2, "about " + (text:_hce_rx_d1) + " days", (text:_hce_rx_d1) + " to " + (text:_hce_rx_d2) + " days"))
+      ]
+    ]
+    (if:_hce_rx_db contains "preg_chance")[(set:_hce_rx_preg to _hce_rx_db's "preg_chance")]
+    (if:_hce_rx_db contains "side_effects")[
+      (for: each _hce_rx_se, ...(_hce_rx_db's "side_effects"))[
+        (if:(datatype:_hce_rx_se's "name") is array)[(set:_hce_rx_n to (joined:", ", ...(_hce_rx_se's "name")))](else:)[(set:_hce_rx_n to (text:_hce_rx_se's "name"))]
+        (set:_hce_rx_n to (upperfirst:(str-replaced:"temp ", "", (str-replaced:" temp", "", _hce_rx_n))))
+        (set:_hce_rx_parts to (a:))
+        (for: each _hce_se_raw, ...(cond:(datatype:_hce_rx_se's "name") is array, _hce_rx_se's "name", (a:_hce_rx_se's "name")))[(display:"hce side effect key")(set:_hce_rx_parts to it + (a:_hce_se_key))]
+        (set:_hce_rx_effects to it + (a:(dm:"name", _hce_rx_n, "chance", _hce_rx_se's "chance", "parts", _hce_rx_parts)))
+      ]
+    ]
+  ]
+  (set:_hce_rx_col to (dm:"a","#c9c9c9","b","#ffffff","box","#7a7a7a"))
+  (if:_hce_rx_colours contains _hce_rx_name)[(set:_hce_rx_col to _hce_rx_colours's (_hce_rx_name))]
+  (else-if:_hce_rx_vendor_colours contains _hce_rx_vendor)[(set:_hce_rx_col to _hce_rx_vendor_colours's (_hce_rx_vendor))]
+}
+
+:: hce side effect note bank
+{
+  <!-- $hce_rx_notes: the leaflet note for every side effect, keyed by the registry name with
+       " temp" / "temp " stripped and lowercased. Rebuilt when the stamp moves (registries are save
+       state); a mod adds or replaces notes from a passage tagged [hce_pharmacy_notes], which runs
+       after every rebuild. -->
+  (if:$hce_rx_notes_v is not 3)[
+    (set:$hce_rx_notes_v to 3)
+    (set:$hce_rx_notes to (dm:
+      "resistance", "The Resistance formula keeps a little of who you were in charge, and keeps count. Every orgasm is logged: a safe release costs nothing, an unsafe one can stretch the transformation or bolt on another side effect, up to a cap. Most people describe it as being talked into things by their own body.",
+      "breeder", "Breeder rewires your priorities toward getting pregnant and stops caring what you think about it. You cannot finish unless somebody finishes inside you, every man reads as a candidate, and the fertility window will not close. Wears off with the pill. The pregnancy does not.",
+      "people pleaser", "The Compliant line makes saying no physically uncomfortable. A direct request lands like an instruction, and chores, favours and worse get a yes before you have thought about it. It lifts when the course ends, unless somebody has been paying attention.",
+      "xtend", "X-Tend holds the transformation past the normal window and watches your orgasms while it does. A creampie from the right partner in the right window can prime a permanent change in size when you finally revert. There is no early exit and the counter will not sell you one.",
+      "bimbo", "Bimbo trims the parts of your mind that were getting in the way of a good time. Vocabulary goes first, then judgement, then the ability to notice either has gone. You will freeze up or say something slutty at the worst possible moment, and be delighted about it.",
+      "cumcure", "Cum-Cure ties the countdown to a very specific intake. Every swallowed load knocks a week or two off the transformation, bigger loads more, and nothing else moves the clock. The leaflet lists this as a side effect. Users list it as the point.",
+      "exhibitionist", "The urge to be seen, and then the urge to be seen properly. Clothes start feeling like a suggestion, covering up becomes hard work, and public places feel like an audience. It passes with the pill, though the photos will not.",
+      "goth", "Nyx’s line comes with a taste for black, a pull toward Mutatio’s back room, and a craving that returns each time it wears off. The face is installed, not painted. Fewer people ask about it than you would think.",
+      "mystery", "Nobody at the counter will tell you what is in Mystery, because nobody at the counter knows. Whatever it does, it does for the full course, and the leaflet inside the box is blank on purpose.",
+      "maid", "Housework becomes a reflex. Ask her to clean and she cleans, whenever, whatever else she had planned. Families notice how tidy the place has got long before they notice why.",
+      "milky", "The body lactates whether or not there is a baby to explain it. Bras get a lining, shirts get a schedule, and a certain kind of partner gets very interested. Pregnancy is not required and does not stop it.",
+      "impulsive flirtation", "Flirtatious and provocative thoughts stop staying inside. They come out as lines, looks and offers before the filter has caught up, in queues, at work, to the wrong people. You will hear yourself say it and mean it.",
+      "swallow decreases dick", "Every swallowed load takes something off the cock, and it does not grow back with the morning. A slow trade, made one mouthful at a time.",
+      "creampies decrease dick", "Every creampie taken costs a little length. The body has decided which end matters and is quietly making room.",
+      "orgasms decrease dick", "Cumming shrinks the cock, a little each time, whichever body did the cumming. The more fun you have, the less there is of you.",
+      "swallow or permanent id", "A New-U condition. Swallow a load every day or this DNA sets for good. There is no grace period; the first missed day is the last day it was temporary.",
+      "orgasm or permanent id", "A New-U condition. Come at least once a day or this DNA becomes permanent. Left to itself the body will not remind you, so somebody else will have to.",
+      "get creampied or permanent id", "A New-U condition. Take a creampie every day or this DNA locks in. The people who know this about you tend to be very punctual.",
+      "swallow to continue", "A New-U condition running the other way: the transformation lasts only as long as you keep swallowing. Miss a day and you wake up as you were.",
+      "orgasm to continue", "A New-U condition: the transformation holds only while you keep coming, once a day at least. A quiet day ends it.",
+      "get creampied to continue", "A New-U condition: the transformation holds only while you are being creampied daily. It makes for a very simple diary.",
+      "submissive pleasure", "Everything done to you counts double. Passive positions build pleasure twice as fast, which sounds like a gift until you realise how quickly a scene can run away from you.",
+      "libido overdrive", "Arousal climbs on its own, every hour, without a trigger. Nothing needs to happen for you to need something to happen. Mutatio sells a treatment for it; most people buy it the second week.",
+      "secretary orgasm", "Too many orgasms on a SECRET-ary pill have put a ceiling on your fitness. The gym still works, up to a point, and the point is lower than it was.",
+      "creampie craving", "When you are about to come you may beg for a creampie instead, and mean it. Other orgasms still work. Resistance hands this one out to people who keep taking unsafe releases.",
+      "swallow decreases intellect", "The leaflet is not being rude, it is being literal. Each swallowed load costs a little intellect, and the loss stays.",
+      "creampies decrease intellect", "Every creampie shaves a little off your intellect. A partner who knows can arrange a very steep week.",
+      "orgasms decrease intellect", "Every orgasm takes a little intellect with it. You will not notice the first few. That is how it works.",
+      "swallow decreases fitness", "Each load you swallow costs a little fitness. The body goes softer around the same edges it used to keep sharp.",
+      "creampies decrease fitness", "Being creampied drains fitness, a little each time. Comfortable, warm and less able to run.",
+      "orgasms decrease fitness", "Orgasms cost fitness. The stronger the appetite, the softer the body that carries it.",
+      "arousal is bad", "Extreme arousal does damage. Let it run to the top and your charm takes a hit every time the day turns over. Keeping calm becomes a skill, and a chore.",
+      "qos", "More than a preference: once it has taken, Black men are close to impossible to turn down, and the body stops pretending otherwise. From BLACKED.",
+      "bbc sizequeen", "Stretched out by big black cock until small ones stop registering. Smaller partners are far less effective on you now, and you will let them know. From BLACKED.",
+      "bbc addiction", "BBC is on your mind all day and the mind gets loud when it is kept waiting. Go too long without and the withdrawal starts making decisions for you. From BLACKED.",
+      "body swap", "You are in somebody else’s body for the duration. Different face, different measurements, different people who recognise you. Everything you do in it is still on your record.",
+      "body swap big boobs", "A body swap into a body that was built for the Milking Dream: big, heavy, and already leaking. Temporary, in theory.",
+      "dancing queen", "Going out dancing becomes irresistible. Evenings bend toward the club whether or not you had plans, and the outfit picks itself.",
+      "easily aroused", "The threshold drops. Things that used to be nothing are suddenly something, and something is suddenly a lot. Pair it with anything else on this page and see what happens.",
+      "girly girl", "Orgasms soften a masculine self-image. Every few qualifying orgasms on a course knock your reluctance down another step, up to a limit; a permanent case keeps going slowly. You stop minding, then stop noticing you stopped minding.",
+      "identity loss", "Qualifying orgasms wear away at who you were. Pills, drugs and certain scenes each push on the same dial, and once it is low enough the old name starts to feel like somebody else’s. Tabula Rasa is the clean version of this.",
+      "insatiable", "Arousal no longer settles on its own. It rebuilds without stimulation and spikes without warning, and the worst cases cannot cool down all the way at all. Nymph-O will do this to you.",
+      "intellect drain", "Orgasms reduce your intelligence. Not a lot at once. Enough over a good week.",
+      "multiple orgasms", "Once you start you recover in seconds, so one orgasm turns into a chain with very little help. Overdrive and a few other sources stack on the same mechanism.",
+      "mutual enjoyment", "Your orgasms feel good to the people around you. It makes you popular in a way that is hard to explain and easy to exploit.",
+      "oral fixation", "The pleasure centres move to the mouth and throat. Sucking is where the good feeling lives now, and everything else is a warm-up. DatDude’s Oral pill is the source.",
+      "sexual overdrive", "Sex is more pleasurable and the body bounces back from an orgasm almost at once. Overdrive, the drug, is named for it.",
+      "sissy slut", "Not a preference, a lifestyle. Pegging, cages and something in your ass become the only reliable way to get off, and you will start dressing for it. From Pegged.",
+      "pegging sizeking", "Stretched out by big strapons until small ones stop registering. Smaller toys and smaller partners are far less effective now. From Pegged.",
+      "pegging addiction", "Being pegged is on your mind all day, and going too long without it goes badly. The addiction picks the evenings. From Pegged.",
+      "free use slut", "Section 4(b) of your Pelican Trust loan agreement. You have been enrolled in the Compliance Program, approved Payback Participants recognise you on sight, and the designation cannot be revoked until the principal is paid. Read the paperwork next time.",
+      "pleasure capped", "Climax is out of reach in most situations. You can get close. You can get very close. Penance is built on this.",
+      "prolong", "Every orgasm adds time to the pill. The transformation lasts as long as you keep enjoying it, which is a trap with a very pleasant door.",
+      "masturbation denial", "You cannot get off on your own. Whatever you need, somebody else has to provide it, which changes who you call and how you ask.",
+      "continue effect", "A Continue-style pill: every climax extends the duration. Stop coming and it runs out. Keep coming and it never does."
+    ))
+    ($passage_tags:"hce_pharmacy_notes")
+  ]
+}
+
+:: hce side effect key
+{
+  <!-- _hce_se_raw in (a registry name, any case, with or without temp); _hce_se_key out -->
+  (set:_hce_se_key to (lowercase:(str-replaced:"temp ", "", (str-replaced:" temp", "", (text:_hce_se_raw)))))
+}
+
+:: hce side effects registry
+{
+  <!-- _hce_se_list out: every side effect the game and its mods register ($side_effect_names,
+       extended through base's [init_side_effects]), one entry per effect with the temp and
+       permanent spellings folded together: id (the lowercase key), title, leaflet (base's own
+       description), temp (true when a wears-off spelling exists), keys (the registry spellings) -->
+  (display:"hce side effect note bank")
+  (set:_hce_se_list to (a:))
+  (if:(datatype:$side_effect_names) is datamap)[
+    (set:_hce_se_ids to (a:))
+    (for: each _hce_se_raw, ...(dm-names:$side_effect_names))[
+      (display:"hce side effect key")
+      (set:_hce_se_istemp to (lowercase:_hce_se_raw) contains "temp")
+      (if:(datatype:$temp_side_effects) is array)[(if:$temp_side_effects contains _hce_se_raw)[(set:_hce_se_istemp to true)]]
+      (set:_hce_se_desc to "")
+      (if:(datatype:$side_effect_descriptions) is datamap)[(if:$side_effect_descriptions contains _hce_se_raw)[(set:_hce_se_desc to $side_effect_descriptions's (_hce_se_raw))]]
+      (if:_hce_se_ids contains _hce_se_key)[
+        (set:_hce_se_new to (a:))
+        (for: each _hce_se_e, ..._hce_se_list)[
+          (if:_hce_se_e's "id" is _hce_se_key)[
+            (set:_hce_se_e's "keys" to _hce_se_e's "keys" + (a:_hce_se_raw))
+            (if:_hce_se_istemp)[(set:_hce_se_e's "temp" to true)]
+            (if:_hce_se_e's "leaflet" is "" and _hce_se_desc is not "")[(set:_hce_se_e's "leaflet" to _hce_se_desc)]
+          ]
+          (set:_hce_se_new to it + (a:_hce_se_e))
+        ]
+        (set:_hce_se_list to _hce_se_new)
+      ](else:)[
+        (set:_hce_se_ids to it + (a:_hce_se_key))
+        (set:_hce_se_list to it + (a:(dm:"id", _hce_se_key, "title", (text:$side_effect_names's (_hce_se_raw)), "leaflet", _hce_se_desc, "temp", _hce_se_istemp, "keys", (a:_hce_se_raw))))
+      ]
+    ]
+  ]
+}
+
+:: hce side effect lookup
+{
+  <!-- _hce_se_key in; _hce_se_title, _hce_se_leaflet, _hce_se_note out (needs _hce_se_list from the registry) -->
+  (set:_hce_se_title to (upperfirst:_hce_se_key))(set:_hce_se_leaflet to "")
+  (for: each _hce_se_e, ..._hce_se_list)[(if:_hce_se_e's "id" is _hce_se_key)[(set:_hce_se_title to _hce_se_e's "title")(set:_hce_se_leaflet to _hce_se_e's "leaflet")]]
+  (set:_hce_se_note to "The leaflet has nothing on this one. Ask at the counter, or find out.")
+  (if:$hce_rx_notes contains _hce_se_key)[(set:_hce_se_note to $hce_rx_notes's (_hce_se_key))]
+}
+
+:: hce pharmacy effect note
+{
+  <!-- _hce_rx_parts in (the effect's atomic keys, lowercase, temp stripped); _hce_rx_note out as HTML:
+       one paragraph per part, each with its wiki jump. A combined effect (Chaos Cutie rolls three at
+       once) gets every part explained. -->
+  (display:"hce side effects registry")
+  (set:_hce_rx_note to "")
+  (set:_hce_rx_head to (a:))
+  (for: each _hce_se_key, ..._hce_rx_parts)[
+    (display:"hce side effect lookup")
+    (set:_hce_rx_head to it + (a:_hce_se_title))
+    (set:_hce_rx_note to it + '<p>' + (cond:_hce_rx_parts's length > 1, '<b>' + _hce_se_title + '.</b> ', '') + (str-replaced:"'", "’", _hce_se_note) + ' <a class="hce-wk-jump" data-to="se-' + (str-replaced:" ", "-", _hce_se_key) + '">Read more on the wiki</a></p>')
+  ]
+}
+
+:: hce pharmacy shelves
+{
+  <!-- _hce_rx_shelves out: (a: (dm: ...)) in page order. _hce_rx_markup out: online markup, percent over the counter price.
+       Mods add a shelf from a passage tagged [hce_pharmacy]:
+         (set:_hce_rx_shelves to it + (a:(dm:
+           "title", "Nyx's counter",            the section heading
+           "note", "Mutatio, back room",         optional, small print beside it
+           "shelf", $my_shop_inventory,          name -> (dm:"price",N,"discount",N,"stock",N), base's shape
+           "kind", "pill",                       optional delivery kind: "pill" ($pill_inventory), "bluepill" ($blue_pill_inventory),
+                                                 "drug" (DF4's $df4_add_drug_inventory); add yours in `hce deliver item`
+           "db", $my_pills_db,                   optional facts source in $pills_db's shape (vendor, min_length, max_length, preg_chance, side_effects)
+           "labels", (dm:"Name","Shown name"),   optional display names (the basket and the box use them)
+           "vendors", (dm:"Name","Maker"),       optional vendor per item, overrides the facts source
+           "card", false,                        true: X-Change trading card in the box (X-Change vendor pills only)
+           "instore", (a:"Something"),           names kept at the counter
+           "blurb", (dm:"Name","text"),          optional, overrides $pill_descriptions
+           "colours", (dm:"Name",(dm:"a","#..","b","#..","box","#..")),   optional carton colours per item
+           "colour", (dm:"a","#..","b","#..","box","#..")                 optional carton colours for the whole shelf
+         )))
+       A shelf's names must be ids the delivery kind's inventory knows. -->
+  (set:_hce_rx_markup to 10)
+  (set:_hce_rx_shelves to (a:(dm:
+    "title", "X-Change Pharmacy", "note", "the counter on Main Street", "shelf", $pill_shop_inventory,
+    "card", true, "instore", (a:"Plus"), "blurb", (dm:), "colours", (dm:)
+  )))
+  (if:(datatype:$xgoth_shop_inventory) is datamap)[
+    (set:_hce_rx_shelves to it + (a:(dm:
+      "title", "Nyx's counter", "note", "Mutatio, the goth line", "shelf", $xgoth_shop_inventory,
+      "card", true, "instore", (a:), "blurb", (dm:), "colours", (dm:)
+    )))
+  ]
+  <!-- XCL Blue Pills (newgirl): the FTM rack, its own facts, descriptions and inventory -->
+  (if:(datatype:$pill_shop_blue_inventory) is datamap)[
+    (set:_hce_rx_blue_labels to (dm:))
+    (for: each _hce_rx_bn, ...(dm-names:$pill_shop_blue_inventory))[(set:_hce_rx_blue_labels's (_hce_rx_bn) to "Blue " + _hce_rx_bn)]
+    (set:_hce_rx_shelves to it + (a:(dm:
+      "title", "Blue Pills", "note", "the FTM rack, back to being him", "shelf", $pill_shop_blue_inventory,
+      "kind", "bluepill", "db", (cond:(datatype:$blue_pills_db) is datamap, $blue_pills_db, (dm:)),
+      "labels", _hce_rx_blue_labels, "card", false, "instore", (a:"Plus"),
+      "blurb", (cond:(datatype:$blue_pill_descriptions) is datamap, $blue_pill_descriptions, (dm:)),
+      "colours", (dm:), "colour", (dm:"a","#2f6fed","b","#dbe6ff","box","#1d4fc4")
+    )))
+  ]
+  <!-- U666 Drug Framework: every store drug in $drug_db, one section per DF4 category, counter stock from $df4_drug_stock -->
+  (if:(datatype:$drug_db) is datamap and (datatype:$df4_category_order) is array and (datatype:$df4_category_names) is datamap)[
+    (for: each _hce_rx_cat, ...$df4_category_order)[
+      (set:_hce_rx_dshelf to (dm:))(set:_hce_rx_ddb to (dm:))(set:_hce_rx_dlabels to (dm:))(set:_hce_rx_dvendors to (dm:))(set:_hce_rx_dblurb to (dm:))
+      (for: each _hce_rx_dn, ...(dm-names:$drug_db))[
+        (set:_hce_rx_de to $drug_db's (_hce_rx_dn))
+        (set:_hce_rx_dok to true)
+        (if:_hce_rx_de contains "shop")[(if:_hce_rx_de's "shop" is not "drug")[(set:_hce_rx_dok to false)]]
+        (if:_hce_rx_de contains "xchange_product")[(if:_hce_rx_de's "xchange_product" is true)[(set:_hce_rx_dok to false)]]
+        (if:_hce_rx_de contains "installed")[(if:_hce_rx_de's "installed" is not true)[(set:_hce_rx_dok to false)]]
+        (set:_hce_rx_dc to "general")(if:_hce_rx_de contains "category")[(set:_hce_rx_dc to _hce_rx_de's "category")]
+        (unless:$df4_category_names contains _hce_rx_dc)[(set:_hce_rx_dc to "general")]
+        (if:_hce_rx_dok and _hce_rx_dc is _hce_rx_cat)[
+          (set:_hce_rx_dstock to 1)(if:(datatype:$df4_drug_stock) is datamap)[(if:$df4_drug_stock contains _hce_rx_dn)[(set:_hce_rx_dstock to $df4_drug_stock's (_hce_rx_dn))]]
+          (set:_hce_rx_ddisc to 0)(if:_hce_rx_de contains "discount")[(set:_hce_rx_ddisc to _hce_rx_de's "discount")]
+          (set:_hce_rx_dshelf's (_hce_rx_dn) to (dm:"price", _hce_rx_de's "price", "discount", _hce_rx_ddisc, "stock", _hce_rx_dstock))
+          (set:_hce_rx_ddb's (_hce_rx_dn) to _hce_rx_de)
+          (if:_hce_rx_de contains "display_name")[(set:_hce_rx_dlabels's (_hce_rx_dn) to _hce_rx_de's "display_name")]
+          (if:_hce_rx_de contains "vendor")[(set:_hce_rx_dvendors's (_hce_rx_dn) to _hce_rx_de's "vendor")]
+          (if:_hce_rx_de contains "description")[(set:_hce_rx_dblurb's (_hce_rx_dn) to _hce_rx_de's "description")]
+        ]
+      ]
+      (if:(length of (dm-names:_hce_rx_dshelf)) > 0)[
+        (set:_hce_rx_shelves to it + (a:(dm:
+          "title", $df4_category_names's (_hce_rx_cat), "note", "drugs and supplements, not X-Change", "shelf", _hce_rx_dshelf,
+          "kind", "drug", "db", _hce_rx_ddb, "labels", _hce_rx_dlabels, "vendors", _hce_rx_dvendors, "card", false, "instore", (a:),
+          "blurb", _hce_rx_dblurb, "colours", (dm:), "colour", (dm:"a","#f2f2f2","b","#c8d0dc","box","#3c4a5e")
+        )))
+      ]
+    ]
+  ]
+  ($passage_tags:"hce_pharmacy")
+}
+
+:: hce pharmacy item
+{
+  <!-- _hce_rx_name + _hce_rx_sh (a shelf dm) in; _hce_rx_item, _hce_rx_counter (discounted counter price),
+       _hce_rx_price (online), _hce_rx_avail ("ok" / "instore" / "out"), _hce_rx_card, _hce_rx_c (colours),
+       _hce_rx_label (display name), _hce_rx_kind (delivery kind), _hce_rx_v (vendor) out -->
+  (set:_hce_rx_item to (_hce_rx_sh's "shelf")'s (_hce_rx_name))
+  (set:_hce_rx_counter to (round:(_hce_rx_item's "price") * (1 - (_hce_rx_item's "discount") / 100)))
+  (set:_hce_rx_price to (ceil:(_hce_rx_counter * (100 + _hce_rx_markup)) / 100))
+  (set:_hce_rx_avail to "ok")
+  (if:(_hce_rx_sh's "instore") contains _hce_rx_name)[(set:_hce_rx_avail to "instore")]
+  (else-if:_hce_rx_item's "stock" is 0)[(set:_hce_rx_avail to "out")]
+  (set:_hce_rx_kind to "pill")(if:_hce_rx_sh contains "kind")[(set:_hce_rx_kind to _hce_rx_sh's "kind")]
+  (set:_hce_rx_label to _hce_rx_name)
+  (if:_hce_rx_sh contains "labels")[(if:(_hce_rx_sh's "labels") contains _hce_rx_name)[(set:_hce_rx_label to (_hce_rx_sh's "labels")'s (_hce_rx_name))]]
+  (display:"hce pharmacy vendor of")
+  (if:_hce_rx_sh contains "db")[(if:(_hce_rx_sh's "db") contains _hce_rx_name)[(set:_hce_rx_dbe to (_hce_rx_sh's "db")'s (_hce_rx_name))(if:(datatype:_hce_rx_dbe) is datamap)[(if:_hce_rx_dbe contains "vendor")[(set:_hce_rx_v to _hce_rx_dbe's "vendor")]]]]
+  (if:_hce_rx_sh contains "vendors")[(if:(_hce_rx_sh's "vendors") contains _hce_rx_name)[(set:_hce_rx_v to (_hce_rx_sh's "vendors")'s (_hce_rx_name))]]
+  (set:_hce_rx_card to (_hce_rx_sh's "card") is true and _hce_rx_v is "X-Change")
+  (set:_hce_rx_c to (dm:"a","#c9c9c9","b","#ffffff","box","#7a7a7a"))
+  (if:_hce_rx_sh contains "colour")[(set:_hce_rx_c to _hce_rx_sh's "colour")]
+  (if:(_hce_rx_sh's "colours") contains _hce_rx_name)[(set:_hce_rx_c to (_hce_rx_sh's "colours")'s (_hce_rx_name))]
+  (else-if:_hce_rx_colours contains _hce_rx_name and not (_hce_rx_sh contains "colour"))[(set:_hce_rx_c to _hce_rx_colours's (_hce_rx_name))]
+  (else-if:_hce_rx_vendor_colours contains _hce_rx_v and not (_hce_rx_sh contains "colour"))[(set:_hce_rx_c to _hce_rx_vendor_colours's (_hce_rx_v))]
+}
+
+:: hce pharmacy
+{
+  (display:"hce shop ensure")
+  (if:$hce_rx_pick is 0)[(set:$hce_rx_pick to "")]
+  (if:$hce_rx_shelf is 0)[(set:$hce_rx_shelf to 1)]
+  (if:$hce_rx_tab is 0)[(set:$hce_rx_tab to "")]
+  <div class="hce-rx">
+    <div class="hce-rx-appbar">
+      <span class="hce-rx-logo"><i>+</i>Summer City Pharmacy<small>Every pill in one place.</small></span>
+      <span class="hce-rx-nav">|hcerxnav>[(display:"hce pharmacy nav")]</span>
+    </div>
+    <div class="hce-rx-main">|hcerx>[(display:"hce pharmacy shop")]</div>
+    <div class="hce-rx-foot">Delivered next morning by <b>X-Press</b>. $15 per order, free over $300. Online prices carry a 10% convenience charge over the counter. Prescription-only lines stay at the counter.</div>
+  </div>
+}
+
+:: hce pharmacy nav
+{
+  (set:_hce_shop to "Summer City Pharmacy")(display:"hce basket total")
+  (link-repeat:"Shop")[(replace:?hcerx)[(display:"hce pharmacy shop")]]
+  (link-repeat:"Basket (" + (text:_hce_count) + ")")[(replace:?hcerx)[(display:"hce pharmacy basket")]]
+  (link-repeat:"Orders")[(replace:?hcerx)[(display:"hce pharmacy orders")]]
+}
+
+:: hce pharmacy refresh nav
+{(replace:?hcerxnav)[(display:"hce pharmacy nav")]}
+
+:: hce pharmacy shop
+{
+  (display:"hce pharmacy colours")
+  (display:"hce pharmacy shelves")
+  <!-- one tab per shelf; every DF4 category shelf shares the "Drugs and supplements" tab. The tab is the
+       shelf title, or the kind for drugs, and the first tab is the default. -->
+  (set:_hce_rx_tabs to (a:))
+  (for: each _hce_rx_sh, ..._hce_rx_shelves)[
+    (set:_hce_rx_tk to _hce_rx_sh's "title")(if:_hce_rx_sh contains "kind")[(if:_hce_rx_sh's "kind" is "drug")[(set:_hce_rx_tk to "Drugs and supplements")]]
+    (unless:_hce_rx_tabs contains _hce_rx_tk)[(set:_hce_rx_tabs to it + (a:_hce_rx_tk))]
+  ]
+  (if:$hce_rx_tab is 0 or not (_hce_rx_tabs contains $hce_rx_tab))[(set:$hce_rx_tab to 1st of _hce_rx_tabs)]
+  (if:(length of _hce_rx_tabs) > 1)[
+    <div class="hce-rx-tabs">
+    (for: each _hce_rx_tk, ..._hce_rx_tabs)[
+      (if:$hce_rx_tab is _hce_rx_tk)[<span class="hce-rx-tab-on">(print:_hce_rx_tk)</span>]
+      (else:)[(link-repeat:_hce_rx_tk)[(set:$hce_rx_tab to _hce_rx_tk)(replace:?hcerx)[(display:"hce pharmacy shop")]]]
+    ]
+    </div>
+  ]
+  <!-- the shelf index is the loop variable on purpose: a (set:) temp inside a (for:) reads its LAST
+       value from a click hook, and the View link needs the index of the shelf it sits in -->
+  (for: each _hce_rx_i, ...(range:1, (length of _hce_rx_shelves)))[
+    (set:_hce_rx_sh to _hce_rx_shelves's (_hce_rx_i))
+    (set:_hce_rx_tk to _hce_rx_sh's "title")(if:_hce_rx_sh contains "kind")[(if:_hce_rx_sh's "kind" is "drug")[(set:_hce_rx_tk to "Drugs and supplements")]]
+    (if:_hce_rx_tk is $hce_rx_tab)[
+    (set:_hce_rx_shelfdm to _hce_rx_sh's "shelf")
+    (set:_hce_rx_names to (sorted: _n via "price" of (_n of _hce_rx_shelfdm), ...(dm-names:_hce_rx_shelfdm)))
+    <h3 class="hce-rx-h">(print:_hce_rx_sh's "title")<small>(print:_hce_rx_sh's "note")(if:_hce_rx_sh's "card" is true)[ · a free trading card with every X-Change capsule]</small></h3>
+    <div class="hce-rx-grid">
+    (for: each _hce_rx_name, ..._hce_rx_names)[
+      (display:"hce pharmacy item")
+      <div class="hce-rx-card">
+        (print:'<span class="hce-rx-box" style="--box:' + _hce_rx_c's "box" + ';--a:' + _hce_rx_c's "a" + ';--b:' + _hce_rx_c's "b" + '"><i></i><b>' + (str-replaced:"'", "", _hce_rx_label) + '</b></span>')
+        <span class="hce-rx-meta">
+          <b>(print:_hce_rx_label)(if:_hce_rx_v is "X-Change")[<sup>™</sup>]</b>
+          (if:_hce_rx_avail is "instore")[<em>At the counter only</em>]
+          (else-if:_hce_rx_avail is "out")[<em>Out of stock today</em>]
+          (else-if:_hce_rx_item's "discount" > 0)[<em><s>(currency:_hce_rx_item's "price")</s> (currency:_hce_rx_price) · (print:_hce_rx_item's "discount")% off</em>]
+          (else:)[<em>(currency:_hce_rx_price)</em>]
+          (link-repeat:"View")[(set:$hce_rx_pick to _hce_rx_name)(set:$hce_rx_shelf to _hce_rx_i)(replace:?hcerx)[(display:"hce pharmacy product")]]
+        </span>
+      </div>
+    ]
+    </div>
+    ]
+  ]
+}
+
+:: hce pharmacy product
+{
+  (display:"hce pharmacy colours")
+  (display:"hce pharmacy shelves")
+  (set:_hce_rx_name to $hce_rx_pick)
+  (set:_hce_rx_ok to false)
+  (if:$hce_rx_shelf >= 1 and $hce_rx_shelf <= (length of _hce_rx_shelves))[
+    (set:_hce_rx_sh to _hce_rx_shelves's ($hce_rx_shelf))
+    (if:(_hce_rx_sh's "shelf") contains _hce_rx_name)[(set:_hce_rx_ok to true)]
+  ]
+  (unless:_hce_rx_ok)[(replace:?hcerx)[(display:"hce pharmacy shop")]]
+  (if:_hce_rx_ok)[
+    (display:"hce pharmacy item")
+    (display:"hce pharmacy facts")
+    (if:_hce_rx_sh contains "vendors")[(if:(_hce_rx_sh's "vendors") contains _hce_rx_name)[(set:_hce_rx_vendor to (_hce_rx_sh's "vendors")'s (_hce_rx_name))]]
+    (set:_hce_rx_desc to "")
+    (if:(_hce_rx_sh's "blurb") contains _hce_rx_name)[(set:_hce_rx_desc to (_hce_rx_sh's "blurb")'s (_hce_rx_name))]
+    (else-if:$pill_descriptions contains _hce_rx_name)[(set:_hce_rx_desc to $pill_descriptions's (_hce_rx_name))]
+    <div class="hce-rx-product">
+      (print:'<div class="hce-rx-stage" data-name="' + (str-replaced:"'", "", _hce_rx_label) + '" data-vendor="' + _hce_rx_vendor + '" data-lasts="' + _hce_rx_lasts + '" data-preg="' + (text:_hce_rx_preg) + '" data-a="' + _hce_rx_c's "a" + '" data-b="' + _hce_rx_c's "b" + '" data-box="' + _hce_rx_c's "box" + '" data-card="' + (cond:_hce_rx_card, "1", "0") + '"></div>')
+      <div class="hce-rx-leaflet">
+        <span class="hce-rx-eyebrow">(print:_hce_rx_sh's "title") · (print:_hce_rx_vendor)(if:_hce_rx_card)[ · free trading card inside]</span>
+        <h1>(print:_hce_rx_label)(if:_hce_rx_vendor is "X-Change")[<sup>™</sup>]</h1>
+        <div class="hce-rx-price">
+          (if:_hce_rx_avail is "instore")[<b>At the counter only</b><span>(if:_hce_rx_name is "Plus")[Bring a signed psychologist's statement.](else:)[This one is not sold online.]</span>]
+          (else-if:_hce_rx_avail is "out")[<b>Out of stock</b><span>Back tomorrow, probably.</span>]
+          (else:)[<s>(currency:_hce_rx_counter) at the counter</s><b>(currency:_hce_rx_price)</b><span>(if:_hce_rx_item's "discount" > 0)[(print:_hce_rx_item's "discount")% off today, then ](print:_hce_rx_markup)% online</span>]
+        </div>
+        <div class="hce-rx-facts">
+          <div class="hce-rx-fact"><span>Dose lasts</span><b>(print:_hce_rx_lasts)</b></div>
+          <div class="hce-rx-fact"><span>Pregnancy chance</span><b>(print:(cond:_hce_rx_preg < 0, "not established", (text:_hce_rx_preg) + "%"))</b>
+            (if:_hce_rx_preg >= 0)[(print:'<div class="hce-rx-meter"><i class="' + (cond:_hce_rx_preg >= 50, "hi", _hce_rx_preg is 0, "lo", "") + '" style="width:' + (text:_hce_rx_preg) + '%"></i></div>')]
+          </div>
+        </div>
+        <p class="hce-rx-desc">(print:_hce_rx_desc)</p>
+        <h2>Side effects</h2>
+        <ul class="hce-rx-effects">
+          (if:(length of _hce_rx_effects) is 0)[<li class="none">None on record.</li>]
+          (for: each _hce_rx_e, ..._hce_rx_effects)[
+            (set:_hce_rx_parts to _hce_rx_e's "parts")(display:"hce pharmacy effect note")
+            (print:'<li class="hce-rx-eff"><button type="button" class="hce-rx-eff-head"><b>' + (joined:", ", ..._hce_rx_head) + '</b><span class="' + (cond:_hce_rx_e's "chance" >= 100, "sure", "") + '">' + (text:_hce_rx_e's "chance") + '% chance</span><i>▾</i></button><div class="hce-rx-eff-info">' + _hce_rx_note + '</div></li>')
+          ]
+        </ul>
+        <div class="hce-rx-buy">|hcerxbuy>[(display:"hce pharmacy buy")]</div>
+        <div class="hce-rx-actions">(link-repeat:"◀ Back to the shop")[(replace:?hcerx)[(display:"hce pharmacy shop")]]</div>
+      </div>
+    </div>
+  ]
+}
+
+:: hce pharmacy buy
+{
+  (display:"hce pharmacy colours")
+  (display:"hce pharmacy shelves")
+  (set:_hce_rx_name to $hce_rx_pick)
+  (set:_hce_rx_sh to _hce_rx_shelves's ($hce_rx_shelf))
+  (display:"hce pharmacy item")
+  (if:_hce_rx_avail is not "ok")[
+    <span class="hce-rx-muted">Not available online.</span>
+  ](else:)[
+    (set:$hce_rx_qty to "1")
+    (dropdown: bind $hce_rx_qty, "1", "2", "3", "4", "5")
+    (link-repeat:"Add to basket")[
+      (set:_hce_shop to "Summer City Pharmacy")(set:_hce_kind to _hce_rx_kind)(set:_hce_id to _hce_rx_name)
+      (set:_hce_label to _hce_rx_label + (cond:_hce_rx_v is "X-Change", "™", ""))
+      (set:_hce_qty to (num:$hce_rx_qty))(set:_hce_price to _hce_rx_price)
+      (display:"hce basket add")
+      (display:"hce pharmacy refresh nav")
+      (replace:?hcerxbuy)[<span class="hce-rx-added">Added to basket.</span> (link-repeat:"View basket")[(replace:?hcerx)[(display:"hce pharmacy basket")]] (link-repeat:"Add more")[(replace:?hcerxbuy)[(display:"hce pharmacy buy")]]]
+    ]
+  ]
+}
+
+:: hce pharmacy basket
+{
+  (set:_hce_shop to "Summer City Pharmacy")(display:"hce basket total")
+  <h3 class="hce-rx-h">Your basket</h3>
+  (if:_hce_count is 0)[
+    <p class="hce-rx-muted">Nothing in it yet.</p>
+    <div class="hce-rx-actions">(link-repeat:"Back to the shop")[(replace:?hcerx)[(display:"hce pharmacy shop")]]</div>
+  ](else:)[
+    <table class="hce-rx-table">
+    (for: each _hce_line, ...($hce_basket's (_hce_shop)))[
+      <tr><td>(print:_hce_line's "qty") x <b>(print:_hce_line's "label")</b></td><td>(currency:_hce_line's "price" * _hce_line's "qty")</td><td>(link-repeat:"Remove")[(set:_hce_kind to _hce_line's "kind")(set:_hce_id to _hce_line's "id")(display:"hce basket remove")(display:"hce pharmacy refresh nav")(replace:?hcerx)[(display:"hce pharmacy basket")]]</td></tr>
+    ]
+      <tr class="sum"><td>Subtotal</td><td>(currency:_hce_sub)</td><td></td></tr>
+      <tr class="sum"><td>X-Press delivery, tomorrow morning</td><td>(if:_hce_fee is 0)[Free](else:)[(currency:_hce_fee)]</td><td></td></tr>
+      <tr class="total"><td>Total</td><td>(currency:_hce_total)</td><td></td></tr>
+    </table>
+    <div class="hce-rx-actions">
+      (link-repeat:"Place order")[
+        (set:_hce_rx_drugs to (a:))
+        (for: each _hce_line, ...($hce_basket's (_hce_shop)))[(if:_hce_line's "kind" is "drug")[(set:_hce_rx_drugs to it + (a:_hce_line))]]
+        (display:"hce checkout")
+        (set:_hce_paid to _hce_total)
+        (if:_hce_result is "ok")[
+          <!-- DF4 counts its stock down per sale, so the shelf is drawn down now, not at the door -->
+          (if:(datatype:$df4_drug_stock) is datamap)[
+            (for: each _hce_line, ..._hce_rx_drugs)[(if:$df4_drug_stock contains _hce_line's "id")[(set:$df4_drug_stock's (_hce_line's "id") to (max:0, ($df4_drug_stock's (_hce_line's "id")) - _hce_line's "qty"))]]
+          ]
+        ]
+        (display:"hce pharmacy refresh nav")
+        (replace:?hcerx)[
+          (if:_hce_result is "ok")[<h3 class="hce-rx-h">Order placed</h3><p>Paid (currency:_hce_paid). X-Press will leave it at the door tomorrow morning.</p><div class="hce-rx-actions">(link-repeat:"Orders")[(replace:?hcerx)[(display:"hce pharmacy orders")]] (link-repeat:"Back to the shop")[(replace:?hcerx)[(display:"hce pharmacy shop")]]</div>]
+          (else-if:_hce_result is "poor")[<h3 class="hce-rx-h">Card declined</h3><p>You have (currency:(money:)) and the order is (currency:_hce_paid).</p><div class="hce-rx-actions">(link-repeat:"Back to basket")[(replace:?hcerx)[(display:"hce pharmacy basket")]]</div>]
+          (else:)[(display:"hce pharmacy basket")]
+        ]
+      ]
+      (link-repeat:"Keep shopping")[(replace:?hcerx)[(display:"hce pharmacy shop")]]
+    </div>
+  ]
+}
+
+:: hce pharmacy orders
+{
+  (display:"hce shop ensure")
+  <h3 class="hce-rx-h">Your orders</h3>
+  (set:_hce_mine to (find: _o where _o's "shop" is "Summer City Pharmacy", ...$hce_orders))
+  (if:(length of _hce_mine) is 0)[<p class="hce-rx-muted">No orders yet.</p>]
+  (for: each _hce_o, ...(reversed:..._hce_mine))[
+    <div class="hce-rx-order">
+      <span class="id">(print:_hce_o's "id")</span>
+      <span class="when">Ordered day (print:_hce_o's "day")</span>
+      (print:'<span class="status ' + _hce_o's "status" + '">' + (cond:_hce_o's "status" is "delivered", "Delivered day " + (text:_hce_o's "due"), "Arrives tomorrow morning") + '</span>')
+      <span class="lines">(for: each _hce_line, ...(_hce_o's "items"))[(print:_hce_line's "qty") x (print:_hce_line's "label")(nl:1)]</span>
+      <span class="total">(currency:_hce_o's "total")</span>
+    </div>
+  ]
+  <div class="hce-rx-actions">(link-repeat:"Back to the shop")[(replace:?hcerx)[(display:"hce pharmacy shop")]]</div>
+}

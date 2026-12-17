@@ -1,0 +1,491 @@
+:: bae bowling result
+{
+    (if:(win:))[(achievement:"bae_bowl_first_win")]
+    (if:$bae_bowl_strikes is a number and $bae_bowl_strikes >= 3)[(achievement:"bae_bowl_hat_trick")]
+    (if:(win:) and (safeget:$character,"alcohol status","number",0) >= 2)[(achievement:"bae_dutch_courage")]
+
+    (if:(safeget:$character,"alcohol status","number",0) >= 2)[
+        (if:(win:))[
+            (twirl:
+                "Three drinks in and your wrist still knew the way home. The pins never had a say.",
+                "You bowled that whole sheet through a pleasant fog and came out ahead anyway.",
+                "The lane kept tilting and you kept finding the pocket. Nobody can explain it, least of all you."
+            )
+        ](else:)[
+            (twirl:
+                "Somewhere around the third frame the gutters started looking wider than the lane.",
+                "You were aiming at the middle pin. There were, by then, several middle pins.",
+                "The drink took over your release and the drink has never bowled in its life."
+            )
+        ]
+        (nl:2)
+    ]
+
+    (display:"bae bowling clean vars")
+
+    (if:(npc:"gender") is "female")[
+        (display:"bae bowling girl result")
+    ](else:)[
+        (display:"bae bowling guy result")
+    ]
+
+    (display:"refresh stats")
+}
+
+
+:: bae bowling guy result
+{
+    (if:(win:))[
+        (if:$xchange_bet is "match")[
+            (remember:"bet masculinity",4,"bruce","none","make him take")
+            <!-- Put the pill name back where base expects to find it. (cs:) is
+                 (replace:?screen)[(display:...)], which shares THIS passage's
+                 temps, so setting it here is what base reads. -->
+            (if:$bae_bruce_pill is a string and $bae_bruce_pill is not "")[
+                (set:_bruce_pill_select to $bae_bruce_pill)
+            ]
+            (achievement:"bae_bruce_pill_won")
+            (cs:"bar bruce xchange bet he takes")
+            (set:$xchange_bet to "false")
+        ](else:)[
+            (if:$bet > 0)[
+                Your last puck rattles the deck and the machine racks up the difference. (npc:"name") looks at the scores twice, then hands you (currency:$bet).
+            ](else:)[
+                Your last puck rattles the deck and the machine racks up the difference. You take it!
+            ]
+
+            (if:(npc:"id") is "dredd" and ($bet > 199) and ($bet > (money:)))[
+                (display:"Risky Business trigger")
+            ]
+
+            (if:$bet > 0)[
+                (gain_money:$bet)
+            ]
+
+            (unless:$xchange_bet is "false" or $xchange_bet is false or $xchange_bet is 0)[
+                (remember:"bet masculinity",1,"bruce","none","risky win")
+            ]
+
+            (display:"bar chat guy options")
+            (set:$xchange_bet to "false")
+        ]
+    ](else:)[
+        His last frame closes the door and the machine flashes his total. You lose!
+
+        (if:($bet > (money:)) and (npc:"id") is "dredd")[
+            (set:$bar_dance's "debt" to $bet - (money:))
+            (pay_money:(money:))
+            <br /><br />"What, you can't pay up??"
+            <div class='options'>
+                (link:"Err...")[(cs:"bar dance debt intro")]
+            </div>
+        ](else-if:$xchange_bet is in (a:"match","true") and (npc:"id") is "bruce")[
+            (set:$xchange_bet to "false")
+            (cs:"bar bruce xchange bet take offer resistance")
+        ](else:)[
+            (set:$xchange_bet to "false")
+
+            (if:$bet > 0)[
+                You pay (npc:"name") (currency:$bet).
+                (pay_money:$bet)
+            ]
+
+            (display:"bar chat guy options")
+        ]
+    ]
+}
+
+
+:: bae bowling girl result
+{
+    (display:"bar blackjack girl ensure relationship loaded")
+    (set:_her_name to (npc:"name"))
+    (set:$bar_blackjack_money_delta to 0)
+
+    (set:_traits to (npc:"traits"))
+    (set:_trait to (cond:
+        _traits contains "bimbo", "bimbo",
+        _traits contains "bitch", "bitch",
+        _traits contains "slut", "slut",
+        _traits contains "nerdy", "nerdy",
+        _traits contains "feminist", "feminist",
+        _traits contains "religious", "religious",
+        _traits contains "rich", "rich",
+        _traits contains "sporty", "sporty",
+        _traits contains "kind", "kind",
+        "default"
+    ))
+
+    (if:(win:))[
+        (if:$bet > 0)[
+            The last frame closes and the little machine settles the argument. _her_name reads the totals, sighs at hers, and counts the bills onto the rail.
+
+            (if:_trait is "bimbo")[
+                (twirl:
+                    "\"The pins are so SMALL though. Have you seen them? They're tiny.\" She pays up, still frowning at the deck.",
+                    "\"I got two whole strikes! ...you got more. But mine were prettier.\"",
+                    "\"Wait, why does one count as ten? Bowling is FAKE MATH.\" The money arrives anyway.",
+                    "\"I'm gonna get good at this and then you'll be sorry. In like, a year.\"",
+                    "\"Take it. I spent most of my turns watching the little puck go swoosh.\""
+                )
+            ](else-if:_trait is "bitch")[
+                (twirl:
+                    "\"This machine has a bias and everyone in this bar knows it.\" She pays without conceding a thing.",
+                    "\"Congratulations on being good at the bar game for people who peaked in high school.\"",
+                    "\"You keep score like it matters. That's the part I find sad.\" The bills land anyway.",
+                    "\"Here. Buy something that makes you less smug. Nothing will, but try.\"",
+                    "She slides the money over with one finger. \"We are not talking about the ninth frame.\""
+                )
+            ](else-if:_trait is "slut")[
+                (twirl:
+                    "\"You've got a lovely follow-through.\" She pays, watching your hands instead of the money.",
+                    "\"Every time you leaned over that rail I lost my count. That's your fault, legally.\"",
+                    "\"Winner picks the next game. I'm hoping you pick something with fewer pins.\"",
+                    "\"Take it, hotshot. You can teach me that wrist thing later. Privately.\"",
+                    "\"Mm. A man who can find the pocket. Noted and filed.\""
+                )
+            ](else-if:_trait is "nerdy")[
+                (twirl:
+                    "\"Your entry angle was consistently better than mine. I measured it with my eyes and my resentment.\" She pays exactly.",
+                    "\"Bowling scoring is the only place where a spare pays forward and I still managed to waste mine.\"",
+                    "\"You struck three times. The probability of that at your apparent skill level is genuinely interesting.\"",
+                    "\"Take the money. I'm going home to read about pin carry, which is a real field of study.\"",
+                    "\"Statistically I lost this in the second frame. Emotionally I lost it just now.\""
+                )
+            ](else-if:_trait is "feminist")[
+                (twirl:
+                    "\"Clean sheet. You bowled better and I'm not going to be weird about it.\" She pays square.",
+                    "\"Take it. And for the record, the fact that you're good at this is not a personality.\"",
+                    "\"Good frames. I'll be practising, and you'll be finding that out.\"",
+                    "\"The machine doesn't care who's rolling. That's the nicest thing about it.\"",
+                    "\"You earned the sheet. Don't narrate it back to me.\""
+                )
+            ](else-if:_trait is "religious")[
+                (twirl:
+                    "\"Ten pins, five frames, and a lesson in humility. Very on theme.\" She counts the money out gracefully.",
+                    "\"I prayed for a spare in the fourth. Apparently the answer was no.\"",
+                    "\"Take it with my blessing. Bowling money is basically clean money.\"",
+                    "\"You have a gift. Use it on something more useful than a bar machine.\"",
+                    "\"Well bowled. I'll be practising after church, which cannot possibly be a sin.\""
+                )
+            ](else-if:_trait is "rich")[
+                (twirl:
+                    "\"We have a lane at the house. A real one. This is somehow worse and I still lost.\" She pays, amused.",
+                    "\"Adorable. You're the local champion of a machine older than both of us.\"",
+                    "\"Take it. Watching you celebrate a strike was worth considerably more.\"",
+                    "\"I'll have someone look into whether this thing can be bought and removed.\"",
+                    "\"Money's yours. My dignity left after the gutter in frame two.\""
+                )
+            ](else-if:_trait is "sporty")[
+                (twirl:
+                    "\"Okay, your line was better all night. I'm STEALING it.\" She slaps the money into your palm.",
+                    "\"Three strikes. THREE. I'm going to think about that on my run tomorrow.\"",
+                    "\"GG. Real GG. That pocket at the end was disgusting and I loved it.\"",
+                    "\"Take the cash. I'm booking actual lane time and coming back for you.\"",
+                    "\"You bowl like someone who's done it sober. Suspicious.\""
+                )
+            ](else-if:_trait is "kind")[
+                (twirl:
+                    "\"That last strike was SO satisfying. I cheered and I'm the one losing money.\" She hands it over happily.",
+                    "\"You were lovely to play with. Also merciless. Both things.\"",
+                    "\"Take it! And I want a rematch, so consider it an investment in my education.\"",
+                    "She tucks the bills into your hand. \"Good frames. Genuinely well bowled.\"",
+                    "\"I'm keeping the score sheet. Is that weird? It was a nice game.\""
+                )
+            ](else:)[
+                (if:(is_fem:))[
+                    (twirl:
+                        "\"We are absolutely never speaking of my third frame again.\" She pays up laughing.",
+                        "\"You're the bowling one now. I'll take the drinks portfolio.\"",
+                        "\"Take the money. I'm going to go be bad at something else for a while.\"",
+                        "\"Rematch when my thumb forgives me.\""
+                    )
+                ](else:)[
+                    (twirl:
+                        "She counts the bills onto the rail. \"Steady hands. That keeps being true about you.\"",
+                        "\"Alright, ringer. Next round's yours, that's the rule.\"",
+                        "\"You could have gutter-balled once. Just once. For me.\"",
+                        "\"Take it before the machine prints my score for everyone to see.\""
+                    )
+                ]
+            ]
+
+            (gain_money:$bet)
+            (set:$bar_blackjack_money_delta to $bet)
+        ](else:)[
+            The last frame closes and the machine settles the argument in your favour. _her_name pretends to shove you off the rail.
+
+            (if:_trait is "bimbo")[
+                (twirl:
+                    "\"Bragging rights? For knocking over little guys? Okay, brag away I guess!\"",
+                    "\"I'm SO good at the swooshing part. Just not the hitting part.\"",
+                    "\"You win! Can we play again but I get to go twice every time?\"",
+                    "\"The pins were mean to me specifically. I felt it.\""
+                )
+            ](else-if:_trait is "bitch")[
+                (twirl:
+                    "\"Enjoy your imaginary trophy from a machine with sticky buttons.\"",
+                    "\"Bragging rights. At bowling. Please tell everyone, it'll be very telling.\"",
+                    "\"I wasn't trying and you were trying so hard. Sit with that.\"",
+                    "\"You won. Don't do the little fist thing. Too late, you did it.\""
+                )
+            ](else-if:_trait is "slut")[
+                (twirl:
+                    "\"Winner gets a prize. I'm feeling generous about what counts as a prize.\"",
+                    "\"You can beat me at anything with a follow-through like that.\"",
+                    "\"Bragging rights and my full attention. Spend both wisely.\"",
+                    "\"Teach me that release. Slowly. With your hands.\""
+                )
+            ](else-if:_trait is "nerdy")[
+                (twirl:
+                    "\"You won on carry, not accuracy. I'm writing that down as a coping mechanism.\"",
+                    "\"Bragging rights are worth zero pins, which is exactly what my fourth frame scored.\"",
+                    "\"Rematch. I have theories now and they need testing.\"",
+                    "\"Well bowled. I will be recalculating this game in the shower.\""
+                )
+            ](else-if:_trait is "feminist")[
+                (twirl:
+                    "\"Good sheet. Take the win and skip the commentary.\"",
+                    "\"Bragging rights, fairly earned, briefly held.\"",
+                    "\"You bowled better. Next week I will have practised and this conversation changes.\"",
+                    "\"The lane's the great leveller. Tonight it levelled me.\""
+                )
+            ](else-if:_trait is "religious")[
+                (twirl:
+                    "\"Pride goes before a gutter ball, so watch yourself next frame.\"",
+                    "\"I will not covet your strikes. I will merely think about them constantly.\"",
+                    "\"Well bowled. There's a sermon in this and I refuse to find it.\"",
+                    "\"Go on, celebrate. Quietly. Some of us have to sing in the morning.\""
+                )
+            ](else-if:_trait is "rich")[
+                (twirl:
+                    "\"Bragging rights on a bar machine. Do have them framed.\"",
+                    "\"You beat me at the sport of rented shoes. I concede the field.\"",
+                    "\"Adorable win. My coach will hear a very edited version of this.\"",
+                    "\"I've lost at Cannes with better lighting.\""
+                )
+            ](else-if:_trait is "sporty")[
+                (twirl:
+                    "She smacks the rail. \"Clean. Okay. You're on my list now, and my list is long and vengeful.\"",
+                    "\"GG! Your line was tighter all night, I'll say it once and never again.\"",
+                    "\"That's a W. Etched into the machine's little memory and mine.\"",
+                    "\"Rematch. I'm bringing my own shoes, which should worry you.\""
+                )
+            ](else-if:_trait is "kind")[
+                (twirl:
+                    "\"That was such a good game! Your face when the last pin wobbled!\"",
+                    "\"You deserved that one. I got the gutter and the giggles.\"",
+                    "\"Gentle bragging rights only. You've earned about four sentences.\"",
+                    "She bumps your shoulder. \"Well bowled. Next game's on me.\""
+                )
+            ](else:)[
+                (if:(is_fem:))[
+                    (twirl:
+                        "\"Champion of the sticky lane. Wear it proudly, briefly.\"",
+                        "\"Nobody needs to know my score. The machine knows. That's enough witnesses.\"",
+                        "\"Rematch and a coronation. In that order.\"",
+                        "\"Fine, you're good. Don't make it your whole thing.\""
+                    )
+                ](else:)[
+                    (twirl:
+                        "\"Bragging rights. Mine next week.\" She racks the puck like a promise.",
+                        "\"Aw, you bowled so well.\" The smile has teeth in it.",
+                        "\"Rematch? Or are you scared of a girl in bad shoes?\"",
+                        "\"You won air and a good night. Not the worst haul.\""
+                    )
+                ]
+            ]
+        ]
+
+        (display:"bar blackjack girl relationship win")
+    ](else:)[
+        (if:$bet > 0)[
+            (set:_paid to (min:$bet,(money:)))
+
+            _her_name's last frame closes it out, and the machine flashes a total you cannot catch. She sweeps the wager off the rail.
+
+            (if:_trait is "bimbo")[
+                (twirl:
+                    "\"I WON at the pin game! With my ARM!\" She gathers the money with both hands.",
+                    "\"The trick is you just throw it hard and think about shoes.\" That is, apparently, the trick.",
+                    "\"Ohmigod, do I get a trophy? Is there a trophy? There should be a trophy.\"",
+                    "\"Aww, your little gutter one. It went so straight into the ditch.\"",
+                    "She counts the bills twice and gets a different number each time. \"Close enough!\""
+                )
+            ](else-if:_trait is "bitch")[
+                (twirl:
+                    "\"Predictable.\" She folds the money away without looking at the sheet.",
+                    "\"Two gutters. In a row. In front of people. I'd want to talk about it either.\"",
+                    "\"You bowl like the machine owes you an apology.\"",
+                    "\"Buy yourself the shoes with the grip, sweetheart. Might help.\"",
+                    "\"Don't sulk, it's a bar game. Sulk quietly, it's my money.\""
+                )
+            ](else-if:_trait is "slut")[
+                (twirl:
+                    "She tucks the winnings away with a wink. \"Losers rack. Winners choose what's next.\"",
+                    "\"You kept looking at me instead of the pocket. I noticed. I encouraged it.\"",
+                    "\"Aw, baby. Come here, I'll show you where your wrist keeps going wrong.\"",
+                    "\"Mm, I like the way you lose. Sportsmanlike. Slightly wounded.\"",
+                    "\"Win it back at mine. I have a table and terrible ideas.\""
+                )
+            ](else-if:_trait is "nerdy")[
+                (twirl:
+                    "\"Entry angle, every frame. It's not luck, it's trigonometry with rented equipment.\" She stacks the bills by size.",
+                    "\"Your power was inconsistent by roughly twenty percent. That's the whole story of the game.\"",
+                    "\"I'd feel bad, but you left the seven pin standing four separate times.\"",
+                    "\"This funds a very specific book about pin carry. You'll never see it.\"",
+                    "\"The spare conversion is where games are decided. Mine converted. Yours contemplated.\""
+                )
+            ](else-if:_trait is "feminist")[
+                (twirl:
+                    "She fans the cash. \"Equal lanes, unequal outcomes. That's just sport.\"",
+                    "\"Clean win. I'll buy the next round with it, which makes me magnanimous and you funded.\"",
+                    "\"Lose gracefully. You're doing fine so far, keep going.\"",
+                    "\"The machine has no opinion about either of us. Refreshing, isn't it?\"",
+                    "\"You bowled well. I bowled better. Both can be true, only one pays.\""
+                )
+            ](else-if:_trait is "religious")[
+                (twirl:
+                    "\"The last shall be first, and the first shall buy the drinks.\" She gathers the money.",
+                    "\"I lit no candles for this and still got the strike. Make of that what you will.\"",
+                    "\"Ten percent to the plate. Your loss is doing good in the world.\"",
+                    "\"Don't envy me the win. Envy's a sin and you've had a hard enough night.\"",
+                    "\"Bless your effort. Truly. Especially the eighth frame, which needed blessing.\""
+                )
+            ](else-if:_trait is "rich")[
+                (twirl:
+                    "\"I did mention the lane at the house. Consider tonight tuition.\" The money vanishes into her clutch.",
+                    "\"Beaten by a woman in borrowed shoes. Do dwell on it.\"",
+                    "\"This buys a very small bottle of something you'd have opinions about.\"",
+                    "\"Adorable. You were only ever playing for second.\"",
+                    "\"Keep the score sheet. It's the only souvenir you're leaving with.\""
+                )
+            ](else-if:_trait is "sporty")[
+                (twirl:
+                    "Arms up. \"LET'S GO. That's carry, baby. That's clean carry.\"",
+                    "\"GG! Don't take it hard, I bowl a league on Thursdays. This was an away fixture for you.\"",
+                    "\"Three strikes and a spare. I'm going to be unbearable and I've earned it.\"",
+                    "\"Wrist, shoulder, follow-through. We can fix yours if you're serious.\"",
+                    "\"Rematch whenever. I'll be the one with the good shoes and your money.\""
+                )
+            ](else-if:_trait is "kind")[
+                (twirl:
+                    "\"Oh no, I won! Sorry! Not that sorry, but sorry!\" She takes the money as gently as possible.",
+                    "\"You had such bad luck with the splits. That's genuinely not a skill thing.\"",
+                    "\"I'll get the next round with it. That way it's basically a loan.\"",
+                    "\"Don't be down! That strike in the third was the best roll of the night, either of us.\"",
+                    "She squeezes your arm. \"Really good game. The machine's just cruel.\""
+                )
+            ](else:)[
+                (if:(is_fem:))[
+                    (twirl:
+                        "\"Mine. All of it. And the sheet says so in little lights.\"",
+                        "\"Drinks are on you and the shame is printed on the machine. Rough night.\"",
+                        "\"I'd feel worse if your gutter ball hadn't been so committed.\"",
+                        "\"Aw, you bowled so brave.\" She is loving this."
+                    )
+                ](else:)[
+                    (twirl:
+                        "\"And that's the sheet.\" She taps the total and lets it sit there.",
+                        "\"Tell me you let me win. I'll spend it either way.\"",
+                        "\"That wobble on your last release? I felt it from here. Pay up.\"",
+                        "\"Buy me a drink with what's left and I'll coach your line. Maybe.\""
+                    )
+                ]
+            ]
+
+            (pay_money:_paid)
+            (set:$bar_blackjack_money_delta to (_paid * -1))
+        ](else:)[
+            _her_name's last frame closes it out and she is already turning around to gloat.
+
+            (if:_trait is "bimbo")[
+                (twirl:
+                    "\"I'm the pin queen! Do I get a sash? I feel like there should be a sash.\"",
+                    "\"Bragging rights! Those are the free ones, right? I'll take twelve.\"",
+                    "\"Did you SEE the one where they all fell over? That was me. I did that.\"",
+                    "\"You were so close! ...were you close? I wasn't watching your numbers.\""
+                )
+            ](else-if:_trait is "bitch")[
+                (twirl:
+                    "\"Obviously.\" She racks the puck and doesn't look back.",
+                    "\"Bragging rights, mine, permanently. Consult the machine if you doubt it.\"",
+                    "\"That was almost close for about one frame. Almost.\"",
+                    "\"Better luck at something else. Anything else.\""
+                )
+            ](else-if:_trait is "slut")[
+                (twirl:
+                    "\"Winner picks the next game, and I'm bored of pins.\" She looks you over.",
+                    "\"You can lose to me all night. In fact, that's the plan I'm forming.\"",
+                    "\"All that concentration and the seven pin still stood there judging you.\"",
+                    "\"Bragging rights and an audience. Somebody's buying me a drink about this.\""
+                )
+            ](else-if:_trait is "nerdy")[
+                (twirl:
+                    "\"Spare conversion. That's the whole game and I converted.\"",
+                    "\"You had the better first balls and the worse second ones. I have notes.\"",
+                    "\"Bragging rights, awarded by mathematics.\"",
+                    "\"I'll gloat in footnotes. It lasts longer that way.\""
+                )
+            ](else-if:_trait is "feminist")[
+                (twirl:
+                    "\"Bragging rights: earned, printed, witnessed by a machine.\"",
+                    "\"Good game. Lose well, it's a skill worth having.\"",
+                    "\"The pocket respects preparation. Tonight that was mine.\"",
+                    "\"You bowled well. I bowled better. No asterisk needed.\""
+                )
+            ](else-if:_trait is "religious")[
+                (twirl:
+                    "\"Blessed are the ones who hit the pocket, for they shall inherit the rail.\"",
+                    "\"I will not gloat. I will simply stand here glowing.\"",
+                    "\"Sometimes grace is a strike in the fifth. Tonight it was.\"",
+                    "\"Don't be sore. We rack again next week and you can have the good shoes.\""
+                )
+            ](else-if:_trait is "rich")[
+                (twirl:
+                    "\"Bragging rights. On this machine. In these shoes. And yet.\"",
+                    "\"You lost to a woman who's never had to book her own lane. Savour it.\"",
+                    "\"Adorable effort, darling. Add it to the collection.\"",
+                    "\"I'd have it engraved but the machine already did, in orange.\""
+                )
+            ](else-if:_trait is "sporty")[
+                (twirl:
+                    "She poses with the puck. \"AND STILL. UNDEFEATED ON THIS LANE.\"",
+                    "\"GG! GOOD GAME! I'll be unbearable for a week, minimum.\"",
+                    "\"That's a W. The machine says so and machines don't lie.\"",
+                    "\"Run it back whenever. My thumb's warm and my ego's warmer.\""
+                )
+            ](else-if:_trait is "kind")[
+                (twirl:
+                    "She softens right away. \"That was so close! Two pins in it, honestly.\"",
+                    "\"You bowled really well. I just got the carry and the luck.\"",
+                    "\"Gentle bragging rights, I promise. Barely a brag.\"",
+                    "\"Good game, partner. Same machine next week?\""
+                )
+            ](else:)[
+                (if:(is_fem:))[
+                    (twirl:
+                        "\"Queen of the lane. It's a small kingdom but it's mine.\"",
+                        "\"Nobody has to know. The machine will tell everyone, though.\"",
+                        "\"You owe me a rematch and a pair of shoes that fit.\"",
+                        "\"I'm adding this to my résumé under pool and darts.\""
+                    )
+                ](else:)[
+                    (twirl:
+                        "\"Bragging rights. Mine. Printed in little orange lights.\"",
+                        "\"Aw, you bowled so well.\" She is not being sincere and not hiding it.",
+                        "\"Rematch? Or are you scared of a girl in rented shoes?\"",
+                        "\"Good game. Next time, aim for the pocket, not the middle.\""
+                    )
+                ]
+            ]
+        ]
+
+        (display:"bar blackjack girl relationship lose")
+    ]
+
+    (display:"bar blackjack girl rollup")
+    (display:"display relationship status")
+    (display:"bar reset relationship gains")
+    (display:"bar chat girl options")
+}

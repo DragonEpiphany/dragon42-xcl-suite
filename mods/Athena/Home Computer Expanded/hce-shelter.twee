@@ -1,0 +1,138 @@
+:: hce shelter notes
+<!--
+Summer City Animal Shelter (scshelter.sc): the shelter's website, present only when X-Change Life
+Pets is installed (the app registration checks for its ensure passage). An information site:
+
+  This week     the eight animals in this week, read from the mod's own roster ($xclp_state's
+                "roster", built by "xclp roster ensure" so the site and the kennel agree), with
+                the card the staff wrote, the fee, and what the house needs before they will sign
+  Your animals  what you have taken home, bond and room, read from $xclp_state's "pets"
+  Before you    the kit each species needs ($xclp_kit_needed / $xclp_kit_labels), the feeding
+                rhythm, the park, and the rules on neglect
+  Fish          the tanks, because a tank is bought rather than adopted
+
+Adoption stays in person; the site says so. Nothing here writes game state beyond the mod's own
+roster ensure.
+-->
+
+:: hce shelter app [hce_apps]
+{
+  (if:(passages: where its name is "xclp ensure")'s length > 0)[
+    <span class="hce-app" data-id="shelter" data-kind="site" data-label="SC Animal Shelter" data-icon="🐾"
+          data-url="scshelter.sc" data-open="hce shelter" data-minutes="3" data-desktop="1"
+          data-tooltip="The shelter at the quiet end of the mall: who is in this week, and how to bring one home"></span>
+  ]
+}
+
+:: hce shelter
+{
+  (display:"xclp roster ensure")
+  (if:$hce_sh_tab is 0)[(set:$hce_sh_tab to "week")]
+  <div class="hce-rx hce-sh">
+    <div class="hce-rx-appbar">
+      <span class="hce-rx-logo"><i>🐾</i>Summer City Animal Shelter<small>the quiet end of Paradise Mall</small></span>
+      <span class="hce-rx-nav">|hceshnav>[(display:"hce shelter nav")]</span>
+    </div>
+    <div class="hce-rx-main">|hcesh>[(display:"hce shelter page")]</div>
+    <div class="hce-rx-foot">We do not sign animals over online. Come in, meet them, and bring proof the house is ready. A new intake arrives every week, so the one you liked on Monday may be gone by the next.</div>
+  </div>
+}
+
+:: hce shelter nav
+{
+  (set:_hce_sh_tabs to (a:"week"))
+  (if:$xclp_state's "pets"'s length > 0)[(set:_hce_sh_tabs to it + (a:"mine"))]
+  (set:_hce_sh_tabs to it + (a:"before", "park"))
+  (for: each _hce_sh_t, ..._hce_sh_tabs)[
+    (set:_hce_sh_l to (cond:_hce_sh_t is "week", "This week", _hce_sh_t is "mine", "Your animals", _hce_sh_t is "before", "Before you adopt", "Greenbank Park"))
+    (if:_hce_sh_t is $hce_sh_tab)[<span class="hce-rx-tab-on">(print:_hce_sh_l)</span>]
+    (else:)[(link-repeat:_hce_sh_l)[(set:$hce_sh_tab to _hce_sh_t)(replace:?hceshnav)[(display:"hce shelter nav")](replace:?hcesh)[(display:"hce shelter page")]]]
+  ]
+}
+
+:: hce shelter page
+{
+  (if:$hce_sh_tab is "mine")[(display:"hce shelter mine")]
+  (else-if:$hce_sh_tab is "before")[(display:"hce shelter before")]
+  (else-if:$hce_sh_tab is "park")[(display:"hce shelter park")]
+  (else:)[(display:"hce shelter week")]
+}
+
+:: hce shelter week
+{
+  <div class="hce-sh-hero"><div><span class="hce-rx-eyebrow">This week's intake</span><h2>Eight of them, and every one of them is looking at the door.</h2><p>Kennels, the cattery, the reptile room and the wall of tanks. The cards are written by the staff and they are honest, which is why some of them are short.</p></div></div>
+  (set:_hce_sh_roster to $xclp_state's "roster")
+  (if:(length of _hce_sh_roster) is 0)[<p class="hce-rx-muted">The kennel is between intakes. Come back in the morning.</p>]
+  (for: each _hce_sh_sp, "dog", "cat", "snake", "lizard")[
+    (set:_hce_sh_in to (find: _r where _r's "species" is _hce_sh_sp, ..._hce_sh_roster))
+    (if:(length of _hce_sh_in) > 0)[
+      <h3 class="hce-rx-h">(print:(cond:_hce_sh_sp is "dog", "The kennels", _hce_sh_sp is "cat", "The cattery", _hce_sh_sp is "snake", "The reptile room: snakes", "The reptile room: lizards"))</h3>
+      <div class="hce-rx-grid hce-sh-grid">
+      (for: each _hce_sh_r, ..._hce_sh_in)[
+        <div class="hce-rx-card hce-sh-card">
+          (print:'<span class="hce-sh-photo" style="background-image:url(&quot;img/' + _hce_sh_r's "art" + '/normal.jpg&quot;)"></span>')
+          <span class="hce-rx-meta">
+            <b>(print:_hce_sh_r's "name")<sup>(print:_hce_sh_r's "label")</sup></b>
+            <em>(print:(cond:_hce_sh_r's "sex" is "male", "Male", "Female")), (print:_hce_sh_r's "age") · (print:_hce_sh_r's "temperament")</em>
+            <p class="hce-sh-blurb">(print:_hce_sh_r's "blurb")</p>
+            <p class="hce-sh-care">(print:_hce_sh_r's "care")</p>
+            <em>Adoption fee (currency:_hce_sh_r's "fee")</em>
+          </span>
+        </div>
+      ]
+      </div>
+    ]
+  ]
+  <p class="hce-rx-desc hce-rx-muted">To take one home, come to the shelter with the kit their species needs already bought. We check. Then you sign, and they are yours.</p>
+}
+
+:: hce shelter mine
+{
+  <div class="hce-sh-hero"><div><span class="hce-rx-eyebrow">Your animals</span><h2>The ones you signed for.</h2><p>As the shelter has them on file. How they are doing is between you and them, but the bond is a number and we keep it.</p></div></div>
+  <div class="hce-rx-grid hce-sh-grid">
+  (for: each _hce_sh_p, ...($xclp_state's "pets"))[
+    <div class="hce-rx-card hce-sh-card">
+      (if:_hce_sh_p's "species" is "fish")[<span class="hce-sh-photo hce-sh-tank">🐟</span>]
+      (else:)[(print:'<span class="hce-sh-photo" style="background-image:url(&quot;img/' + _hce_sh_p's "art" + '/' + (cond:_hce_sh_p's "bond" >= 60, "happy", _hce_sh_p's "bond" < 25, "unhappy", "normal") + '.jpg&quot;)"></span>')]
+      <span class="hce-rx-meta">
+        <b>(print:_hce_sh_p's "name")<sup>(print:_hce_sh_p's "label")</sup></b>
+        <em>(print:_hce_sh_p's "room") · since day (print:_hce_sh_p's "adopted day")</em>
+        <span class="hce-sh-bond"><span>Bond</span><i>(print:'<b style="width:' + (text:(min:100, (max:0, _hce_sh_p's "bond")))) + '%"></b>')</i><em>(print:_hce_sh_p's "bond")</em></span>
+        <em>(if:_hce_sh_p's "fed today" > 0)[Fed today](else:)[Not fed yet today](if:_hce_sh_p's "autofeeder")[ · autofeeder](if:_hce_sh_p's "missed days" > 0)[ · (print:_hce_sh_p's "missed days") missed (cond:_hce_sh_p's "missed days" is 1, "day", "days")]</em>
+      </span>
+    </div>
+  ]
+  </div>
+  (if:$xclp_state's "seized"'s length > 0)[<p class="hce-rx-banner">The shelter has taken (print:$xclp_state's "seized"'s length) (cond:$xclp_state's "seized"'s length is 1, "animal", "animals") back from your address. Fines paid to date: (currency:$xclp_state's "fines paid").</p>]
+}
+
+:: hce shelter before
+{
+  <div class="hce-sh-hero"><div><span class="hce-rx-eyebrow">Before you adopt</span><h2>We will not sign until the house is ready.</h2><p>It is not a test of you. It is a bed, a bowl and a lead, and it is the difference between an animal that settles and one that comes back.</p></div></div>
+  <h3 class="hce-rx-h">What each of them needs<small>bought before you come in; the shelter shop and the pet aisle both stock it</small></h3>
+  <div class="hce-rx-facts hce-sh-facts">
+  (for: each _hce_sh_sp, "dog", "cat", "snake", "lizard")[
+    (set:_hce_sh_kit to $xclp_kit_needed's (_hce_sh_sp))
+    (set:_hce_sh_list to "")
+    (for: each _hce_sh_k, ..._hce_sh_kit)[(set:_hce_sh_list to it + (cond:_hce_sh_list is "", "", ", ") + $xclp_kit_labels's (_hce_sh_k))]
+    <div class="hce-rx-fact"><span>(print:(cond:_hce_sh_sp is "dog", "A dog", _hce_sh_sp is "cat", "A cat", _hce_sh_sp is "snake", "A snake", "A lizard"))</span><b>(print:_hce_sh_list)</b></div>
+  ]
+    <div class="hce-rx-fact"><span>Fish</span><b>a tank; the fish are its stock</b></div>
+  </div>
+  <h3 class="hce-rx-h">Feeding<small>morning and night, in whichever room they have made theirs</small></h3>
+  <p class="hce-rx-desc">Dogs, cats and tanks eat twice a day. Lizards once a day. Snakes once a week, and they will let you know if you are early. Meet what they need and the bond climbs; fall short and it slips.</p>
+  <p class="hce-rx-desc">If the bowls are a chore: put two hundred toward the rent and the household fills the morning one, do them on the way out to the gym, or buy an autofeeder, one per animal type. It removes the chore. It does not remove the shopping.</p>
+  <h3 class="hce-rx-h">Neglect<small>the part nobody reads until it matters</small></h3>
+  <p class="hce-rx-desc">An empty bowl all day costs the bond twelve. Miss two days and the shelter puts a card through your door. Miss three and we come for the animal, with a fine, and a fortnight before anybody here will sign anything over to you again.</p>
+}
+
+:: hce shelter park
+{
+  <div class="hce-sh-hero"><div><span class="hce-rx-eyebrow">Greenbank Park</span><h2>Where the lead goes.</h2><p>A daytime walk and an evening one, for anyone with something to put a lead on. Real exercise, a ball to throw, other owners on the path, and at least one cat forty feet up a lime tree.</p></div></div>
+  <div class="hce-rx-facts hce-sh-facts">
+    <div class="hce-rx-fact"><span>Walks logged</span><b>(print:$xclp_state's "walks")</b></div>
+    <div class="hce-rx-fact"><span>Current streak</span><b>(print:$xclp_state's "streak") (cond:$xclp_state's "streak" is 1, "day", "days")</b></div>
+  </div>
+  <p class="hce-rx-desc">Bring a bag. If you forget, somebody on the path will have one, and they will hand it to you in a way you will remember.</p>
+  <p class="hce-rx-desc hce-rx-muted">The joggers are their own people and have their own photographs. They are not the gym's.</p>
+}

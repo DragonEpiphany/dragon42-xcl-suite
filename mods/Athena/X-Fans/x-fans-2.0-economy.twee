@@ -1,0 +1,595 @@
+:: x-fans churn
+{
+  <!-- PHASE 1 nightly finite-pool redistribution (§13.2). Called from "x-fans daily update" [advance_day_pre].
+       SLICE SIMPLIFICATIONS (flagged for the tuning pass): linear pull (Pull = appeal, i.e. gamma = 1) and
+       no daily rival noise yet. For each pool: Total = slice x N_capable; each capable creator's target
+       share of Total = pull / totalpull (Free contributes f0 to totalpull, i.e. audience inertia); everyone
+       relaxes toward their target by lambda. Free = Total - held. Captures per-pool deltas into
+       $x_fans's "report" for the Overnight screen. All tuning lives in $xfans_cfg. -->
+  <!-- Re-init when the API is missing OR the content registries are from an older build. Checking the
+       content version is what makes a version bump actually reach an existing save.
+       ALSO PROBE AN ACTUAL MACRO. (macro:) values are silently dropped from saves (verified: a 500KB
+       save holds every version number and registry but not one macro variable), while both version
+       numbers survive - so on any engine that does not re-run [init_new] on save-load (base 0.25 does
+       not; 0.25.1 does) the old guard passed with every macro dead as 0, and the whole app errored with
+       "I can't call the number 0". Probing $xfans_capture directly catches every way the macros can die. -->
+  (display:"x-fans expected version")(if:$xfans_api_version is not a number or $xfans_capture is not a macro or $xfans_content_version is not $xfans_expected_version)[(display:"x-fans init")]
+  (if:$x_fans_init is true and $x_fans is a datamap and (datanames:$x_fans) contains "appeal")[
+    (set:_cfg to $xfans_cfg)
+    (set:_lambda to _cfg's "lambda")(set:_f0 to _cfg's "f0")
+    (set:_pools to (a:"male","female","gooners","fetishists"))
+    <!-- §1.7 FAME: a modest reach multiplier on the player's pull (up to ~x1.4 at max fame), and a fame-scaled
+         loyal-core soft floor per pool (fame x loyal_k subs a loyal core keeps, so poaching can't hit zero). -->
+    (set:_fame to (cond:(datanames:$x_fans) contains "fame", $x_fans's "fame", 0))
+    (set:_reach to 1 + (_fame / 100) * (cond:(datanames:_cfg) contains "fame_reach", _cfg's "fame_reach", 0.4))
+    <!-- §1.7 a rallying loyal core pulls harder for a few nights after a comeback fires (see below) -->
+    (if:(datanames:$x_fans) contains "slump")[
+      (if:($x_fans's "slump"'s "boost_until") >= $day)[
+        (set:_reach to _reach * (cond:(datanames:_cfg) contains "comeback_reach", _cfg's "comeback_reach", 1.5))
+      ]
+    ]
+    (set:_floor to (round: _fame * (cond:(datanames:_cfg) contains "loyal_k", _cfg's "loyal_k", 2)))
+
+    <!-- §6.4 RELAXED MODE. Applied here, once, so everything downstream inherits it rather than each site
+         remembering to check the setting.
+
+         It scales LAMBDA, which is how fast subscribers move at all. That deliberately slows the player's
+         gains as well as their losses, and rivals' too, since PASS 3 relaxes them by the same constant: the
+         request was a gentler competition, not an easier win. What makes it kinder is the floor, which
+         protects more of the loyal core, so a bad week costs less. -->
+    (set:_xf_relaxed to ($xfans_relaxed_on:))
+    (if:_xf_relaxed)[
+      (set:_lambda to _lambda * (cond:(datanames:_cfg) contains "relaxed_lambda", _cfg's "relaxed_lambda", 0.6))
+      (set:_floor to (round: _floor * (cond:(datanames:_cfg) contains "relaxed_floor", _cfg's "relaxed_floor", 1.5)))
+    ]
+
+    <!-- DAILY APPEAL UPDATE (§13.2, Appendix A per-day form): fold the day's per-pool score into rolling
+         appeal (responsive decay). A day with NO post => today_score 0 => appeal decays = idle-fade. Reset
+         today_score, and let tag fatigue recover a step (so rested tags regain novelty). Posts during the
+         day filled today_score + raised fatigue in "x-fans finalize post". -->
+    (if:(datanames:$x_fans) contains "today_score")[
+      (set:_decay to _cfg's "decay")
+      (for: each _pk, ..._pools)[
+        (set:$x_fans's "appeal"'s _pk to _decay * ($x_fans's "appeal"'s _pk) + (1 - _decay) * ($x_fans's "today_score"'s _pk))
+        (set:$x_fans's "today_score"'s _pk to 0)
+      ]
+      (set:_ff to (dm:))
+      (for: each _t, ...(datanames:$x_fans's "tag_fatigue"))[
+        (set:_nv to ($x_fans's "tag_fatigue"'s _t) * (_cfg's "fatigue_decay"))
+        (if:_nv >= 0.05)[(set:_ff's _t to _nv)]
+      ]
+      (set:$x_fans's "tag_fatigue" to _ff)
+    ]
+
+    <!-- §1.6 WEEKLY TREND: roll a fresh trend when the current one expires (or was never set), then let the
+         field pile on - every rival capable in the trend's dominant pool saturates the boost each night, so
+         a trend that's been running a while gives less reach (early-mover advantage). -->
+    (if:$x_fans's "trends" is a datamap)[
+      (set:_tperiod to (cond:(datanames:_cfg) contains "trend_period", _cfg's "trend_period", 7))
+      (if:($x_fans's "trends"'s "current"'s "trait" is "") or (($day - ($x_fans's "trends"'s "current"'s "started_day")) >= _tperiod))[($xfans_roll_trend:)]
+      (set:_tt to $x_fans's "trends"'s "current"'s "trait")
+      (if:_tt is not "")[
+        (set:_tw to ($xfans_score_appeal: (a:_tt)))
+        (set:_tpool to "male")(set:_tvmax to -1)
+        (for: each _pk, ..._pools)[(if:(_tw's _pk) > _tvmax)[(set:_tvmax to _tw's _pk)(set:_tpool to _pk)]]
+        (set:_nmatch to 0)
+        (for: each _r, ...$x_fans's "rivals")[(if:_r's "capability"'s _tpool is true)[(set:_nmatch to it + 1)]]
+        (set:$x_fans's "trends"'s "current"'s "decay" to ($x_fans's "trends"'s "current"'s "decay") + (cond:(datanames:_cfg) contains "trend_rival_sat", _cfg's "trend_rival_sat", 0.5) * _nmatch)
+      ]
+    ]
+
+    <!-- snapshot player subs + rank + each rival's pool subs BEFORE the churn (for report deltas + poaching) -->
+    (set:_before to (dm:))
+    (for: each _pk, ..._pools)[(set:_before's _pk to $x_fans's "sub_pools"'s _pk)]
+    (set:_rank_before to ($xfans_rank_of: $x_fans's "subscribers"))
+    (set:_rbefore to (a:))
+    (for: each _r, ...$x_fans's "rivals")[(set:_rbefore to it + (a:(dm:"male",_r's "subs_by_pool"'s "male","female",_r's "subs_by_pool"'s "female","gooners",_r's "subs_by_pool"'s "gooners","fetishists",_r's "subs_by_pool"'s "fetishists")))]
+
+    <!-- §1.4a NIGHTLY RIVAL NOISE: roll ONE performance factor per rival for tonight (+/- rival_noise,
+         e.g. 0.95..1.05). It multiplies their appeal TRANSIENTLY (baseline appeal is never mutated, so
+         it can't random-walk to zero) and reads as "she had a good/bad night". Rolled up front, indexed
+         by rival, so PASS 1 (totalpull) and PASS 3 (targets) apply the SAME factor and shares stay
+         consistent. Only rivals wobble - the player's appeal is deterministic from their own posting. -->
+    (set:_noise to (_cfg's "rival_noise"))
+    (set:_rnoise to (a:))
+    (for: each _r, ...$x_fans's "rivals")[(set:_rnoise to it + (a: 1 + (random: -100, 100) / 100 * _noise))]
+
+    <!-- §3.5e CONTENT PASS: decide what every rival posts and shift their appeal accordingly, BEFORE any
+         pull is computed. The player's post is already folded into their appeal above, so doing rivals
+         here keeps both sides reacting on the same night. -->
+    (display:"x-fans rival content pass")
+
+    <!-- PASS 1: per-pool Total (= slice x N_capable) and TotalPull (player + capable rivals + Free f0) -->
+    (set:_pm to (dm:))
+    (for: each _pk, ..._pools)[
+      <!-- balance: this pool's Free-audience inertia decays nightly (unclaimed subs commit over time), so a
+           maturing market consolidates onto creators. Seeds from cfg f0 on first run, then decays to a floor. -->
+      (set:_f0pool to _f0)
+      (if:(datanames:$x_fans's "pools_meta"'s _pk) contains "f0")[(set:_f0pool to $x_fans's "pools_meta"'s _pk's "f0")]
+      (set:_f0pool to (max:(cond:(datanames:_cfg) contains "f0_floor", _cfg's "f0_floor", 0.05), _f0pool * (cond:(datanames:_cfg) contains "free_decay", _cfg's "free_decay", 0.97)))
+      (set:$x_fans's "pools_meta"'s _pk's "f0" to _f0pool)
+      (set:_ncap to 1)
+      (set:_tp to ($xfans_pull: $x_fans's "appeal"'s _pk) * _reach + _f0pool)
+      (for: each _ri, ...(range:1, $x_fans's "rivals"'s length))[
+        (set:_r to $x_fans's "rivals"'s (_ri))
+        (if:_r's "capability"'s _pk is true)[
+          (set:_ncap to it + 1)
+          (set:_tp to it + ($xfans_pull: (_r's "appeal"'s _pk) * (_rnoise's (_ri))))
+        ]
+      ]
+      (set:_total to (_cfg's "slice"'s _pk) * _ncap)
+      (set:_pm's _pk to (dm:"total",_total,"tp",(max:0.001,_tp)))
+      (set:$x_fans's "pools_meta"'s _pk's "total" to _total)
+    ]
+
+    <!-- §3.4b BAIT REPAYMENT: subscribers pulled in by a clickbait title are the least likely to stay, so
+         outstanding bait debt bleeds a slice of every pool nightly. It is applied BEFORE the loyal floor,
+         because the loyal core stays regardless of how you titled the post - bait costs you the drifters,
+         not the people who were already yours. Rate is capped so a bait-spamming streak can't empty a pool. -->
+    (set:_bdebt to (cond:(datanames:$x_fans) contains "bait_debt", $x_fans's "bait_debt", 0))
+    (set:_brate to (min: 0.25, _bdebt * (cond:(datanames:_cfg) contains "bait_churn", _cfg's "bait_churn", 0.012)))
+    (set:_bcarry to (cond:(datanames:$x_fans) contains "bait_carry", $x_fans's "bait_carry", 0))
+    (set:_blost to 0)
+    (set:_bowed to 0)
+
+    <!-- PASS 2: player relaxes toward target share -->
+    (for: each _pk, ..._pools)[
+      (set:_target to (_pm's _pk's "total") * (($xfans_pull: $x_fans's "appeal"'s _pk) * _reach) / (_pm's _pk's "tp"))
+      (set:_relaxed to (round: ($x_fans's "sub_pools"'s _pk) + _lambda * (_target - ($x_fans's "sub_pools"'s _pk))))
+      <!-- §1.7: floor at the fame-scaled loyal core so poaching can't drop you below it.
+           §6.5b: and that floor is now PER POOL, scaled by how loyal this particular audience is. The
+           loyal core was one number across all four pools, which said that every audience sticks by you
+           equally - so nothing could ever be true of one pool and not another, and a scandal aimed at one
+           of them had nowhere to land. -->
+      (set:_ploy to 1)
+      (if:(datanames:$x_fans's "pools_meta"'s _pk) contains "loyalty")[
+        (if:($x_fans's "pools_meta"'s _pk's "loyalty") is a number)[(set:_ploy to $x_fans's "pools_meta"'s _pk's "loyalty")]
+      ]
+      (set:$x_fans's "sub_pools"'s _pk to (max:(round:_floor * _ploy), _relaxed))
+      <!-- accumulate what bait owes as a FRACTION; it is collected below, not rounded away here. -->
+      (set:_bowed to _bowed + _relaxed * _brate)
+    ]
+
+    <!-- §3.4b BAIT REPAYMENT (fractional carry). Subscribers pulled in by a clickbait title are the least
+         likely to stay, so outstanding bait debt bleeds a slice of the audience nightly.
+         The debt is banked as a FRACTION and carried between nights rather than rounded per pool. Rounding
+         each pool's cut independently silently deleted the whole mechanic at small scale: at 20 subs a
+         3.6% cut is 0.2 of a subscriber per pool, round(0.2) is 0, and the debt decayed away having cost
+         nothing. Carrying the remainder makes bait behave identically at 20 subscribers and at 2,000.
+         Whole subscribers are taken from the largest pool first, and never below the loyal-core floor:
+         bait costs you the drifters, not the people who were already yours. -->
+    (set:_bcarry to _bcarry + _bowed)
+    (set:_bwhole to (floor: _bcarry))
+    (set:_bcarry to _bcarry - _bwhole)
+    (if:_bwhole > 0)[
+      (for: each _bi, ...(range:1, _bwhole))[
+        (set:_bbig to "")(set:_bbigv to -1)
+        (for: each _pk, ..._pools)[
+          (if:($x_fans's "sub_pools"'s _pk) > _floor)[
+            (if:($x_fans's "sub_pools"'s _pk) > _bbigv)[(set:_bbigv to $x_fans's "sub_pools"'s _pk)(set:_bbig to _pk)]
+          ]
+        ]
+        (if:_bbig is not "")[
+          (set:$x_fans's "sub_pools"'s _bbig to ($x_fans's "sub_pools"'s _bbig) - 1)
+          (set:_blost to _blost + 1)
+        ]
+      ]
+    ]
+    (set:$x_fans's "bait_carry" to _bcarry)
+
+    <!-- the debt decays whether or not it was fully collected, so one baity post is a short tail, not a scar. -->
+    (if:(datanames:$x_fans) contains "bait_debt")[
+      (set:$x_fans's "bait_debt" to (cond:_bdebt < 0.1, 0, _bdebt * (cond:(datanames:_cfg) contains "bait_decay", _cfg's "bait_decay", 0.72)))
+    ]
+
+    <!-- §6.5b LOYALTY DRIFT. Read after the player's pools have moved, so it reacts to what actually
+         happened tonight rather than to what was predicted. An audience you are winning digs in; one you
+         are losing loosens its grip, which makes a slide costlier the longer it runs.
+
+         Two decisions worth keeping. It moves a hair at a time (loyalty_step) and is clamped, because a
+         loyalty that swung would just be a second, noisier copy of the subscriber count. And a pool that
+         did not move at all drifts back TOWARD 1, so neither end of the band is somewhere you get stuck:
+         without that, a pool sitting at its floor would stay maximally disloyal forever. -->
+    (set:_lstep to (cond:(datanames:_cfg) contains "loyalty_step", _cfg's "loyalty_step", 0.03))
+    (set:_lmin to (cond:(datanames:_cfg) contains "loyalty_min", _cfg's "loyalty_min", 0.6))
+    (set:_lmax to (cond:(datanames:_cfg) contains "loyalty_max", _cfg's "loyalty_max", 1.5))
+    (for: each _pk, ..._pools)[
+      (if:(datanames:$x_fans's "pools_meta"'s _pk) contains "loyalty")[
+        (set:_lcur to (cond:($x_fans's "pools_meta"'s _pk's "loyalty") is a number, $x_fans's "pools_meta"'s _pk's "loyalty", 1))
+        (set:_lmoved to ($x_fans's "sub_pools"'s _pk) - (_before's _pk))
+        (if:_lmoved > 0)[(set:_lcur to _lcur + _lstep)]
+        (else-if:_lmoved < 0)[(set:_lcur to _lcur - _lstep)]
+        (else:)[
+          <!-- nothing happened: ease back toward neutral rather than sitting at an extreme -->
+          (if:_lcur > 1)[(set:_lcur to (max:1, _lcur - _lstep))]
+          (else-if:_lcur < 1)[(set:_lcur to (min:1, _lcur + _lstep))]
+        ]
+        (set:$x_fans's "pools_meta"'s _pk's "loyalty" to (max:_lmin, (min:_lmax, _lcur)))
+      ]
+
+      <!-- §6 CONSEC_DISLIKED, finally counted. The field was initialised, migrated, and READ by the comment
+           generator (a pool needs 2 to start producing hater comments) and **nothing ever incremented it**,
+           so it sat at 0 forever and the whole authored $xfans_hater_lines bank was unreachable. Players
+           with the AI comment layer still saw haters, because that path carries its own "hater" flag; a
+           player on the default templated set never saw one at all.
+           Phase 1 retired the OLD meaning of this field along with instant pool gains, and nothing gave it
+           a new one. This is the new one: a streak of consecutive nights in which that audience shrank.
+           Read off the same movement the loyalty drift above uses, so the two can never disagree about
+           whether a pool had a bad night. -->
+      (if:(datanames:$x_fans) contains "consec_disliked")[
+        (if:$x_fans's "consec_disliked" is a datamap)[
+          (if:(datanames:$x_fans's "consec_disliked") contains _pk)[
+            (if:_lmoved < 0)[
+              (set:$x_fans's "consec_disliked"'s _pk to ($x_fans's "consec_disliked"'s _pk) + 1)
+            ](else:)[
+              <!-- one good night clears it: haters should reflect a run of disappointment, not one bad day -->
+              (set:$x_fans's "consec_disliked"'s _pk to 0)
+            ]
+          ]
+        ]
+      ]
+    ]
+
+    <!-- PASS 3: each rival relaxes toward its target share (iterate by index, write the record back once,
+         because Harlowe datamaps are value copies - mutating the loop var alone wouldn't persist). -->
+
+    (for: each _ri, ...(range:1, $x_fans's "rivals"'s length))[
+      (set:_r to $x_fans's "rivals"'s (_ri))
+      (for: each _pk, ..._pools)[
+        (if:_r's "capability"'s _pk is true)[
+          <!-- §1.4a: same nightly factor as PASS 1 so this rival's target share matches its totalpull contribution -->
+          (set:_rtarget to (_pm's _pk's "total") * ($xfans_pull: (_r's "appeal"'s _pk) * (_rnoise's (_ri))) / (_pm's _pk's "tp"))
+          (set:_r's "subs_by_pool"'s _pk to (max:0, (round: (_r's "subs_by_pool"'s _pk) + _lambda * (_rtarget - (_r's "subs_by_pool"'s _pk)))))
+        ]
+      ]
+      <!-- §1.4b: generate this rival's nightly "latest post" (content + promo + engagement) for the feed. -->
+      (if:$xfans_promo_voices is a datamap)[
+        (set:_lp to ($xfans_gen_promo: _r))
+        (set:_rsubs to (_r's "subs_by_pool"'s "male") + (_r's "subs_by_pool"'s "female") + (_r's "subs_by_pool"'s "gooners") + (_r's "subs_by_pool"'s "fetishists"))
+        <!-- rivals post on their own schedule, so the timestamp draws from the whole waking day -->
+        (set:_clockany to true)(display:"x-fans post clock")
+        (set:_r's "last_post" to (dm:"content",_lp's "content","promo",_lp's "promo","likes",(round:_rsubs * 0.12),"views",(round:_rsubs * 1.5),"day",$day,"posted_at",_clock))
+        <!-- §3.5e: content was chosen and appeal already shifted in the content pass above; attach it. -->
+        (if:$xfans_rival_posts is a datamap and (datanames:$xfans_rival_posts) contains (_r's "id"))[
+          (set:_rp to $xfans_rival_posts's (_r's "id"))
+          (set:_r's "last_post"'s "clip" to _rp's "clip")
+          (set:_r's "last_post"'s "title" to _rp's "title")
+          (set:_r's "last_post"'s "content" to _rp's "type")
+          (set:_r's "last_post"'s "tag" to _rp's "tag")
+          (if:(datanames:_rp) contains "girl")[(set:_r's "last_post"'s "partner" to _rp's "girl")]
+        ]
+        <!-- §3.5f: keep a short back catalogue, newest first, so a rival's profile has something to
+             browse instead of one post. Capped at 8: it is a shop window, not an archive, and rivals
+             are save-persisted so an uncapped array would grow for the life of the run. Only posts with
+             real footage are kept - a placeholder card is worth showing once in the feed, but a whole
+             page of them would say nothing about the creator. -->
+        (if:(datanames:_r's "last_post") contains "clip")[
+          (unless:(datanames:_r) contains "posts" and _r's "posts" is an array)[(set:_r's "posts" to (a:))]
+          (set:_r's "posts" to (a:_r's "last_post") + _r's "posts")
+          (if:_r's "posts"'s length > 8)[(set:_r's "posts" to (subarray:_r's "posts",1,8))]
+        ]
+      ]
+      <!-- §1.5: store this rival's per-pool overnight movement (new - before) for the tap-a-pool leaderboard. -->
+      (set:_r's "last_delta" to (dm:))
+      (for: each _pk, ..._pools)[(set:_r's "last_delta"'s _pk to (_r's "subs_by_pool"'s _pk) - (_rbefore's (_ri)'s _pk))]
+      (set:$x_fans's "rivals"'s (_ri) to _r)
+    ]
+
+    <!-- §1.3 RECONCILE, then Free = Total - everyone's held subs.
+         Every holder relaxes toward its OWN target independently and nothing checked the sum, so the
+         invariant "Sum of Subs + Free = Total" could break. Measured: rivals seeded to fill a pool grew to
+         17,510 against a total of 15,000 - with fame 0 (no loyal floor) and the player holding nothing, so
+         the overflow was entirely rivals. The old line ended in (max:0, ...), which did not ENFORCE the
+         invariant, it HID the violation: once held passed total, Free just read 0 and the excess became
+         invisible.
+
+         So scale the overflow back before computing Free. RIVALS absorb it, not the player: the player has
+         a deliberate fame-scaled loyal-core floor (§1.7) and clawing subscribers back off them here would
+         silently undo it. Rivals are scaled proportionally, so their relative standing is preserved -
+         nobody is singled out, the pool just cannot hold more people than exist in it.
+
+         Latent rather than live: the natural roster runs with headroom (10,863 of 15,000 after twelve
+         nights at max fame). It matters because it is the economy's core invariant, and it would surface
+         the moment rival growth is tuned upward. -->
+    (for: each _pk, ..._pools)[
+      (set:_total to _pm's _pk's "total")
+      (set:_pheld to $x_fans's "sub_pools"'s _pk)
+      (set:_rheld to 0)
+      (for: each _r, ...$x_fans's "rivals")[(set:_rheld to it + (_r's "subs_by_pool"'s _pk))]
+
+      (if:(_pheld + _rheld) > _total and _rheld > 0)[
+        <!-- room left for rivals once the player's protected holding is taken out -->
+        (set:_room to (max:0, _total - _pheld))
+        (set:_scale to _room / _rheld)
+        (set:_newr to (a:))
+        (for: each _r, ...$x_fans's "rivals")[
+          (set:_rr to _r)
+          (set:_rr's "subs_by_pool"'s _pk to (max:0, (round: (_r's "subs_by_pool"'s _pk) * _scale)))
+          (set:_newr to _newr + (a:_rr))
+        ]
+        (set:$x_fans's "rivals" to _newr)
+        <!-- recount after scaling; rounding can leave a couple either side -->
+        (set:_rheld to 0)
+        (for: each _r, ...$x_fans's "rivals")[(set:_rheld to it + (_r's "subs_by_pool"'s _pk))]
+      ]
+
+      (set:$x_fans's "pools_meta"'s _pk's "free" to (max:0, _total - _pheld - _rheld))
+    ]
+
+    <!-- §3.5g Move every rival's FAME to match the standing they just landed on. Deliberately after the
+         reconcile above: fame chases subscriber numbers, so reading them mid-pass - before the overflow
+         clamp had finished taking subs back off rivals - would have it chase a number the player never
+         sees on the board. -->
+    (display:"x-fans rival fame shift")
+
+    <!-- Recompute player total + build the Overnight report -->
+    (set:_prev to $x_fans's "subscribers")
+    (set:$x_fans's "subscribers" to ($x_fans's "sub_pools"'s "male" + $x_fans's "sub_pools"'s "female" + $x_fans's "sub_pools"'s "gooners" + $x_fans's "sub_pools"'s "fetishists"))
+    (set:_deltas to (dm:))
+    (for: each _pk, ..._pools)[(set:_deltas's _pk to ($x_fans's "sub_pools"'s _pk) - (_before's _pk))]
+    <!-- Poaching: in each pool the player LOST, find the rival who gained the most; keep the single biggest. -->
+    (set:_poacher to (dm:))(set:_pbest to 0)
+    (for: each _pk, ..._pools)[
+      (if:(_deltas's _pk) < 0)[
+        (set:_ri2 to 1)
+        (for: each _r, ...$x_fans's "rivals")[
+          (set:_g to (_r's "subs_by_pool"'s _pk) - (_rbefore's (_ri2)'s _pk))
+          (if:_g > _pbest)[(set:_pbest to _g)(set:_poacher to (dm:"handle",_r's "handle","pool",_pk,"amount",_g))]
+          (set:_ri2 to it + 1)
+        ]
+      ]
+    ]
+    (set:_trend to "")
+    (if:(datanames:$x_fans) contains "trends" and (datanames:$x_fans's "trends") contains "current")[(set:_trend to $x_fans's "trends"'s "current"'s "trait")]
+    (set:$x_fans's "report" to (dm:
+      "day", $day,
+      "deltas", _deltas,
+      "total_delta", ($x_fans's "subscribers") - _prev,
+      "rank", ($xfans_rank_of: $x_fans's "subscribers"),
+      "prev_rank", _rank_before,
+      "poacher", _poacher,
+      "trend", _trend,
+      <!-- §3.5g Tonight's rival fame movement, plus the player's fame as it stood BEFORE their own
+           nightly update further down "x-fans daily update". Both are raw inputs, not display: the
+           events pass reads them once the player's side has settled and works out what to say. -->
+      "fame_movers", (cond:$xfans_fame_movers is an array, $xfans_fame_movers, (a:)),
+      "fame_before", (cond:(datanames:$x_fans) contains "fame", $x_fans's "fame", 0),
+      "fame_events", (a:),
+      <!-- §3.4b: how many subs tonight's clickbait debt cost, so the Overnight screen can name the trade. -->
+      "bait_lost", _blost,
+      "comeback", false,
+      "seen", false
+    ))
+
+    <!-- §1.7 THE COMEBACK. The soft floor already stops a bad run reaching literal zero, but hitting it
+         used to be SILENT - the numbers simply stopped falling, which reads as the game breaking rather
+         than as a bottom. 1.7's *Verify* asks for a bad streak to "bottom out at the floor and trigger the
+         comeback beat rather than a dead end", and nothing fired.
+
+         Near-collapse = sitting within comeback_band of the loyal-core floor after a run of losing nights.
+         The core rallies: a one-off reach bonus for a few days, so the recovery is something the player
+         can feel rather than a number that merely stops getting worse. Once per slump - it re-arms only
+         after climbing back clear of the band, so it cannot pay out every night at the bottom. -->
+    (set:_cb_band to (cond:(datanames:_cfg) contains "comeback_band", _cfg's "comeback_band", 1.35))
+    (set:_cb_streak to (cond:(datanames:_cfg) contains "comeback_streak", _cfg's "comeback_streak", 3))
+    (set:_cb_days to (cond:(datanames:_cfg) contains "comeback_days", _cfg's "comeback_days", 3))
+    (set:_floor_total to (max:1, _floor * 4))
+    (set:_near to (($x_fans's "subscribers") <= (round:_floor_total * _cb_band)))
+
+    (unless:(datanames:$x_fans) contains "slump")[(set:$x_fans's "slump" to (dm:"streak",0,"armed",true,"boost_until",-1))]
+    <!-- The streak counts nights spent AT THE BOTTOM, not consecutive losing nights.
+         It was the latter, which could essentially never fire: the loyal-core floor is what STOPS the
+         losses, so the moment a player bottoms out their delta becomes 0 and a losing-nights counter
+         resets. Requiring both "3 nights of losses" and "at the floor" was self-contradictory - the
+         second condition destroys the first. Verified in-engine: subs fell 520 -> 444 -> 400 and then sat
+         flat at 400 with the streak stuck at 0 forever. Bottoming out IS the slump; the streak just
+         measures how long you have been stuck there. -->
+    (if:_near)[
+      (set:$x_fans's "slump"'s "streak" to ($x_fans's "slump"'s "streak") + 1)
+    ](else:)[
+      (set:$x_fans's "slump"'s "streak" to 0)
+    ]
+    <!-- climbed clear of the band: the next slump gets its own comeback -->
+    (unless:_near)[(set:$x_fans's "slump"'s "armed" to true)]
+
+    (if:_near and ($x_fans's "slump"'s "armed") is true and ($x_fans's "slump"'s "streak") >= _cb_streak)[
+      (set:$x_fans's "slump"'s "armed" to false)
+      (set:$x_fans's "slump"'s "boost_until" to $day + _cb_days)
+      (set:$x_fans's "report"'s "comeback" to true)
+      ($xfans_gain_fame: 1)
+      ($xfans_emit: "comeback", (dm:"subscribers", $x_fans's "subscribers", "floor", _floor_total, "days", _cb_days))
+    ]
+    <!-- Append tonight's per-pool subs to the rolling 7-day history (drives the Analytics trend lines). -->
+    (if:(datanames:$x_fans) contains "history")[
+      (for: each _pk, ..._pools)[
+        (set:_h to ($x_fans's "history"'s _pk) + (a:$x_fans's "sub_pools"'s _pk))
+        (if:_h's length > 7)[(set:_h to (subarray:_h, (_h's length) - 6, _h's length))]
+        (set:$x_fans's "history"'s _pk to _h)
+      ]
+    ]
+  ]
+}
+
+
+:: x-fans age content
+{
+  <!-- §1.6 CONTENT LIFECYCLE + THE LONG TAIL. Each night, age every posted video: views climb through a
+       growth peak (bigger + longer for viral clips) then settle to an evergreen trickle, and the lifecycle
+       stage tracks fresh -> viral -> evergreen. Iterate by index + write back (Harlowe datamaps are value
+       copies). The length>0 guard avoids the (range:1,0) counts-down trap on an empty back-catalogue.
+
+       AUDIT FIX: this pass used to compute the view curve and stop there - the comment here literally read
+       "Revenue stays 0 (Phase 2's revenue engine reads this view curve)" and Phase 2 never did. Per-video
+       revenue was written once as 0 and never touched again, so 1.6's own *Verify* clause ("old evergreen
+       posts still trickle income") was false and lifetime_stats recorded nothing. Tonight's views now
+       convert to money at view_revenue per view, which is what makes a back catalogue an ASSET rather than
+       a list. It is deliberately a trickle: the subscription engine is the salary, this is the tail. -->
+  (if:$x_fans_init is true and $x_fans is a datamap and (datanames:$x_fans) contains "posted" and $x_fans's "posted" is an array and $x_fans's "posted"'s length > 0 and $xfans_cfg is a datamap)[
+    (set:_cfg to $xfans_cfg)
+    (set:_pf to (cond:(datanames:_cfg) contains "peak_fresh", _cfg's "peak_fresh", 2))
+    (set:_pv to (cond:(datanames:_cfg) contains "peak_viral", _cfg's "peak_viral", 5))
+    (set:_vbase to (cond:(datanames:_cfg) contains "view_base", _cfg's "view_base", 12))
+    (set:_vboost to (cond:(datanames:_cfg) contains "viral_boost", _cfg's "viral_boost", 2.2))
+    (set:_ever to (cond:(datanames:_cfg) contains "evergreen_mult", _cfg's "evergreen_mult", 0.12))
+    (set:_vrev to (cond:(datanames:_cfg) contains "view_revenue", _cfg's "view_revenue", 0.05))
+    (set:_scale to ($xfans_scale_mult:))
+    (set:_nightrev to 0)(set:_nightviews to 0)
+    (set:_poolrev to (dm:"male",0,"female",0,"gooners",0,"fetishists",0))
+    (set:_poolviews to (dm:"male",0,"female",0,"gooners",0,"fetishists",0))
+    (for: each _vi, ...(range:1, $x_fans's "posted"'s length))[
+      (set:_v to $x_fans's "posted"'s (_vi))
+      (set:_pd to (cond:(datanames:_v) contains "posted_day", _v's "posted_day", $day))
+      (set:_age to (max:0, $day - _pd))
+      (set:_vq to (cond:(datanames:_v) contains "quality", _v's "quality", 1))
+      (set:_viral to (cond:(datanames:_v) contains "viral", _v's "viral", false))
+      (set:_peak to (cond:_viral, _pv, _pf))
+      (if:_age <= _peak)[
+        (set:_dv to (round: _vbase * _vq * (cond:_viral, _vboost, 1) * (max:0.1, 1 - _age / (_peak + 2))))
+        (set:_v's "lifecycle" to (cond:(_viral and _age >= 1), "viral", "fresh"))
+      ](else:)[
+        (set:_dv to (round: _vbase * _vq * _ever))
+        (set:_v's "lifecycle" to "evergreen")
+      ]
+      (if:(datanames:_v) contains "stats" and _v's "stats" is a datamap)[
+        (set:_dv to (max:0, _dv))
+        (set:_v's "stats"'s "views" to (_v's "stats"'s "views") + _dv)
+        <!-- What tonight's views were worth, banked on the video so the back-catalogue can be read.
+             STORED UNROUNDED. An evergreen video earns ~6 views x $0.05 = $0.30 a night, so rounding at
+             each step floored every one of them to zero permanently and the counter never moved - the
+             same rounding-kills-the-mechanic trap that ate the bait pool and stalled stream viewer decay.
+             Fractions accumulate here and are rounded only where a number is shown or paid. -->
+        (set:_dr to _dv * _vrev * _scale)
+        (set:_v's "stats"'s "revenue" to (_v's "stats"'s "revenue") + _dr)
+        (set:_nightrev to _nightrev + _dr)(set:_nightviews to _nightviews + _dv)
+        <!-- 11.10 by_pool: attribute the night's take across pools by the video's OWN stored appeal
+             vector. Doing it here, while the video still exists, is what makes by_pool fillable at all -
+             the video record has no per-pool stats to fold in later (11.4), so the old
+             aggregate-at-eviction design could never have worked. -->
+        (if:(datanames:_v) contains "appeal" and _v's "appeal" is a datamap)[
+          (set:_ap4 to _v's "appeal")
+          (set:_apsum to (_ap4's "male") + (_ap4's "female") + (_ap4's "gooners") + (_ap4's "fetishists"))
+          (if:_apsum > 0)[
+            (for: each _pk, ...(a:"male","female","gooners","fetishists"))[
+              (set:_poolrev's _pk to (_poolrev's _pk) + _dr * (_ap4's _pk) / _apsum)
+              (set:_poolviews's _pk to (_poolviews's _pk) + _dv * (_ap4's _pk) / _apsum)
+            ]
+          ]
+        ]
+      ]
+      (set:$x_fans's "posted"'s (_vi) to _v)
+    ]
+
+    <!-- Pay the tail and record it. lifetime_stats is now a TRUE lifetime counter, accumulated while the
+         videos are alive rather than folded in when they are evicted - see the note in "x-fans finalize
+         post", which no longer double-counts by folding on eviction. -->
+    (set:_rawrev to _nightrev)
+    <!-- Pay in whole money but CARRY the remainder, so a catalogue earning $0.80 a night still pays out
+         every few nights instead of rounding to nothing indefinitely. Same fix as bait_carry. -->
+    (unless:(datanames:$x_fans) contains "tail_carry")[(set:$x_fans's "tail_carry" to 0)]
+    (set:_nightrev to _nightrev + ($x_fans's "tail_carry"))
+    (set:_paid to (round: _nightrev - 0.5))
+    (if:_paid < 0)[(set:_paid to 0)]
+    (set:$x_fans's "tail_carry" to _nightrev - _paid)
+    (set:_nightrev to _paid)
+    (if:_nightrev > 0)[
+      (set:$x_fans's "money" to (round:($x_fans's "money") + _nightrev))
+      (set:$x_fans's "lifetime_earned" to (round:($x_fans's "lifetime_earned") + _nightrev))
+      (if:(datanames:$x_fans) contains "report" and $x_fans's "report" is a datamap)[
+        (set:$x_fans's "report"'s "catalogue_income" to _nightrev)
+      ]
+    ]
+    (if:(datanames:$x_fans) contains "lifetime_stats")[
+      <!-- unrounded for the same reason: a per-pool share of $0.30 rounds to nothing every single night -->
+      (set:$x_fans's "lifetime_stats"'s "total_revenue" to ($x_fans's "lifetime_stats"'s "total_revenue") + _rawrev)
+      (set:$x_fans's "lifetime_stats"'s "total_views" to ($x_fans's "lifetime_stats"'s "total_views") + _nightviews)
+      (for: each _pk, ...(a:"male","female","gooners","fetishists"))[
+        (set:$x_fans's "lifetime_stats"'s "by_pool"'s _pk's "revenue" to ($x_fans's "lifetime_stats"'s "by_pool"'s _pk's "revenue") + (_poolrev's _pk))
+        (set:$x_fans's "lifetime_stats"'s "by_pool"'s _pk's "views" to ($x_fans's "lifetime_stats"'s "by_pool"'s _pk's "views") + (_poolviews's _pk))
+      ]
+    ]
+  ]
+}
+
+
+:: x-fans whales
+{
+  <!-- §2.4 WHALES as income spikes (data layer; parasocial management is Phase 3). Runs nightly AFTER the
+       income payout. Two steps: (1) SPAWN - as you grow, a big-spender fan occasionally emerges from your
+       audience, gated by a fame-scaled soft cap so the list can't balloon; (2) TIPS - each existing whale
+       occasionally drops a chunky tip (rare big spikes), scaled by tier and the earnings-scale option, and
+       BOUNDED by the soft cap so whale income can never run away. Tips credit the in-app balance + lifetime,
+       and are stashed into $x_fans's "report" for the Overnight / Alerts surfaces. All values PROVISIONAL. -->
+  (if:$x_fans_init is true and $x_fans is a datamap and $xfans_cfg is a datamap)[
+    (set:_c to $xfans_cfg)
+    (set:_fame to (cond:(datanames:$x_fans) contains "fame", $x_fans's "fame", 0))
+    (set:_scale to ($xfans_scale_mult:))
+    (set:_wh to (cond:(datanames:$x_fans) contains "whales" and $x_fans's "whales" is an array, $x_fans's "whales", (a:)))
+    <!-- cfg reads with defaults -->
+    (set:_spb to (cond:(datanames:_c) contains "whale_spawn_base", _c's "whale_spawn_base", 0.04))
+    (set:_sff to (cond:(datanames:_c) contains "whale_fame_factor", _c's "whale_fame_factor", 0.006))
+    (set:_capb to (cond:(datanames:_c) contains "whale_cap_base", _c's "whale_cap_base", 1))
+    (set:_capf to (cond:(datanames:_c) contains "whale_cap_fame", _c's "whale_cap_fame", 0.06))
+    (set:_tipc to (cond:(datanames:_c) contains "whale_tip_chance", _c's "whale_tip_chance", 0.25))
+    (set:_tipb to (cond:(datanames:_c) contains "whale_tip_base", _c's "whale_tip_base", 40))
+    (set:_t2f to 30)(set:_t3f to 65)
+    (if:(datanames:_c) contains "whale_tier_fame")[
+      (if:(datanames:_c's "whale_tier_fame") contains "t2")[(set:_t2f to _c's "whale_tier_fame"'s "t2")]
+      (if:(datanames:_c's "whale_tier_fame") contains "t3")[(set:_t3f to _c's "whale_tier_fame"'s "t3")]
+    ]
+
+    <!-- (1) SPAWN. Soft cap grows with fame; below it, roll a fame-scaled chance for a new whale. -->
+    (set:_cap to (round: _capb + _fame * _capf))
+    (if:_wh's length < _cap)[
+      (set:_sp to (min:0.6, _spb + _fame * _sff))
+      (if:(random:1,1000) <= (round:_sp * 1000))[
+        (set:_tier to 1)
+        (if:_fame >= _t2f and (random:1,100) <= 45)[(set:_tier to 2)]
+        (if:_fame >= _t3f and (random:1,100) <= 20)[(set:_tier to 3)]
+        (set:_ha to (either:...$xfans_whale_name_a))(set:_hb to (either:...$xfans_whale_name_b))
+        (set:_handle to "@" + _ha + _hb + (text:(random:1,99)))
+        (set:_newwhale to (dm:
+          "id", "wh" + (text:$day) + "_" + (text:(random:1000,9999)),
+          "handle", _handle, "tier", _tier, "spend_total", 0,
+          "mood", (dm:"affection",50,"jealousy",0), "state", "new",
+          "last_fed_day", $day, "last_tip_day", -1, "thread_id", "", "npc", "", "ext", (dm:)
+        ))
+        <!-- §3.1e: give the whale a real DM thread so they are reachable in the inbox (links both ways). -->
+        (set:$xfans_dm_whale to _newwhale)
+        (display:"x-fans dm spawn whale thread")
+        (set:_newwhale to $xfans_dm_whale)
+        (set:_wh to _wh + (a:_newwhale))
+        ($xfans_emit: "whale_spawn", (dm:"handle",_handle,"tier",_tier))
+      ]
+    ]
+
+    <!-- (2) TIPS. Rebuild the list (Harlowe datamaps are value copies): each whale rolls to tip; a tipper's
+         spend_total / last_tip_day update on the pushed copy. -->
+    (set:_newlist to (a:))
+    (set:_tips to (a:))
+    (set:_tiptotal to 0)
+    (for: each _w, ..._wh)[
+      (if:(random:1,1000) <= (round:_tipc * 1000))[
+        (set:_tval to (round: _tipb * (_w's "tier") * (0.7 + (random:0,60)/100) * _scale))
+        (set:_w's "spend_total" to (_w's "spend_total") + _tval)
+        (set:_w's "last_tip_day" to $day)
+        (set:_tiptotal to it + _tval)
+        (set:_tips to _tips + (a: (dm:"handle", _w's "handle", "amount", _tval)))
+      ]
+      (set:_newlist to _newlist + (a:_w))
+    ]
+    (set:$x_fans's "whales" to _newlist)
+
+    (if:_tiptotal > 0)[
+      (set:$x_fans's "money" to (round:($x_fans's "money") + _tiptotal))
+      (set:$x_fans's "lifetime_earned" to (round:($x_fans's "lifetime_earned") + _tiptotal))
+      ($xfans_emit: "whale_tip", (dm:"total", _tiptotal, "tips", _tips))
+    ]
+    <!-- Stash tonight's tips into the report (churn built it earlier this night) for the Overnight/Alerts UI. -->
+    (if:(datanames:$x_fans) contains "report" and $x_fans's "report" is a datamap)[
+      (set:$x_fans's "report"'s "whale_tips" to _tips)
+      (set:$x_fans's "report"'s "whale_tip_total" to _tiptotal)
+    ]
+    <!-- §3.2: run the parasocial state machine AFTER tips, so tonight's spend counts toward entitlement. -->
+    (display:"x-fans whale states")
+  ]
+}
