@@ -1,4 +1,4 @@
-RELATIONSHIPS & CONTRACTS  v0.75.171
+RELATIONSHIPS & CONTRACTS  v0.75.250
 A relationships mod for X-Change Life 0.27.2+
 
 WHAT IT DOES
@@ -1674,3 +1674,251 @@ Toy drawer: 'Put it back' now asks if you were curious: yes = a talk and a try t
 
 0.75.171
 - Fixed (player report): Alexia's mall date no longer opens with her waiting at your front door while you're already at the mall. If you're there, she finds you inside instead, and asking her to the mall from your phone while you're at the mall has her come meet you there. Her surprise "take me along" mall ask only happens when you're leaving for the mall.
+
+0.75.172
+- Version bump to match ARN 0.28.172 (no changes).
+
+0.75.173
+- Version bump to match ARN 0.28.173 (no changes).
+
+0.75.174
+- A partner using their own trigger word on you now gives ARN's attack moods (Dropped and Suggestible, or Floaty once you enjoy it).
+
+0.75.175
+- Version bump with the other three mods.
+
+0.75.176
+- Version bump only, to keep all four mods on matching versions with Alexia Revenge Nights 0.28.176.
+
+0.75.177
+- Version bump only, to keep all four mods on matching versions.
+
+0.75.178
+- Version bump only, to keep all four mods on matching versions with Alexia Revenge Nights 0.28.178.
+
+0.75.179
+- Cage checks and the contract cuck row read Alexia Revenge Nights' own copy of the Cucked / Get Caged cages (those scenes now live in Alexia Revenge Nights). Matching build with Alexia Revenge Nights 0.28.179.
+
+0.75.180
+Version bump to match Alexia Revenge Nights 0.28.180.
+
+0.75.181
+- Pegged checks now look for Alexia Revenge Nights' own copy of the Pegged scenes, and the contract help no longer says pegging needs PEGGED. Matching build with Alexia Revenge Nights 0.28.181.
+
+0.75.182
+Version bump to match Alexia Revenge Nights 0.28.182.
+
+0.75.183
+- Matching set 0.75.183 / 0.28.183.
+
+0.75.184
+Version bump to match Alexia Revenge Nights 0.28.184.
+
+0.75.185
+Planned contract nights now really happen (player report: a planned pegging night was skipped for other bedtime events):
+- At bedtime on the planned day, the planned night starts first, ahead of other night events. Alexia comes to you as before, and a partner now comes over too (a text, then a knock, or they're already in bed if you live together), instead of waiting for you to find the link on the Night screen.
+- If the planned night can't happen (a pill, a body change, Blue, a swap, the contract's own terms, a night in a cell, or things too raw between you), they text you to call it off, with the reason in the phone thread. No penalty. During the day this is checked as things change, so you hear about it before bedtime.
+- If a night was taken by something outside your control before the planned night could start, the next-morning text is a rain check, not a complaint.
+- A partner's planned row now comes before a row they were owed (the owed one waits for the next night).
+- Two plans on the same night: the second one gets called off by text.
+
+0.75.186
+Bar chat fix (player report: "Printing this expression may have trapped me in an infinite loop" boxes among the bar girl buttons): the bar chat buttons from this mod (Someone Saw, What she is to you, Ask her to dance) now draw in a fresh layer, so they no longer hit the game's 50-level limit after a few clicks in a chat.
+
+0.75.187
+Partner "come over. right now." texts:
+- Answer "On my way" the same evening or night and you're at their door about 2 seconds later, straight into it (it used to wait on the Night screen until you found it). Leaving once you're there (new "Actually, go home") costs the time slot and stings a little (-2).
+- After an evening visit, Bed moves you on to the night properly.
+- Pregnancy news texts no longer say "I'm coming over right now" when nobody comes.
+
+0.75.188
+- Matching build with Alexia Revenge Nights 0.28.188.
+
+0.75.189
+- Matching build with Alexia Revenge Nights 0.28.189.
+
+0.75.190
+- Matching build with Alexia Revenge Nights 0.28.190.
+
+0.75.191
+- Matching build with Alexia Revenge Nights 0.28.191.
+
+0.75.192
+- Contract pegging nights: with Alexia Revenge Nights 0.28.192, the first time a contract night has her go in, you get the first-time warning screen first (your excuse: you signed for it).
+
+0.75.193
+- Matching build with Alexia Revenge Nights 0.28.193.
+
+0.75.194
+- Matching build with Alexia Revenge Nights 0.28.194.
+
+0.75.195
+- Fix (player report): Candy Perfume / Pretty Little Secret / Candy Sissy never wore off. It now eases a stage after 14 days without the lace (the same setting as Alexia Revenge Nights' compulsion fade; 0 = never), and removing it with a cheat menu clears it instead of it coming straight back.
+
+0.75.196
+- Matching build with Alexia Revenge Nights 0.28.196.
+
+0.75.197
+- Version bump to match Alexia Revenge Nights 0.28.197 (a girlfriend with your key can now agree to take it off when you text her).
+
+0.75.198
+Version bump to match the set (no changes in this mod).
+
+0.75.199
+- Version bump to match the set (no changes in this mod).
+
+0.75.200
+- Version bump to match the set (no changes in this mod).
+
+0.75.201
+- Lover's Contract cage on you: when the time runs out it's now her call. By her nature (strict and bitchy girls more, kind ones less, more if you broke her rule while locked) she keeps the key and names a new time (one more day up to another week, at most twice), or she takes the key and unlocks you herself. Either way you get a notice and a text from her. Her unlock is marked as hers, so nobody thinks you escaped.
+- She says how long when she locks you ("Just till morning.", "Three days.", "A week.").
+
+0.75.202
+- Matching build with Alexia Revenge Nights 0.28.202.
+
+0.75.203
+Version bump to match the set (no changes in this mod).
+
+0.75.204
+- Matching build with Phone System Expanded 0.75.204.
+
+0.75.205
+- Version bump to match the set (no changes in this mod).
+
+0.75.206
+Version kept in step with Alexia Revenge Nights 0.28.206 (no changes in this mod).
+
+0.75.207
+Version bump to match the set (no changes in this mod).
+
+0.75.208
+0.75.208: Mod Options trimmed. One tab, "💞 Relationships & Contracts", holds the main switches and ⚙️ Advanced (shown once you tick an ⚙️ Advanced box). No more "Detailed settings now live..." or "Nothing here yet" notes; the Export / Remember-my-options blurbs are hover hints; the "Other mods" version list only shows when one of our mods is out of date.
+
+0.75.209
+Version kept in step with Alexia Revenge Nights 0.28.209 (no changes in this mod).
+
+0.75.210
+0.75.210: version bump with Alexia Revenge Nights 0.28.210.
+
+0.75.211
+Version kept in step with Alexia Revenge Nights 0.28.211 (no changes in this mod).
+
+0.75.212
+0.75.212 (player feedback): new check "rc hy lc" tells other code whether a signed Lover's Contract lets a partner do a row to you (or you to them). Angry live-in mornings now follow it too: a partner whose contract doesn't let them put a headset, nanomachines or a trigger word on you (or who respects you / submits to you) won't.
+
+0.75.213
+0.75.213: version bump with Phone System Expanded 0.75.213 / Alexia Revenge Nights 0.28.213.
+
+0.75.214
+0.75.214: version bump with Crimes And Karma 0.75.214.
+
+0.75.215
+Night menu fix (player report: every Alexia button in the Love life box was "Printing this expression may have trapped me in an infinite loop", so a planned hypno night couldn't be started): the Love life and Alexia Revenge Nights boxes on the night screen now draw in a fresh layer, so they no longer hit the game's 50-level limit when the night screen is reached from deep inside another scene.
+Slow burn made clearer (player question: does it count the other rows, or push them?):
+- The Slow burn terms now say it plainly: Slow burn never adds a row and never pushes one you left unticked. It only paces rows you both already ticked. Rows done only to your partner, and rows not on its list (praise, breeding, seeing others, work), are never held back.
+- The step help lists Hypno VR (step 2), says how many nights each step takes (4, then 9 more, score 40+), and that unticking One step at a time opens everything at once. Talk first says which rows need the talk.
+- The Slow burn line in the Contracts app now lists what is waiting and why, e.g. "Waiting for now: Hypno VR (step 2), Harsh femdom (step 3)".
+- Planning a night from the phone notes which signed rows Slow burn is still holding, and a planned night that has to wait now says when Slow burn is the reason.
+
+0.75.216
+Version kept in step with Alexia Revenge Nights 0.28.216 (no changes in this mod).
+
+0.75.217
+0.75.217 (player feedback): the mall date dress-up now follows the Feminization row. A partner only walks you past the men's section when the row runs onto you (its Who term) and "Out in public" is ticked. If the row is set to "On her", she hands YOU the bag and you dress her instead. Also: a partner who planned a night out with someone else no longer "spends it with Tyler" when she actually spent that evening or night with you (booty call, come over, date). Next morning she texts that she cancelled on him instead.
+
+0.75.218
+0.75.218: version bump with Crimes And Karma 0.75.218.
+
+0.75.219
+0.75.219: You really come in Alexia's bed nights now (player feedback). Her bed nights, Purple nights, make-a-baby night, shower scenes, doll nights, Alex nights and a caged partner going down on you all cleared your arousal without ever giving you an orgasm, so a Resistance pill never pushed back. They now use the game's own orgasm (counts, Resistance, frustration).
+
+0.75.220
+0.75.220: version bump with Alexia Revenge Nights 0.28.220 (Who Blue Who forced rematch).
+
+0.75.221
+0.75.221: version bump with Alexia Revenge Nights 0.28.221 (Good Girl disc line).
+
+0.75.222
+0.75.222: X-Fans and the Lover's Contract (player feedback: "X-Fans is allowed for both of us", yet Alexia's post was called a breach). Signing the "Filming (X-Fans)" row with no term picked used to count as "Private only", so posting was treated as breaking the contract. Now it counts as "X-Fans okay"; only picking "Private only" keeps videos off X-Fans (if both are ticked, Private only still wins). A breach that was already waiting for the morning is checked against the contract again and dropped if the contract now allows it. When it really is a breach, the scene says what the contract actually says (no cameras at all, or videos stay private).
+
+0.75.223
+0.75.223: Alexia's boyfriend "Let him in" scene credits him, not Alexia (same bug as the fuckbuddy one). Version bump with Phone System Expanded 0.75.223.
+
+0.75.224
+0.75.224: version bump with Crimes And Karma 0.75.224 (drunk-hookup fix).
+
+0.75.225
+0.75.225: Size queen's bull no longer shows up as "done to me, you on top" on your partner's (or Alexia's) side of the contract (player feedback). That "secretly wants to be the subby one" moment, and the crossed-out counter-terms, now only land on rows that really can go either way (pegging, caging, femdom, spanking and the like). Size queen's bull has fixed terms now: it's always done to you, and they book the bull and run the night, so the contract app and the sign page no longer offer Who / On top for it. Her small handwriting now says "in tiny letters" instead of "very small", so it doesn't read like a size joke.
+
+0.75.226
+0.75.226: version bump with Crimes & Karma 0.75.226.
+
+0.75.227
+0.75.227: version bump with Alexia Revenge Nights 0.28.227 (girlfriend cage fix).
+
+0.75.228
+Version bump with Phone System Expanded 0.75.228.
+
+0.75.229
+Version bump with Alexia Revenge Nights 0.28.229.
+
+0.75.230
+0.75.230: version bump with Alexia Revenge Nights 0.28.230 (lewd text orders).
+
+0.75.231
+0.75.231: version bump with Phone System Expanded 0.75.231 (Meet me at the club).
+
+0.75.232
+0.75.232: fixed the side panel when you take a girl home from the bar (player report: "the bar's image stays and screws up the right side panel"). The Broken Drum's logo and the day were drawn above her picture on the way out and stayed for the whole sex scene, pushing her name and meters down. The panel now shows just her, like the game's own. The club exit uses the same page and is cleaned up too.
+
+0.75.233
+0.75.233: version bump with Alexia Revenge Nights 0.28.233 (Nanomachines app).
+
+0.75.234
+0.75.234: the Contracts app works with the phone's new Back button: it closes an open row's terms, the pet names, the chastity page or the pill hard-nos first.
+
+0.75.235
+0.75.235: Built together with Alexia Revenge Nights 0.28.235 (Nanomachines app: a battery for every colony, picked changes with one Apply, new layout); what the app's history says when someone's dosed matches).
+
+0.75.236
+0.75.236: version bump with Phone System Expanded 0.75.236.
+
+0.75.237
+0.75.237: Contract-breach scene (player report). "The string ... isn't the same type of data as the number 0" showed where the text should be: the stats panel is drawn before the scene, and code in it that uses the same short temporary name replaced your partner's name with 0. The scene now keeps its own names, and so does every other scene in this mod that was built the same way (110 of them).
+
+0.75.238
+0.75.238: sex in a few bed scenes with Alexia, and the pegging and cage nights a partner draws, now counts in your sex stats, and for your firsts (needs Alexia Revenge Nights).
+
+0.75.239
+0.75.239 (player report: a partner on Blue who lives with you still got called over, came to the door and left in the morning): a girlfriend on Blue, or on Clone play, who lives with you is now treated as living with you. No phone call, no doorbell, the bed link says "to bed" and you wake up next to him (or to her, if the pill wore off overnight). The same goes for a boyfriend you live with: he no longer looks around your room like a guest, leaves his hoodie, or texts you "last night was fun". While she is on Blue, evenings and home links use his name and "he", his picture shows once, and "Lock her up" waits. A planned or owed contract night waits until the Blue wears off instead of being used up. The night menu no longer says you are alone when your partner is in bed.
+
+0.75.240
+0.75.240: version bump with Phone System Expanded 0.75.240.
+
+0.75.241
+0.75.241: version bump with Alexia Revenge Nights 0.28.241.
+
+0.75.242
+0.75.242 (player report: "after the sex, like duh i want you to stay the night"): at a Summer City Rentals home, a partner who lives with you, or who already stays the night, no longer asks after sex whether he may stay, no longer gets the guest morning with the note on the pillow, and no longer sets off the landlord's guest rule. That includes a girlfriend on Blue or Clone play. Picking a live-in boyfriend from "Invite guy over" now offers "Take him to bed" and drops "Ask to Stay Over". Real visitors still ask.
+
+0.75.243
+0.75.243: version bump with Phone System Expanded 0.75.243.
+
+0.75.244
+0.75.244: version bump with Phone System Expanded 0.75.244.
+
+0.75.245
+0.75.245: version bump with Phone System Expanded 0.75.245.
+
+0.75.246
+0.75.246: version bump with Phone System Expanded 0.75.246.
+
+0.75.247
+0.75.247: version bump with Alexia Revenge Nights 0.28.247.
+
+0.75.249
+0.75.249: version bump with Crimes And Karma 0.75.249.
+
+0.75.250
+0.75.250 (player report): Alexia's tab in the 📜 Contracts app no longer starts with a whole empty screen above her contract. Row terms, pill hard-nos and pet names also slide in at the top of the screen instead of below it.

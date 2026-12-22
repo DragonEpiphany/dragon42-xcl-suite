@@ -1,4 +1,4 @@
-/* Relationships & Contracts 0.75.171 - JavaScript.
+/* Relationships & Contracts 0.75.250 - JavaScript.
    GE.RC.status(id), .partners(), .end(id): set $rc_in, run the passage of the same name, return $rc_out as a plain object.
    GE.RC.on(type, fn) / off(type, fn): hear events ("*" for all): steady, breakup, moved in, moved out, signed, baby, feel.
    Below that: the phone apps (📜 Contracts, 💞 Partner, 💕 Us and Alexia's contract page), moved from Phone System Expanded in
@@ -7,7 +7,7 @@
   "use strict";
   var W = typeof window !== "undefined" ? window : globalThis;
   W.GE = W.GE || {};
-  var VERSION = "0.75.171";
+  var VERSION = "0.75.250";
   function H() { return W.XLowe || W.Harlowe; }
   function v(n, d) { try { var x = H().variable(n); return x === undefined || x === null ? d : x; } catch (e) { return d; } }
   function setv(n, x) { try { H().variable(n, x); } catch (e) {} }
@@ -139,9 +139,9 @@
       if (id === "pub") H = "The next day you go out like that, still giggly.";
       if (id === "long") H = "Three days of −2 Intellect instead of two.";
     } else if (k === "slow") {
-      if (id === "steps") H = "Rows done to you open in three steps. 1: dress-up, pills, spanking, bondage. 2: strap-on, cage, small-penis teasing, the headset, being seen, filming, Blue, clone play. 3: harsh femdom, nanomachines, cuckolding, the bull, body swap, Bimbo Keeper, the trigger word, blended tech. Each step opens after a few contract nights, while things are good between you. A row set to Often opens one step early.";
+      if (id === "steps") H = "Of the rows you both ticked, the ones done to you open in three steps (unticked rows stay off whatever step you are on). 1: dress-up, pills, spanking, bondage. 2: strap-on, cage, small-penis teasing, Hypno VR (the headset), being seen, filming, Blue, clone play. 3: harsh femdom, nanomachines, cuckolding, the bull, body swap, Bimbo Keeper, the trigger word, blended tech. The next step opens after a few contract nights (4, then 9 more), while your score is 40 or more. A row whose How often is Often opens one step early. Unticked: everything you both signed is open from the start.";
       if (id === "crawl") H = "Twice as many nights between steps. Needs One step at a time.";
-      if (id === "talk") { L = "Talk first: pills and shrinking"; H = "Before the first pill or size night, " + n + " sits down with you and goes through every kind of pill (that list becomes your pill hard-nos) and, as a guy, what shrinking is okay: never, only if it comes back, or anything."; }
+      if (id === "talk") { L = "Talk first: pills and shrinking"; H = "Only if you both ticked a pill, Hypno VR, nanomachine, cage or size row. Before the first of those nights, " + n + " sits down with you and goes through every kind of pill (that list becomes your pill hard-nos) and, as a guy, what shrinking is okay: never, only if it comes back, or anything."; }
       if (id === "soft") H = "A no to a contract row is always forgiven, no sleeping attacks, " + (c.alx ? "her punishments are a talk, " : "") + "no misreads, a keyholder lets you out more often, and getting caught breaking the X-Fans rule ends in a talk, not a spanking.";
       if (id === "claim") H = "The femdoms who text you orders, tribute and walks, and the Coven group chat, back off. " + n + " is the only one who gets to.";
     } else if (k === "work") {
@@ -221,8 +221,8 @@
       const who = set ? t.who : band === "sub" ? "me" : band === "dom" ? "her" : "both", top = set ? t.top : band === "sub" ? "her" : band === "dom" ? "you" : "switch", cs = set ? (t.c || []) : def;
       const you = esc(nm.you || "You") + " " + esc(nm.youi || ""), her = esc(nm.her || "Them") + " " + esc(nm.heri || "");
       return "<div class='ax-note' style='border-radius:10px;padding:8px 10px;background:" + th + "'><b>" + esc(r.e) + " " + esc(r.n) + "</b><br><span style='opacity:.75;font-size:12px'>" + (set ? "Your terms for this one." : "Not saved yet: this is only a suggestion, from who's in charge. Change anything, then press Save.") + "</span>" +
-        (k === "slow" ? "<div class='ax-note' style='opacity:.75;font-size:12px'>" + esc(nm.her || "They") + " sets the pace with you. Pick what Slow burn means for you two.</div><input type='radio' name='cklc-who' value='me' checked style='display:none'><input type='radio' name='cklc-top' value='her' checked style='display:none'>" + (window.RC_LCT ? window.RC_LCT.sb(id, true) : "") : k === "blue" ? "<div class='ax-sec'>Who takes it</div><div class='ax-note' style='opacity:.75;font-size:12px'>Always " + esc(nm.her || "them") + ": the Blue makes a girl a guy for a while. On top decides who leads in bed with him.</div><input type='radio' name='cklc-who' value='her' checked style='display:none'>" : k === "open" ? "<div class='ax-sec'>Who can see other people</div><div class='ax-note' style='opacity:.75;font-size:12px'>Both of you. This one always goes both ways.</div>" : k === "cuck" ? "<div class='ax-sec'>Who sees someone else</div>" + radio("cklc-who", "me", who === "me", esc(nm.her || "They") + " sees others, you watch") + radio("cklc-who", "both", who === "both", "Either of us") + radio("cklc-who", "her", who === "her", "You see others, " + esc(nm.her || "They") + " watches") : "<div class='ax-sec'>Who it's done to</div>" + radio("cklc-who", "me", who === "me", "On me (" + you + ")") + radio("cklc-who", "both", who === "both", "Both of us") + radio("cklc-who", "her", who === "her", "On " + esc(nm.herp || "them") + " (" + her + ")")) +
-        (k === "slow" ? "" : "<div class='ax-sec'>Who's on top</div>" + radio("cklc-top", "her", top === "her", her) + radio("cklc-top", "you", top === "you", you) + radio("cklc-top", "switch", top === "switch", "🔄 Switch") + (window.RC_LCT && window.RC_LCT.wt ? window.RC_LCT.wt("cklc-wt", set ? (t.wt || "") : "") : "")) +
+        (k === "slow" ? "<div class='ax-note' style='opacity:.75;font-size:12px'>" + esc(nm.her || "They") + " sets the pace with you. Pick what Slow burn means for you two.</div><div class='ax-note' style='opacity:.75;font-size:12px;margin-top:4px'>Slow burn never adds anything to your contract and never pushes a row you left unticked. It only works on rows you both already ticked: the bigger ones wait their turn, then open by themselves. Rows done only to " + esc(nm.herp || "them") + ", and rows not named below (praise, breeding, seeing others, work...), are never held back.</div><input type='radio' name='cklc-who' value='me' checked style='display:none'><input type='radio' name='cklc-top' value='her' checked style='display:none'>" + (window.RC_LCT ? window.RC_LCT.sb(id, true) : "") : k === "sqbull" ? "<div class='ax-sec'>Who it's done to</div><div class='ax-note' style='opacity:.75;font-size:12px'>Always you: " + esc(nm.her || "They") + " books the bull, runs the night, and you stand beside him. Nothing to pick here.</div><input type='radio' name='cklc-who' value='me' checked style='display:none'><input type='radio' name='cklc-top' value='her' checked style='display:none'>" : k === "blue" ? "<div class='ax-sec'>Who takes it</div><div class='ax-note' style='opacity:.75;font-size:12px'>Always " + esc(nm.her || "them") + ": the Blue makes a girl a guy for a while. On top decides who leads in bed with him.</div><input type='radio' name='cklc-who' value='her' checked style='display:none'>" : k === "open" ? "<div class='ax-sec'>Who can see other people</div><div class='ax-note' style='opacity:.75;font-size:12px'>Both of you. This one always goes both ways.</div>" : k === "cuck" ? "<div class='ax-sec'>Who sees someone else</div>" + radio("cklc-who", "me", who === "me", esc(nm.her || "They") + " sees others, you watch") + radio("cklc-who", "both", who === "both", "Either of us") + radio("cklc-who", "her", who === "her", "You see others, " + esc(nm.her || "They") + " watches") : "<div class='ax-sec'>Who it's done to</div>" + radio("cklc-who", "me", who === "me", "On me (" + you + ")") + radio("cklc-who", "both", who === "both", "Both of us") + radio("cklc-who", "her", who === "her", "On " + esc(nm.herp || "them") + " (" + her + ")")) +
+        (k === "slow" ? "" : (k === "sqbull" ? "" : "<div class='ax-sec'>Who's on top</div>" + radio("cklc-top", "her", top === "her", her) + radio("cklc-top", "you", top === "you", you) + radio("cklc-top", "switch", top === "switch", "🔄 Switch")) + (window.RC_LCT && window.RC_LCT.wt ? window.RC_LCT.wt("cklc-wt", set ? (t.wt || "") : "") : "")) +
         (cd.length ? (window.RC_LCT ? window.RC_LCT.block(k, cd, cs, who, top, nm, "data-cklc-tc", false) : "<div class='ax-sec'>Considerations</div>" + cd.map(c => cbox("data-cklc-tc='" + esc(c[0]) + "'", cs.indexOf(c[0]) >= 0, esc(c[1]))).join("")) : "") +
         "<button class='ax-btn ax-big' data-cklc-tok='" + esc(k) + "' style='width:100%;margin-top:8px'>✍ Save these terms</button> <button class='ax-btn' data-cklc-pclose='1' style='width:100%;margin-top:4px'>Back</button></div>";
     }
@@ -243,6 +243,8 @@
     const apps = (window.PSEPhoneApps = window.PSEPhoneApps || []);
     const app = {
       id: "ck-lc", icon: "📜", label: "Contracts",
+      /* 0.75.234: the phone's Back button closes an open row, the pet names or the pill list first */
+      onBack: api => { if (sel === "alexia" && AX()) return AX().onBack ? AX().onBack(api) : false; if (!pills && !rowOpen && !petOpen) return false; pills = false; rowOpen = ""; petOpen = false; api.rerender(); return true; },
       show: () => { try { run('(display:"pse dt load")'); return (v("$pse_dt_on") === true || !!AX()) && partners().length > 0; } catch (e) { return false; } },
       render: api => {
         const th = ((api && api.theme) || {}).them || "rgba(255,255,255,.10)";
@@ -250,7 +252,9 @@
         if (!ps.some(p => p.id === sel)) sel = ps[0].id;
         const p = ps.find(x => x.id === sel); const lc = p.lc || {}; const day = Number(v("$day")) || 0;
         run('(display:"pse lc rows")'); const rows = v("$pse_lc_rows") || []; const nm = esc(p.name || "Them");
-        let h = "<div class='alxnano'>" + (msg ? "<div class='ax-note' style='margin-bottom:6px'>" + esc(msg) + "</div>" : "");
+        /* 0.75.250: .alxnano is always at least one screen high. On Alexia's tab this box only holds the name tabs (or nothing) and her
+           page follows it, so it pushed her contract a whole screen down. It takes only the height it needs there. */
+        let h = "<div class='alxnano'" + (p.alx && AX() ? " style='min-height:0'" : "") + ">" + (msg ? "<div class='ax-note' style='margin-bottom:6px'>" + esc(msg) + "</div>" : "");
         if (ps.length > 1) h += "<div style='display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px'>" + ps.map(x => { const xl = x.lc || {}, np = (xl.pend || []).length; /* 0.75.33: 💬 = something to talk about, ✍ = not signed yet, on every tab */ return "<button class='ax-btn' data-cklc-sel='" + esc(x.id) + "'" + (x.id === sel ? " style='font-weight:700'" : "") + ">" + esc(x.name || x.id) + (x.alx ? "" : (!xl.signed ? " ✍" : np ? " 💬" + np : "")) + "</button>"; }).join("") + "</div>";
         if (p.alx && AX()) return h + "</div>" + AX().render(api);
         if (rowOpen) { run('(display:"pse lc rows")'); return h + rowPanel(sel, rowOpen, lc, v("$pse_lc_rows") || [], th) + "</div>"; }
@@ -435,8 +439,8 @@
       const you = esc(nm.you || "You") + " " + esc(nm.youi || ""), her = esc(nm.her || "Alexia") + " " + esc(nm.heri || "♀");
       let h = pgOpen(esc(r.e) + " " + esc(r.n)) +
         "<div class='ax-note' style='opacity:.75;font-size:12px'>" + (set ? "Your terms for this one." : "Not saved yet: this is only a suggestion, from how things are between you (" + (band === "sub" ? "she's in charge" : band === "dom" ? "you're in charge" : "pretty even") + "). Change anything, then press Save.") + "</div>" +
-        (k === "slow" ? "<div class='ax-note' style='opacity:.75;font-size:12px'>" + esc(nm.her || "Alexia") + " sets the pace with you. Pick what Slow burn means for you two.</div><input type='radio' name='alxlc-who' value='me' checked style='display:none'><input type='radio' name='alxlc-top' value='her' checked style='display:none'>" + (window.RC_LCT ? window.RC_LCT.sb("alexia", true) : "") : k === "blue" ? "<div class='ax-sec'>Who takes it</div><div class='ax-note' style='opacity:.75;font-size:12px'>Always " + esc(nm.her || "Alexia") + ": she takes the Blue and is Alex for a while. On top decides who leads in bed with him.</div><input type='radio' name='alxlc-who' value='her' checked style='display:none'>" : k === "swap" ? "<div class='ax-sec'>How it goes</div><div class='ax-note' style='opacity:.75;font-size:12px'>This one is always " + esc(nm.her || "Alexia") + "'s game: you each take a clone pill, " + (nm.herp === "him" ? "he" : "she") + " ends up in your body and runs the night.</div><input type='radio' name='alxlc-who' value='me' checked style='display:none'><input type='radio' name='alxlc-top' value='her' checked style='display:none'>" : k === "open" ? "<div class='ax-sec'>Who can see other people</div><div class='ax-note' style='opacity:.75;font-size:12px'>Both of you. This one always goes both ways.</div>" : k === "cuck" ? "<div class='ax-sec'>Who sees someone else</div>" + radio("alxlc-who", "me", who === "me", esc(nm.her || "Alexia") + " sees others, you watch") + radio("alxlc-who", "both", who === "both", "Either of us") + radio("alxlc-who", "her", who === "her", "You see others, " + esc(nm.her || "Alexia") + " watches") : "<div class='ax-sec'>Who it's done to</div>" + radio("alxlc-who", "me", who === "me", "On me (" + you + ")") + radio("alxlc-who", "both", who === "both", "Both of us") + radio("alxlc-who", "her", who === "her", "On " + esc(nm.herp || "her") + " (" + her + ")")) +
-        (k === "swap" || k === "slow" ? "" : "<div class='ax-sec'>Who's on top</div>" + radio("alxlc-top", "her", top === "her", her) + radio("alxlc-top", "you", top === "you", you) + radio("alxlc-top", "switch", top === "switch", "🔄 Switch")) + (k === "slow" ? "" : (window.RC_LCT && window.RC_LCT.wt ? window.RC_LCT.wt("alxlc-wt", set ? (t.wt || "") : "") : "")) +
+        (k === "slow" ? "<div class='ax-note' style='opacity:.75;font-size:12px'>" + esc(nm.her || "Alexia") + " sets the pace with you. Pick what Slow burn means for you two.</div><div class='ax-note' style='opacity:.75;font-size:12px;margin-top:4px'>Slow burn never adds anything to your contract and never pushes a row you left unticked. It only works on rows you both already ticked: the bigger ones wait their turn, then open by themselves. Rows done only to " + esc(nm.herp || "them") + ", and rows not named below (praise, breeding, seeing others, work...), are never held back.</div><input type='radio' name='alxlc-who' value='me' checked style='display:none'><input type='radio' name='alxlc-top' value='her' checked style='display:none'>" + (window.RC_LCT ? window.RC_LCT.sb("alexia", true) : "") : k === "sqbull" ? "<div class='ax-sec'>Who it's done to</div><div class='ax-note' style='opacity:.75;font-size:12px'>Always you: " + esc(nm.her || "Alexia") + " books the bull, runs the night, and you stand beside him. Nothing to pick here.</div><input type='radio' name='alxlc-who' value='me' checked style='display:none'><input type='radio' name='alxlc-top' value='her' checked style='display:none'>" : k === "blue" ? "<div class='ax-sec'>Who takes it</div><div class='ax-note' style='opacity:.75;font-size:12px'>Always " + esc(nm.her || "Alexia") + ": she takes the Blue and is Alex for a while. On top decides who leads in bed with him.</div><input type='radio' name='alxlc-who' value='her' checked style='display:none'>" : k === "swap" ? "<div class='ax-sec'>How it goes</div><div class='ax-note' style='opacity:.75;font-size:12px'>This one is always " + esc(nm.her || "Alexia") + "'s game: you each take a clone pill, " + (nm.herp === "him" ? "he" : "she") + " ends up in your body and runs the night.</div><input type='radio' name='alxlc-who' value='me' checked style='display:none'><input type='radio' name='alxlc-top' value='her' checked style='display:none'>" : k === "open" ? "<div class='ax-sec'>Who can see other people</div><div class='ax-note' style='opacity:.75;font-size:12px'>Both of you. This one always goes both ways.</div>" : k === "cuck" ? "<div class='ax-sec'>Who sees someone else</div>" + radio("alxlc-who", "me", who === "me", esc(nm.her || "Alexia") + " sees others, you watch") + radio("alxlc-who", "both", who === "both", "Either of us") + radio("alxlc-who", "her", who === "her", "You see others, " + esc(nm.her || "Alexia") + " watches") : "<div class='ax-sec'>Who it's done to</div>" + radio("alxlc-who", "me", who === "me", "On me (" + you + ")") + radio("alxlc-who", "both", who === "both", "Both of us") + radio("alxlc-who", "her", who === "her", "On " + esc(nm.herp || "her") + " (" + her + ")")) +
+        (k === "swap" || k === "slow" || k === "sqbull" ? "" : "<div class='ax-sec'>Who's on top</div>" + radio("alxlc-top", "her", top === "her", her) + radio("alxlc-top", "you", top === "you", you) + radio("alxlc-top", "switch", top === "switch", "🔄 Switch")) + (k === "slow" ? "" : (window.RC_LCT && window.RC_LCT.wt ? window.RC_LCT.wt("alxlc-wt", set ? (t.wt || "") : "") : "")) +
         (cd.length ? (window.RC_LCT ? window.RC_LCT.block(k, cd, cs, who, top, nm, "data-alxlc-tc", true) : "<div class='ax-sec'>Considerations</div>" + cd.map(c => cbox("data-alxlc-tc='" + esc(c[0]) + "'", cs.indexOf(c[0]) >= 0, esc(c[1]), "")).join("")) : "");
       if (k === "cage") {
         run('(display:"pse alx chas init")');
@@ -476,6 +480,7 @@
        never shows on its own: without that app her contract is closed off. */
     const lcApp = ({
       id: "alxrev-lc", icon: "📜", label: "Lover's Contract",
+      onBack: api => { if (!pillsOpen && !chasOpen && !rowOpen && !petOpen) return false; slidePills(document.querySelector("#pseph .ax-scr"), false, () => { pillsOpen = false; chasOpen = false; rowOpen = ""; petOpen = false; if (api && api.rerender) api.rerender(); }); return true; },
       has: () => { const lc = v("$alxrev_lc"); return v("$pse_alx_on") === true && v("$alxrev_gf_on") === true && !!(lc && lc.signed); },
       show: () => false,
       render: api => {
@@ -998,7 +1003,7 @@
 						t.style.opacity = "0.75";
 						t.innerHTML = " <i>" + (on ? "On: a new game starts with the Mod Options of all our mods as you last had them, instead of the defaults." :
 							"Off: a new game starts our mods on their defaults.") + "</i>";
-						sp.appendChild(a); sp.appendChild(t);
+						a.title = t.textContent.trim(); sp.appendChild(a);
 					};
 					sp._xclDraw = draw; draw();
 				});
@@ -1018,8 +1023,8 @@
 
 /* This mod's defaults for the settings export (made from the source at build time). */
 window.XCLSettingsDefaults = window.XCLSettingsDefaults || {};
-window.XCLSettingsDefaults.RC = {"PSE_ALX_ON": true, "PSE_DATE_ON": true, "PSE_DT_NEGLECT": true, "PSE_FEEL_ON": true, "PSE_STEADY_ON": true, "RC_ALXDATE_ON": true, "RC_AW_ON": true, "RC_AXB_DAYS": 3, "RC_AXP_BLUE": 300, "RC_AXP_PURPLE": 300, "RC_AXP_SHOP": true, "RC_AXS_NORMAL": true, "RC_BL_ON": true, "RC_BRK_ON": true, "RC_BRK_PCT": 6, "RC_BZ_PREG": true, "RC_CHAD_ON": true, "RC_CK_CUCKED": true, "RC_CL_DATE_ON": true, "RC_CL_ON": true, "RC_CMP_ON": true, "RC_CQ_ON": true, "RC_CW_ON": true, "RC_DEPOSIT": 500, "RC_DRAWER_ON": true, "RC_DV_LAW": 1000, "RC_ERING": 1500, "RC_FDM_CHANCE": 18, "RC_FDM_ON": true, "RC_FOGKEEP_ON": true, "RC_FOG_ON": true, "RC_FOG_STEAL": true, "RC_FOG_STEAL_CHANCE": 5, "RC_GG_NET": true, "RC_JA_ON": true, "RC_JEALOUS_ON": true, "RC_JOB_ON": true, "RC_K_CH": false, "RC_K_SPANK": false, "RC_K_SPH": false, "RC_LDR_ON": true, "RC_LIVING": 200, "RC_LK_ON": true, "RC_LONE_ON": true, "RC_LS_ON": true, "RC_MO_ON": true, "RC_MR_CHANCE": 30, "RC_MR_DOM": 3, "RC_MR_ON": false, "RC_MS_ON": true, "RC_NEST_ON": true, "RC_NG_DAYS": 7, "RC_NG_MAX": 3, "RC_NG_MIN": 46, "RC_NG_ON": true, "RC_NM_ON": true, "RC_NP_ON": true, "RC_NX_KINK": "Normal", "RC_NX_ON": true, "RC_NX_PEG": "Normal", "RC_NX_PLAIN": 20, "RC_OF_ON": true, "RC_OR_ON": true, "RC_OT_ON": true, "RC_PF_ON": true, "RC_PN_ON": true, "RC_PREG_FAST": false, "RC_PREG_ON": true, "RC_PR_TEXT_ON": true, "RC_PTW_DROP": 15, "RC_PTW_ON": true, "RC_PW_ON": true, "RC_RBJ_ON": true, "RC_RENT": 250, "RC_RUM_ON": true, "RC_SB_MIN": 40, "RC_SB_N2": 4, "RC_SB_N3": 9, "RC_SB_ON": true, "RC_SCR_ON": true, "RC_SD_ON": true, "RC_SHOP_ON": true, "RC_SUNDAY_ON": true, "RC_SX_ON": true, "RC_SX_RATE": "Normal", "RC_WAKE_ON": true, "RC_WCH_ON": true, "RC_WED_END_ON": true, "RC_WED_FLIRT_ON": true, "RC_WED_ON": true, "RC_WED_RING_ON": true, "RC_WJ_CHANCE": 40, "RC_WJ_ON": true, "RC_XFB_ON": true, "RC_YF_MODE": "Follow her pills", "RC_YF_ON": true, "RC_ZZ_ON": true};
-(window.XCLOurMods = window.XCLOurMods || {}).RC = "0.75.171";
+window.XCLSettingsDefaults.RC = {"PSE_ALX_ON": true, "PSE_DATE_ON": true, "PSE_DT_NEGLECT": true, "PSE_FEEL_ON": true, "PSE_STEADY_ON": true, "RC_ALXDATE_ON": true, "RC_AW_ON": true, "RC_AXB_DAYS": 3, "RC_AXP_BLUE": 300, "RC_AXP_PURPLE": 300, "RC_AXP_SHOP": true, "RC_AXS_NORMAL": true, "RC_BD_ON": true, "RC_BL_ON": true, "RC_BRK_ON": true, "RC_BRK_PCT": 6, "RC_BZ_PREG": true, "RC_CHAD_ON": true, "RC_CK_CUCKED": true, "RC_CL_DATE_ON": true, "RC_CL_ON": true, "RC_CMP_ON": true, "RC_CQ_ON": true, "RC_CW_ON": true, "RC_DEPOSIT": 500, "RC_DRAWER_ON": true, "RC_DV_LAW": 1000, "RC_ERING": 1500, "RC_FDM_CHANCE": 18, "RC_FDM_ON": true, "RC_FOGKEEP_ON": true, "RC_FOG_ON": true, "RC_FOG_STEAL": true, "RC_FOG_STEAL_CHANCE": 5, "RC_GG_NET": true, "RC_JA_ON": true, "RC_JEALOUS_ON": true, "RC_JOB_ON": true, "RC_K_CH": false, "RC_K_SPANK": false, "RC_K_SPH": false, "RC_LDR_ON": true, "RC_LIVING": 200, "RC_LK_ON": true, "RC_LONE_ON": true, "RC_LS_ON": true, "RC_LZ_AFTER": true, "RC_MO_ON": true, "RC_MR_CHANCE": 30, "RC_MR_DOM": 3, "RC_MR_ON": false, "RC_MS_ON": true, "RC_NEST_ON": true, "RC_NG_DAYS": 7, "RC_NG_MAX": 3, "RC_NG_MIN": 46, "RC_NG_ON": true, "RC_NM_ON": true, "RC_NP_ON": true, "RC_NX_KINK": "Normal", "RC_NX_ON": true, "RC_NX_PEG": "Normal", "RC_NX_PLAIN": 20, "RC_OF_ON": true, "RC_OR_ON": true, "RC_OT_ON": true, "RC_PF_ON": true, "RC_PN_ON": true, "RC_PREG_FAST": false, "RC_PREG_ON": true, "RC_PR_TEXT_ON": true, "RC_PTW_DROP": 15, "RC_PTW_ON": true, "RC_PW_ON": true, "RC_RBJ_ON": true, "RC_RENT": 250, "RC_RUM_ON": true, "RC_SB_MIN": 40, "RC_SB_N2": 4, "RC_SB_N3": 9, "RC_SB_ON": true, "RC_SCR_ON": true, "RC_SD_ON": true, "RC_SHOP_ON": true, "RC_SUNDAY_ON": true, "RC_SX_ON": true, "RC_SX_RATE": "Normal", "RC_WAKE_ON": true, "RC_WCH_ON": true, "RC_WED_END_ON": true, "RC_WED_FLIRT_ON": true, "RC_WED_ON": true, "RC_WED_RING_ON": true, "RC_WJ_CHANCE": 40, "RC_WJ_ON": true, "RC_XFB_ON": true, "RC_YF_MODE": "Follow her pills", "RC_YF_ON": true, "RC_ZZ_ON": true};
+(window.XCLOurMods = window.XCLOurMods || {}).RC = "0.75.250";
 
 /* ── 0.75.17: couple selfies for Looksy on dates (Relationships & Contracts) ──
    Photo spots for the places a date puts you ($current_location "Bar", "Mall", "Beyond Bliss (a date)", "Their Place"). They have no
@@ -1171,7 +1176,7 @@ window.XCLSettingsDefaults.RC = {"PSE_ALX_ON": true, "PSE_DATE_ON": true, "PSE_D
 /* ── XCL shared cage check (0.75.87 / 0.28.87): one answer to "is the player caged?" for every mod ──
    Shipped in Phone System Expanded, Crimes and Karma, Relationships and Contracts and Alexia Revenge Nights; whichever loads first registers it.
    Harlowe:  (player_caged:)        -> true / false
-             (player_cage_kinds:)   -> array of where the cage(s) came from: "xcage" (Get Caged: Redux), "cucked" (Cucked),
+             (player_cage_kinds:)   -> array of where the cage(s) came from: "xcage" (Get Caged: Redux), "alxcu" (Cucked),
                                        "neon" (Neon Desires / PEGGED worn chastity cage), "arn" (Alexia Revenge Nights' own cage),
                                        "mistress", "lexi", "stepdad" (ARN story cages)
              (player_cage_holder:)  -> who holds the key (a name), "" if nobody / yourself
@@ -1194,8 +1199,8 @@ window.XCLSettingsDefaults.RC = {"PSE_ALX_ON": true, "PSE_DATE_ON": true, "PSE_D
           if (yes(g(al, "lex lock"))) add("lexi", "Alexia", "alexia");
           if (yes(g(al, "mto lock"))) add("stepdad", s(g(v.stepdad, "name")) || "your stepdad", "stepdad");
           if (yes(g(ac, "lock"))) add("arn", g(ac, "holder"), g(ac, "holder id"));
-          if (yes(g(ch, "xcaged"))) { var t = v.xcage_tracker; add("xcage", g(t, "captor name"), g(t, "captor")); }
-          if (yes(g(ch, "caged"))) { var kid = s(g(ch, "cage keyholder")); add("cucked", g(g(v.npcs, kid), "name"), kid); }
+          if (yes(g(ch, "alxgc xcaged"))) { var t = v.alxgc_tracker; add("xcage", g(t, "captor name"), g(t, "captor")); }
+          if (yes(g(ch, "alxcu caged"))) { var kid = s(g(ch, "alxcu cage keyholder")); add("alxcu", g(g(v.npcs, kid), "name"), kid); }
           if (s(g(v.accessories, "cock")) === "chastity cage" && out.kinds.indexOf("arn") < 0) add("neon", "", "");
         } catch (e) {}
         out.caged = out.kinds.length > 0;
@@ -1225,9 +1230,50 @@ window.XCLSettingsDefaults.RC = {"PSE_ALX_ON": true, "PSE_DATE_ON": true, "PSE_D
 (function () {
   try {
     var L = { night: "😴 Fall asleep together", day: "Get on with the day", split: "Say goodnight" };
+    /* 0.75.239: the same for a man who lives here (or a partner on Blue/Clone): the game's lines about him leaving, visiting and knocking. */
+    var S = [
+      [/Before he leaves, /g, "Before he falls asleep, "], [/ leaves more attracted to you/g, " is more attracted to you"],
+      [/ pill on the way out\. /g, " pill on the nightstand. "], [/on his way out/g, "on his way to the shower"], [/on the way out/g, "on the way to the shower"],
+      [/on the way over/g, "on the way home"], [/I'll let myself out\./g, "I'll get you a towel."], [/ before I leave\b/g, " in the morning"],
+      [/ when I come over next/g, " next time"], [/(the )?next time I come over/g, "next time"], [/Every\. Time\. I\. Come\. Over\./g, "Every. Single. Time."],
+      [/an hour before I come over/g, "an hour before bed"], [/before I come over/g, "before bed"], [/when I come over/g, "when I get home"], [/I came over for/g, "I came home for"],
+      [/before I knock/g, "before I get home"], [/when I (show up|get here)/g, "when I get home"], [/ answering the door/g, " waiting for me"], [/I didn't drive over here/g, "I didn't stay up"],
+      [/let him drive home thinking/g, "let him fall asleep thinking"], [/[Nn]ext time I text you I'm on the way\?/g, "Next time I text you I'm on my way home?"],
+      [/after he leaves/g, "after he falls asleep"], [/gathers his jacket and pauses at the door/g, "pauses at the bathroom door"], [/(this|your|the) next visit/g, "next time"], [/For the next visit/g, "For next time"], [/next visit/g, "next time"], [/waste a visit/g, "waste a night"],
+      [/collecting his keys from your dresser/g, "collecting his shirt from your dresser"], [/lacing up his shoes/g, "pulling his shorts back on"], [/fiddling with his keys/g, "fiddling with the blanket"], [/Bye, /g, "Night, "]
+    ];
+    function alone() {
+      var m = document.querySelector("tw-story .rc-lvnight"); if (!m) return;
+      var nm = (m.textContent || "").trim(), c = document.querySelectorAll("tw-story .center"); if (!nm) return;
+      for (var i = 0; i < c.length; i++) {
+        var w = document.createTreeWalker(c[i], NodeFilter.SHOW_TEXT), n, T = [], all = "";
+        while ((n = w.nextNode())) { T.push([n, all.length]); all += n.nodeValue; }
+        var r = /You're\s+(alone|standing|by yourself)\s+in\s+your bedroom\./.exec(all); if (!r) continue;
+        var a = r.index, z = a + r[0].length, put = false;
+        T.forEach(function (t) {
+          var s = t[1], v = t[0].nodeValue, e = s + v.length; if (e <= a || s >= z) return;
+          t[0].nodeValue = v.slice(0, Math.max(0, a - s)) + (put ? "" : "You're in your bedroom, and " + nm + " is already on their side of the bed.".replace("their", m.getAttribute("data-h") || "their")) + v.slice(Math.min(v.length, z - s)); put = true;
+        });
+        return;
+      }
+    }
+    function stays() {
+      var p = document.querySelectorAll("tw-story tw-passage");
+      for (var i = 0; i < p.length; i++) {
+        var w = document.createTreeWalker(p[i], NodeFilter.SHOW_TEXT), n;
+        while ((n = w.nextNode())) {
+          var a = n.nodeValue, b = a;
+          if (!a || a.length < 5) continue;
+          for (var k = 0; k < S.length; k++) b = b.replace(S[k][0], S[k][1]);
+          if (b !== a) n.nodeValue = b;
+        }
+      }
+    }
     var busy = false;
     function run() {
       busy = false;
+      if (document.querySelector("tw-story .rc-lvguy")) stays();
+      if (document.querySelector("tw-story .rc-lvnight")) alone();
       var mk = document.querySelector("tw-story .rc-livaft");
       if (!mk) return;
       var lb = L[mk.getAttribute("data-k")] || L.night;
@@ -1238,4 +1284,52 @@ window.XCLSettingsDefaults.RC = {"PSE_ALX_ON": true, "PSE_DATE_ON": true, "PSE_D
     function start() { var st = document.querySelector("tw-story"); if (st) obs.observe(st, { childList: true, subtree: true }); else setTimeout(start, 500); }
     start();
   } catch (e) { console.error("[Relationships & Contracts] live-in aftermath", e); }
+})();
+
+;/* 0.75.186: XCLDeferHook(hook, passage) - fill an empty named hook with (display: passage) one tick later, as a fresh X-Lowe program.
+   The bar chat options sit under many [around] layers and every click there renders inside the last one, so deep options hit
+   X-Lowe's 50-level cap ("Printing this expression may have trapped me in an infinite loop"). A fresh program starts at depth 0.
+   Shared by our mods (first one to load defines it). */
+(function () { if (window.XCLDeferHook) return; window.XCLDeferHook = function (h, p) { setTimeout(function () { try { if (!document.querySelector('tw-hook[name="' + h + '"]')) return; window.XLowe.execute('(replace:?' + h + ')[(display:"' + String(p).replace(/"/g, "") + '")]'); } catch (e) { try { console.warn("[XCLDeferHook]", h, e); } catch (e2) {} } }, 0); return ""; }; })();
+/* Mod Options: one launcher tab per mod, named with its emoji and title (passages: main, Advanced, Inactive). */
+(function(){var g={id:"rc",ownerId:"relationships-and-contracts",label:"💞 Relationships & Contracts",passages:["rc options","rc options advanced"]},n=0;(function t(){var s=window.XCLModSettings;if(s&&typeof s.registerGroup==="function"){try{s.registerGroup(g)}catch(e){}return}if(++n<240)setTimeout(t,250)})()})();
+
+/* Scene names stay put (Dec 21, player report: "The string ... isn't the same type of data as the number 0" in the contract
+   scenes). On a new screen the game draws the stats panel BEFORE the scene's text, and any mod's panel code that uses a temp variable with
+   the same name as the scene's (say _n) overwrites it first. Our scenes call (xcl_keep:): "in" just before (screen:) remembers the scene's
+   own temp variables, "text" puts them back before the text is drawn, "after" remembers what the text left, "end" puts that back once the
+   side panels are done (for the links). Nothing goes into the save. The same block is in all four mods; whichever loads first adds it. */
+(function () {
+  "use strict";
+  var W = window, stack = [];
+  function own(section) {
+    var out = [], o = section && section.stackTop && section.stackTop.tempVariables;
+    while (o && o !== Object.prototype && !Object.prototype.hasOwnProperty.call(o, "TwineScript_ObjectName")) {
+      var obj = o;
+      Object.keys(obj).forEach(function (k) { if (k.indexOf("TwineScript") !== 0) out.push([obj, k, obj[k]]); });
+      o = Object.getPrototypeOf(o);
+    }
+    return out;
+  }
+  function putBack(list) { list.forEach(function (x) { if (x[0][x[1]] !== x[2]) x[0][x[1]] = x[2]; }); }
+  function add() {
+    if (W.xclSceneKeep) return true;
+    if (!W.Harlowe || typeof W.Harlowe.macro !== "function") return false;
+    try {
+      W.Harlowe.macro("xcl_keep", function (step) {
+        try {
+          if (step === "in") { stack.push(own(this.section)); if (stack.length > 12) stack.shift(); return ""; }
+          var top = stack.length - 1;
+          if (top < 0) return "";
+          if (step === "text") putBack(stack[top]);
+          else if (step === "after") stack[top] = stack[top].map(function (x) { return [x[0], x[1], x[0][x[1]]]; });
+          else if (step === "end") putBack(stack.pop());
+        } catch (e) { console.warn("[xcl_keep]", e); }
+        return "";
+      });
+      W.xclSceneKeep = true;
+    } catch (e) { W.xclSceneKeep = true; }
+    return true;
+  }
+  (function go(n) { if (!add() && n < 200) setTimeout(function () { go(n + 1); }, 50); })(0);
 })();

@@ -1,4 +1,4 @@
-FEMME MALE  v1.1.3
+FEMME MALE  v1.1.4
 Portraits for X-Change Life 0.27.2+
 
 WHAT IT DOES
@@ -41,6 +41,9 @@ CHANGELOG
        choices of every installed mod by this author, for a backup or to send to the author.
 1.0.0  First release. 40 portraits (10 characters x 4 looks), Mod Options
        switch, thresholds, preview, Men's Wear support.
+
+1.1.4
+- Mod Options trimmed: the "Export settings" and "Remember my options" blurbs are hover hints (ⓘ) now.
 
 1.1.3
 - Comment cleanup in the code. No gameplay changes.

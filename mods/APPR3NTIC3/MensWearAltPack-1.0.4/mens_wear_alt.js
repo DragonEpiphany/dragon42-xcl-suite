@@ -1,4 +1,4 @@
-/* Men's Wear Alt Pack 1.0.1 - a second set of Men's Wear pictures.
+/* Men's Wear Alt Pack 1.0.4 - a second set of Men's Wear pictures.
    Needs Men's Wear. Every Men's Wear picture the game shows (portrait, shop, closet, planner, wardrobe) is swapped for this
    pack's version of the same look, from img/characters/menswear/alt/<character>/<look>.jpg. Men's Wear itself is untouched:
    turn this mod off and its own pictures come back. A look with no alt picture (or one that fails to load) keeps the
@@ -8,7 +8,7 @@
   var W = typeof window !== "undefined" ? window : globalThis;
   W.GE = W.GE || {};
   var IDS = ["abigaiil", "alexiaanders", "alina", "braylin", "cassidy", "ella", "hazelmoore", "jade", "jennahaze", "jia", "krystal",
-    "lana", "librarygirl", "liya", "mia", "rae", "scarlit", "skylarvox", "valsteele", "ginavalentina"];
+    "lana", "librarygirl", "liya", "mia", "rae", "scarlit", "skylarvox", "valsteele", "ginavalentina", "vinasky", "emily", "lulu", "mayawoulfe", "eva"];
   var NONE = ["librarygirl/workout", "liya/casual", "mia/workout"]; /* no alt picture drawn yet */
   var RX = /(^|\/)characters\/menswear\/([a-z]+)\/([a-z_]+)\.jpg(\?[^"')\s]*)?/i;
   var bad = {};
@@ -49,5 +49,5 @@
     };
     if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
   }
-  W.GE.MensWearAlt = { version: "1.0.1", alt: alt, ids: IDS.slice(), none: NONE.slice() };
+  W.GE.MensWearAlt = { version: "1.0.4", alt: alt, ids: IDS.slice(), none: NONE.slice() };
 })();

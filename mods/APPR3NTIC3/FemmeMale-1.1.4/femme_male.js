@@ -1,4 +1,4 @@
-/* Femme Male 1.1.3 - as a guy, your portrait gets more feminine as your femininity rises.
+/* Femme Male 1.1.4 - as a guy, your portrait gets more feminine as your femininity rises.
    The twee does the work: its [around] on "get portrait" swaps $your_portrait for
    img/characters/femmemale/<id>/<look>.jpg once "femme male stage" ($fm_stage) is 1-4.
    This file only (1) gives the same answer to the game's JS that asks the portrait
@@ -66,7 +66,7 @@
     (document.head || document.documentElement).appendChild(st);
   }
 
-  W.FemmeMale = { version: "1.1.3", ids: IDS.slice(), swap: swap, syncOptions: syncOptions };
+  W.FemmeMale = { version: "1.1.4", ids: IDS.slice(), swap: swap, syncOptions: syncOptions };
 
   addCss();
   if (W.document) {
@@ -328,7 +328,7 @@
 						t.style.opacity = "0.75";
 						t.innerHTML = " <i>" + (on ? "On: a new game starts with the Mod Options of all our mods as you last had them, instead of the defaults." :
 							"Off: a new game starts our mods on their defaults.") + "</i>";
-						sp.appendChild(a); sp.appendChild(t);
+						a.title = t.textContent.trim(); sp.appendChild(a);
 					};
 					sp._xclDraw = draw; draw();
 				});
@@ -349,7 +349,7 @@
 /* This mod's defaults for the settings export (made from the source at build time). */
 window.XCLSettingsDefaults = window.XCLSettingsDefaults || {};
 window.XCLSettingsDefaults.FM = {"FM_ON": true, "FM_OVER_MW": false, "FM_T1": "Off", "FM_T2": "40", "FM_T3": "60", "FM_T4": "80", "FM_LK_ON": true, "FM_LK_LOOK": "2"};
-(window.XCLOurMods = window.XCLOurMods || {}).FM = "1.1.3";
+(window.XCLOurMods = window.XCLOurMods || {}).FM = "1.1.4";
 
 
 /* ── 1.1.0 (player request): a femme Looksy page for guys ──
