@@ -1850,8 +1850,38 @@ src='img/npc/girls/" + (text:"id" of $npc) + "/strip/" + (text:$variant) + " 2.j
 (if:$current_location is "The Broken Drum" and (dm-names:$bar_girl_management) contains $bar_on_duty)[
 	(set:_lc_girl_on_duty to $bar_girl_management's $bar_on_duty's "bar girl" is "true")
 ]
-(if:_lc_girl_on_duty and not (xclo_is_hired:"brokendrum"))[](else:)[(display:_around)]
+(set:_lc_folded to false)
+(if:not (xclo_is_hired:"brokendrum") and $bartender_management_installed is "true" and (datatype:$bar_server_registry) is datamap)[
+	(if:(dm-names:$bar_server_registry) contains $current_location)[
+		(unless:$bar_server_registry's $current_location's "own menu" is "true")[
+			(display:"bartender get current servers")
+			(set:_lc_folded to $bar_servers_present's length > 0)
+		]
+	]
+]
+(if:_lc_girl_on_duty and not (xclo_is_hired:"brokendrum"))[](else-if:_lc_folded)[](else:)[(display:_around)]
 }](else:)[(display:_around)]}
+
+:: cpatch last call chat option [bartender_chat_options]
+{
+(if:(exists:"xclo sal intro") and $current_location is "The Broken Drum")[
+	(set:_lc_girl_on_duty to false)
+	(if:(dm-names:$bar_girl_management) contains $bar_on_duty)[
+		(set:_lc_girl_on_duty to $bar_girl_management's $bar_on_duty's "bar girl" is "true")
+	]
+	(display:"xclo has job")
+	(unless:_lc_girl_on_duty or (xclo_is_hired:"brokendrum"))[
+		(set:_lc_stage to (xclo_course_state:))
+		(if:_lc_stage is "none")[
+			(link:"Ask about the cocktail menu")[(cs:"xclo sal intro")]
+		](else-if:_lc_stage is "asked")[
+			(link:"Ask about cocktails")[(cs:"xclo sal nudge")]
+		](else:)[
+			(link:"Tell them you learned to mix")[(cs:"xclo sal learned")]
+		]
+	]
+]
+}
 
 :: xclp care block [around]
 {
