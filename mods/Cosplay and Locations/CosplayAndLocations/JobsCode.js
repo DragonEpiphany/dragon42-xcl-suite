@@ -133,6 +133,7 @@
         favoritesOnly: get(m, "favorites only", "false") === "true",
         only: strs(get(m, "only", [])),
         pins: strs(get(m, "pins", [])),
+        homeStaff: get(m, "home staff", "true") !== "false",
         pseudo: strs(get(m, "pseudo", [])),
         hasFav: favorites.length > 0 || prefer.size > 0,
         ded: [],
@@ -153,7 +154,7 @@
       });
       table.forEach(function (row, id) {
         id = String(id);
-        if (!isMap(row) || homesOf(id).indexOf(j.location) < 0) return;
+        if (!j.homeStaff || !isMap(row) || homesOf(id).indexOf(j.location) < 0) return;
         var kind = String(get(row, "kind", ""));
         var twin = String(get(row, "bar girl", ""));
         if (kind === "bartender" && j.role === "bartender" && !(twin && npcs.has(twin))) add(id);

@@ -17,6 +17,8 @@
 	"work days",7,
 	"real",1,
 	"fill","false",
+	"keep morning","false",
+	"home staff","true",
 	"first","false",
 	"any","false",
 	"flat","false",
@@ -170,7 +172,7 @@
 (set:_aj_id to $jobs_new's "id")
 (set:_aj_job to $jobs_defaults + (dm:"location",_aj_id) + $jobs_new)
 (dm-delete:_aj_job,"id")
-(if:(a:"bartender","waitress") contains _aj_job's "role")[(set:_aj_job's "open" to it - (a:"morning"))]
+(if:(a:"bartender","waitress") contains _aj_job's "role" and _aj_job's "keep morning" is not "true")[(set:_aj_job's "open" to it - (a:"morning"))]
 (dm-add:$jobs_list,_aj_id,_aj_job)
 (set:$jobs_new to 0)
 }
@@ -238,16 +240,15 @@
 
 :: jobs slot label
 {
-(set:$jobs_slot_name to "night")
-(if:$time is 1)[(set:$jobs_slot_name to "morning")](else-if:$time is 2)[(set:$jobs_slot_name to "day")]
+(set:$jobs_slot_number to $jobs_slots's length)
+(if:$time >= 1 and $time <= $jobs_slots's length)[(set:$jobs_slot_number to $time)]
+(set:$jobs_slot_name to $jobs_slots's ($jobs_slot_number))
 (set:$jobs_day_name to "Monday")
 (if:$jobs_days contains $day_of_week)[(set:$jobs_day_name to $day_of_week)]
 (set:$jobs_slot_label to $jobs_day_name + " " + $jobs_slot_name)
 (set:$jobs_day_number to 1)
 (for: each _sl_n, ...(range:1,7))[(if:$jobs_days's (_sl_n) is $jobs_day_name)[(set:$jobs_day_number to _sl_n)]]
-(set:$jobs_slot_number to 3)
-(if:$jobs_slot_name is "morning")[(set:$jobs_slot_number to 1)](else-if:$jobs_slot_name is "day")[(set:$jobs_slot_number to 2)]
-(set:$jobs_turn to (floor:$day / 7) * 21 + ($jobs_day_number - 1) * 3 + ($jobs_slot_number - 1))
+(set:$jobs_turn to (floor:$day / 7) * 7 * $jobs_slots's length + ($jobs_day_number - 1) * $jobs_slots's length + ($jobs_slot_number - 1))
 }
 
 :: jobs update now
@@ -359,7 +360,7 @@
 			(if:$bar_server_registry contains _cv_s's "location")[
 				(set:_cv_row to $bar_server_registry's (_cv_s's "location"))
 				(if:(datatype:_cv_row) is datamap)[
-					(for: each _cv_id, ...(safeget:_cv_row,"bartenders","array",(a:)))[
+					(for: each _cv_id, ...(cond:(dm-names:_cv_row) contains $jobs_slot_name,(safeget:_cv_row,$jobs_slot_name,"array",(a:)),(safeget:_cv_row,"bartenders","array",(a:))))[
 						(unless:((datatype:$npcs) is datamap and $npcs contains _cv_id) or $jobs_on_now's _cv_j contains _cv_id)[(set:_cv_ps to it + (a:_cv_id))]
 					]
 				]
@@ -514,7 +515,8 @@
 	"Ettamogah Pub", (dm:"open",_wb_all,"check","generic bar Ettamogah current patrons"),
 	"Jirkislos", (dm:"open",_wb_day_night,"check","generic bar Jirkislos current patrons"),
 	"Purple Oyster Bar", (dm:"open",_wb_day_night,"check","generic bar PurpleOyster current patrons","bartender",(dm:"only",_wb_po,"favorites",(a:(a:"izzy wilde",1),(a:"ariel demure",1),(a:"puppygirlXO",1),(a:"daisy taylor",1)))),
-	"Redneck Virgin", (dm:"open",_wb_all,"check","generic bar RedneckVirgin current patrons")
+	"Redneck Virgin", (dm:"open",_wb_all,"check","generic bar RedneckVirgin current patrons"),
+	"Silver Bullet Bar", (dm:"open",(a:"morning"),"check","generic bar SilverBullet current patrons","seats",0,"bartender",(dm:"keep morning","true","priority",50,"home staff","false"))
 ))
 (for: each _wb_b, ...(dm-names:_wb_bars))[
 	(set:_wb_o to _wb_bars's _wb_b)
