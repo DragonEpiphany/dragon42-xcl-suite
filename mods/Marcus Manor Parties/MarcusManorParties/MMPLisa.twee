@@ -1,0 +1,64 @@
+:: mmp lisa check
+{(if:(is_fem:) and $mmp_lisa_seen_tonight is "false" and $mmp_event is "none" and $mmp_room is $mmp_lisa_room)[
+(if:$mmp_lisa is "none" and $mmp_parties >= 2 and $mmp_log's "sex"'s length > 0 and $mmp_resist < 10 and $mmp_mirror_seen is not "true")[(set:$mmp_lisa_seen_tonight to "true")(set:$mmp_lisa to "noticed")(set:$mmp_scene to "lisa finds you")]
+(else-if:$mmp_lisa is "working" and $mmp_on_shift is "true" and $mmp_shifts is 5)[(set:$mmp_lisa_seen_tonight to "true")(set:$mmp_scene to "lisa before mirror")]
+(else-if:$mmp_lisa is "working" and $mmp_on_shift is "true" and $mmp_shifts >= 2 and (random:1,3) is 1)[(set:$mmp_lisa_seen_tonight to "true")(set:$mmp_scene to "lisa moving up")]
+(else-if:$mmp_lisa is "working" and $mmp_on_shift is "true" and $mmp_lisa_wants is "none")[(display:"mmp lisa pick girl")(if:$mmp_lisa_wants is not "none")[(set:$mmp_lisa_seen_tonight to "true")(set:$mmp_scene to "lisa wants a girl")]]]}
+
+:: mmp lisa pick girl
+{(set:_mmp_c to (find:_g where $mmp_contacts's (_g)'s "parties" >= 2 and (datatype:$npcs) is datamap and $npcs contains _g, ...(dm-names:$mmp_contacts)))
+(if:_mmp_c's length > 0)[(set:$mmp_lisa_wants to (either:..._mmp_c))]}
+
+:: mmp scene lisa finds you
+{(screen:"location and time",[(display:"mmp say 19.1")
+<div class='options'>(link:"Next")[(set:$mmp_no_tick to "true")(cs:"mmp room")]</div>])}
+
+:: mmp scene lisa moving up
+{(screen:"location and time",[(display:"mmp text 19.5 " + (str:(either:1,2)))
+<div class='options'>(link:"Next")[(set:$mmp_no_tick to "true")(cs:"mmp room")]</div>])}
+
+:: mmp scene lisa before mirror
+{(screen:"location and time",[(display:"mmp text 19.5 3")
+<div class='options'>(link:"Next")[(set:$mmp_no_tick to "true")(cs:"mmp room")]</div>])}
+
+:: mmp scene lisa wants a girl
+{(set:$her_name to (safeget:$npcs's ($mmp_lisa_wants),"name","string","your friend"))
+(screen:"location and time",[(display:"mmp para 19.4 1")
+<div class='options'>(link:"Next")[(set:$mmp_no_tick to "true")(cs:"mmp room")]</div>])}
+
+:: mmp lisa offer
+{(set:$current_clock to (max:$current_clock,1560))
+(screen:"location and time",[(pic:"dragonmods/marcusmanor/scenes/lisa_office.jpg")
+(if:$mmp_lisa_asks is 0)[(display:"mmp para 19.2 1")
+
+(display:"mmp para 19.2 2")](else:)[(set:$mmp_lisa_pay to 1000)(display:"mmp para 19.2b 1")]
+<div class='options'>(link:"“Sign it.”")[(cs:"mmp lisa sign")](link:"“Not yet.”")[(cs:"mmp lisa not yet")](link:"“Never.”")[(cs:"mmp lisa never")]</div>])}
+
+:: mmp lisa sign
+{(set:$mmp_lisa to "working")(set:$mmp_recruiter to "true")(set:$mmp_shifts to 0)
+(screen:"location and time",[(display:"mmp line 19.2/sign it")
+<div class='options'>(link:"Head home")[(display:"advance time")]</div>])}
+
+:: mmp lisa not yet
+{(set:$mmp_lisa to "declined")(set:$mmp_lisa_asks to it + 1)(set:$mmp_lisa_next to $mmp_parties + 3)
+(screen:"location and time",[(display:"mmp line 19.2/not yet")
+<div class='options'>(link:"Head home")[(display:"advance time")]</div>])}
+
+:: mmp lisa never
+{(set:$mmp_lisa_asks to it + 1)(set:$mmp_lisa_nevers to it + 1)(set:$mmp_lisa_next to $mmp_parties + 3)
+(set:$mmp_lisa to (cond:$mmp_lisa_nevers >= 2,"refused","declined"))
+(screen:"location and time",[(display:"mmp line 19.2/never")
+<div class='options'>(link:"Head home")[(display:"advance time")]</div>])}
+
+:: mmp lisa pay
+{(set:_mmp_tips to (random:1,8) * 50)(set:_mmp_pay to $mmp_lisa_pay - (cond:$mmp_pay_docked is "true",250,0))(set:$mmp_pay_docked to "false")
+(display:"mmp line 19.3/end of shift")(gain_money:_mmp_pay + _mmp_tips)
+($notification_still:"Lisa paid you &#36;" + (str:_mmp_pay) + ", plus &#36;" + (str:_mmp_tips) + " in tips.")}
+
+:: mmp scene lisa out
+{(set:$mmp_lisa to "out")(set:$mmp_recruiter to "false")(set:$mmp_on_shift to "false")
+(screen:"location and time",[(pic:"dragonmods/marcusmanor/scenes/lisa_office.jpg")
+(display:"mmp para 19.6 1")
+
+(display:"mmp para 19.6 2")
+<div class='options'>(link:"Head home")[(display:"advance time")]</div>])}

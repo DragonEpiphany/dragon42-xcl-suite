@@ -1,0 +1,267 @@
+:: wharf tarot initialize [initialize init_new]
+{
+(set:$wharf_tarot_installed to "true")
+(set:$wharf_tarot_price to 50)
+(if:$wharf_tarot_read_day is not defined or (datatype:$wharf_tarot_read_day) is not number)[(set:$wharf_tarot_read_day to -1)]
+(if:$wharf_tarot_chat_day is not defined or (datatype:$wharf_tarot_chat_day) is not number)[(set:$wharf_tarot_chat_day to -1)]
+(if:$wharf_tarot_flirt_day is not defined or (datatype:$wharf_tarot_flirt_day) is not number)[(set:$wharf_tarot_flirt_day to -1)]
+(if:(datatype:$wharf_tarot_base) is not string)[(set:$wharf_tarot_base to "none")]
+(if:(datatype:$wharf_tarot_here) is not string)[(set:$wharf_tarot_here to "false")]
+}
+
+:: wharf tarot reader make [advance_time_pre]
+{
+(if:(exists:"clone wars show key") and (datatype:$npcs) is datamap and (datatype:$clone_wars_store) is datamap and (datatype:$clone_wars_rel_store) is datamap and (datatype:$relationships) is datamap)[
+	(unless:(dm-names:$clone_wars_store) contains "tarotreader")[
+		(if:(datatype:$wharf_tarot_base) is not string)[(set:$wharf_tarot_base to "none")]
+		(if:$wharf_tarot_base is "none")[(display:"wharf tarot reader pick")]
+		(else-if:(dm-names:$npcs) does not contain $wharf_tarot_base)[(display:"wharf tarot reader pick")]
+		(if:$wharf_tarot_base is not "none")[(display:"wharf tarot reader build")]
+	]
+]
+}
+
+:: wharf tarot reader pick
+{
+(set:_tp_hide to (a:))
+(if:(datatype:$pseudo_girls_hidden) is array)[(set:_tp_hide to $pseudo_girls_hidden)]
+(set:_tp_pool to (a:))
+(for: each _tp_g, ...(dm-names:$npcs))[(if:(datatype:(_tp_g of $npcs)) is datamap and _tp_hide does not contain _tp_g)[(set:_tp_pool to it + (a:_tp_g))]]
+(if:_tp_pool's length > 0)[(set:$wharf_tarot_base to (either:..._tp_pool))](else:)[(set:$wharf_tarot_base to "none")]
+}
+
+:: wharf tarot reader build
+{
+(set:_tb_id to $wharf_tarot_base)
+(set:_tb_busy to false)
+(if:(datatype:$clone_wars_out) is datamap)[(if:(dm-names:$clone_wars_out) contains _tb_id)[(set:_tb_busy to true)]]
+(unless:_tb_busy)[
+	(unless:(dm-names:$clone_wars_store) contains (_tb_id + "1"))[(set:$clone_wars_id to _tb_id)(set:$clone_wars_template_mode to "old")(display:"clone wars make template")]
+	(if:(dm-names:$clone_wars_store) contains (_tb_id + "1"))[
+		(set:_tb_rec to (deep-clone:(_tb_id + "1") of $clone_wars_store))
+		(set:$clone_wars_id to _tb_id)
+		(display:"clone wars pick clone name")
+		(set:_tb_name to $clone_wars_name)
+		(dm-add:_tb_rec,"id",_tb_id)
+		(dm-add:_tb_rec,"events",(a:))
+		(dm-add:_tb_rec,"topics",(a:))
+		(dm-add:_tb_rec,"name",_tb_name)
+		(dm-add:_tb_rec,"possible names",(a:_tb_name))
+		(dm-add:_tb_rec,"unfamiliar name","tarot reader")
+		(dm-add:$clone_wars_store,"tarotreader",_tb_rec)
+		(for: each _tb_x, "", " while female")[(if:(dm-names:$clone_wars_rel_store) contains (_tb_id + "1" + _tb_x))[
+			(set:$clone_wars_row to (deep-clone:(_tb_id + "1" + _tb_x) of $clone_wars_rel_store))
+			(display:"clone wars clean row")
+			(dm-add:$clone_wars_row,"name","Tarot reader")
+			(dm-add:$clone_wars_rel_store,"tarotreader" + _tb_x,$clone_wars_row)
+		]]
+		(set:$clone_wars_row to 0)
+		(if:(datatype:$npc_master_database) is datamap)[
+			(set:_tb_m to (safeget:$npc_master_database,"tarotreader","datamap",(dm:)))
+			(dm-add:_tb_m,"female id",_tb_id)
+			(dm-add:_tb_m,"female clone","tarotreader")
+			(dm-add:_tb_m,"male id","none")
+			(dm-add:_tb_m,"purple id","none")
+			(dm-add:_tb_m,"gender","female")
+			(dm-add:_tb_m,"bar","never")
+			(dm-add:$npc_master_database,"tarotreader",_tb_m)
+		]
+		(if:(datatype:$clone_wars_dna) is datamap)[(dm-add:$clone_wars_dna,"tarotreader",(dm:"dna","tarotreader","base id",_tb_id,"real","false","form","female","pill","clone","role","tarot reader"))]
+	]
+]
+}
+
+:: wharf tarot reader out
+{
+(display:"wharf tarot reader make")
+(set:$wharf_tarot_here to "false")
+(if:(datatype:$clone_wars_store) is datamap)[(if:(dm-names:$clone_wars_store) contains "tarotreader")[
+	(set:$clone_wars_hold_at to "Tarot Booth")
+	(set:$clone_wars_key to "tarotreader")
+	(display:"clone wars show key")
+	(if:$clone_wars_shown is "true")[
+		(set:$clone_wars_loading to "true")
+		(set:$select to $clone_wars_id)
+		(display:"load npc")
+		(display:"clone wars rel id")
+		(set:$npc_select to $clone_wars_rel_id)
+		(if:(is_fem:) and not ((npc:"events") contains "knows xchange"))[(set:$npc_select to it + " while female")]
+		(if:(dm-names:$relationships) contains $npc_select)[(display:"load relationship")]
+		(set:$clone_wars_loading to "false")
+		(set:$her_name to (text:(npc:"name")))
+		(set:$wharf_tarot_here to "true")
+		(display:"npc screen update")
+	]
+]]
+(set:$clone_wars_hold_at to "none")
+}
+
+:: wharf tarot street link [day_wharf_lookout morning_wharf_lookout night_wharf_lookout]
+{(if:(exists:"xnyx ensure") and $wharf_date is not "true")[(display:"wharf tarot reader make")(if:(datatype:$clone_wars_store) is datamap)[(if:(dm-names:$clone_wars_store) contains "tarotreader")[(set:_tl_rec to "tarotreader" of $clone_wars_store)(set:_tl_pic to "TarotBoothNight")(if:$time is 1)[(set:_tl_pic to "TarotBoothMorning")](else-if:$time is 2)[(set:_tl_pic to "TarotBooth")](set:_tl_who to "A young woman")(if:(safeget:_tl_rec,"events","array",(a:)) contains "name")[(set:_tl_who to (text:(safeget:_tl_rec,"name","str","The reader")))](show_tooltip:[(link:"<span class='wnav_v_tarot'>Tarot Booth</span>")[(cs:"tarot booth")]],[(print:"<img class='greyborder' src='img/dragonmods/wharf/places/" + _tl_pic + ".jpg' width=80% height=auto>")(nl:1)A little booth draped in purple velvet, with a hand-lettered sign: TAROT. READINGS, PACKS AND DECKS. (print:_tl_who) is shuffling a deck at the card table.])]]]}
+
+:: wharf tarot nav place [wharf_nav_places]
+{(if:(exists:"xnyx ensure"))[(set:$wharf_nav_places to it + (a:(dm:"name","Tarot Booth","spot","lookout","type","Shops","vid","tarot","pic","dragonmods/wharf/places/TarotBooth.jpg","blurb","A card reader at Lookout Point. Readings, booster packs and sealed decks of Nyx's tarot.","dateonly",false,"dateloc","")))]}
+
+:: wharf tarot booth pic
+{(set:_bp_pic to "TarotBoothNight")(if:$time is 1 or $time is 2)[(set:_bp_pic to "TarotBooth")]}(print:"<img class='greyborder' src='img/dragonmods/wharf/places/" + _bp_pic + ".jpg' width=100% height=auto>")
+
+:: tarot booth
+{(set:$current_location to "Tarot Booth")(set:$current_location_icon to 0)(display:"wharf tarot reader out")}(display:"wharf tarot booth pic")
+(if:$wharf_tarot_here is "true")[(display:"wharf tarot greet")
+(display:"wharf tarot options")](else:)[The booth is empty. A card propped against the crystal ball says BACK SOON.
+<div class='options'>(link:"Leave")[(display:"tarot exit")]</div>]
+
+:: wharf tarot greet
+(if:(npc:"events") contains "name")[(if:$time is 1)[(twirl:"$her_name is setting out her cards for the day, one deck at a time, as the fog lifts off the water. She looks up and smiles. “You're early. The cards like early.”","The booth is barely open. $her_name is wiping salt off the crystal ball with her sleeve. “Morning. Come to see what today's got for you?”")](else-if:$time is 2)[(twirl:"$her_name waves you over between tourists. “There you are. Sit, sit. The last guy only wanted to know if he'd win at the slots.”","The sun is high over Lookout Point, and $her_name has pulled the velvet half shut against it. “Hey, you. Hiding from the heat, or from something worse?”")](else:)[(twirl:"Candles flicker in glass jars around the card table, and $her_name looks more like a witch than ever. “I hoped you'd come by. Night readings are the honest ones.”","$her_name is alone at the booth, with the lights of the pier behind her. “Couldn't sleep? Neither could I. Sit down.”")]](else:)[{(display:"clone wars known clone check")}(if:$clone_wars_known_clone is "true")[A young woman sits behind the card table, and for a second you think it's $clone_wars_real_name. It's her face, her smile, everything. Then she shuffles the deck with a flourish $clone_wars_real_name could never manage.
+
+“Everybody does that double take,” she says. “I'm $her_name. Same face, different deck. Want to know what the cards think of you?”](else:)[A young woman sits behind the card table, shuffling a deck so worn the edges have gone soft. She's in a black lace top with a dozen silver rings on her fingers, and she gives you a slow, knowing smile.
+
+“I'm $her_name,” she says. “I read cards for the tourists, and I sell them to the people who get hooked. Nyx's tarot, the real kind. Sit down, if you're curious.”]{(npc_add_unique:"events","name")(if:(dm-names:$relationships) contains $npc_select)[(display:"update relationship name girl")](display:"save npc")}]
+
+:: wharf tarot can flirt
+{
+(set:$wharf_tarot_flirty to "false")
+(if:(is_male:))[(set:$wharf_tarot_flirty to "true")]
+(else-if:(is_fem:) and (datatype:$lesbianed) is datamap)[(set:$wharf_tarot_flirty to "true")]
+}
+
+:: wharf tarot options
+{(display:"xnyx ensure")(display:"wharf tarot can flirt")(set:_to_p to $wharf_tarot_price)(set:_to_read to "open")(if:$wharf_tarot_read_day is $day)[(set:_to_read to "done")](else-if:(datatype:$xnyx_active) is datamap)[(if:(safeget:$xnyx_active,"day","num",-1) is $day)[(set:_to_read to "turned")]]}<div class='options'>(if:_to_read is "open")[(if:(money:) >= _to_p)[(show_tooltip:[(link:"Get a reading ($" + (str:_to_p) + ")")[(cs:"tarot booth reading")]],[One card, read for you here and now. It colors the rest of your day, until you sleep.])](else:)[<mark>(print:"A reading is $" + (str:_to_p) + ". You don't have enough on you.")</mark>]](else-if:_to_read is "turned")[(show_tooltip:[(link-repeat:"<font style='opacity: 0.5;color: #ffe4c4'>Get a reading</font>")[]],[Today's card is already turned.])](else:)[(show_tooltip:[(link-repeat:"<font style='opacity: 0.5;color: #ffe4c4'>Get a reading</font>")[]],[She already read for you today. Come back tomorrow.])](show_tooltip:[(link:"Booster packs")[(cs:"tarot booth boosters")]],[Foil-wrapped packs of Nyx's tarot. Every pack is a surprise.])(show_tooltip:[(link:"Sealed decks")[(cs:"tarot booth decks")]],[A whole deck at once, all twenty-two cards.])(if:(xnyx_duplicates:)'s length > 0)[(link:"Sell duplicates")[(cs:"tarot booth sell")]](if:(xnyx_total_owned:) > 0)[(link:"Your cards")[(set:$xnyx_cards_back to "tarot booth")(cs:"xnyx cards")]](if:$wharf_tarot_chat_day is not $day)[(link:"Chat")[(cs:"tarot booth chat")]](if:$wharf_tarot_flirty is "true" and $wharf_tarot_flirt_day is not $day)[(link:"Flirt")[(cs:"tarot booth flirt")]](if:$police_job_mod_present is "true")[(display:"police business check in")](link:"Leave")[(display:"tarot exit")]</div>
+
+:: tarot booth back
+<div class='options'>(link:"Back to the booth")[(cs:"tarot booth")](link:"Leave")[(display:"tarot exit")]</div>
+
+:: tarot booth reading
+{
+(display:"wharf tarot reader out")
+(display:"xnyx ensure")
+(set:_tr_ok to true)
+(if:$wharf_tarot_here is not "true" or $wharf_tarot_read_day is $day or (money:) < $wharf_tarot_price)[(set:_tr_ok to false)]
+(if:(datatype:$xnyx_active) is datamap)[(if:(safeget:$xnyx_active,"day","num",-1) is $day)[(set:_tr_ok to false)]]
+(if:_tr_ok)[
+	(pay_money:$wharf_tarot_price)
+	(set:$se to "kaching")
+	(display:"play sound")
+	(set:$wharf_tarot_read_day to $day)
+	(display:"xnyx reversed chance")
+	(set:_tr_rev to (twist:1,100) <= _xnyx_chance)
+	(set:_tr_n to (xnyx_random_card:))
+	(set:_tr_fx to (xnyx_resolve:_tr_n,_tr_rev,(get_charm:"level"),(get_fitness:"level"),(get_intellect:"level")))
+	(set:_tr_decks to (xnyx_decks:"available"))
+	(if:_tr_decks's length is 0)[(set:_tr_decks to (xnyx_decks:))]
+	(set:_tr_deck to (either:..._tr_decks))
+	(set:$xnyx_active to (dm:
+		"day", $day,
+		"deck", _tr_deck,
+		"from", "wharf booth",
+		"card", _tr_n,
+		"reversed", _tr_rev,
+		"holo", false,
+		"title", (xnyx_card:_tr_n,"name"),
+		"effects", _tr_fx,
+		"effect text", (xnyx_effect_text:_tr_fx)
+	))
+	(display:"xnyx record draw")
+	(set:$gain_friendship to 1)(set:$max_friendship to 8)(display:"change relationship")
+	(display:"save npc")
+	(display:"refresh stats")
+	(play:"sound","card")
+]
+}(if:_tr_ok)[(twirl:"$her_name shuffles three times, cuts the deck toward you and tells you to put your hand on it. Then she slides the top card off and turns it over between you.","$her_name fans the deck across the velvet. “Pick one. Don't think about it. Thinking ruins it.” You touch a card, and she flips it face up.","$her_name closes her eyes while she shuffles, and her rings click against the cards. When she stops, she lays a single card on the table and turns it over.")
+<div class='xnyx-center'>(print:(xnyx_stage:_tr_deck,_tr_n,_tr_rev,false,"front",$xnyx_active's "effect text","Today"))</div>
+<div class='options shadow'>(print:(xnyx_card:_tr_n,"title"))(if:_tr_rev)[, reversed]</div>
+<div class='xnyx-slip'><b>$her_name reads it from the little booklet that came with the deck, in Nyx's hand:</b>(nl:1)“(print:(xnyx_line:_tr_n,_tr_rev))”</div>
+(if:$xnyx_active's "effect text" is "Nothing moves.")[(twirl:"“Huh,” $her_name says. “That one's a mirror. Today's all on you.”","$her_name taps the card. “Nothing moves. Don't look so disappointed, that's a good sign sometimes.”")](else:)[Today, until you sleep: **(print:$xnyx_active's "effect text")**.(nl:1)(twirl:"“Feel that?” $her_name asks. “That's the card settling in.”","$her_name slides the card back into the deck. “It's only a card,” she says, in a voice that says it isn't.","“Mind how you spend it,” $her_name says. “The cards hate waste.”")]](else:)[(if:$wharf_tarot_read_day is $day)[$her_name shakes her head. “One reading a day. Any more and the cards start lying.”](else:)[$her_name looks at the card already turned for today and pushes the deck away. “You've got a card for today. I'm not reading over the top of it.”]]
+(display:"tarot booth back")
+
+:: tarot booth boosters
+{(display:"wharf tarot reader out")(display:"xnyx ensure")}(display:"wharf tarot booth pic")
+(twirl:"$her_name sets a velvet tray of foil packs on the table. “Collect all twenty-two arcana, any mix of decks, and you've got a deck of your own to draw from at night.”","“Packs,” $her_name says, fanning a few across the table. “The shiny ones are in there somewhere. I don't pick which, and neither do you.”")
+(nl:1)<div class='xnyx-deck-note'>You hold (print:(xnyx_total_owned:)) different cards(if:(xnyx_deck_filled:) is 22)[, and your own deck is complete](else:)[, and your own deck has (print:(xnyx_deck_filled:)) of 22 slots filled].</div>
+(nl:1)<div class='options'>(for: each _bb_tier, ...(xnyx_tiers:))[(set:_bb_price to (xnyx_tier:_bb_tier,"price"))<div class='xnyx-tier-row'><div class='xnyx-tier-icon'>(print:(cond:_bb_tier is "bronze","🥉",_bb_tier is "silver","🥈","🥇"))</div><div><div class='xnyx-deck-name'>(print:(xnyx_tier:_bb_tier,"label"))</div><div class='xnyx-deck-note'>(print:(xnyx_tier:_bb_tier,"blurb")) (print:(xnyx_tier:_bb_tier,"cards")) cards, (print:(xnyx_tier:_bb_tier,"holo"))% holographic each.</div>(link:"Buy for " + (currency:_bb_price))[(set:$xnyx_buy to _bb_tier)(cs:"tarot booth open")]</div></div>]</div>
+(display:"tarot booth back")
+
+:: tarot booth open
+{
+(display:"wharf tarot reader out")
+(set:_bo_tier to $xnyx_buy)
+(set:_bo_price to (xnyx_tier:_bo_tier,"price"))
+(set:_bo_label to (xnyx_tier:_bo_tier,"label"))
+(set:_bo_ok to _bo_label is not "" and (money:) >= _bo_price)
+(set:_bo_holos to (a:))
+(if:_bo_ok)[
+	(pay_money:_bo_price)
+	(set:$se to "kaching")
+	(display:"play sound")
+	(display:"refresh stats")
+	(set:$xnyx_pulls to (xnyx_open_booster:_bo_tier))
+	(set:$xnyx_stats's "packs" to (safeget:$xnyx_stats,"packs","num",0) + 1)
+	(achievement:"xnyx_first_pull")
+	(play:"sound","open pack")
+	(set:_bo_holos to (find:_p where (split:"|",_p)'s 3rd is "1", ...$xnyx_pulls))
+	(if:_bo_holos's length > 0)[
+		(set:$xnyx_stats's "holos" to (safeget:$xnyx_stats,"holos","num",0) + _bo_holos's length)
+		(achievement:"xnyx_first_holo")
+	]
+	(display:"xnyx check sets")
+]
+}(if:_bo_ok)[$her_name slides the pack across the velvet. “Go on. Yours to open.”
+(print:(xnyx_booster_html:_bo_tier,$xnyx_pulls))
+<div class='xnyx-after' style='display:none'>(if:_bo_holos's length > 0)[(twirl:"One of them throws a rainbow across the table. $her_name whistles. “Look at you. Don't bend it.”","“That one,” $her_name says, tilting a card so the light runs across it, “is why people keep buying packs.”")](else:)[(twirl:"Standard prints, every one. “The shiny ones are in there,” $her_name says. “Just not in that one.”","$her_name looks over the spread. “Nothing shiny. Next time, maybe.”")]</div>](else:)[(display:"wharf tarot booth pic")
+$her_name looks at the money in your hand and slides the tray back toward herself. “Come back when you've got a little more on you.”]
+<div class='options'>(if:_bo_ok and (money:) >= _bo_price)[(link:"Another " + (lowerfirst:_bo_label))[(cs:"tarot booth open")]](link:"Back to the packs")[(cs:"tarot booth boosters")](link:"Back to the booth")[(cs:"tarot booth")]</div>
+
+:: tarot booth decks
+{(display:"wharf tarot reader out")(display:"xnyx ensure")}(display:"wharf tarot booth pic")
+(twirl:"$her_name lifts a stack of sealed decks onto the table, each band a different color. “Twenty-two cards, no surprises. For people who hate waiting.”","“The whole deck at once,” $her_name says, patting the stack. “I don't judge. Okay, I judge a little.”")
+(nl:1)<div class='options'>(for: each _bd_pack, ...(xnyx_packs:))[<div class='xnyx-pack-head'><span class='xnyx-pack-name'>(print:(xnyx_pack:_bd_pack,"label"))</span> <span class='xnyx-pack-line'>(print:(xnyx_pack:_bd_pack,"line"))</span></div>(for: each _bd_slug, ...(xnyx_pack_decks:_bd_pack))[(set:_bd_have to (xnyx_theme_count:_bd_slug))<div class='xnyx-deck-row'>(print:(xnyx_back_img:_bd_slug))<div><div class='xnyx-deck-name'>(print:(xnyx_deck:_bd_slug,"label")) deck(if:_bd_have is 22)[<span class='xnyx-owned'>complete</span>](else-if:_bd_have > 0)[<span class='xnyx-owned'>(print:_bd_have) of 22</span>]</div><div class='xnyx-deck-note'>(print:(xnyx_deck:_bd_slug,"blurb"))</div>(unless:_bd_have is 22)[(link:"Buy for " + (currency:(xnyx_deck_price:)))[(set:$xnyx_buy to _bd_slug)(cs:"tarot booth buy deck")]]</div></div>]]</div>
+(display:"tarot booth back")
+
+:: tarot booth buy deck
+{
+(display:"wharf tarot reader out")
+(set:_bk_slug to $xnyx_buy)
+(set:_bk_price to (xnyx_deck_price:))
+(set:_bk_label to (xnyx_deck:_bk_slug,"label"))
+(set:_bk_state to "ok")
+(if:_bk_label is "" or (xnyx_theme_complete:_bk_slug))[(set:_bk_state to "have")]
+(else-if:(money:) < _bk_price)[(set:_bk_state to "broke")]
+(if:_bk_state is "ok")[
+	(pay_money:_bk_price)
+	(set:$se to "kaching")
+	(display:"play sound")
+	(display:"refresh stats")
+	(xnyx_add_theme:_bk_slug)
+	(display:"xnyx check sets")
+]
+}(if:_bk_state is "ok")[<div class='xnyx-center'>(print:(xnyx_stage:_bk_slug,"back",false,false,"back"))</div>
+$her_name hands you the (print:_bk_label) deck with a folded slip under the band. “Every card's reading is on the slip, in Nyx's handwriting. Draw one at night before you sleep, and only one.”](else-if:_bk_state is "have")[(display:"wharf tarot booth pic")
+$her_name raises an eyebrow. “You've already got every card in that one.”](else:)[(display:"wharf tarot booth pic")
+$her_name looks at the money in your hand and slides the stack back toward herself. “Come back when you've got a little more on you.”]
+<div class='options'>(link:"Back to the decks")[(cs:"tarot booth decks")](link:"Back to the booth")[(cs:"tarot booth")]</div>
+
+:: tarot booth sell
+{(display:"wharf tarot reader out")(set:_bs_dupes to (xnyx_duplicates:))(set:_bs_std to (currency:(xnyx_sell_price:false)))(set:_bs_shiny to (currency:(xnyx_sell_price:true)))}(display:"wharf tarot booth pic")
+(if:_bs_dupes's length is 0)[$her_name glances at your cards. “No doubles. Nothing for me to buy.”](else:)[(print:"“Doubles?” " + $her_name + " says. “" + _bs_std + " for a standard print, " + _bs_shiny + " for a shiny one. I never take your last copy.”")
+<div class='options'>(for: each _bs_d, ..._bs_dupes)[(set:_bs_parts to (split:"|",_bs_d))<div class='xnyx-deck-row'><div>(print:(xnyx_thumb:_bs_parts's 1st,(num:_bs_parts's 2nd)))</div><div><div class='xnyx-deck-name'>(print:(xnyx_card:(num:_bs_parts's 2nd),"name")), (print:(xnyx_deck:_bs_parts's 1st,"label"))(if:_bs_parts's 3rd is "1")[, holographic]</div><div class='xnyx-deck-note'>You hold (print:_bs_parts's 4th).</div>(link:"Sell one for " + (currency:(xnyx_sell_price:_bs_parts's 3rd is "1")))[(set:$xnyx_sell to _bs_d)(display:"xnyx sell one")(cs:"tarot booth sell")]</div></div>](link:"Sell every duplicate")[(set:_bs_result to (xnyx_sell_all:))(if:_bs_result's 1st > 0)[(gain_money:_bs_result's 1st)(set:$se to "kaching")(display:"play sound")(display:"refresh stats")](cs:"tarot booth sell")]</div>]
+(display:"tarot booth back")
+
+:: tarot booth chat
+{(display:"wharf tarot reader out")(set:$wharf_tarot_chat_day to $day)(set:$gain_friendship to 1)(set:$max_friendship to 6)(display:"change relationship")(display:"save npc")}(display:"wharf tarot booth pic")
+(twirl:"$her_name tells you about the tourists. Most of them want to hear they'll get rich, and the rest want to hear their ex is miserable. “I tell them what the card says,” she says. “They tip better when it's the ex one.”","You ask how she got into tarot. “A witch named Nyx,” $her_name says. “She brews potions. She sold me my first pack and told me I had a reader's hands. I think she says that to everybody.”","$her_name points out the pier lights one by one and tells you who works where. She seems to know everybody on the Wharf, and most of their secrets.","“People think the cards tell the future,” $her_name says, shuffling. “They don't. They tell you what kind of day you're about to have. That's more useful, honestly.”")
+(display:"tarot booth back")
+
+:: tarot booth flirt
+{(display:"wharf tarot reader out")(set:$wharf_tarot_flirt_day to $day)(set:$gain_attraction to 1)(set:$max_attraction to 10)(display:"change relationship")(display:"save npc")}(display:"wharf tarot booth pic")
+(twirl:"You tell $her_name she doesn't need cards to read you. She laughs and leans across the table. “Oh, I know. You're an open book, and I've already skipped to the good part.”","$her_name catches you looking and turns over a card without breaking eye contact. The Lovers. “Well,” she says. “Would you look at that.”","“Careful,” $her_name says, tapping your hand with one ringed finger. “Keep looking at me like that and I'll forget to charge you.”")
+(display:"tarot booth back")
+
+:: tarot exit
+{
+(set:_te_id to $wharf_tarot_base)
+(if:(datatype:$clone_wars_store) is datamap)[(if:(dm-names:$clone_wars_store) contains "tarotreader")[(set:_te_id to (safeget:("tarotreader" of $clone_wars_store),"id","str",_te_id))]]
+(if:_te_id is not "none" and (datatype:$clone_wars_out) is datamap)[(if:(dm-names:$clone_wars_out) contains _te_id)[(if:(safeget:(_te_id of $clone_wars_out),"key","str","") is "tarotreader")[(set:$clone_wars_id to _te_id)(display:"clone wars check in")]]]
+(set:$wharf_tarot_here to "false")
+(set:$npc to 0)
+(cs:(cond:$time is 1,"morning wharf pier four",$time is 2,"wharf pier four","night wharf pier four"))
+}

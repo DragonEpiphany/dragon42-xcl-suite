@@ -1,0 +1,115 @@
+:: mmp recruit option [bar_girl_options bar_girl_options_female]
+{(if:$mmp_recruiter is "true" and $day >= $mmp_recruit_block_until and (datatype:$npc) is datamap)[(set:_mmp_id to (str:(npc:"id")))(unless:$mmp_working_girls contains _mmp_id or $mmp_pitch_closed contains _mmp_id or $mmp_pitched_today contains _mmp_id or (safeget:$mmp_pitch_wait,_mmp_id,"num",0) > $day)[(link:"Talk about working for Marcus")[(cs:"mmp recruit talk")]]]}
+
+:: mmp recruit data
+{(set:$mmp_angles to (dm:
+"money",(dm:"good",(a:"nerdy","sporty","kind"),"bad",(a:"rich")),
+"glamour",(dm:"good",(a:"rich","feminine","bimbo"),"bad",(a:"nerdy","religious")),
+"fun",(dm:"good",(a:"slut","bimbo","sporty"),"bad",(a:"religious","kind","feminist")),
+"power",(dm:"good",(a:"feminist","bitch","likes assertive"),"bad",(a:"religious"))))
+(set:$mmp_answers to (dm:
+"honest",(dm:"good",(a:"kind","religious","nerdy","feminist","bitch"),"bad",(a:"bimbo")),
+"sweet",(dm:"good",(a:"bimbo","feminine","rich","slut"),"bad",(a:"feminist","bitch","nerdy")),
+"push",(dm:"good",(a:"likes assertive","sporty","slut"),"bad",(a:"kind","religious","feminine"))))
+(set:$mmp_worries to (dm:"safe",(a:"kind","religious","feminine","nerdy"),"what",(a:"slut","bimbo","sporty"),"you",(a:"bitch","feminist","likes assertive"),"who",(a:"rich")))}
+
+:: mmp recruit fit
+{(set:$mmp_fit to "neutral")
+(for: each _mmp_t, ...$mmp_pitch's "traits")[(if:$mmp_fit_set's "bad" contains _mmp_t)[(set:$mmp_fit to "bad")]]
+(if:$mmp_fit is "neutral")[(for: each _mmp_t, ...$mmp_pitch's "traits")[(if:$mmp_fit_set's "good" contains _mmp_t)[(set:$mmp_fit to "good")]]]}
+
+:: mmp recruit talk
+{(display:"mmp recruit data")
+(set:_mmp_id to (str:(npc:"id")))(set:$mmp_pitched_today to it + (a:_mmp_id))
+(set:_mmp_tr to (cond:(datatype:(npc:"traits")) is array,(npc:"traits"),(a:)))
+(set:_mmp_s to (safeget:$relationship,"friendship","num",0) + (random:-2,2))
+(for: each _mmp_t, ..._mmp_tr)[(set:_mmp_s to it + (cond:_mmp_t is "slut",3,_mmp_t is "bimbo",3,_mmp_t is "feminine",1,_mmp_t is "likes assertive",1,_mmp_t is "nerdy",-1,_mmp_t is "kind",-3,_mmp_t is "feminist",-6,_mmp_t is "religious",-6,0))]
+(if:$mmp_contacts contains _mmp_id)[(set:_mmp_s to it + 3)]
+(if:_mmp_id is $mmp_lisa_wants)[(set:_mmp_s to it + 2)]
+(if:$mmp_pitch_warm contains _mmp_id)[(set:_mmp_s to it + $mmp_pitch_warm's (_mmp_id))(set:$mmp_pitch_warm's (_mmp_id) to 0)]
+(set:$mmp_pitch to (dm:"id",_mmp_id,"traits",_mmp_tr,"score",_mmp_s,"pushed","false","round",1))
+}(if:_mmp_id is "aaliyahclark")[(display:"mmp line 20.8/aaliyah")
+(display:"bar chat girl options")](else:)[(display:"mmp say 20.1")
+<div class='options'>(link:"“The money.”")[(set:$mmp_pitch's "angle" to "money")(cs:"mmp recruit angle")](link:"“The glamour.”")[(set:$mmp_pitch's "angle" to "glamour")(cs:"mmp recruit angle")](link:"“The fun.”")[(set:$mmp_pitch's "angle" to "fun")(cs:"mmp recruit angle")](link:"“The power.”")[(set:$mmp_pitch's "angle" to "power")(cs:"mmp recruit angle")]</div>]
+
+:: mmp recruit angle
+{(display:"mmp recruit data")
+(set:$mmp_fit_set to $mmp_angles's ($mmp_pitch's "angle"))(display:"mmp recruit fit")
+(set:$mmp_pitch's "angle fit" to $mmp_fit)
+(if:$mmp_fit is "good")[(set:$mmp_pitch's "score" to it + 2)]
+(display:"mmp recruit pick worry")
+}(display:"mmp line 20.1a/the " + $mmp_pitch's "angle")
+
+(if:$mmp_fit is "bad")[(display:"mmp line 20.1a/wrong angle")
+<div class='options'>(link:"Next")[(set:$mmp_pitch's "result" to "fail")(cs:"mmp recruit resolve")]</div>](else:)[(display:"mmp line 20.1a/" + (cond:$mmp_fit is "good","right angle","neutral angle")) (display:"mmp line 20.1b/" + $mmp_pitch's "worry")
+<div class='options'>(link:"Be honest")[(set:$mmp_pitch's "answer" to "honest")(cs:"mmp recruit answer")](link:"Sweet-talk her")[(set:$mmp_pitch's "answer" to "sweet")(cs:"mmp recruit answer")](link:"Push")[(set:$mmp_pitch's "answer" to "push")(cs:"mmp recruit answer")]</div>]
+
+:: mmp recruit pick worry
+{(set:_mmp_used to (cond:$mmp_pitch contains "worry",(a:$mmp_pitch's "worry"),(a:)))
+(set:_mmp_w to (find:_k where not (_mmp_used contains _k) and (find:_t where $mmp_worries's (_k) contains _t, ...$mmp_pitch's "traits")'s length > 0, ...(dm-names:$mmp_worries)))
+(if:_mmp_w's length is 0)[(set:_mmp_w to (find:_k where not (_mmp_used contains _k), ...(dm-names:$mmp_worries)))]
+(set:$mmp_pitch's "worry" to (either:..._mmp_w))}
+
+:: mmp recruit answer
+{(display:"mmp recruit data")
+(set:$mmp_fit_set to $mmp_answers's ($mmp_pitch's "answer"))(display:"mmp recruit fit")
+(if:$mmp_fit is "good")[(set:$mmp_pitch's "score" to it + 2)](else-if:$mmp_fit is "bad")[(set:$mmp_pitch's "score" to it - 3)]
+(set:_mmp_round to $mmp_pitch's "round")(set:$mmp_pitch's "round" to it + 1)
+(if:_mmp_round is 1)[(display:"mmp recruit pick worry")]
+(set:_mmp_sc to $mmp_pitch's "score")
+(set:_mmp_tell to (cond:_mmp_sc >= 8,"warm",_mmp_sc >= 4,"unsure","cold"))
+(set:_mmp_acc to (clamp:30 + ((get_charm:) * 7),35,95))
+(if:(random:1,100) > _mmp_acc)[(set:_mmp_tell to (either:...((a:"warm","unsure","cold") - (a:_mmp_tell))))]
+}(display:"mmp line 20.1c/" + (cond:$mmp_pitch's "answer" is "honest","be honest",$mmp_pitch's "answer" is "sweet","sweet talk her","push"))(if:$mmp_fit is not "neutral")[ (display:"mmp line 20.1c/" + (cond:$mmp_fit is "good","good answer","bad answer"))]
+
+(if:_mmp_round is 1)[(display:"mmp line 20.1b/" + $mmp_pitch's "worry")
+<div class='options'>(link:"Be honest")[(set:$mmp_pitch's "answer" to "honest")(cs:"mmp recruit answer")](link:"Sweet-talk her")[(set:$mmp_pitch's "answer" to "sweet")(cs:"mmp recruit answer")](link:"Push")[(set:$mmp_pitch's "answer" to "push")(cs:"mmp recruit answer")]</div>](else:)[(display:"mmp line 20.1e/" + _mmp_tell)
+<div class='options'>(link:"Keep going")[(cs:"mmp recruit close")](link:"Abort mission")[(cs:"mmp recruit abort")]</div>]
+
+:: mmp recruit close
+{}(display:"mmp line 20.1e/keep going")
+<div class='options'>(link:"Introduce her to Lisa")[(set:$mmp_pitch's "result" to "ask")(cs:"mmp recruit resolve")](link:"Give her time")[(set:$mmp_pitch's "result" to "time")(cs:"mmp recruit resolve")](link:"Push for a yes")[(set:$mmp_pitch's "result" to "ask")(set:$mmp_pitch's "pushed" to "true")(set:$mmp_pitch's "score" to it + 1)(cs:"mmp recruit resolve")]</div>
+
+:: mmp recruit abort
+{}(display:"mmp line 20.1e/abort mission")
+
+(display:"mmp line 20.1e/let it go")
+(display:"bar chat girl options")
+
+:: mmp recruit resolve
+{(set:_mmp_id to $mmp_pitch's "id")(set:_mmp_tr to $mmp_pitch's "traits")(set:_mmp_s to $mmp_pitch's "score")(set:_mmp_r to $mmp_pitch's "result")
+(set:_mmp_cops to (a:"sarahbanks","haleyspades"))
+(if:(datatype:$police_desk_worker) is string)[(set:_mmp_cops to it + (a:$police_desk_worker))]
+(if:(datatype:$wharf_partner_npc) is string)[(set:_mmp_cops to it + (a:$wharf_partner_npc))]
+(set:_mmp_floor to (cond:$mmp_pitch's "pushed" is "true",5,3))
+(set:_mmp_risk to (random:1,15))
+(set:_mmp_out to (cond:_mmp_cops contains _mmp_id,"cops",_mmp_r is "fail" and _mmp_s < 6,"bad",_mmp_r is "fail","no wait",_mmp_r is "time","time",_mmp_s < _mmp_floor,"bad",_mmp_risk is 1 and $mmp_pitch's "angle fit" is not "good","bad",_mmp_s >= 9,"yes","no"))
+(if:_mmp_out is "bad")[(set:_mmp_opts to (a:"cut off","tell","cops"))
+(if:$mmp_lisa is "working")[(set:_mmp_opts to it + (a:"marcus"))]
+(if:_mmp_tr contains "religious" or _mmp_tr contains "kind")[(set:_mmp_opts to it + (a:"tell"))]
+(if:_mmp_tr contains "feminist")[(set:_mmp_opts to it + (a:"cops","cut off"))]
+(set:_mmp_out to (either:..._mmp_opts))]
+(if:(a:"cops","cut off","tell","marcus") contains _mmp_out)[(set:$gain_friendship to -3)(set:$gain_attraction to -3)(display:"change relationship")]
+}(if:_mmp_r is not "fail")[(display:"mmp line 20.1d/" + (cond:_mmp_r is "time","give her time",$mmp_pitch's "pushed" is "true","push for a yes","introduce her to lisa"))
+
+](if:_mmp_out is "yes")[{(set:$mmp_working_girls to it + (a:_mmp_id))(set:_mmp_fee to (cond:_mmp_id is $mmp_lisa_wants,1000,500))(if:_mmp_id is $mmp_lisa_wants)[(set:$mmp_lisa_wants to "none")](gain_money:_mmp_fee)(set:$gain_friendship to 1)(display:"change relationship")}(display:"mmp say 20.2") (display:"mmp line 20.2/finders fee")
+(display:"bar chat girl options")]
+(else-if:_mmp_out is "no")[(display:"mmp say 20.3")
+(display:"bar chat girl options")]
+(else-if:_mmp_out is "no wait")[{(set:$mmp_pitch_wait's (_mmp_id) to $day + 7)}(display:"mmp say 20.3")
+(display:"bar chat girl options")]
+(else-if:_mmp_out is "time")[{(set:$mmp_pitch_warm's (_mmp_id) to 2)}(display:"mmp line 20.1d/time to think")
+(display:"bar chat girl options")]
+(else-if:_mmp_out is "cut off")[{(set:$mmp_pitch_closed to it + (a:_mmp_id))(set:$gain_friendship to -3)(display:"change relationship")}(display:"mmp say 20.4")
+<div class='options'>(link:"Walk away")[(cs:"bar chat patrons")]</div>]
+(else-if:_mmp_out is "tell")[{(if:$day > $mmp_bad_word_until)[(set:$mmp_bad_word_hit to (a:_mmp_id))](set:$mmp_bad_word_until to $day + 5)}(display:"mmp say 20.5")
+(display:"bar chat girl options")]
+(else-if:_mmp_out is "cops")[{(set:$mmp_cops_due to $day + 1)}(display:"mmp say 20.6")
+(display:"bar chat girl options")]
+(else-if:_mmp_out is "marcus")[{(set:$mmp_recruit_block_until to $day + 7)(set:$mmp_pay_docked to "true")}(display:"mmp say 20.3")
+
+(display:"mmp line 20.7/lisa texts")
+(display:"bar chat girl options")]
+
+:: mmp bad word [bar_girl_postload]
+{(if:$day <= $mmp_bad_word_until and (datatype:$npc) is datamap)[(set:_mmp_id to (str:(npc:"id")))(unless:$mmp_bad_word_hit contains _mmp_id)[(set:$mmp_bad_word_hit to it + (a:_mmp_id))(set:$gain_friendship to -1)(set:$gain_attraction to -1)(display:"change relationship")($notification_still:(npc:"name") + (either:" gives you a long, cool look before she says hello. She's heard."," is a little stiff with you tonight. Somebody's been talking."))]]}

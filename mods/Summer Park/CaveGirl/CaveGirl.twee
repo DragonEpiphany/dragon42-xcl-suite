@@ -1,0 +1,417 @@
+:: cave girl initialize [initialize init_new]
+{
+(set:$cave_girl_installed to "true")
+(if:(datatype:$cave_girl_id) is not string)[(set:$cave_girl_id to "none")]
+(if:(datatype:$cave_girl_met) is not string)[(set:$cave_girl_met to "false")]
+(if:(datatype:$cave_girl_seen) is not string)[(set:$cave_girl_seen to "false")]
+(if:(datatype:$cave_girl_trust) is not number)[(set:$cave_girl_trust to 0)]
+(if:(datatype:$cave_girl_chapter) is not number)[(set:$cave_girl_chapter to 0)]
+(if:$cave_girl_chat_day is not defined or (datatype:$cave_girl_chat_day) is not number)[(set:$cave_girl_chat_day to -1)]
+(if:$cave_girl_flirt_day is not defined or (datatype:$cave_girl_flirt_day) is not number)[(set:$cave_girl_flirt_day to -1)]
+(if:$cave_girl_gift_day is not defined or (datatype:$cave_girl_gift_day) is not number)[(set:$cave_girl_gift_day to -1)]
+(if:$cave_girl_date_day is not defined or (datatype:$cave_girl_date_day) is not number)[(set:$cave_girl_date_day to -1)]
+(if:$cave_girl_ask_day is not defined or (datatype:$cave_girl_ask_day) is not number)[(set:$cave_girl_ask_day to -1)]
+(if:(datatype:$cave_girl_shortcut) is not string)[(set:$cave_girl_shortcut to "false")]
+(if:(datatype:$cave_girl_wharf_night) is not string)[(set:$cave_girl_wharf_night to "false")]
+(if:(datatype:$cave_girl_girlfriend) is not string)[(set:$cave_girl_girlfriend to "false")]
+(if:$cave_girl_maze is not defined or (datatype:$cave_girl_maze) is not number)[(set:$cave_girl_maze to 1)]
+(if:(datatype:$cave_girl_step) is not string)[(set:$cave_girl_step to "none")]
+(if:(datatype:$cave_girl_gift) is not string)[(set:$cave_girl_gift to "none")]
+(if:(datatype:$cave_girl_date) is not string)[(set:$cave_girl_date to "none")]
+(if:(datatype:$cave_girl_gain) is not number)[(set:$cave_girl_gain to 0)]
+(if:(datatype:$cave_girl_loaded) is not string)[(set:$cave_girl_loaded to "false")]
+(if:(datatype:$cave_girl_flirty) is not string)[(set:$cave_girl_flirty to "false")]
+}
+
+:: cave girl make [advance_time_pre]
+{
+(if:(exists:"clone wars make template") and (datatype:$npcs) is datamap and (datatype:$clone_wars_store) is datamap and (datatype:$clone_wars_rel_store) is datamap and (datatype:$relationships) is datamap)[
+	(if:(datatype:$cave_girl_id) is not string)[(set:$cave_girl_id to "none")]
+	(if:$cave_girl_id is not "none" and $cave_girl_met is not "true" and (dm-names:$npcs) does not contain $cave_girl_id)[(set:$cave_girl_id to "none")]
+	(if:$cave_girl_id is "none")[(display:"cave girl pick")]
+	(if:$cave_girl_id is not "none" and (dm-names:$npcs) contains $cave_girl_id)[(display:"cave girl double build")]
+]
+}
+
+:: cave girl pick
+{
+(set:_cp_skip to (a:"leah","harley","kendra","gabbie","alexia","mariselle","hailey","stepsis","susanmorehead","joesarano"))
+(if:(datatype:$excluded_npcs_from_bar) is array)[(set:_cp_skip to it + $excluded_npcs_from_bar)]
+(if:(datatype:$pseudo_girls_hidden) is array)[(set:_cp_skip to it + $pseudo_girls_hidden)]
+(if:(datatype:$wharf_tarot_base) is string)[(set:_cp_skip to it + (a:$wharf_tarot_base))]
+(if:(datatype:$cw_bar_doubles) is datamap)[(set:_cp_skip to it + (dm-names:$cw_bar_doubles))]
+(if:(datatype:$npc_master_database) is datamap)[(for: each _cp_m, ...(dm-names:$npc_master_database))[(set:_cp_e to _cp_m of $npc_master_database)(if:(datatype:_cp_e) is datamap)[(if:(safeget:_cp_e,"bar","str","") is "never" and (safeget:_cp_e,"female clone","str","none") is not "none")[(set:_cp_skip to it + (a:(text:(safeget:_cp_e,"female id","str","none"))))]]]]
+(set:_cp_new to (a:))
+(set:_cp_all to (a:))
+(for: each _cp_g, ...(dm-names:$npcs))[(if:(datatype:(_cp_g of $npcs)) is datamap and _cp_skip does not contain _cp_g)[(set:_cp_all to it + (a:_cp_g))(unless:(safeget:(_cp_g of $npcs),"events","array",(a:)) contains any of (a:"name","sex"))[(set:_cp_new to it + (a:_cp_g))]]]
+(if:_cp_new's length > 0)[(set:$cave_girl_id to (either:..._cp_new))](else-if:_cp_all's length > 0)[(set:$cave_girl_id to (either:..._cp_all))](else:)[(set:$cave_girl_id to "none")]
+}
+
+:: cave girl double build
+{
+(set:_cd_id to $cave_girl_id)
+(set:_cd_key to _cd_id + "copy")
+(unless:(dm-names:$clone_wars_store) contains _cd_key)[
+	(unless:(dm-names:$clone_wars_store) contains (_cd_id + "1"))[(set:$clone_wars_id to _cd_id)(set:$clone_wars_template_mode to "old")(display:"clone wars make template")]
+	(if:(dm-names:$clone_wars_store) contains (_cd_id + "1"))[
+		(set:_cd_rec to (deep-clone:(_cd_id + "1") of $clone_wars_store))
+		(set:$clone_wars_id to _cd_id)
+		(display:"clone wars pick clone name")
+		(set:_cd_name to $clone_wars_name)
+		(dm-add:_cd_rec,"id",_cd_id)
+		(dm-add:_cd_rec,"name",_cd_name)
+		(dm-add:_cd_rec,"possible names",(a:_cd_name))
+		(dm-add:$clone_wars_store,_cd_key,_cd_rec)
+		(for: each _cd_x, "", " while female")[(if:(dm-names:$clone_wars_rel_store) contains (_cd_id + "1" + _cd_x))[
+			(set:$clone_wars_row to (deep-clone:(_cd_id + "1" + _cd_x) of $clone_wars_rel_store))
+			(display:"clone wars clean row")
+			(dm-add:$clone_wars_row,"name",_cd_name)
+			(dm-add:$clone_wars_rel_store,_cd_key + _cd_x,$clone_wars_row)
+		]]
+		(set:$clone_wars_row to 0)
+	]
+]
+(if:(dm-names:$clone_wars_store) contains _cd_key and (datatype:$cw_bar_doubles) is datamap)[(dm-add:$cw_bar_doubles,_cd_id,(dm:"key",_cd_key,"next",2,"dna",_cd_id))]
+}
+
+:: cave girl bar double [cw_bar_doubles]
+{(if:(datatype:$cave_girl_id) is string and (datatype:$clone_wars_store) is datamap)[(if:$cave_girl_id is not "none" and (dm-names:$clone_wars_store) contains ($cave_girl_id + "copy"))[(dm-add:$cw_bar_doubles,$cave_girl_id,(dm:"key",$cave_girl_id + "copy","next",2,"dna",$cave_girl_id))]]}
+
+:: cave girl load
+{
+(display:"cave girl make")
+(set:$cave_girl_loaded to "false")
+(if:$cave_girl_id is not "none" and (datatype:$npcs) is datamap)[(if:(dm-names:$npcs) contains $cave_girl_id)[
+	(if:(datatype:$clone_wars_out) is datamap)[(if:(dm-names:$clone_wars_out) contains $cave_girl_id)[(set:$clone_wars_id to $cave_girl_id)(display:"clone wars check in")]]
+	(set:$cw_load_real to $cave_girl_id)
+	(set:$select to $cave_girl_id)
+	(display:"load npc")
+	(set:$cw_load_real to 0)
+	(set:$npc_select to $cave_girl_id)
+	(if:(is_fem:) and not ((npc:"events") contains "knows xchange"))[(set:$npc_select to it + " while female")]
+	(if:(dm-names:$relationships) contains $npc_select)[(display:"load relationship")]
+	(if:$cave_girl_seen is "true")[(set:$her_name to (text:(npc:"name")))](else:)[(set:$her_name to "the cave girl")]
+	(set:$cave_girl_loaded to "true")
+]]
+}
+
+:: cave girl trust add
+{
+(set:$cave_girl_trust to (max:0,(min:100,$cave_girl_trust + $cave_girl_gain)))
+(set:$cave_girl_gain to 0)
+}
+
+:: cave girl rel
+{(set:_cgr_hold to $fem_npc_name_override)(unless:$cave_girl_seen is "true")[(set:$fem_npc_name_override to "The voice in the dark")](display:"change relationship")(set:$fem_npc_name_override to _cgr_hold)}
+
+:: cave girl can flirt
+{
+(set:$cave_girl_flirty to "false")
+(if:(is_male:))[(set:$cave_girl_flirty to "true")]
+(else-if:(is_fem:) and (datatype:$lesbianed) is datamap)[(set:$cave_girl_flirty to "true")]
+}
+
+:: cave girl location
+{
+(set:$current_location to "The Cave")
+(set:$current_location_icon to 0)
+(set:$location_params to (dm:
+	"name", "Her Chamber",
+	"crowded", "no",
+	"sleaze", 0,
+	"change clothes", "false",
+	"main location image", "dragonmods/cavegirl/CaveChamber.jpg",
+	"tags", (a:"indoors"),
+	"ambience", "bedroom",
+	"home", "cave girl chamber",
+	"home option", "Back to her chamber"
+))
+}
+
+:: cave girl pic
+{(if:$cave_girl_seen is "true")[(pic:"dragonmods/cavegirl/CaveChamber.jpg")](else:)[(pic:"dragonmods/cavegirl/CaveChamberDark.jpg")]}
+
+:: cave girl lost
+(pic:"dragonmods/summerpark/eternalsummer/SpelunkingBlack.jpg")
+Your phone gives one last buzz and the screen goes black, and so does everything else. You turn around to go back the way you came, then turn again, and somewhere in the second turn you stop knowing which way that was. The air is cold and wet and smells like old stone. Water drips somewhere you can't place.
+
+(if:$cave_girl_girlfriend is "true")[Then a voice you'd know anywhere sighs in the dark. “You bought a flashlight. I watched you buy a flashlight. Where is it?”](else-if:$cave_girl_met is "true")[Then a voice you know comes out of the dark, trying to sound amused and not quite managing it. “You again? Without a light, again? Stay right there.”](else:)[Then, from somewhere ahead and a little to the left, a woman's voice says, very calmly, “Don't move.”]
+<div class='options'>(link:"Follow the voice")[(cs:"cave girl rescue")](link:"Find your own way")[(cs:"eternal summer caves deepest")]</div>
+
+:: cave girl rescue
+{(display:"cave girl load")(set:_cr_first to $cave_girl_met is not "true")}(pic:"dragonmods/summerpark/eternalsummer/SpelunkingBlack.jpg")
+(if:_cr_first)[“There's a drop about four steps to your left,” the voice goes on. “It doesn't have a bottom that anybody's found. Hold out your hand.”
+
+You do, and a hand finds yours in the dark. Her fingers are cool and rough with calluses, and she holds on the way you'd hold a rope.
+
+You ask if she has a light. “I have one,” she says. “I'm not using it.” She starts walking before you can ask why, and you have no choice but to follow.
+
+She talks the whole way, low and steady, like she's showing you around her house. “Duck here. The ceiling comes down. This bit is the kitchen, mind the step, I keep the water jugs there. Left. Left again. That noise is bats, they're fine, they're more scared of you.” Her voice is the only thing in the world, and after a while you stop being afraid of the dark and start listening to it.
+
+At last there's a smudge of gray up ahead, the first light you've seen in what feels like hours. She lets go of your hand before the light can reach her.
+
+“Go on,” she says. “Straight out. If you ever come back, bring a real flashlight. Past the pit there's a crack in the wall. Squeeze through it and follow the glitter.”
+
+You ask for her name.
+
+There's a long pause. “Out there?” she says. “Nobody's.” And then you're alone at the mouth of the cave, blinking at the sky.(set:$cave_girl_met to "true")(set:$cave_girl_gain to 5)(display:"cave girl trust add")(if:$cave_girl_loaded is "true")[(set:$gain_friendship to 1)(set:$max_friendship to 6)(display:"cave girl rel")(display:"save npc")](achievement:"cavegirl_lights_out")](else:)[(twirl:"Her hand finds yours before you can even reach for it. “I swear,” she mutters, “you'd get lost in a closet.” She walks you out the long way, scolding you the whole time, and you notice she doesn't let go until the very last second.","She doesn't say anything this time. She just takes your hand and walks, and you follow her through the dark, counting her footsteps, until the gray light of the cave mouth shows up ahead and her fingers slip out of yours.","“Left foot. Now the right. You're doing great, for somebody with no light and no sense.” She leads you out by the hand, and at the cave mouth she squeezes it once before she lets go.")(set:$cave_girl_gain to 1)(display:"cave girl trust add")(achievement:"cavegirl_lights_out")]
+<div class='options'>(link:"Step out into the light")[(set:$npc to 0)(set:$eternal_summer_location to 30)(cs:"eternal summer trail processing")]</div>
+
+:: cave girl crack link [eternal_summer_caves_lit]
+{(if:(datatype:$cave_girl_id) is string)[(if:$cave_girl_id is not "none")[(if:$als_current is "cave")[(link:"Go home through the crack")[(cs:"cave girl crack")]](else:)[(link:"Look closer at the crack")[(cs:"cave girl crack")]]]]}
+
+:: cave girl crack
+(pic:"dragonmods/cavegirl/CaveCrack.jpg")
+(if:$als_current is "cave")[The crack is the front door of the only home you have now. You turn sideways, breathe out and slide through, and the cold rock scrapes your back like it's saying hello.](else-if:$cave_girl_shortcut is "true")[You slide sideways through the crack. On the far side the glints are waiting where you left them, little sparks of broken mirror pressed into the rock at shoulder height, leading off into the dark.](else:)[Up close, the crack is wider than it looked. Somebody has chipped the edges smooth, and at shoulder height, right where your beam lands, a sliver of broken mirror has been pressed into the stone. It throws the light back at you like a wink.
+
+(if:$cave_girl_met is "true")[Follow the glitter, she said.](else:)[Somebody went to a lot of trouble to make that.]]
+<div class='options'>(if:$cave_girl_shortcut is "true")[(link:"Follow the glints home")[(cs:"cave girl curtain")]](link:"Squeeze through")[(set:$cave_girl_maze to 1)(cs:"cave girl maze")](link:"Back")[(cs:"eternal summer caves lit")]</div>
+
+:: cave girl maze data
+{(set:_cgm to (dm:
+"1",(dm:"up",2,"left",0,"down",-1,"right",0,"true","up","home","up"),
+"2",(dm:"up",3,"left",7,"down",1,"right",4,"true","right","home","right"),
+"3",(dm:"up",0,"left",0,"down",2,"right",0,"true","none","home","down"),
+"4",(dm:"up",5,"left",2,"down",0,"right",8,"true","up","home","up"),
+"5",(dm:"up",6,"left",0,"down",4,"right",0,"true","up","home","up"),
+"6",(dm:"up",0,"left",9,"down",5,"right",10,"true","right","home","right"),
+"7",(dm:"up",11,"left",0,"down",0,"right",2,"true","none","home","right"),
+"8",(dm:"up",13,"left",4,"down",0,"right",0,"true","none","home","left"),
+"9",(dm:"up",0,"left",0,"down",0,"right",6,"true","none","home","right"),
+"10",(dm:"up",15,"left",6,"down",0,"right",14,"true","up","home","up"),
+"11",(dm:"up",12,"left",0,"down",7,"right",0,"true","none","home","down"),
+"12",(dm:"up",0,"left",0,"down",11,"right",0,"true","none","home","down"),
+"13",(dm:"up",14,"left",0,"down",8,"right",0,"true","none","home","up"),
+"14",(dm:"up",0,"left",10,"down",13,"right",0,"true","none","home","left"),
+"15",(dm:"up",16,"left",0,"down",10,"right",17,"true","up","home","up"),
+"16",(dm:"up",19,"left",18,"down",15,"right",0,"true","up","home","up"),
+"17",(dm:"up",0,"left",15,"down",0,"right",0,"true","none","home","left"),
+"18",(dm:"up",0,"left",0,"down",0,"right",16,"true","none","home","right"),
+"19",(dm:"up",20,"left",0,"down",16,"right",0,"true","up","home","up")
+))
+(set:_cgm_words to (dm:"up","straight ahead","left","off to your left","right","off to your right","down","back the way you came"))}
+
+:: cave girl maze
+{(display:"cave girl maze data")(if:(dm-names:_cgm) does not contain (text:$cave_girl_maze))[(set:$cave_girl_maze to 1)](set:_mz to (text:$cave_girl_maze) of _cgm)(set:_mz_n to 0)(for: each _mz_d, "up","left","down","right")[(unless:(_mz_d of _mz) is 0)[(set:_mz_n to it + 1)]](set:_mz_pic to "CaveTunnel")(if:_mz_n is 1)[(set:_mz_pic to "CaveDeadEnd")](else-if:_mz_n > 2)[(set:_mz_pic to "CaveFork")]}(pic:"dragonmods/cavegirl/" + _mz_pic + ".jpg")
+(if:$cave_girl_maze is 1)[You're through the crack. The passage on this side is barely wider than your shoulders, and your beam is the only light there is. ](if:_mz's "true" is not "none")[(twirl:"A sliver of mirror glints ","Your beam catches a spark of broken mirror ","Something in the rock flashes back at you, a shard of mirror pressed into the wall ","A tiny chip of mirror winks ") (print:_cgm_words's (_mz's "true")).](else-if:_mz_n is 1)[(twirl:"The passage ends in a wall of wet rock. No glints here.","Dead end. Water trickles down the stone in front of you, and there isn't a single spark of mirror anywhere.","The tunnel just stops, as if the mountain changed its mind. Your beam finds nothing but bare rock.")](else:)[(twirl:"Your beam sweeps the walls and finds only bare rock. No glints.","Nothing shines back at you here. Wherever the glints went, it wasn't this way.","The rock is dull and wet in every direction. You've wandered off the trail of mirrors.")]
+<div class='options'>(if:_mz's "up" is not 0)[(link:"<img src='img/ui/buttons/64button2up.png'; width=64px; height=auto>")[(set:$cave_girl_step to "up")(cs:"cave girl maze step")]](else:)[(link:"<img src='img/ui/buttons/64button1up.png'; width=64px; height=auto>")[]]
+(if:_mz's "left" is not 0)[(link:"<img src='img/ui/buttons/64button2left.png'; width=64px; height=auto>")[(set:$cave_girl_step to "left")(cs:"cave girl maze step")]](else:)[(link:"<img src='img/ui/buttons/64button1left.png'; width=64px; height=auto>")[]](if:_mz's "down" is not 0)[(link:"<img src='img/ui/buttons/64button2down.png'; width=64px; height=auto>")[(set:$cave_girl_step to "down")(cs:"cave girl maze step")]](else:)[(link:"<img src='img/ui/buttons/64button1down.png'; width=64px; height=auto>")[]](if:_mz's "right" is not 0)[(link:"<img src='img/ui/buttons/64button2right.png'; width=64px; height=auto>")[(set:$cave_girl_step to "right")(cs:"cave girl maze step")]](else:)[(link:"<img src='img/ui/buttons/64button1right.png'; width=64px; height=auto>")[]]</div>
+<div class='options'>(if:$cave_girl_met is "true")[(link-reveal:"Call out to her")[(nl:1)(twirl:"“Over here,” she calls back, and the echo comes from ","“Follow my voice,” she shouts, and it seems to come from ","“You're close,” her voice answers, from ","“Getting warmer,” she sings out, from ")(print:_cgm_words's (_mz's "home")).]](link:"Retrace your steps to the crack")[(cs:"cave girl crack")]</div>
+
+:: cave girl maze step
+{(display:"cave girl maze data")(set:_ms to (text:$cave_girl_maze) of _cgm)(set:_ms_to to 0)(if:(a:"up","left","down","right") contains $cave_girl_step)[(set:_ms_to to $cave_girl_step of _ms)](set:$cave_girl_step to "none")(if:_ms_to is -1)[(cs:"cave girl crack")](else-if:_ms_to is 20)[(cs:"cave girl curtain")](else-if:_ms_to > 0)[(set:$cave_girl_maze to _ms_to)(cs:"cave girl maze")](else:)[(cs:"cave girl maze")]}
+
+:: cave girl curtain
+{(set:_cc_first to $cave_girl_shortcut is not "true")(set:$cave_girl_shortcut to "true")}(pic:"dragonmods/cavegirl/CaveCurtain.jpg")
+(if:$als_current is "cave")[The blue tarp is right where it always is, glowing faintly with candlelight. You switch off your flashlight out of habit, even though she doesn't need you to anymore, and push it aside.](else-if:$cave_girl_seen is "true")[The glints end at the blue tarp hung across a gap in the rock. Before you can knock on the stone, it twitches aside an inch. “It's open,” she says. “It's always open, for you.”](else-if:$cave_girl_met is "true")[The glints end at a sheet of blue tarp hung across a gap in the rock, with candlelight leaking around its edges. Before you can touch it, her voice comes from the other side. “Light off, please. You know the rules.”](else:)[The glints end at a sheet of blue tarp hung across a gap in the rock. Somebody has weighted the bottom with stones, and a thin line of candlelight leaks around its edges.
+
+Before you can touch it, a woman's voice comes from the other side, low and very steady. “Turn the light off,” she says, “or turn around. Those are the two choices.”](if:_cc_first)[(nl:2)Behind you, the glints you followed are still winking in the dark, a trail of broken mirror all the way back to the crack. You won't need to hunt for them next time.]
+<div class='options'>(if:$cave_girl_seen is "true" or $als_current is "cave")[(link:"Go in")[(cs:"cave girl chamber")]](else:)[(link:"Switch off the flashlight")[(cs:"cave girl chamber")]](link:"Turn around")[(cs:"cave girl crack")]</div>
+
+:: cave girl chamber
+{(display:"cave girl load")(display:"cave girl location")(set:_ch_first to $cave_girl_met is not "true")(if:_ch_first)[(set:$cave_girl_met to "true")(set:$cave_girl_gain to 5)(display:"cave girl trust add")](set:_ch_ask to $cave_girl_seen is "true" and $cave_girl_wharf_night is "true" and $cave_girl_girlfriend is not "true" and $cave_girl_trust >= 80 and $cave_girl_ask_day is not $day)}(display:"cave girl pic")
+(if:$cave_girl_loaded is not "true")[The chamber behind the tarp is cold and empty. The bedroll is rolled up, the candles are out, and there's no sign that anybody has been here for a long time.
+<div class='options'>(link:"Leave")[(display:"cave girl leave")]</div>](else:)[{(if:$cave_girl_seen is "true")[(display:"npc screen update")]}(if:_ch_first)[You switch off the flashlight, and the dark comes down over you like a blanket. The tarp rustles, and a cool hand takes your wrist and guides you through.
+
+“There's a crate by your right knee. Sit on that.” You find it and sit. Somewhere behind her a single candle is burning, and she has put herself between you and it, so that all you can see of her is an outline, a girl-shaped piece of the dark with a soft glow around its edges.
+
+“Nobody's found this place in a year,” she says. “The hikers tell stories about me, did you know that? The Cave Girl. I'm a ghost, apparently.” She sounds like she's smiling. “So. You came all this way. What do you want?”](else-if:_ch_ask)[(display:"cave girl ask")](else-if:$als_current is "cave")[(twirl:"$her_name looks up from her book when you come in and smiles the smile she doesn't give anybody else. “Welcome home.”","The chamber smells like candle wax and coffee. $her_name is sitting cross-legged on the bedroll, sorting batteries. “Hey, roommate,” she says, and then, because she can't help it, “hey, you.”","$her_name is asleep on the bedroll with a paperback open on her chest. She wakes up when you sit down beside her and pulls you down next to her without a word.")](else-if:$cave_girl_seen is "true")[(twirl:"$her_name pushes the tarp aside and lets you in, and she doesn't flinch when your light passes over her face. That still feels like a small miracle. “Hi,” she says.","$her_name has three candles going today, an extravagance. “I wanted to see you,” she says, a little shy. “Is that weird? I wanted to see you see me.”","$her_name is at the little spring in the corner, washing her hair with water so cold it makes her gasp. She waves you in with one wet hand. “Sit, I'm almost done.”")](else:)[(twirl:"You sit on the crate in the dark. Across from you, the outline of her settles onto the bedroll with a soft creak. “You came back,” she says, and she sounds pleased about it.","The candle behind her flickers, and her shadow flickers with it. “Hi,” she says. “Light still off? Good. Sit.”","You hear her before you see her outline, humming something under her breath. She stops when the tarp rustles. “Oh,” she says. “It's you. Good. I mean, hi.”")]
+(display:"cave girl options")]
+
+:: cave girl options
+{(display:"cave girl can flirt")(set:_co_als to (exists:"als sync residence"))(set:_co_reveal to $cave_girl_seen is not "true" and $cave_girl_trust >= 30 and $cave_girl_chapter >= 4)}<div class='options'><mark>Trust: (print:$cave_girl_trust) of 100</mark>
+(if:$cave_girl_chat_day is not $day)[(link:"Talk")[(cs:"cave girl talk")]](if:$cave_girl_flirty is "true" and $cave_girl_flirt_day is not $day)[(link:"Flirt")[(cs:"cave girl flirt")]](if:$cave_girl_gift_day is not $day)[(link:"Bring her something")[(cs:"cave girl gifts")]](if:_co_reveal)[(link:"Ask to see her face")[(cs:"cave girl reveal")]](if:$cave_girl_seen is "true" and $cave_girl_date_day is not $day)[(link:"Spend time together")[(cs:"cave girl dates")]](if:$cave_girl_girlfriend is "true" and $cave_girl_flirty is "true")[(link:"Take her to bed")[(cs:"cave girl bed")]](if:$cave_girl_girlfriend is "true" and _co_als and $als_current is not "cave")[(show_tooltip:[(link:"Move in with her")[(cs:"cave girl move in")]],[Live in the cave. No rent, ever. You wake up in her chamber and wash in the spring.])](if:$als_current is "cave")[(link:"Move back to Stepdad's")[(cs:"cave girl move out")]](link:"Leave")[(display:"cave girl leave")]</div>
+
+:: cave girl back
+<div class='options'>(link:"Back")[(cs:"cave girl chamber")](link:"Leave")[(display:"cave girl leave")]</div>
+
+:: cave girl leave
+{(set:$npc to 0)(set:$eternal_summer_location to 30)(cs:"eternal summer trail processing")}
+
+:: cave girl talk
+{(display:"cave girl load")(display:"cave girl location")(set:$cave_girl_chat_day to $day)(if:$cave_girl_chapter < 7)[(set:$cave_girl_chapter to it + 1)](set:_ct to $cave_girl_chapter)(set:$cave_girl_gain to 4)(display:"cave girl trust add")(if:$cave_girl_loaded is "true")[(set:$gain_friendship to 1)(set:$max_friendship to 8)(display:"cave girl rel")(display:"save npc")]}(display:"cave girl pic")
+(if:_ct is 1)[“My dad mapped these caves,” she says out of the dark. “Every Sunday, from when I was six. He'd tie a rope to my belt and we'd crawl until my knees were raw, and he made me name every turn out loud so I'd never get lost.” She laughs quietly. “I know this place better than I ever knew my own apartment.”
+
+You ask where he is now.
+
+“Gone. Four years ago.” She's quiet for a moment. “He'd hate what I've done with his caves. He'd also understand it better than anybody.”](else-if:_ct is 2)[“Do you want to know how somebody ends up living in a hole in the ground?” she asks. “You sign something.
+
+“Three years ago I was two months behind on rent, and a woman from Somatic Warp bought me a coffee and told me they were making a small boutique batch of a new Clone pill. Very exclusive. Five thousand dollars for a cheek swab. I signed it right there on the table.” Her outline shrugs. “I didn't read page nine. Nobody reads page nine. Page nine said forever.”](else-if:_ct is 3)[“They called it Girl Next Door,” she says. “No name on the box, just a smiling face. Mine. It was their best seller by Christmas.
+
+“The first one I saw was on the bus. Same freckle under the eye, same everything, laughing into her phone. I got off three stops early and threw up behind a bakery. After that they were everywhere. Dancers at the Silver Bullet. An escort ad on a bench. A frat boy at the beach who took it on a dare and then wouldn't stop taking pictures of himself.”
+
+She's quiet for a while. “You know what it's like to be stared at? Now imagine everybody has already seen you naked, and it wasn't even you.”](else-if:_ct is 4)[“I had a boyfriend,” she says. “Marco. Two years. He left me for me.”
+
+You don't know what to say to that, and she seems to understand.
+
+“He met one of them at a party. He said she was like me, only relaxed. Only fun.” Her voice cracks a little, and then steadies. “She was me on vacation from being me. Of course she was more fun. She didn't have to be anybody.”](else-if:_ct is 5)[“My mom spent twenty minutes crying on a stranger's shoulder at Paradise Mall,” she says. “About my dad. About how she still sets his place at the table sometimes. The stranger was wearing my face, and she let my mother hold her and tell her everything.”
+
+She takes a long breath. “I still don't know if that was a kindness or a joke. I've never been able to decide which would be worse.”](else-if:_ct is 6)[“Somebody wearing me walked out of a jewelry store downtown with a bracelet and no receipt,” she says. “A detective came to my door with the security video. I said that's not me. He said it's your face. I said it's everybody's face. He didn't laugh.”
+
+“They dropped it, because I was at work with forty witnesses. But the next morning my bank froze my account for identity fraud. Me. They said I couldn't prove I was me, and the thing is, they were right. In this city, your face is who you are, and mine belonged to anybody with twenty bucks for a pill.” Her voice goes very soft. “That was the day I walked into the dark.”](else-if:_ct is 7)[“The night I came down here,” she says, “I broke every mirror in my apartment. The bathroom one, the closet one, the little one in my makeup bag. I swept up the pieces and brought them with me, and I pressed them into the rock, one at every turn, all the way to this room.”
+
+“That's what you followed. The only mirrors I can stand are the broken ones. They show you a little piece at a time, and a little piece I can handle.”(if:$cave_girl_seen is "true")[ She reaches over and touches your face, very lightly. “You're the first whole one I've looked at in a year.”](else:)[ Her outline shifts closer to the candle, just a little. “So now you know all of it. Ask me again someday, and maybe I'll let you look.”]](else:)[(twirl:"She tells you how she lives. Water from the spring, cold enough to make your teeth ache. A solar battery she carries up to the cave mouth every few days. Groceries from a gas station on the far side of the park, bought at two in the morning with her hood up.","“There are bats in the east tunnel,” she says. “I named them all after my exes. It's very therapeutic. Marco is the loud one.”","“Sometimes I can hear hikers telling Cave Girl stories at the cave mouth,” she says. “Last month I moaned at them from the dark. You have never seen grown men run so fast.” She laughs until she has to wipe her eyes.","She reads you a page of the paperback she's halfway through, a ridiculous pirate romance, doing all the voices. She's very good at the captain.","“At night I go up to the cave mouth and watch the stars,” she says. “Out there, in the dark, nobody can see anybody. It's the only time the world feels fair.”","She asks you about your life up there, and she listens like every word is water.")]
+(display:"cave girl back")
+
+:: cave girl flirt
+{(display:"cave girl load")(display:"cave girl location")(set:$cave_girl_flirt_day to $day)(set:$cave_girl_gain to 2)(display:"cave girl trust add")(if:$cave_girl_loaded is "true")[(set:$gain_attraction to 1)(set:$max_attraction to 10)(display:"cave girl rel")(display:"save npc")]}(display:"cave girl pic")
+(if:$cave_girl_seen is "true")[(twirl:"You tell $her_name she's beautiful, and for once she doesn't argue. She just looks at you for a long time and says, “Say it again.” So you do.","$her_name catches you staring and doesn't look away. “You know a million girls have this face,” she says. You tell her none of them have her. She kisses you so hard you almost fall off the crate.","You tuck a strand of hair behind her ear. $her_name leans into your hand like a cat. “Careful,” she says. “I've been alone a long time. I get attached.”")](else:)[(twirl:"You tell the dark that it has a very nice voice. The dark laughs. “You're flirting with a voice,” she says. “That's either very sweet or very sad.” She doesn't sound like she minds either way.","“You can't even see me,” she says, when you tell her you'd like to. “For all you know I'm a troll.” You tell her you'd still come back. She goes quiet, and when she speaks again her voice is softer. “Yeah,” she says. “I think you would.”","Her fingers find yours in the dark and stay there. “This is the part where I'd look away and blush,” she says. “You'll have to take my word for it.”")]
+(display:"cave girl back")
+
+:: cave girl gifts
+{(display:"cave girl load")(display:"cave girl location")}(display:"cave girl pic")
+She can't walk into a store without somebody knowing her face. Whatever she needs, somebody has to carry down for her.
+<div class='options'>(for: each _cg_g, (a:"coffee",15,"Coffee and pastries"), (a:"books",25,"A stack of paperbacks"), (a:"batteries",30,"Fresh batteries"), (a:"groceries",40,"A week of groceries"))[(if:(money:) >= _cg_g's 2nd)[(link:_cg_g's 3rd + " (" + (currency:_cg_g's 2nd) + ")")[(set:$cave_girl_gift to _cg_g's 1st)(cs:"cave girl give")]](else:)[<font style='opacity: 0.5;color: #ffe4c4'>(print:_cg_g's 3rd + ": you can't afford it")</font>]]</div>
+(display:"cave girl back")
+
+:: cave girl give
+{(display:"cave girl load")(display:"cave girl location")(set:_cv_price to (cond:$cave_girl_gift is "coffee",15,$cave_girl_gift is "books",25,$cave_girl_gift is "batteries",30,40))(set:_cv_gain to (cond:$cave_girl_gift is "coffee",5,$cave_girl_gift is "books",6,$cave_girl_gift is "batteries",7,8))(set:_cv_ok to $cave_girl_gift_day is not $day and (money:) >= _cv_price and (a:"coffee","books","batteries","groceries") contains $cave_girl_gift)(if:_cv_ok)[(pay_money:_cv_price)(set:$se to "kaching")(display:"play sound")(display:"refresh stats")(set:$cave_girl_gift_day to $day)(set:$cave_girl_gain to _cv_gain)(display:"cave girl trust add")(if:$cave_girl_loaded is "true")[(set:$gain_friendship to 1)(set:$max_friendship to 10)(display:"cave girl rel")(display:"save npc")]]}(display:"cave girl pic")
+(if:not _cv_ok)[You don't have it on you after all.](else-if:$cave_girl_gift is "coffee")[(twirl:"She takes the first sip of real coffee and makes a sound you're pretty sure is illegal in some states. “Oh my god,” she says. “Oh my god. Marry me.”","She eats the first pastry in four bites, then makes herself eat the second one slowly, crumbs and all, like it might be her last.")](else-if:$cave_girl_gift is "books")[(twirl:"She goes through the stack one book at a time, reading every back cover out loud. When she gets to the pirate romance she clutches it to her chest. “You remembered,” she says.","“I've read everything I brought down here four times,” she says, stacking the new ones by the bedroll like treasure. “I was starting to know the last one by heart.”")](else-if:$cave_girl_gift is "batteries")[(twirl:"She tests every battery against her tongue, one at a time, and winces happily at each one. “Light,” she says. “You brought me light. You know that's the most romantic thing you could do, right? For a cave girl?”","She swaps the batteries into her little reading lamp, and for a minute the chamber is almost bright. She switches it off again quickly, but she's smiling.")](else:)[(twirl:"She unpacks the groceries onto the flat rock she uses as a counter and just stands there looking at them. “Fruit,” she says, in a small voice. “Actual fruit.” She hugs you, groceries and all.","“You didn't have to do this,” she says, packing the cans into the cool crack in the wall she uses as a fridge. Then, more quietly, “Nobody's taken care of me in a long time.”")]
+(display:"cave girl back")
+
+:: cave girl reveal
+{(display:"cave girl load")(display:"cave girl location")(set:_rv_ok to $cave_girl_loaded is "true" and $cave_girl_seen is not "true")(set:_rv_copy to "none")(set:_rv_known to false)(if:_rv_ok)[(set:_rv_key to $cave_girl_id + "copy")(if:(dm-names:$clone_wars_store) contains _rv_key)[(set:_rv_rec to _rv_key of $clone_wars_store)(set:_rv_copy to (text:(safeget:_rv_rec,"name","str","none")))(if:(safeget:_rv_rec,"events","array",(a:)) contains any of (a:"name","sex"))[(set:_rv_known to true)]](set:$cave_girl_seen to "true")(npc_add_unique:"events","name")(set:$her_name to (text:(npc:"name")))(if:(dm-names:$relationships) contains $npc_select)[(display:"update relationship name girl")](set:$cave_girl_gain to 10)(display:"cave girl trust add")(set:$gain_friendship to 2)(set:$max_friendship to 10)(set:$gain_attraction to 1)(set:$max_attraction to 10)(display:"cave girl rel")(display:"save npc")(achievement:"cavegirl_the_real_one")]}(pic:"dragonmods/cavegirl/CaveFlashlightBeam.jpg")
+(if:not _rv_ok)[(display:"cave girl back")](else:)[{(display:"npc screen update")}“Okay,” she says, after a long time. “Okay. Turn it on. Slowly.”
+
+You click the flashlight on and keep it pointed at the floor. The beam finds her bare feet, her knees pulled up to her chest, her hands knotted together in her lap. She's shaking. You lift the light the rest of the way, slowly, the way she asked, and there she is.
+
+(if:_rv_known)[You know that face. You've bought that face a drink. You've heard it laugh at your jokes across a bar, and it told you its name was (print:_rv_copy).
+
+“No,” she says, before you can open your mouth. She can see it on you. “You met a copy. Everybody's met a copy.”](else:)[You know that face, the way you know a song you can't name. You've seen it across a bar, maybe, or on a poster outside the Silver Bullet, or laughing on the boardwalk with somebody else's friends.
+
+“Everybody has,” she says, before you can say it. She can see it on you. “Whoever you're thinking of, she wasn't me.”]
+
+She makes herself look straight into the light, and her chin comes up.
+
+“My name is $her_name,” she says. “The copies don't get a name. It's the one thing they couldn't buy.” Her voice wobbles, and she steadies it. “Nobody has said it out loud in a year. Will you say it?”
+<div class='options'>(link:"Say her name")[(cs:"cave girl named")]</div>]
+
+:: cave girl named
+{(display:"cave girl load")(display:"cave girl location")(display:"npc screen update")}(display:"cave girl pic")
+You say it. “$her_name.”
+
+She closes her eyes like you've handed her something heavy and precious, and when she opens them they're wet. “Again,” she says, and you say it again, and she laughs, a real laugh, the first one you've heard from her that doesn't have the dark in it.
+
+She lights a second candle, and then a third. “I'm going to be honest with you,” she says. “I have no idea what happens now.”
+(display:"cave girl back")
+
+:: cave girl dates
+{(display:"cave girl load")(display:"cave girl location")(display:"npc screen update")(set:_cd_night to $time >= 3)}(display:"cave girl pic")
+(twirl:"“What do you want to do?” $her_name asks. “I'm free. I'm always free. That's the one perk of living in a hole.”","$her_name is already pulling on her boots. “Don't tell me. Surprise me.”")
+<div class='options'>(link:"Swim in the spring")[(set:$cave_girl_date to "spring")(cs:"cave girl date")](if:(money:) >= 30)[(link:"Candlelight dinner (" + (currency:30) + ")")[(set:$cave_girl_date to "dinner")(cs:"cave girl date")]](if:_cd_night)[(link:"Watch the stars from the cave mouth")[(set:$cave_girl_date to "stars")(cs:"cave girl date")]](else:)[<font style='opacity: 0.5;color: #ffe4c4'>Watch the stars: come back in the evening</font>](if:_cd_night and $cave_girl_trust >= 60)[(link:(cond:$cave_girl_wharf_night is "true","Take her out to the Wharf again","Take her out to the Wharf"))[(set:$cave_girl_date to "wharf")(cs:"cave girl date")]](else-if:$cave_girl_trust < 60)[<font style='opacity: 0.5;color: #ffe4c4'>A night out: she isn't ready to leave the cave yet</font>](else:)[<font style='opacity: 0.5;color: #ffe4c4'>A night out: come back in the evening</font>]</div>
+(display:"cave girl back")
+
+:: cave girl date
+{(display:"cave girl load")(display:"cave girl location")(display:"npc screen update")(set:_dt to $cave_girl_date)(set:_dt_ok to $cave_girl_date_day is not $day and (a:"spring","dinner","stars","wharf") contains _dt)(if:_dt is "dinner" and (money:) < 30)[(set:_dt_ok to false)](if:(a:"stars","wharf") contains _dt and $time < 3)[(set:_dt_ok to false)](set:_dt_first_wharf to _dt is "wharf" and $cave_girl_wharf_night is not "true")(if:_dt_ok)[(if:_dt is "dinner")[(pay_money:30)(display:"refresh stats")](set:$cave_girl_date_day to $day)(set:$cave_girl_gain to (cond:_dt_first_wharf,15,8))(display:"cave girl trust add")(if:_dt is "wharf")[(set:$cave_girl_wharf_night to "true")](set:$gain_attraction to 2)(set:$max_attraction to 10)(set:$gain_friendship to 1)(set:$max_friendship to 10)(display:"cave girl rel")(display:"save npc")]}(if:_dt is "spring")[(pic:"dragonmods/cavegirl/CaveSpring.jpg")](else-if:_dt is "dinner")[(pic:"dragonmods/cavegirl/CaveDinner.jpg")](else-if:_dt is "stars")[(pic:"dragonmods/cavegirl/CaveMouthStars.jpg")](else:)[(pic:"dragonmods/wharf/locations/BeachWalkMainNight.jpg")]
+(if:not _dt_ok)[(display:"cave girl back")](else:)[(if:_dt is "spring")[(twirl:"The spring is a black pool at the back of the cave, so clear that your beam goes all the way to the bottom. $her_name strips without a second thought and jumps in, and her shriek at the cold bounces off every wall in the mountain. “Get in,” she gasps. “Get in, get in, it's horrible, you have to suffer with me.”
+
+You get in. It's horrible. You end up holding each other in the middle of the pool, teeth chattering, laughing too hard to climb out.","$her_name floats on her back in the spring with her hair fanned out around her, and you float beside her with the flashlight propped on a rock, making the water glow. “This is the only bath in Summer City that nobody else has ever been in,” she says. “I checked.”")](else-if:_dt is "dinner")[(twirl:"You bring takeout down the long way, and $her_name sets it out on the flat rock with every candle she owns. It's lukewarm and the chopsticks don't match and she declares it the best dinner of her life. Halfway through, she steals your fortune cookie and reads it out loud, and refuses to tell you whether she's making it up.","$her_name cooks, if you can call it that, on a tiny camping stove: canned soup, toasted bread, a chocolate bar split exactly in half. She serves it to you with a towel over her arm like a waiter at T'kron's. “Your table, monsieur,” she says, in a terrible accent, and you laugh so hard you spill the soup.")](else-if:_dt is "stars")[(twirl:"You lie on your backs at the mouth of the cave with a blanket under you and the whole sky over you. Out here, in the dark, nobody can see anybody's face, and $her_name stretches out like a cat in the sun. She names the constellations for you, all wrong, and makes up the stories as she goes.","$her_name puts her head on your chest at the cave mouth and watches the stars wheel over Eternal Summer. A meteor goes over, and she grabs your arm. “Wish,” she says. You ask what she wished for. She doesn't answer, but she doesn't let go of your arm either.")](else-if:_dt_first_wharf)[$her_name puts on a big gray hoodie and pulls the hood down low, and she holds your arm so tightly on the walk out of the park that your hand goes numb. But she comes.
+
+The Wharf at night is all neon and noise and the smell of fried dough, and for the first ten minutes she won't look up from the boardwalk. Then you buy her a lemonade, and she has to lift her chin to drink it, and nothing happens. Nobody stares. Nobody points. The world keeps going.
+
+You're halfway down Beach Walk when she stops dead. Coming toward you, arm in arm with two friends and laughing at something on her phone, is a girl in a Silver Bullet jacket wearing $her_name's face.
+
+$her_name stops breathing. The girl glances over, sees a stranger in a hoodie holding somebody's arm, and walks right past without a second look.
+
+For a long moment $her_name just stands there. Then she starts to laugh, shakily at first, and then for real, so hard she has to hold onto the railing.
+
+“She didn't even look twice,” she says. “I'm just some girl. I'm just some girl out with somebody.” She pushes her hood back, all the way, and lets the neon fall on her face. “Do you know how long it's been since I was just some girl?”
+
+She kisses you right there on the boardwalk, in front of everybody, where anybody could see.](else:)[(twirl:"$her_name walks the Wharf with her hood down this time. When a copy of her goes by outside Club Renegade, she just rolls her eyes and squeezes your hand. “Her hair's terrible,” she whispers. “Mine is way better.”","You take $her_name down to the pier and share a basket of fries on the end of it, with your feet hanging over the black water. She tells you about the night her dad took her fishing off this exact spot. She doesn't put her hood up once.")]
+<div class='options'>(link:"Next")[(set:$npc to 0)(redirect:"advance time")]</div>]
+
+:: cave girl ask
+{(set:$cave_girl_ask_day to $day)}$her_name is waiting for you inside the tarp, sitting very straight on the bedroll with her hands in her lap, like somebody about to give a speech.
+
+“I've been thinking about how to say this,” she says. “I wanted to do it the normal way. But I don't do anything the normal way anymore, so I'm just going to say it.” She takes a breath. “There are a thousand girls out there with my face. I want there to be one person in the world who's only mine. And I want to be only yours. Not her. Not any of them. Me.”
+
+She holds out her hand in the candlelight.
+<div class='options'>(link:"Take her hand")[(set:$cave_girl_girlfriend to "true")(set:$cave_girl_gain to 5)(display:"cave girl trust add")(cs:"cave girl yes")](link:"Not yet")[(cs:"cave girl not yet")]</div>
+
+:: cave girl yes
+{(display:"cave girl load")(display:"cave girl location")(display:"npc screen update")}(display:"cave girl pic")
+You take her hand. $her_name lets out a breath she's clearly been holding for days, and then she's in your lap with her arms around your neck, laughing into your shoulder.
+
+“Okay,” she says. “Okay. You're mine. That's settled.” She pulls back far enough to look at you. “For the record, I'm going to be very bad at this. I haven't had anybody in a long time.”
+
+You tell her that's fine. She kisses you, slow, like she has all the time in the world, and down here she does.
+(display:"cave girl back")
+
+:: cave girl not yet
+{(display:"cave girl load")(display:"cave girl location")(display:"npc screen update")}(display:"cave girl pic")
+$her_name's hand drops, and for a second her face does something complicated. Then she nods. “That's fair,” she says. “That's fair. It's a lot. I'm a lot.” She manages a smile. “I'm not going anywhere. Literally. Ask me again whenever you're ready.”
+(display:"cave girl back")
+
+:: cave girl bed
+{(display:"cave girl load")(display:"cave girl location")(display:"cave girl can flirt")(if:$cave_girl_loaded is "true" and $cave_girl_girlfriend is "true" and $cave_girl_flirty is "true")[(if:(is_male:))[(npcportrait:"normal")(display:"save npc")(set:$stage to 0)(display:"wharf pre girl fuck")(cs:"girl fuck")](else-if:(datatype:$lesbianed) is datamap and (exists:"lesbianed lesbianize bargirl"))[(cs:"cave girl lesbianed")](else:)[(cs:"cave girl chamber")]](else:)[(cs:"cave girl chamber")]}
+
+:: cave girl lesbianed
+{
+(display:"cave girl load")
+(display:"cave girl location")
+(display:"lesbianed lesbianize bargirl")
+(set:$room to "bedroom")
+(set:$couch to (twirl:"bedroll","pile of blankets"))
+(set:$wall to "cold rock wall")
+(set:$floor to (twirl:"smooth cave floor","stone floor"))
+(set:$desk to "flat rock she uses as a table")
+(set:$scene to (dm:"events",(a:"begin"),"status","foreplay","interrupt chance",0))
+(set:$ambience to "bedroom")
+(display:"play ambience")
+[(pic:"dragonmods/cavegirl/CaveChamber.jpg")$her_name blows out every candle but one and pulls you down onto the bedroll with her.]<text|
+(display:"lesbianed sex transactional initialize")
+(set:$interrupt_warn to "Something skitters in the tunnel outside the tarp...")
+(set:$interrupt to "It's only the bats.")
+}
+
+:: cave girl define space [als_define_space]
+{(unless:(datanames:$als_home) contains "cave")[(set:$als_home to it + (dm:"cave",(dm:"home name","The Cave",
+"sleep location","Her Chamber",
+"planner","activities menu",
+"duration",1000,
+"payments","cave girl rent",
+"cost",0,
+"night","als night",
+"night options","als night options",
+"shower","als shower",
+"morning image","cave girl morning image",
+"bedroom image","cave girl night image",
+"day media","dragonmods/cavegirl/CaveBedroomDay.jpg",
+"night media","dragonmods/cavegirl/CaveBedroomNight.jpg",
+"bathroom media","dragonmods/cavegirl/CaveSpring.jpg",
+"laundry media","dragonmods/cavegirl/CaveSpring.jpg",
+"drive location","Eternal Summer National Park",
+"tags",(a:"Cave"))))]}
+
+:: cave girl rent
+{(if:(datanames:$als_home) contains "cave")[(set:$als_home's "cave"'s "duration" to 1000)]}
+
+:: cave girl morning image
+{(pic:"dragonmods/cavegirl/CaveBedroomDay.jpg")}
+
+:: cave girl night image
+{(pic:"dragonmods/cavegirl/CaveBedroomNight.jpg")}
+
+:: cave girl move in
+{(display:"cave girl load")(display:"cave girl location")(display:"npc screen update")(set:_mi_ok to $cave_girl_girlfriend is "true" and (exists:"als sync residence") and (datatype:$als_home) is datamap)(if:_mi_ok)[(display:"cave girl define space")(set:$als_current to "cave")(set:$als_temp to "cave")(achievement:"cavegirl_cave_dweller")]}(pic:"dragonmods/cavegirl/CaveBedroomNight.jpg")
+(if:_mi_ok)[You ask $her_name if she has room for one more down here.
+
+She stares at you. “You want to live in a cave,” she says. “On purpose. With no Wi-Fi and a bathtub that's forty degrees.” You tell her you want to live with her, and the cave is where she is.
+
+She doesn't say anything for a while. Then she gets up, and from a crack in the wall she takes down a second bedroll, still rolled up tight with the price tag on it.
+
+“I bought it the week after you found me,” she says, not quite looking at you. “I didn't know why. I think I knew why.” She unrolls it next to hers and pushes them together. “Welcome home.”](else:)[You can't move in right now.]
+(display:"cave girl back")
+
+:: cave girl move out
+{(display:"cave girl load")(display:"cave girl location")(display:"npc screen update")(if:$als_current is "cave")[(set:$als_current to "home")(set:$als_temp to "home")]}(display:"cave girl pic")
+You tell $her_name you need to move back up into the world for a while. She nods slowly and helps you pack, and she rolls your bedroll up tight and puts it back in its crack in the wall instead of throwing it out. “It'll be here,” she says. “So will I.”
+(display:"cave girl back")
+
+:: cave girl trail links [eternal_summer_main_options]
+{(if:(datatype:$cave_girl_id) is string)[(if:$cave_girl_id is not "none")[(link:"Ask about the cave legend")[(cs:"cave girl legend")](if:$als_current is "cave")[(link:"Go home to the cave")[(cs:"cave girl chamber")]]]]}
+
+:: cave girl legend
+(pic:"dragonmods/summerpark/eternalsummer/EternalTrailhead" + (cond:$time is 1,"Morning",$time is 3,"Night","") + ".jpg")
+(if:$cave_girl_seen is "true")[(twirl:"The ranger leans on the counter. “The Cave Girl? Funny thing, nobody's reported her in weeks. Hikers say the moaning stopped.” She shrugs. “Maybe she found what she was looking for.”","“You're really into that ghost story, huh?” the ranger says. “Last week a kid swore he saw two people at the cave mouth after dark, looking at the stars. Ghosts on a date. That's a new one.”")](else:)[(twirl:"The ranger lowers her voice like she's telling you a secret. “People say there's a woman living in the caves. Hikers see her at the mouth after dark, just standing there, looking at the sky. By the time they get a light on her, she's gone.” She grins. “It's a ghost story. Probably.”","“The Cave Girl?” The ranger laughs. “Every summer camp in Florida has a Cave Girl. Ours moans at people, apparently. Last month a whole bachelor party came running out of there in their underwear.” She taps the map on the counter. “Don't go past the pit without a real flashlight. I'm serious.”","The ranger points at the trail map, at the little skull somebody has drawn by the caves in marker. “That's not official,” she says. “But I'm not erasing it. People get lost in there. Some of them say a voice walked them out.”")]
+<div class='options'>(link:"Back")[(cs:"eternal summer national park trail")]</div>

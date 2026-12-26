@@ -1,0 +1,956 @@
+# meta
+metaVersion: 1
+name: "Summer City Hotels"
+version: "1.27.1"
+author: "Dragon42/Shadowspawn"
+baseGameVersion:
+  atLeast: "0.27"
+requiredMods:
+  - name: "SummerCityHotelsMedia"
+    version:
+      atLeast: "1.27.1"
+  - name: "Cosplay and Locations"
+    version:
+      atLeast: "2.27.6"
+  - name: "Alternate Living Spaces"
+    version:
+      atLeast: "1.27.3"
+# /meta
+:: sch initialize [initialize]
+{(set:$sch_installed to "true")(set:$sch_by_car to "false")(if:$sch_planner_hotels is not an array)[(set:$sch_planner_hotels to (a:))](display:"sch starlite initialize")(display:"sch harborview initialize")(display:"sch meridian initialize")(display:"generic bar backwash initialize")(display:"generic bar compassroom initialize")(display:"generic bar meridianroom initialize")
+}
+:: sch init new [init_new]
+{(if:$sch_installed is not "true")[(display:"sch initialize")](if:$als_installed is "true" and $als_home is a datamap)[(unless:$als_home contains "sch hotel")[(display:"sch als space add")]]
+}
+:: sch nightly [advance_day_post]
+{(if:$sch_installed is not "true")[(display:"sch initialize")](set:$sch_starlite_hotel_room to 0)(set:$sch_greeting_starlite to "false")(set:$sch_starlite_visitor to "false")(set:$sch_harborview_hotel_room to 0)(set:$sch_greeting_harborview to "false")(set:$sch_meridian_hotel_room to 0)(set:$sch_greeting_meridian to "false")(if:$backwash_bartracks is not "true")[(display:"backwash bar tracks")(set:$backwash_bartracks to "true")](set:$backwash_first_time to "true")(if:$compassroom_bartracks is not "true")[(display:"compassroom bar tracks")(set:$compassroom_bartracks to "true")](set:$compassroom_first_time to "true")(if:$meridianroom_bartracks is not "true")[(display:"meridianroom bar tracks")(set:$meridianroom_bartracks to "true")](set:$meridianroom_first_time to "true")
+}
+:: sch tipjar [tipjar]
+(set:_tips to it + (a:"The Starlite Motor Inn is about as far from Stepdad's house as you can drive without hitting swamp.","If you need a room and don't care what's in it, the Starlite on Everglades Road rents by the night.","Harborview Suites by the Docks is where the conference crowd sleeps. The rooms are clean and the coffee's free.","Out-of-towners on business stay at Harborview Suites, over by the Docks.","The Meridian on Starlight Boulevard is the kind of hotel where the doorman knows your drink.","If you've got money to burn, The Meridian on Starlight Boulevard will happily help you burn it."))
+:: sch als space [als_define_space]
+{(display:"sch als space add")
+}
+:: sch als space add
+{(set:$als_home to it + (dm:"sch hotel",(dm:"home name","Hotel Room",
+"sleep location","Hotel Room",
+"planner","activities menu",
+"duration",0,
+"payments","als hotel room cost",
+"cost",0,
+"night","als night",
+"night options","als night options",
+"shower","als shower",
+"morning image","als hotel image morning",
+"bedroom image","als hotel image night",
+"day media","",
+"night media","",
+"tags",(a:))))
+}
+:: sch stay toggle
+{(if:$als_temp is "sch hotel")[(link:"Sleep at home tonight")[(set:$als_temp to $als_current)(replace:?sch_stay)[(display:"sch stay toggle")]]](else:)[(link:"Spend the night here")[(set:$als_temp to "sch hotel")(replace:?sch_stay)[(display:"sch stay toggle")]]]
+}
+:: sch leave
+{(if:$sch_by_car is "true")[(set:$sch_by_car to "false")(if:(safeget:$character,"alcohol status","number",0) > 0 and $current_location is "The Starlite Motor Inn")[(set:$sch_drunk_from to "hotel")(cs:"sch starlite drunk offer")](else-if:(safeget:$character,"alcohol status","number",0) > 0)[(if:$police_job_mod_present is "true" and (exists:"police dui stop"))[(set:$police_dui_resume to (cond:$current_location is "Harborview Suites","Harborview Suites garage","Meridian's valet loop"))(cs:"police dui stop")](else:)[(cs:"sch too drunk")]](else:)[(sc_drive_resume:)]](else:)[(display:"advance time")]
+}
+:: sch too drunk
+{(pic:"dragonmods/summercityhotels/generichotel/HotelDesk" + (text:(cond:$current_location is "Harborview Suites",$sch_harborview_hotel_level,$sch_meridian_hotel_level)) + ".jpg")
+<div class='options'><h3>$current_location</h3></div>(if:$current_location is "Harborview Suites")[(twirl:"The garage lights stretch into long smears every time you turn your head. You find your car on the third try, sit down, and stare at the key in your hand like you've never seen one before.","You walk right past your car twice before you find it. Once you're inside, the concrete pillars won't stay where you left them, and even you can tell that's a bad sign.","The desk clerk catches up with you at the garage elevator, wearing a polite smile and holding a cab voucher. “We'd hate for anything to happen on your way home. Really, it's on us.”")](else:)[(twirl:"The valet brings your car around, takes one look at you and keeps the keys. “Allow me to call you a car instead,” he says, so smoothly you barely notice he's already done it.","You make it as far as the valet stand before the marble steps start to drift. The doorman takes your elbow with perfect discretion and steers you toward a waiting town car.","The valet holds your keys just out of reach. “The Meridian would be devastated to lose you,” he says, and he signals for a cab before you can argue.")]
+<div class='options'>(link:"Call a cab home")[(display:"advance time")]</div>
+}
+:: sch starlite drunk offer
+{(set:$current_location to "The Starlite Motor Inn")(set:_sdo_room to (datatype:$sch_starlite_hotel_room) is number and $sch_starlite_hotel_room > 0)(set:_sdo_pill to (is_male:))}(pic:"dragonmods/summercityhotels/generichotel/HotelDesk" + (text:$sch_starlite_hotel_level) + ".jpg")
+<div class='options'><h3>The Starlite Motor Inn</h3></div>(if:$sch_drunk_from is "yard")[One of the men from the yard catches your elbow before you reach your car and walks you next door to the Starlite, whether you like it or not. ](if:_sdo_pill and not _sdo_room)[(twirl:"The night clerk is out from behind the plexiglass before you reach the lot, which you didn't know he could do. He plucks your car keys out of your hand, presses a pink pill and a room key into your palm instead, and folds your fingers around both. “On the house. You're not driving, and you're not sleeping in my lot. Pill first, then the room.”","You're still fighting with your car door when the clerk raps on the roof. He's holding a room key on a plastic diamond and a pink pill pinched between two fingers. “We do this for all the drunks,” he says. “Swallow that and go lie down. Somebody'll check on you later.”","A buzzer goes off behind you, and the clerk waves you back into the office. A pink pill and a room key are already waiting in the little tray under the plexiglass. “Management policy,” he says, without looking up from his phone. “Take the pill, take the room. Nobody leaves here drunk.”")](else-if:_sdo_pill)[(twirl:"The clerk catches you at the office door with a pink pill already sitting in the tray. “You've got a room. Take this and go use it,” he says, and he keeps your car keys.","Before you get the car door open, the clerk is beside you with a pink pill on his palm. “You paid for a bed,” he says. “Swallow this and go sleep in it. Somebody'll check on you.”")](else-if:not _sdo_room)[(twirl:"The night clerk plucks your car keys out of your hand before you can get them in the lock and swaps them for a room key on a plastic diamond. “On the house, sweetheart. You're not driving like this. Go lie down, and somebody'll check on you later.”","The clerk raps on your car roof and holds up a room key. “Management policy. Nobody leaves here drunk,” he says. “Room's free tonight. Go sleep it off.”")](else:)[(twirl:"The clerk takes your car keys off you with a sigh, as though this happens every night, and walks you back to your door. “Sleep it off. Somebody'll check on you.”","You don't get the car door open before the clerk is there, holding his hand out for your keys. “You've got a room,” he says. “Use it.”")]
+<div class='options'>(if:_sdo_pill)[(link:"Take the Pink")[(cs:"sch starlite drunk pill")]](else:)[(link:"Go to your room")[(display:"sch starlite drunk room")]]</div>
+:: sch starlite drunk pill
+{(set:$select to "Basic")(set:$take_card_disabled to "sch pill nothing")}(display:"take pill")
+<div class='options'>(link:"Go to your room")[(display:"sch starlite drunk room")]</div>
+:: sch pill nothing
+{}
+:: sch starlite drunk room
+{(set:$sch_drunk_from to "none")(if:(datatype:$sch_starlite_hotel_room) is not number or $sch_starlite_hotel_room is 0)[(set:$sch_starlite_hotel_room to $sch_starlite_hotel_level)](display:"sch starlite stay media")(if:$als_installed is "true")[(set:$als_temp to "sch hotel")](set:$sch_starlite_visitor to "true")(cs:"sch starlite room")}
+:: sch starlite visitor knock [als_sleep_interrupt]
+{(if:$sch_starlite_visitor is "true" and $als_temp is "sch hotel" and $als_home is a datamap and (is_fem:))[(if:(safeget:(safeget:$als_home,"sch hotel","datamap",(dm:)),"home name","string","") is "The Starlite Motor Inn")[(set:$sch_starlite_visitor to "false")(set:$als_sleep_interrupted to "true")(cs:"sch starlite visitor")]]}
+:: sch starlite visitor [fullscreen]
+{
+(display:"sch starlite visitor pick")
+(set:_sv_room to "dragonmods/summercityhotels/generichotel/HotelRoom" + (text:$sch_starlite_hotel_room) + ".jpg")
+(set:$location_params to (dm:
+    "name", "The Starlite Motor Inn",
+    "crowded", "no",
+    "sleaze", 1,
+    "spike chance", 0,
+    "spike passage", "bar spike",
+    "pause screen code", "bar pause screen",
+    "ambience", "bar muffled ambience",
+    "change clothes", "false",
+    "bj location passage", "sch starlite visitor bed",
+    "bj location name", "your room",
+    "bj location pic", _sv_room,
+    "sex location passage", "sch starlite visitor bed",
+    "sex location name", "your room",
+    "sex location pic", _sv_room,
+    "main location image", _sv_room,
+    "location refresh", "location and time and inventory",
+    "tags", (a:"indoors"),
+    "home", "sch starlite visitor after",
+    "home option", "Go back to sleep"
+))
+(screen:[], [{
+|image>[(pic:_sv_room)]
+|text>[(if:$sch_visitor is "clerk")[(twirl:"A key scrapes in the lock, and the door swings open on the buzzing lights of the parking lot. It's the night clerk, still wearing his name tag, with the master key ring hooked on one finger. “Somebody's got to check on the drunks,” he says, and he shuts the door behind him.","You wake to the chain rattling against the door frame. $sch_visitor_name, the night clerk, has his arm through the gap and is working it loose with the patience of a man who's done this before. “Just me,” he says. “Making sure you're still breathing.”")](else-if:$sch_visitor is "merle")[(twirl:"Somebody bumps the door open with a shoulder, and the smell of the Backwash rolls in ahead of him. It's Merle, with his bar rag still slung over one shoulder. “Bar's closed,” he grunts. “Figured I'd finish my rounds.”","Heavy boots cross the carpet before you're properly awake. Merle stands at the foot of the bed, scratching his belly and looking you over. “Clerk said you were up here,” he says. “Last call, sweetheart.”")](else:)[(twirl:"The lock clicks, and a man you've never seen steps in holding a room key on a plastic diamond just like yours. “Clerk said you might want some company,” he says, and he's already pulling his shirt over his head.","You wake to the mattress dipping under somebody's weight. A stranger is sitting on the edge of your bed, turning a spare key over in his fingers. “Twenty bucks at the desk,” he says with a grin. “Best twenty I ever spent.”")]]
+|options>[<div class='options'>(link:"Let him stay")[(set:$stage to 0)(cs:"sch starlite visitor bed")](link:"Tell him to get out")[(cs:"sch starlite visitor refused")]</div>]
+}])
+}
+:: sch starlite visitor pick
+{
+(set:_vp_men to (dm:))
+(if:(exists:"jobs men fill here") and (exists:"mf load man") and (datatype:$npcs_men) is datamap)[
+	(if:(exists:"mf slot"))[(display:"mf slot")]
+	(set:$mf_men_place to "The Starlite Motor Inn")
+	(display:"jobs men fill here")
+	(if:(datatype:$jobs_men_on_now) is datamap)[(set:_vp_c to (safeget:$jobs_men_on_now,"Starlite night desk","array",(a:)))(if:_vp_c's length > 0)[(if:$npcs_men contains (text:1st of _vp_c))[(set:_vp_men's "clerk" to (text:1st of _vp_c))]]]
+	(if:(exists:"mf staff men here") and (datatype:$bar_girl_management) is datamap)[(if:$bar_girl_management contains "sch backwash bartender")[
+		(set:$mf_men_place to "The Backwash")
+		(display:"mf staff men here")
+		(set:$mf_men_place to 0)
+		(set:_vp_m to "bartender sch backwash bartender")
+		(if:(datatype:$named_men) is datamap)[(if:(dm-names:$named_men) contains "sch backwash bartender")[(set:_vp_m to "sch backwash bartender")]]
+		(if:$npcs_men contains _vp_m)[(set:_vp_men's "merle" to _vp_m)]
+	]]
+]
+(set:$sch_visitor to (either:"stranger",...(dm-names:_vp_men)))
+(set:$npc to 0)
+(if:_vp_men contains $sch_visitor)[(set:$mf_man_id to _vp_men's $sch_visitor)(display:"mf load man")]
+(if:(datatype:$npc) is not datamap)[(set:$sch_visitor to "stranger")(set:$npc_type to "normal")(display:"generate random guy")]
+(set:$npc's "gender" to "male")
+(set:$sch_visitor_name to (text:(safeget:$npc,"name","str","")))
+(if:$sch_visitor_name is "")[(set:$sch_visitor_name to (cond:$sch_visitor is "merle","Merle","the night clerk"))]
+}
+:: sch starlite jobs men [jobs_register_men]
+{(set:$jobs_men_new to (dm:"id","Starlite night desk","location","The Starlite Motor Inn","title","night desk clerk","open",(a:"night"),"art",(a:"1x1","9x16"),"check","sch starlite lobby"))(display:"jobs men add job")}
+:: sch starlite men here [sch_starlite_desk_options]
+{(if:(exists:"mf men links"))[(set:$mf_men_place to "The Starlite Motor Inn")(set:$mf_men_return to "sch starlite lobby")(display:"mf men links")]}
+:: sch starlite visitor refused
+{(pic:"dragonmods/summercityhotels/generichotel/HotelRoom" + (text:$sch_starlite_hotel_room) + ".jpg")}(if:$sch_visitor is "merle")[Merle shrugs, says something about the Backwash being open tomorrow, and lets the door bang shut behind him.](else-if:$sch_visitor is "clerk")[The clerk holds up both hands and backs out. “Suit yourself. Checkout's in the morning.”](else:)[He shrugs, tosses the spare key on the dresser and leaves. You hear him arguing with the clerk about a refund all the way across the lot.]
+<div class='options'>(link:"Go back to sleep")[(display:"sleep link checks")]</div>
+:: sch starlite visitor bed
+{
+(masteraudio:"stopall")
+(set:$room to "your room at the Starlite")
+(set:$couch to (twirl:"sagging mattress","bedspread","lumpy mattress"))
+(set:$wall to (twirl:"headboard","wood-paneled wall","door"))
+(set:$floor to (twirl:"stained carpet","carpet"))
+(set:$desk to (twirl:"dresser","TV stand"))
+(set:$location_img to "dragonmods/summercityhotels/generichotel/HotelRoom" + (text:$sch_starlite_hotel_room) + ".jpg")
+[(pic:$location_img)]<image|
+[(set:$scene to (dm:"events",(a:"begin"),"status","foreplay","interrupt chance",0))(either:"The window unit rattles in the wall, and the parking lot lights stripe the bed through the broken blinds.","The mattress springs complain the second he climbs on, and somebody in the next room thumps the wall.","The room smells like bleach and cigarettes, and the TV you never turned off is still muttering in the corner.")(nl:2)
+]<text|(display:"sex transactional initialize")
+(set:$interrupt_warn to (either:"Headlights sweep across the blinds.","Somebody tries the door handle next door.","The neighbor thumps on the wall again."))
+(set:$interrupt to (either:"Too late, the door you never locked swings open.","Too late, somebody is standing in the doorway.") + " " + (either:"You've been seen!","A guy from down the hall is staring in at the two of you."))
+(set:$ambience to "bar muffled ambience")(display:"play ambience")
+}
+:: sch starlite visitor after
+{(pic:"dragonmods/summercityhotels/generichotel/HotelRoom" + (text:$sch_starlite_hotel_room) + ".jpg")}(if:$sch_visitor is "merle")[Merle zips up, wipes his hands on the bar rag and leaves without another word. The door bangs shut behind him, and the window unit goes back to rattling.](else-if:$sch_visitor is "clerk")[The clerk hooks the master key back on his belt, reminds you that checkout's in the morning, and leaves the door open a crack on his way out.](else:)[He pulls his shirt back on, drops the spare key on the nightstand and is gone before you can ask his name.]
+<div class='options'>(link:"Go back to sleep")[(display:"sleep link checks")]</div>
+:: refresh possible activities [around]
+{(display: _around)(if:$sch_planner_hotels is not an array)[(set:$sch_planner_hotels to (a:))]
+(activities: $sch_planner_hotels contains "The Starlite Motor Inn", "The Starlite Motor Inn", "morning", false, "none", "🏨")
+(activities: $sch_planner_hotels contains "The Starlite Motor Inn", "The Starlite Motor Inn", "daytime", false, "none", "🏨")
+(activities: $sch_planner_hotels contains "The Starlite Motor Inn", "The Starlite Motor Inn", "evening", false, "none", "🏨")
+(activities: $sch_planner_hotels contains "Harborview Suites", "Harborview Suites", "morning", false, "none", "🏨")
+(activities: $sch_planner_hotels contains "Harborview Suites", "Harborview Suites", "daytime", false, "none", "🏨")
+(activities: $sch_planner_hotels contains "Harborview Suites", "Harborview Suites", "evening", false, "none", "🏨")
+(activities: $sch_planner_hotels contains "The Meridian", "The Meridian", "morning", false, "none", "🏨")
+(activities: $sch_planner_hotels contains "The Meridian", "The Meridian", "daytime", false, "none", "🏨")
+(activities: $sch_planner_hotels contains "The Meridian", "The Meridian", "evening", false, "none", "🏨")}
+:: sch starlite initialize
+{(set:$sch_starlite_hotel_level to 1)(set:$sch_starlite_hotel_room to 0)(set:$sch_greeting_starlite to "false")(if:$sch_starlite_hotel_level is < 4)[(set:$sch_starlite_hotel_cost to $sch_starlite_hotel_level * 20 + 20)(set:$sch_starlite_hotel_upgrade to ($sch_starlite_hotel_cost + 150))(set:$sch_starlite_hotel_luxury to ($sch_starlite_hotel_cost + 300))](else-if:$sch_starlite_hotel_level is < 8)[(set:$sch_starlite_hotel_cost to $sch_starlite_hotel_level * 50)(set:$sch_starlite_hotel_upgrade to ($sch_starlite_hotel_cost + 300))(set:$sch_starlite_hotel_luxury to ($sch_starlite_hotel_cost + 600))](else-if:$sch_starlite_hotel_level is < 11)[(set:$sch_starlite_hotel_cost to $sch_starlite_hotel_level * 100)(set:$sch_starlite_hotel_upgrade to ($sch_starlite_hotel_cost + 2000))(set:$sch_starlite_hotel_luxury to ($sch_starlite_hotel_cost + 5000))](else:)[(set:$sch_starlite_hotel_cost to $sch_starlite_hotel_level * 200)(set:$sch_starlite_hotel_upgrade to ($sch_starlite_hotel_cost + 2000))(set:$sch_starlite_hotel_luxury to ($sch_starlite_hotel_cost + 5000))]
+}
+:: The Starlite Motor Inn
+{(set:$sch_by_car to "false")(set:$events to (a:))(cs:"sch starlite lobby")
+}
+:: sch starlite drive arrive
+{(set:$sch_by_car to "true")(set:$events to (a:))(cs:"sch starlite lobby")
+}
+:: sch starlite lobby [fullscreen]
+{
+(set:$current_location to "The Starlite Motor Inn")
+(set:$current_location_icon to "dragonmods/summercityhotels/places/starlite.jpg")
+(set:$location_params to (dm:
+"name", "The Starlite Motor Inn",
+"crowded", "no",
+"sleaze", 1,
+"intro passage", "sch starlite intro",
+"pause screen code", "bar pause screen",
+"pause screen option", "Bathroom",
+"options passage", "sch starlite options",
+"ambience", "bar muffled ambience",
+"change clothes", "false",
+"changing location name", "the lobby restroom",
+"changing location pic", "places/mall/bathroom.jpg",
+"bj location passage", "bar bj room",
+"sex location passage", "bar sex room",
+"sex location name", "your hotel room",
+"sex location pic", "dragonmods/summercityhotels/generichotel/HotelRoom" + (text:(max:$sch_starlite_hotel_room,$sch_starlite_hotel_level)) + ".jpg",
+"bj location name", "your hotel room",
+"bj location pic", "dragonmods/summercityhotels/generichotel/HotelRoom" + (text:(max:$sch_starlite_hotel_room,$sch_starlite_hotel_level)) + ".jpg",
+"main location image", "dragonmods/summercityhotels/generichotel/HotelDesk" + (text:$sch_starlite_hotel_level) + ".jpg",
+"location refresh", "location and time and inventory",
+"home", "sch starlite lobby",
+"home option", "Lobby"
+))
+(set:$ambience to "bar ambience")
+(display:"play ambience")
+(screen:[], [{
+|image>[(pic:"dragonmods/summercityhotels/generichotel/HotelDesk" + (text:$sch_starlite_hotel_level) + ".jpg")]
+(set:$npc to (dm:"name", (twirl:"Night Clerk", "Desk Clerk"), "img", "dragonmods/summercityhotels/places/starlite.jpg"))
+<div class='options'><h3>The Starlite Motor Inn</h3></div>
+|text>[(if:$sch_greeting_starlite is not "true")[(display:"sch starlite intro")]]
+|options>[(display:"sch starlite options")]
+}])
+}
+:: sch starlite intro
+{
+(set:$sch_greeting_starlite to "true")
+(twirl:"The office door sticks, so you shoulder it open. A bell over the frame tries to ring and gives up halfway. Behind a scratched slab of plexiglass, the night clerk doesn't look up from his phone. “Cash or card. Card's extra.”",
+"The whole lobby is one room with a buzzing soda machine, a rack of faded brochures for places that closed years ago, and a carpet that might have been blue once. The clerk slides a laminated rate card under the plexiglass without a word.",
+"Half the letters on the STARLITE sign are dead, so out on the road it just says STAR. Inside, the air is cigarettes, bleach and something under both that the bleach lost to. A handwritten sign taped to the counter reads NO REFUNDS. NO EXCEPTIONS. NO.",
+"A roach crosses the counter at a leisurely pace, and the clerk lets it. “Rooms are around back,” he says. “Ice machine's broke. Don't ask about the pool.”",
+"The clerk has the TV behind the desk turned up loud enough to cover the shouting from the parking lot. He counts out your change twice, slowly, like he's hoping you'll lose interest and leave it.",
+"There's a dent in the plexiglass at about fist height and a fresh one beside it. The clerk sees you notice. “Rough week,” he says, and that's all you get.",
+"A buzzer lets you in. You can't see why the door needs one, until you see the parking lot. The clerk eyes you over his glasses. “By the night. Leave the towels. Don't steal the remote.”",
+"The lobby smells like the vending machine has been cooking something in its coils since the nineties. On the wall, a framed photo of the Starlite on opening day shows a clean pool, a full lot and people smiling. Nobody here has smiled since.")
+}
+:: sch starlite options
+{
+<div class='options'>($passage_tags:"sch_starlite_desk_options")
+(if:$sch_starlite_hotel_room is not 0)[(link:"Go to your room")[(cs:"sch starlite room")](link:"Pool")[(cs:"sch starlite pool")](link:"The Backwash")[(cs:"sch starlite bar door")]]
+(else:)[(show_tooltip:[(link:"Check in Single")[(if:$character's "money" is < $sch_starlite_hotel_cost)[You don't have enough money for that room.](else:)[(pay_money:$sch_starlite_hotel_cost)(set:$sch_starlite_hotel_room to $sch_starlite_hotel_level + 0)(display:"sch starlite stay media")(cs:"sch starlite lobby")]]],[(print:(currency:$sch_starlite_hotel_cost)) for a single tonight.])(show_tooltip:[(link:"Check in Double")[(if:$character's "money" is < $sch_starlite_hotel_upgrade)[You don't have enough money for that room.](else:)[(pay_money:$sch_starlite_hotel_upgrade)(set:$sch_starlite_hotel_room to $sch_starlite_hotel_level + 1)(display:"sch starlite stay media")(cs:"sch starlite lobby")]]],[(print:(currency:$sch_starlite_hotel_upgrade)) for a double tonight.])(show_tooltip:[(link:"Check in Honeymoon Suite")[(if:$character's "money" is < $sch_starlite_hotel_luxury)[You don't have enough money for that room.](else:)[(pay_money:$sch_starlite_hotel_luxury)(set:$sch_starlite_hotel_room to $sch_starlite_hotel_level + 2)(display:"sch starlite stay media")(cs:"sch starlite lobby")]]],[(print:(currency:$sch_starlite_hotel_luxury)) for the Honeymoon Suite tonight.])]
+(link:"Leave the hotel")[(display:"sch leave")]
+</div>
+}
+:: sch starlite stay media
+{(if:$als_installed is "true" and $als_home is a datamap)[(unless:$als_home contains "sch hotel")[(display:"sch als space add")](set:$als_home's "sch hotel"'s "home name" to "The Starlite Motor Inn")(set:$als_home's "sch hotel"'s "day media" to "dragonmods/summercityhotels/generichotel/" + (cond:$sch_starlite_hotel_room > 8,"PortalBedroom","HotelRoom") + (text:$sch_starlite_hotel_room) + ".jpg")(set:$als_home's "sch hotel"'s "night media" to "dragonmods/als/generichotel/night/" + (cond:$sch_starlite_hotel_room > 8,"PortalBedroom","HotelRoom") + (text:$sch_starlite_hotel_room) + ".jpg")]
+}
+:: sch starlite room
+{(pic:"dragonmods/summercityhotels/generichotel/HotelRoom" + (text:$sch_starlite_hotel_room) + ".jpg")
+<div class='options'>(if:$als_installed is "true")[[(display:"sch stay toggle")]<sch_stay|]($passage_tags:"sch_starlite_room_options")(link:"Rest a while")[(display:"advance time")](link:"Pool")[(cs:"sch starlite pool")](link:"Lobby")[(cs:"sch starlite lobby")]</div>
+}
+:: sch starlite pool
+{(pic:"dragonmods/summercityhotels/generichotel/Pool" + (text:$sch_starlite_hotel_level) + ".jpg")
+<div class='options'>($passage_tags:"sch_starlite_pool_options")(link:"Swim")[(if:(is_fem:))[(show_tooltip:[(link:(twirl:"Relax","Lie by the pool","Float for a while","Soak up some sun"))[{(if:$turns > 2 and not ($status's "status" is "relaxed"))[{(display:"beach relaxation")}](else:)[That was nice.]}]],[Relax at the pool for a few turns, to get a long-lasting positive status with randomized effects.])](else:)[This would be more fun as a girl.]](link:"Go to your room")[(cs:"sch starlite room")](link:"Lobby")[(cs:"sch starlite lobby")]</div>
+}
+:: sch starlite bar door
+{(if:$sch_starlite_hotel_room is 0)[(cs:"sch starlite lobby")](else:)[(set:$bored_in_a_row to 0)(set:$events to (a:))(cs:"generic bar backwash")]
+}
+:: sch starlite drive place [register_drive_places]
+{(set:$registered_drive_places to it + (a:(dm:
+"id","summercityhotels:starlite",
+"lot",(a:"mangrove-neighborhoods-19","mangrove-neighborhoods-14","mangrove-neighborhoods-10","mangrove-neighborhoods-8"),
+"district","Mangrove Flats",
+"lot kind","decohotel",
+"label","The Starlite Motor Inn",
+"name","The Starlite Motor Inn",
+"preset","deco-hotel",
+"height",8,
+"passage","sch starlite drive arrive",
+"activity","Check in at The Starlite Motor Inn"
+)))}
+:: sch harborview initialize
+{(set:$sch_harborview_hotel_level to 5)(set:$sch_harborview_hotel_room to 0)(set:$sch_greeting_harborview to "false")(if:$sch_harborview_hotel_level is < 4)[(set:$sch_harborview_hotel_cost to $sch_harborview_hotel_level * 20 + 20)(set:$sch_harborview_hotel_upgrade to ($sch_harborview_hotel_cost + 150))(set:$sch_harborview_hotel_luxury to ($sch_harborview_hotel_cost + 300))](else-if:$sch_harborview_hotel_level is < 8)[(set:$sch_harborview_hotel_cost to $sch_harborview_hotel_level * 50)(set:$sch_harborview_hotel_upgrade to ($sch_harborview_hotel_cost + 300))(set:$sch_harborview_hotel_luxury to ($sch_harborview_hotel_cost + 600))](else-if:$sch_harborview_hotel_level is < 11)[(set:$sch_harborview_hotel_cost to $sch_harborview_hotel_level * 100)(set:$sch_harborview_hotel_upgrade to ($sch_harborview_hotel_cost + 2000))(set:$sch_harborview_hotel_luxury to ($sch_harborview_hotel_cost + 5000))](else:)[(set:$sch_harborview_hotel_cost to $sch_harborview_hotel_level * 200)(set:$sch_harborview_hotel_upgrade to ($sch_harborview_hotel_cost + 2000))(set:$sch_harborview_hotel_luxury to ($sch_harborview_hotel_cost + 5000))]
+}
+:: Harborview Suites
+{(set:$sch_by_car to "false")(set:$events to (a:))(cs:"sch harborview lobby")
+}
+:: sch harborview drive arrive
+{(set:$sch_by_car to "true")(set:$events to (a:))(cs:"sch harborview lobby")
+}
+:: sch harborview lobby [fullscreen]
+{
+(set:$current_location to "Harborview Suites")
+(set:$current_location_icon to "dragonmods/summercityhotels/places/harborview.jpg")
+(set:$location_params to (dm:
+"name", "Harborview Suites",
+"crowded", "no",
+"sleaze", 0,
+"intro passage", "sch harborview intro",
+"pause screen code", "bar pause screen",
+"pause screen option", "Bathroom",
+"options passage", "sch harborview options",
+"ambience", "bar muffled ambience",
+"change clothes", "false",
+"changing location name", "the lobby restroom",
+"changing location pic", "places/mall/bathroom.jpg",
+"bj location passage", "bar bj room",
+"sex location passage", "bar sex room",
+"sex location name", "your hotel room",
+"sex location pic", "dragonmods/summercityhotels/generichotel/HotelRoom" + (text:(max:$sch_harborview_hotel_room,$sch_harborview_hotel_level)) + ".jpg",
+"bj location name", "your hotel room",
+"bj location pic", "dragonmods/summercityhotels/generichotel/HotelRoom" + (text:(max:$sch_harborview_hotel_room,$sch_harborview_hotel_level)) + ".jpg",
+"main location image", "dragonmods/summercityhotels/generichotel/HotelDesk" + (text:$sch_harborview_hotel_level) + ".jpg",
+"location refresh", "location and time and inventory",
+"home", "sch harborview lobby",
+"home option", "Lobby"
+))
+(set:$ambience to "bar ambience")
+(display:"play ambience")
+(screen:[], [{
+|image>[(pic:"dragonmods/summercityhotels/generichotel/HotelDesk" + (text:$sch_harborview_hotel_level) + ".jpg")]
+(set:$npc to (dm:"name", (twirl:"Front Desk", "Desk Clerk"), "img", "dragonmods/summercityhotels/places/harborview.jpg"))
+<div class='options'><h3>Harborview Suites</h3></div>
+|text>[(if:$sch_greeting_harborview is not "true")[(display:"sch harborview intro")]]
+|options>[(display:"sch harborview options")]
+}])
+}
+:: sch harborview intro
+{
+(set:$sch_greeting_harborview to "true")
+(twirl:"The lobby is beige, bright and spotless, with a coffee station that's actually full. The desk clerk smiles the practiced smile of someone three hours into a ten-hour shift. “Welcome to Harborview Suites. Checking in?”",
+"A rolling suitcase clatters past you, followed by two men arguing about a sales deck. The clerk waits for them to pass, then turns back to you. “Sorry about that. We've got a conference in. How can I help?”",
+"Soft hold music drifts from somewhere you can't find. A framed print of a sailboat hangs over the desk, the same print you've seen in every hotel like this one. The clerk taps at her keyboard. “I can get you set up in just a minute.”",
+"The windows behind the desk look out over the harbor, where the cranes stand against the sky. A bowl of green apples sits on the counter. “Help yourself,” the clerk says. “Nobody ever does.”",
+"A placard by the elevators welcomes the Southeast Regional Logistics Summit. Lanyards are everywhere. The clerk looks relieved to see someone without one. “Hi. Room for tonight?”",
+"The lobby carpet has a pattern designed to hide everything and offend no one. The clerk slides a card key folder across the desk before you've even asked. “Breakfast is in the Compass Room, and the bar's open late.”",
+"Everything here is exactly as nice as it needs to be and not a cent nicer. The clerk gives you a quick, friendly once-over. “Welcome back to Harborview. Or welcome. Either way, what can I do for you?”",
+"Somebody's left a conference badge on the counter. The clerk drops it into a drawer full of them. “Checking in? We've got kings, harbor views and one executive suite left.”")
+}
+:: sch harborview options
+{
+<div class='options'>($passage_tags:"sch_harborview_desk_options")
+(if:$sch_harborview_hotel_room is not 0)[(link:"Go to your room")[(cs:"sch harborview room")](link:"Swimming Pool")[(cs:"sch harborview pool")](link:"Fitness Room")[(cs:"sch harborview fitness")](link:"The Compass Room")[(cs:"sch harborview bar door")]]
+(else:)[(show_tooltip:[(link:"Check in Standard King")[(if:$character's "money" is < $sch_harborview_hotel_cost)[You don't have enough money for that room.](else:)[(pay_money:$sch_harborview_hotel_cost)(set:$sch_harborview_hotel_room to $sch_harborview_hotel_level + 0)(display:"sch harborview stay media")(cs:"sch harborview lobby")]]],[(print:(currency:$sch_harborview_hotel_cost)) for a standard king tonight.])(show_tooltip:[(link:"Check in Harbor View Room")[(if:$character's "money" is < $sch_harborview_hotel_upgrade)[You don't have enough money for that room.](else:)[(pay_money:$sch_harborview_hotel_upgrade)(set:$sch_harborview_hotel_room to $sch_harborview_hotel_level + 1)(display:"sch harborview stay media")(cs:"sch harborview lobby")]]],[(print:(currency:$sch_harborview_hotel_upgrade)) for a harbor view room tonight.])(show_tooltip:[(link:"Check in Executive Suite")[(if:$character's "money" is < $sch_harborview_hotel_luxury)[You don't have enough money for that room.](else:)[(pay_money:$sch_harborview_hotel_luxury)(set:$sch_harborview_hotel_room to $sch_harborview_hotel_level + 2)(display:"sch harborview stay media")(cs:"sch harborview lobby")]]],[(print:(currency:$sch_harborview_hotel_luxury)) for the Executive Suite tonight.])]
+(link:"Leave the hotel")[(display:"sch leave")]
+</div>
+}
+:: sch harborview stay media
+{(if:$als_installed is "true" and $als_home is a datamap)[(unless:$als_home contains "sch hotel")[(display:"sch als space add")](set:$als_home's "sch hotel"'s "home name" to "Harborview Suites")(set:$als_home's "sch hotel"'s "day media" to "dragonmods/summercityhotels/generichotel/" + (cond:$sch_harborview_hotel_room > 8,"PortalBedroom","HotelRoom") + (text:$sch_harborview_hotel_room) + ".jpg")(set:$als_home's "sch hotel"'s "night media" to "dragonmods/als/generichotel/night/" + (cond:$sch_harborview_hotel_room > 8,"PortalBedroom","HotelRoom") + (text:$sch_harborview_hotel_room) + ".jpg")]
+}
+:: sch harborview room
+{(pic:"dragonmods/summercityhotels/generichotel/HotelRoom" + (text:$sch_harborview_hotel_room) + ".jpg")
+<div class='options'>(if:$als_installed is "true")[[(display:"sch stay toggle")]<sch_stay|]($passage_tags:"sch_harborview_room_options")(link:"Rest a while")[(display:"advance time")](link:"Swimming Pool")[(cs:"sch harborview pool")](link:"Fitness Room")[(cs:"sch harborview fitness")](link:"Lobby")[(cs:"sch harborview lobby")]</div>
+}
+:: sch harborview pool
+{(pic:"dragonmods/summercityhotels/generichotel/Pool" + (text:$sch_harborview_hotel_level) + ".jpg")
+<div class='options'>($passage_tags:"sch_harborview_pool_options")(link:"Swim")[(if:(is_fem:))[(show_tooltip:[(link:(twirl:"Relax","Lie by the pool","Float for a while","Soak up some sun"))[{(if:$turns > 2 and not ($status's "status" is "relaxed"))[{(display:"beach relaxation")}](else:)[That was nice.]}]],[Relax at the pool for a few turns, to get a long-lasting positive status with randomized effects.])](else:)[This would be more fun as a girl.]](link:"Go to your room")[(cs:"sch harborview room")](link:"Fitness Room")[(cs:"sch harborview fitness")](link:"Lobby")[(cs:"sch harborview lobby")]</div>
+}
+:: sch harborview fitness
+{|image>[(pic:"dragonmods/summercityhotels/generichotel/Fitness" + (text:$sch_harborview_hotel_level) + ".jpg")]
+<div class='options'>($passage_tags:"sch_harborview_gym_options")(unless:$today_events contains "Worked Out")[(if:(is_male:))[(link:(twirl:"Cardio & Lifting","Lifting","HIIT","Hit the treadmill"))[(cs:"gym male workout")]](else:)[($char_passage:"gym options",[{(if:(a:"alina","cassidy","jade","mia","scarlit") contains $character's "id")[(link:(twirl:"Do some yoga","Yoga"))[(set:$type to "yoga")(cs:"gym female workout")]](else-if:$character's "id" is "ella")[(link:(twirl:"Use the treadmill","Run on the treadmill"))[(set:$type to "treadmill")(cs:"gym female workout")]](else-if:$character's "id" is "angela")[(link:(twirl:"Use the machines","Use the main gym"))[(set:$type to "machines")(cs:"gym female workout")]](else-if:(a:"rae","lana","liya","jia") contains $character's "id")[(link:"High-Intensity Interval Training")[(set:$type to "pt")(cs:"gym female workout")]]}],[])]](link:"Go to your room")[(cs:"sch harborview room")](link:"Swimming Pool")[(cs:"sch harborview pool")](link:"Lobby")[(cs:"sch harborview lobby")]</div>
+}
+:: sch harborview bar door
+{(if:$sch_harborview_hotel_room is 0)[(cs:"sch harborview lobby")](else:)[(set:$bored_in_a_row to 0)(set:$events to (a:))(cs:"generic bar compassroom")]
+}
+:: sch harborview drive place [register_drive_places]
+{(set:$registered_drive_places to it + (a:(dm:
+"id","summercityhotels:harborview",
+"lot",(a:"harbour-infill-1","harbour-infill-5","harbour-infill-6","harbour-infill-7"),
+"district","The Docks",
+"lot kind","waterfront-tower",
+"label","Harborview Suites",
+"name","Harborview Suites",
+"preset","tower",
+"height",36,
+"passage","sch harborview drive arrive",
+"activity","Check in at Harborview Suites"
+)))}
+:: sch meridian initialize
+{(set:$sch_meridian_hotel_level to 8)(set:$sch_meridian_hotel_room to 0)(set:$sch_greeting_meridian to "false")(if:$sch_meridian_hotel_level is < 4)[(set:$sch_meridian_hotel_cost to $sch_meridian_hotel_level * 20 + 20)(set:$sch_meridian_hotel_upgrade to ($sch_meridian_hotel_cost + 150))(set:$sch_meridian_hotel_luxury to ($sch_meridian_hotel_cost + 300))](else-if:$sch_meridian_hotel_level is < 8)[(set:$sch_meridian_hotel_cost to $sch_meridian_hotel_level * 50)(set:$sch_meridian_hotel_upgrade to ($sch_meridian_hotel_cost + 300))(set:$sch_meridian_hotel_luxury to ($sch_meridian_hotel_cost + 600))](else-if:$sch_meridian_hotel_level is < 11)[(set:$sch_meridian_hotel_cost to $sch_meridian_hotel_level * 100)(set:$sch_meridian_hotel_upgrade to ($sch_meridian_hotel_cost + 2000))(set:$sch_meridian_hotel_luxury to ($sch_meridian_hotel_cost + 5000))](else:)[(set:$sch_meridian_hotel_cost to $sch_meridian_hotel_level * 200)(set:$sch_meridian_hotel_upgrade to ($sch_meridian_hotel_cost + 2000))(set:$sch_meridian_hotel_luxury to ($sch_meridian_hotel_cost + 5000))]
+}
+:: The Meridian
+{(set:$sch_by_car to "false")(set:$events to (a:))(cs:"sch meridian lobby")
+}
+:: sch meridian drive arrive
+{(set:$sch_by_car to "true")(set:$events to (a:))(cs:"sch meridian lobby")
+}
+:: sch meridian lobby [fullscreen]
+{
+(set:$current_location to "The Meridian")
+(set:$current_location_icon to "dragonmods/summercityhotels/places/meridian.jpg")
+(set:$location_params to (dm:
+"name", "The Meridian",
+"crowded", "no",
+"sleaze", 0,
+"intro passage", "sch meridian intro",
+"pause screen code", "bar pause screen",
+"pause screen option", "Bathroom",
+"options passage", "sch meridian options",
+"ambience", "bar muffled ambience",
+"change clothes", "false",
+"changing location name", "the lobby restroom",
+"changing location pic", "places/mall/bathroom.jpg",
+"bj location passage", "bar bj room",
+"sex location passage", "bar sex room",
+"sex location name", "your hotel room",
+"sex location pic", "dragonmods/summercityhotels/generichotel/HotelRoom" + (text:(max:$sch_meridian_hotel_room,$sch_meridian_hotel_level)) + ".jpg",
+"bj location name", "your hotel room",
+"bj location pic", "dragonmods/summercityhotels/generichotel/HotelRoom" + (text:(max:$sch_meridian_hotel_room,$sch_meridian_hotel_level)) + ".jpg",
+"main location image", "dragonmods/summercityhotels/generichotel/HotelDesk" + (text:$sch_meridian_hotel_level) + ".jpg",
+"location refresh", "location and time and inventory",
+"home", "sch meridian lobby",
+"home option", "Lobby"
+))
+(set:$ambience to "bar ambience")
+(display:"play ambience")
+(screen:[], [{
+|image>[(pic:"dragonmods/summercityhotels/generichotel/HotelDesk" + (text:$sch_meridian_hotel_level) + ".jpg")]
+(set:$npc to (dm:"name", (twirl:"Concierge", "Front Desk"), "img", "dragonmods/summercityhotels/places/meridian.jpg"))
+<div class='options'><h3>The Meridian</h3></div>
+|text>[(if:$sch_greeting_meridian is not "true")[(display:"sch meridian intro")]]
+|options>[(display:"sch meridian options")]
+}])
+}
+:: sch meridian intro
+{
+(set:$sch_greeting_meridian to "true")
+(twirl:"A doorman in a dove-gray coat opens the door before you reach it. The lobby is cool marble and warm brass, and it smells faintly of white tea. At the desk, the concierge looks up as though you're the only guest who's ever mattered. “Good evening, and welcome to The Meridian.”",
+"A pianist plays something slow and expensive near the lounge. Your footsteps vanish into a rug thick enough to sleep on. The concierge inclines his head. “Welcome. Will you be staying with us tonight?”",
+"The front desk is a single slab of veined marble with nothing on it but a vase of white orchids and a brass bell nobody has ever needed to ring. “How may we look after you this evening?”",
+"Everything in the lobby gleams: the brass rails, the polished floor, the cocktail a woman carries past on her way to the lounge. The concierge's smile is warm and very well paid. “Welcome to The Meridian.”",
+"Through tall windows, Starlight Boulevard glitters like it's showing off for the hotel. The concierge waits with perfect patience. “We have a few lovely rooms open this evening. Shall I tell you about them?”",
+"A bellhop glides by with a cart of matched luggage that probably costs more than your car. The concierge doesn't so much as glance at it. All of his attention is on you. “Welcome. You look like someone who could use a very good night's sleep.”",
+"The air is perfectly cool and perfectly quiet. Somewhere, a fountain murmurs. “Welcome to The Meridian,” the concierge says, and somehow it sounds like a promise.",
+"The lobby ceiling is coffered in white and gold, and the black and white marble floor shines like a chessboard nobody dares to play on. A discreet card on the desk reads, in tiny engraved letters, The Meridian Room is open until two. “Good evening. How may I help?”")
+}
+:: sch meridian options
+{
+<div class='options'>($passage_tags:"sch_meridian_desk_options")
+(if:$sch_meridian_hotel_room is not 0)[(link:"Go to your room")[(cs:"sch meridian room")](link:"Swimming Pool")[(cs:"sch meridian pool")](link:"Fitness Room")[(cs:"sch meridian fitness")](link:"The Meridian Room")[(cs:"sch meridian bar door")]]
+(else:)[(show_tooltip:[(link:"Check in Deluxe Room")[(if:$character's "money" is < $sch_meridian_hotel_cost)[You don't have enough money for that room.](else:)[(pay_money:$sch_meridian_hotel_cost)(set:$sch_meridian_hotel_room to $sch_meridian_hotel_level + 0)(display:"sch meridian stay media")(cs:"sch meridian lobby")]]],[(print:(currency:$sch_meridian_hotel_cost)) for a deluxe room tonight.])(show_tooltip:[(link:"Check in Junior Suite")[(if:$character's "money" is < $sch_meridian_hotel_upgrade)[You don't have enough money for that room.](else:)[(pay_money:$sch_meridian_hotel_upgrade)(set:$sch_meridian_hotel_room to $sch_meridian_hotel_level + 1)(display:"sch meridian stay media")(cs:"sch meridian lobby")]]],[(print:(currency:$sch_meridian_hotel_upgrade)) for a junior suite tonight.])(show_tooltip:[(link:"Check in Meridian Suite")[(if:$character's "money" is < $sch_meridian_hotel_luxury)[You don't have enough money for that room.](else:)[(pay_money:$sch_meridian_hotel_luxury)(set:$sch_meridian_hotel_room to $sch_meridian_hotel_level + 2)(display:"sch meridian stay media")(cs:"sch meridian lobby")]]],[(print:(currency:$sch_meridian_hotel_luxury)) for the Meridian Suite tonight.])]
+(link:"Leave the hotel")[(display:"sch leave")]
+</div>
+}
+:: sch meridian stay media
+{(if:$als_installed is "true" and $als_home is a datamap)[(unless:$als_home contains "sch hotel")[(display:"sch als space add")](set:$als_home's "sch hotel"'s "home name" to "The Meridian")(set:$als_home's "sch hotel"'s "day media" to "dragonmods/summercityhotels/generichotel/" + (cond:$sch_meridian_hotel_room > 8,"PortalBedroom","HotelRoom") + (text:$sch_meridian_hotel_room) + ".jpg")(set:$als_home's "sch hotel"'s "night media" to "dragonmods/als/generichotel/night/" + (cond:$sch_meridian_hotel_room > 8,"PortalBedroom","HotelRoom") + (text:$sch_meridian_hotel_room) + ".jpg")]
+}
+:: sch meridian room
+{(pic:"dragonmods/summercityhotels/generichotel/HotelRoom" + (text:$sch_meridian_hotel_room) + ".jpg")
+<div class='options'>(if:$als_installed is "true")[[(display:"sch stay toggle")]<sch_stay|](if:$sch_meridian_hotel_room > 8)[(link:"Bedroom")[(cs:"sch meridian bedroom")]]($passage_tags:"sch_meridian_room_options")(link:"Rest a while")[(display:"advance time")](link:"Swimming Pool")[(cs:"sch meridian pool")](link:"Fitness Room")[(cs:"sch meridian fitness")](link:"Lobby")[(cs:"sch meridian lobby")]</div>
+}
+:: sch meridian bedroom
+{(pic:"dragonmods/summercityhotels/generichotel/PortalBedroom" + (text:$sch_meridian_hotel_room) + ".jpg")
+<div class='options'>($passage_tags:"sch_meridian_room_options")(link:"Rest a while")[(display:"advance time")](link:"Main Room")[(cs:"sch meridian room")](link:"Lobby")[(cs:"sch meridian lobby")]</div>
+}
+:: sch meridian pool
+{(pic:"dragonmods/summercityhotels/generichotel/Pool" + (text:$sch_meridian_hotel_level) + ".jpg")
+<div class='options'>($passage_tags:"sch_meridian_pool_options")(link:"Swim")[(if:(is_fem:))[(show_tooltip:[(link:(twirl:"Relax","Lie by the pool","Float for a while","Soak up some sun"))[{(if:$turns > 2 and not ($status's "status" is "relaxed"))[{(display:"beach relaxation")}](else:)[That was nice.]}]],[Relax at the pool for a few turns, to get a long-lasting positive status with randomized effects.])](else:)[This would be more fun as a girl.]](link:"Go to your room")[(cs:"sch meridian room")](link:"Fitness Room")[(cs:"sch meridian fitness")](link:"Lobby")[(cs:"sch meridian lobby")]</div>
+}
+:: sch meridian fitness
+{|image>[(pic:"dragonmods/summercityhotels/generichotel/Fitness" + (text:$sch_meridian_hotel_level) + ".jpg")]
+<div class='options'>($passage_tags:"sch_meridian_gym_options")(unless:$today_events contains "Worked Out")[(if:(is_male:))[(link:(twirl:"Cardio & Lifting","Lifting","HIIT","Hit the treadmill"))[(cs:"gym male workout")]](else:)[($char_passage:"gym options",[{(if:(a:"alina","cassidy","jade","mia","scarlit") contains $character's "id")[(link:(twirl:"Do some yoga","Yoga"))[(set:$type to "yoga")(cs:"gym female workout")]](else-if:$character's "id" is "ella")[(link:(twirl:"Use the treadmill","Run on the treadmill"))[(set:$type to "treadmill")(cs:"gym female workout")]](else-if:$character's "id" is "angela")[(link:(twirl:"Use the machines","Use the main gym"))[(set:$type to "machines")(cs:"gym female workout")]](else-if:(a:"rae","lana","liya","jia") contains $character's "id")[(link:"High-Intensity Interval Training")[(set:$type to "pt")(cs:"gym female workout")]]}],[])]](link:"Go to your room")[(cs:"sch meridian room")](link:"Swimming Pool")[(cs:"sch meridian pool")](link:"Lobby")[(cs:"sch meridian lobby")]</div>
+}
+:: sch meridian bar door
+{(if:$sch_meridian_hotel_room is 0)[(cs:"sch meridian lobby")](else:)[(set:$bored_in_a_row to 0)(set:$events to (a:))(cs:"generic bar meridianroom")]
+}
+:: sch meridian drive place [register_drive_places]
+{(set:$registered_drive_places to it + (a:(dm:
+"id","summercityhotels:meridian",
+"lot",(a:"starlight-skyline-33","starlight-skyline-32","starlight-skyline-39","starlight-skyline-59"),
+"district","Starlight Boulevard",
+"lot kind","waterfront-tower",
+"label","The Meridian",
+"name","The Meridian",
+"preset","deco-hotel",
+"height",30,
+"passage","sch meridian drive arrive",
+"activity","Check in at The Meridian"
+)))}
+:: generic bar backwash initialize
+{(set:$backwash_installed to "true")(display:"backwash bar tracks")(set:$backwash_bartracks to "true")(set:$backwash_first_time to "true")(set:$backwash_npcs_present to (a:))(set:$backwash_regulars to (a:))
+}
+:: any bar set npcs present backwash [any_bar_chat_patrons]
+{(if:$current_location is "The Backwash")[(set:$npcs_present to $backwash_npcs_present)]
+}
+:: any bar cosplay set backwash [any_bar_cosplay_set]
+{(if:$current_location is "The Backwash")[(set:$image_location to "bar")(set:$cosplay_type to "any")(set:$bar_cosplay to "bar")(set:$cosplay_check to "false")]
+}
+:: bar girl load backwash [bar_girl_postload]
+{(if:$current_location is "The Backwash")[(set:$backwash_npcs_present to $backwash_npcs_present - (a:(npc:"id")))]
+}
+:: bar guy load backwash [bar_chat_guy_intercept]
+{(if:$current_location is "The Backwash")[(set:$backwash_npcs_present to $backwash_npcs_present - (a:(npc:"id")))]
+}
+:: bar intro backwash
+{
+(twirl:"“We don't do tabs. We don't do change. We barely do glasses.”",
+"“Door's behind you if you're lost. Stool's in front of you if you're not.”",
+"“Bathroom's out of order. Has been since I started. Don't ask.”",
+"“If you're here, things went wrong somewhere. Sit down.”",
+"“Cash on the bar. Don't touch the jar.”",
+"“The beer's warm and the ice is a rumor. What'll it be?”",
+"“You're not a cop. Cops don't come in here. Sit.”",
+"“We got a two-drink minimum. Mostly for me.”",
+"“Don't put your elbows on the bar. They'll stick.”",
+"“Welcome to the Backwash. It's named for exactly what you think.”")
+(display:"bar current patrons backwash")
+(set:$backwash_first_time to "false")
+}
+:: generic bar backwash [fullscreen]
+{
+(if:$backwash_first_time is "true")[(display:"bar current patrons backwash")(set:$backwash_first_time to "false")]
+(set:$events to (a:))(set:$outfit_button to (cond:$character's status is "cum","dont show","show outfit"))
+(set:$current_location to "The Backwash")
+(set:$current_location_icon to "dragonmods/summercityhotels/bars/backwashIcon.jpg")
+(set:$location_params to (dm:
+"name", "The Backwash",
+"crowded", "no",
+"sleaze", 3,
+"spike chance", $bar_spike_chance,
+"spike passage", "bar spike",
+"intro passage", "bar intro backwash",
+"pause screen code", "bar pause screen",
+"options passage", "bar options backwash",
+"ambience", "bar muffled ambience",
+"change clothes", "false",
+"changing location name", "the women's bathroom",
+"changing location pic", "places/mall/bathroom.jpg",
+"bj location passage", "bar bj room",
+"sex location passage", "bar sex room",
+"sex location name", "one of the back rooms",
+"sex location pic", "places/bar/private room.jpg",
+"bj location name", "a back room off the *The Backwash*",
+"bj location pic", "places/bar/private room.jpg",
+"npc name", "Merle",
+"npc image", "dragonmods/summercityhotels/bartenders/backwashbartender/portrait_normal.jpg",
+"bar server list", (a:"The Backwash"),
+"bartender list", (a:"The Backwash"),
+"server list", (a:),
+"main location image", "places/bar/backwashwide.jpg",
+"location refresh", "location and time and inventory",
+"registry parent", "backwash bar",
+"tags", (a:"indoors","bar","nightlife"),
+"home", "generic bar backwash",
+"home option", "Go back to the main area"
+))
+(if:$wharf_playlist is not $backwash_bar_tracks)[(set:$wharf_playlist to $backwash_bar_tracks)($play:"song",(twirl: ... $wharf_playlist))]
+(set:$ambience to "bar ambience")
+(display:"play ambience")
+(display:"any bar display set")
+(screen:[], [{
+|image>[(media:$location_params's "main location image")]
+(set:$npc to (dm:"name", $location_params's "npc name", "img", $location_params's "npc image"))
+(display:"location event")
+}])
+}
+:: bar options backwash
+{
+<div class='options'>
+|choices>[(if:(is_fem:))[(link:"Meet someone's eyes")[(if:$marked_timer > 0)[(display:"marked message")](else:)[(set:$param to "catcall")(display:"location event refresh")]](link:(twirl:"Sit down","Look around","Loiter"))[(display:"location event refresh")]]
+(display:"backwash bartender drinks")
+(unless:length of $backwash_npcs_present < 1)[(link:"Chat with someone")[(cs:"bar chat patrons")]](unless:$cigarettes is 0)[(link:"Cigarette Vending Machine")[(display:"backwash cigarette machine")(cs:"bad habits cigarette machine")](unless:$cigarette_select is 0)[(if:$cigarettes's $cigarette_select's "count" > 0)[(display:"smoke options")]](unless:$joint_select is 0)[(if:$weed's $joint_select's "rolled joints" > 0)[(display:"get high outside")]]]($passage_tags:"backwash_bar_options")(link:"Back to the lobby")[(cs:"sch starlite lobby")]]
+</div>
+}
+:: backwash bartender drinks
+{(if:$bartender_management_installed is "true")[(display:"bartender get current servers")(unless:$bar_servers_present's length < 1)[(set:$zipple_passage to "backwash bar bubba zipple")(display:"bartender bar menu injection links")](else:)[(display:"backwash bartender drinks links")]](else:)[(display:"backwash bartender drinks links")]
+}
+:: backwash bartender drinks links
+{(if:(knows_preg:))[(unless:$bartender_management_installed is "true" and (dm-names:$bar_server_registry) contains $current_location)[(link:"Order a drink")[(cs:"backwash bar bubba zipple")]]](else:)[(unless:$time_events contains "drink")[(unless:$bartender_management_installed is "true" and (dm-names:$bar_server_registry) contains $current_location)[(link:"Order a drink")[(set:$drink to "normal")(cs:"bar buy drink")]]](else:)[(if:(is_male:))[(display:"check spike")](unless:$spiked_recently is "true")[(unless:$bartender_management_installed is "true" and (dm-names:$bar_server_registry) contains $current_location)[(link:"Order another drink")[(set:$drink to "normal")(cs:"bar buy drink")]](if:$location_params's "spike chance" < 20)[(set:$location_params's "spike chance" to it + (twist:0,6))]](else:)[(set:$spiked_recently to 0)]]]
+}
+:: bar current patrons backwash
+{(set:$wharfbar_possible_npcs to ($wharf_possible_npcs - $wharf_assigned_bargirls))(set:$wharf_regular_npcs to (a:))(for: each _regular, ...$backwash_regulars)[(if:$wharfbar_possible_npcs contains _regular and $wharf_employee_list does not contain _regular)[(if:(random:1,3) is 1)[(set:$wharf_regular_npcs to it + (a:_regular))]]](display:"wharf bar girl bar assignment")(set:$backwash_npcs_present to $generic_bar_npcs_present)
+}
+:: backwash bar tracks
+{(newtrack:'backwash bar1','aud/dragonmods/summercityhotels/backwash/Song1.mp3')
+(newtrack:'backwash bar2','aud/dragonmods/summercityhotels/backwash/Song2.mp3')
+(newtrack:'backwash bar3','aud/dragonmods/summercityhotels/backwash/Song3.mp3')
+(newtrack:'backwash bar4','aud/dragonmods/summercityhotels/backwash/Song4.mp3')
+(newtrack:'backwash bar5','aud/dragonmods/summercityhotels/backwash/Song5.mp3')
+(set:$backwash_bar_tracks to (a:"backwash bar1","backwash bar2","backwash bar3","backwash bar4","backwash bar5"))
+}
+:: bar bubba zipple backwash [any_bar_bubba_zipple]
+{(if:$current_location is "The Backwash")[(cs:"backwash bar bubba zipple")]
+}
+:: backwash bar bubba zipple
+{<div style="position: relative; width: auto; height: auto;margin-bottom: 12px;"><img class='greyborder' src="img/places/bar/backwashwide vignette.jpg" style="width: 100%; height: auto; display: block;"><img src="img/ui/items/bubba zipple/bubba zipple.svg" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: hidden; padding:1px;"></div>
+The bartender shows you the Bubba Zipple menu.(unless:$global_events contains "bubba zipple song")[ Funny enough, the TV over the bar is playing an ad for it.](display:"bubba zipple play song")
+<div class='options'>[]<drink_options|(display:"bubba zipple purchase drink wharf")(set:$back to $location_params's "home")</div>
+}
+:: backwash cigarette machine
+{(set:$registry_place to (dm:"bh machine","backwash bar"))(unless:(datanames:$bh_vending_machines) contains "backwash bar")[(set:$bh_vending_machines's "backwash bar" to (dm:"id","backwash bar","parent","backwash bar","label","Cigarette Vending Machine","tooltip","A machine by the door, still taking cash.","desc","You find a vending machine stocked with cigarettes.","img","dragonmods/summercityhotels/bars/backwashCigaretteMachine.jpg","sort",60))]
+}
+:: backwash bar barkeeper description trigger [any_bar_barkeeper_description]
+{(if:$current_location is "The Backwash")[(display:"backwash bar barkeeper description")]
+}
+:: backwash bar barkeeper description
+{(twirl:"Merle wipes the bar with a rag that leaves it worse than he found it.",
+"Merle pours a beer from the one tap that works, and most of it is foam.",
+"Merle squints at a glass against the light, decides it's clean enough, and fills it anyway.",
+"Merle fishes something out of the ice bin with his fingers and flicks it behind the bar.",
+"Merle counts the till twice and glares at the room like somebody owes him.",
+"Merle bangs the side of the TV until the picture comes back, then goes back to ignoring it.",
+"Merle lights a cigarette under the NO SMOKING sign without a flicker of irony.",
+"Merle tops off a bottle of well vodka from a jug with no label.",
+"Merle slaps a fly on the bar with his palm and wipes his hand on his shirt.",
+"Merle mutters at the jukebox, which has been playing the same song since you walked in.")
+}
+:: sch set drink list backwash [any_bar_set_alt_drink_list]
+{(if:$current_location is "The Backwash")[(set:$any_drink_override to "true")]
+}
+:: bar buy drink backwash [any_drink_override]
+{(if:$current_location is "The Backwash")[(display:"cl drink link macro")(_cl_xdrink:"Warm Beer","beer",2)(_cl_xdrink:"Rotgut Tequila","tequila",1)(_cl_xdrink:"Well Whiskey","whisky",3)(_cl_xdrink:"Box Wine","wine",2)(_cl_xdrink:"Mystery Punch","fruity cocktail",4)(_cl_xdrink:"Twisted Tea","twisted tea",3)(_cl_xdrink:"Desperation","desperation",5)(_cl_xdrink:"Long Island","long island",5)]
+}
+:: sch set girl drink list backwash [any_bar_set_alt_girl_drink_list]
+{(if:$current_location is "The Backwash")[(set:$cl_girl_drink_override to "true")]
+}
+:: bar buy girl drink override backwash [any_girl_drink_override]
+{(if:$current_location is "The Backwash")[(_drink:"Warm Beer","beer",2)(_drink:"Rotgut Tequila","tequila",1)(_drink:"Well Whiskey","whisky",3)(_drink:"Box Wine","wine",2)(_drink:"Mystery Punch","fruity cocktail",4)(_drink:"Twisted Tea","twisted tea",3)(_drink:"Desperation","desperation",5)(_drink:"Long Island","long island",5)]
+}
+:: bar buy girl drink alcohol backwash [bar_drink_alcohol_content]
+{(if:$current_location is "The Backwash")[(set:_backwash_drinks to (dm:"twisted tea",(twist:8,12) / 10,"desperation",(twist:25,30) / 10,"long island",(twist:20,25) / 10))(if:_backwash_drinks contains $purchase)[(set:$alcohol_content to $purchase of _backwash_drinks)]]
+}
+:: backwash bar buy girl drink ask her [any_bar_buy_girl_drink_ask_her]
+{(if:$current_location is "The Backwash")[(if:$npc's "likes" contains "beer")[(set:$select to "beer")“(twirl:"Get me a beer.","I could go for a beer.","How about a beer?")”](else-if:$npc's "likes" contains "tequila")[(set:$select to "tequila")“(twirl:"Get me a tequila shot.","I could go for a tequila shot.","How about a tequila shot?")”](else-if:$npc's "likes" contains "whisky")[(set:$select to "whisky")“(twirl:"Get me a whisky.","I could go for a whisky.","How about a whisky?")”](else-if:$npc's "likes" contains "wine")[(set:$select to "wine")“(twirl:"Get me a glass of wine.","I could go for a glass of wine.","How about a glass of wine?")”](else-if:$npc's "likes" contains "fruity cocktail")[(set:$select to "fruity cocktail")“(twirl:"Get me a fruity cocktail.","I could go for a fruity cocktail.","How about a fruity cocktail?")”](else-if:$npc's "likes" contains "twisted tea")[(set:$select to "twisted tea")“(twirl:"Get me a can of twisted tea.","I could go for a can of twisted tea.","How about a can of twisted tea?")”](else-if:$npc's "likes" contains "desperation")[(set:$select to "desperation")“(twirl:"Get me a Desperation.","I could go for a Desperation.","How about a Desperation?")”](else-if:$npc's "likes" contains "long island")[(set:$select to "long island")“(twirl:"Get me a long island iced tea.","I could go for a long island iced tea.","How about a long island iced tea?")”]]
+}
+:: proposition buy drink backwash [any_proposition_buy_drink]
+{(if:$current_location is "The Backwash")[(set:$purchase to ($npc's "wealth") of (a:
+"beer",
+"beer",
+(twirl:"beer","tequila"),
+(twirl:"beer","tequila","wine"),
+(twirl:"beer","tequila","wine","twisted tea"),
+(twirl:"beer","tequila","whisky","twisted tea"),
+(twirl:"tequila","whisky","fruity cocktail","long island"),
+(twirl:"whisky","fruity cocktail","long island","desperation"),
+(twirl:"whisky","long island","desperation"),
+(twirl:"long island","desperation")
+))]
+}
+:: proposition buy drink statement backwash [any_proposition_buy_drink_statement]
+{(if:$current_location is "The Backwash")[(if:$purchase is "desperation")[(twirl:"gets you a Desperation.","orders you a Desperation.")(set:$gain to 1)](else-if:$purchase is "long island")[(twirl:"gets you a long island iced tea.","orders you a long island iced tea.")(set:$gain to 1)](else-if:$purchase is "twisted tea")[(twirl:"gets you a can of twisted tea.","orders you a can of twisted tea.")(set:$gain to 1)]]
+}
+:: generic bar compassroom initialize
+{(set:$compassroom_installed to "true")(display:"compassroom bar tracks")(set:$compassroom_bartracks to "true")(set:$compassroom_first_time to "true")(set:$compassroom_npcs_present to (a:))(set:$compassroom_regulars to (a:))
+}
+:: any bar set npcs present compassroom [any_bar_chat_patrons]
+{(if:$current_location is "The Compass Room")[(set:$npcs_present to $compassroom_npcs_present)]
+}
+:: any bar cosplay set compassroom [any_bar_cosplay_set]
+{(if:$current_location is "The Compass Room")[(set:$image_location to "bar")(set:$cosplay_type to "any")(set:$bar_cosplay to "bar")(set:$cosplay_check to "false")]
+}
+:: bar girl load compassroom [bar_girl_postload]
+{(if:$current_location is "The Compass Room")[(set:$compassroom_npcs_present to $compassroom_npcs_present - (a:(npc:"id")))]
+}
+:: bar guy load compassroom [bar_chat_guy_intercept]
+{(if:$current_location is "The Compass Room")[(set:$compassroom_npcs_present to $compassroom_npcs_present - (a:(npc:"id")))]
+}
+:: bar intro compassroom
+{
+(twirl:"“Welcome to the Compass Room. Can I start you off with something?”",
+"“Evening. Grab any seat that doesn't have a laptop on it.”",
+"“Hi there. Long day? You look like a long day.”",
+"“Welcome in. Happy hour's over, but I won't tell if you don't.”",
+"“Hey, welcome. Are you with the conference, or just lucky?”",
+"“Good evening. The game's on if you want it, and off if you don't.”",
+"“Welcome to the Compass Room. Kitchen's closed, but the bar never is.”",
+"“Hi. Pull up a stool. I'll be right with you.”")
+(display:"bar current patrons compassroom")
+(set:$compassroom_first_time to "false")
+}
+:: generic bar compassroom [fullscreen]
+{
+(if:$compassroom_first_time is "true")[(display:"bar current patrons compassroom")(set:$compassroom_first_time to "false")]
+(set:$events to (a:))(set:$outfit_button to (cond:$character's status is "cum","dont show","show outfit"))
+(set:$current_location to "The Compass Room")
+(set:$current_location_icon to "dragonmods/summercityhotels/bars/compassroomIcon.jpg")
+(set:$location_params to (dm:
+"name", "The Compass Room",
+"crowded", "yes",
+"sleaze", 1,
+"spike chance", $bar_spike_chance,
+"spike passage", "bar spike",
+"intro passage", "bar intro compassroom",
+"pause screen code", "bar pause screen",
+"options passage", "bar options compassroom",
+"ambience", "bar muffled ambience",
+"change clothes", "false",
+"changing location name", "the women's bathroom",
+"changing location pic", "places/mall/bathroom.jpg",
+"bj location passage", "bar bj room",
+"sex location passage", "bar sex room",
+"sex location name", "one of the back rooms",
+"sex location pic", "places/bar/private room.jpg",
+"bj location name", "a back room off the *The Compass Room*",
+"bj location pic", "places/bar/private room.jpg",
+"npc name", "Dana",
+"npc image", "dragonmods/summercityhotels/bartenders/compassroombartender/portrait_normal.jpg",
+"bar server list", (a:"The Compass Room"),
+"bartender list", (a:"The Compass Room"),
+"server list", (a:),
+"main location image", "places/bar/compassroomwide.jpg",
+"location refresh", "location and time and inventory",
+"registry parent", "compassroom bar",
+"tags", (a:"indoors","bar","nightlife"),
+"home", "generic bar compassroom",
+"home option", "Go back to the main area"
+))
+(if:$wharf_playlist is not $compassroom_bar_tracks)[(set:$wharf_playlist to $compassroom_bar_tracks)($play:"song",(twirl: ... $wharf_playlist))]
+(set:$ambience to "bar ambience")
+(display:"play ambience")
+(display:"any bar display set")
+(screen:[], [{
+|image>[(media:$location_params's "main location image")]
+(set:$npc to (dm:"name", $location_params's "npc name", "img", $location_params's "npc image"))
+(display:"location event")
+}])
+}
+:: bar options compassroom
+{
+<div class='options'>
+|choices>[(if:(is_fem:))[(link:"Meet someone's eyes")[(if:$marked_timer > 0)[(display:"marked message")](else:)[(set:$param to "catcall")(display:"location event refresh")]](link:(twirl:"Sit down","Look around","Loiter"))[(display:"location event refresh")]]
+(display:"compassroom bartender drinks")
+(unless:length of $compassroom_npcs_present < 1)[(link:"Chat with someone")[(cs:"bar chat patrons")]](unless:$cigarettes is 0)[(link:"Cigarette Vending Machine")[(display:"compassroom cigarette machine")(cs:"bad habits cigarette machine")](unless:$cigarette_select is 0)[(if:$cigarettes's $cigarette_select's "count" > 0)[(display:"smoke options")]](unless:$joint_select is 0)[(if:$weed's $joint_select's "rolled joints" > 0)[(display:"get high outside")]]]($passage_tags:"compassroom_bar_options")(link:"Back to the lobby")[(cs:"sch harborview lobby")]]
+</div>
+}
+:: compassroom bartender drinks
+{(if:$bartender_management_installed is "true")[(display:"bartender get current servers")(unless:$bar_servers_present's length < 1)[(set:$zipple_passage to "compassroom bar bubba zipple")(display:"bartender bar menu injection links")](else:)[(display:"compassroom bartender drinks links")]](else:)[(display:"compassroom bartender drinks links")]
+}
+:: compassroom bartender drinks links
+{(if:(knows_preg:))[(unless:$bartender_management_installed is "true" and (dm-names:$bar_server_registry) contains $current_location)[(link:"Order a drink")[(cs:"compassroom bar bubba zipple")]]](else:)[(unless:$time_events contains "drink")[(unless:$bartender_management_installed is "true" and (dm-names:$bar_server_registry) contains $current_location)[(link:"Order a drink")[(set:$drink to "normal")(cs:"bar buy drink")]]](else:)[(if:(is_male:))[(display:"check spike")](unless:$spiked_recently is "true")[(unless:$bartender_management_installed is "true" and (dm-names:$bar_server_registry) contains $current_location)[(link:"Order another drink")[(set:$drink to "normal")(cs:"bar buy drink")]](if:$location_params's "spike chance" < 20)[(set:$location_params's "spike chance" to it + (twist:0,6))]](else:)[(set:$spiked_recently to 0)]]]
+}
+:: bar current patrons compassroom
+{(set:$wharfbar_possible_npcs to ($wharf_possible_npcs - $wharf_assigned_bargirls))(set:$wharf_regular_npcs to (a:))(for: each _regular, ...$compassroom_regulars)[(if:$wharfbar_possible_npcs contains _regular and $wharf_employee_list does not contain _regular)[(if:(random:1,3) is 1)[(set:$wharf_regular_npcs to it + (a:_regular))]]](display:"wharf bar girl bar assignment")(set:$compassroom_npcs_present to $generic_bar_npcs_present)
+}
+:: compassroom bar tracks
+{(newtrack:'compassroom bar1','aud/dragonmods/summercityhotels/compassroom/Song1.mp3')
+(newtrack:'compassroom bar2','aud/dragonmods/summercityhotels/compassroom/Song2.mp3')
+(newtrack:'compassroom bar3','aud/dragonmods/summercityhotels/compassroom/Song3.mp3')
+(newtrack:'compassroom bar4','aud/dragonmods/summercityhotels/compassroom/Song4.mp3')
+(newtrack:'compassroom bar5','aud/dragonmods/summercityhotels/compassroom/Song5.mp3')
+(set:$compassroom_bar_tracks to (a:"compassroom bar1","compassroom bar2","compassroom bar3","compassroom bar4","compassroom bar5"))
+}
+:: bar bubba zipple compassroom [any_bar_bubba_zipple]
+{(if:$current_location is "The Compass Room")[(cs:"compassroom bar bubba zipple")]
+}
+:: compassroom bar bubba zipple
+{<div style="position: relative; width: auto; height: auto;margin-bottom: 12px;"><img class='greyborder' src="img/places/bar/compassroomwide vignette.jpg" style="width: 100%; height: auto; display: block;"><img src="img/ui/items/bubba zipple/bubba zipple.svg" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: hidden; padding:1px;"></div>
+The bartender shows you the Bubba Zipple menu.(unless:$global_events contains "bubba zipple song")[ Funny enough, the TV over the bar is playing an ad for it.](display:"bubba zipple play song")
+<div class='options'>[]<drink_options|(display:"bubba zipple purchase drink wharf")(set:$back to $location_params's "home")</div>
+}
+:: compassroom cigarette machine
+{(set:$registry_place to (dm:"bh machine","compassroom bar"))(unless:(datanames:$bh_vending_machines) contains "compassroom bar")[(set:$bh_vending_machines's "compassroom bar" to (dm:"id","compassroom bar","parent","compassroom bar","label","Cigarette Vending Machine","tooltip","A machine by the door, still taking cash.","desc","You find a vending machine stocked with cigarettes.","img","dragonmods/summercityhotels/bars/compassroomCigaretteMachine.jpg","sort",60))]
+}
+:: compassroom bar barkeeper description trigger [any_bar_barkeeper_description]
+{(if:$current_location is "The Compass Room")[(display:"compassroom bar barkeeper description")]
+}
+:: compassroom bar barkeeper description
+{(twirl:"The bartender pours a glass of house red for a man still wearing his name badge.",
+"The bartender wipes down the brass rail with quick, practiced strokes.",
+"The bartender shakes a cocktail with the brisk efficiency of someone who has done it ten thousand times.",
+"The bartender changes the channel from the news to a ballgame without being asked.",
+"The bartender slides a bowl of snack mix down the bar to a table of tired salesmen.",
+"The bartender jots a room number on a tab and tucks it under the register.",
+"The bartender polishes a rack of wineglasses, one eye on the door.",
+"The bartender laughs politely at a joke she's clearly heard before.",
+"The bartender lines up three beers for a group arguing about quarterly numbers.",
+"The bartender refills a water glass for someone who should have switched an hour ago.")
+}
+:: bar buy drink compassroom [bar_drink_options]
+{(if:$current_location is "The Compass Room")[(display:"cl drink link macro")(_cl_xdrink:"Long Island Iced Tea","long island",(floor:8 * $cl_drink_mult))(_cl_xdrink:"Screwdriver","screwdriver",(floor:7 * $cl_drink_mult))(_cl_xdrink:"Gin Sour","gin sour",(floor:9 * $cl_drink_mult))(_cl_xdrink:"Martini","martini",(floor:12 * $cl_drink_mult))]
+}
+:: bar buy girl drink selection compassroom [bar_girl_drink_options]
+{(if:$current_location is "The Compass Room")[(_drink:"Long Island Iced Tea","long island",(floor:8 * $cl_drink_mult))(_drink:"Screwdriver","screwdriver",(floor:7 * $cl_drink_mult))(_drink:"Gin Sour","gin sour",(floor:9 * $cl_drink_mult))(_drink:"Martini","martini",(floor:12 * $cl_drink_mult))]
+}
+:: bar buy girl drink alcohol compassroom [bar_drink_alcohol_content]
+{(if:$current_location is "The Compass Room")[(set:_compassroom_drinks to (dm:"long island",(twist:20,25) / 10,"screwdriver",(twist:12,16) / 10,"gin sour",(twist:12,16) / 10,"martini",(twist:18,22) / 10))(if:_compassroom_drinks contains $purchase)[(set:$alcohol_content to $purchase of _compassroom_drinks)]]
+}
+:: compassroom bar buy girl drink ask her [any_bar_buy_girl_drink_ask_her]
+{(if:$current_location is "The Compass Room")[(if:$npc's "likes" contains "long island")[(set:$select to "long island")“(twirl:"Get me a long island iced tea.","I could go for a long island iced tea.","How about a long island iced tea?")”](else-if:$npc's "likes" contains "screwdriver")[(set:$select to "screwdriver")“(twirl:"Get me a screwdriver.","I could go for a screwdriver.","How about a screwdriver?")”](else-if:$npc's "likes" contains "gin sour")[(set:$select to "gin sour")“(twirl:"Get me a gin sour.","I could go for a gin sour.","How about a gin sour?")”](else-if:$npc's "likes" contains "martini")[(set:$select to "martini")“(twirl:"Get me a martini.","I could go for a martini.","How about a martini?")”]]
+}
+:: proposition buy drink compassroom [any_proposition_buy_drink]
+{(if:$current_location is "The Compass Room")[(set:$purchase to ($npc's "wealth") of (a:
+"beer",
+"beer",
+(twirl:"beer","wine","screwdriver"),
+(twirl:"beer","wine","tequila","screwdriver"),
+(twirl:"beer","wine","whisky","fruity cocktail","screwdriver"),
+(twirl:"wine","whisky","fruity cocktail","gin sour","long island"),
+(twirl:"wine","whisky","gin sour","long island","martini"),
+(twirl:"wine","whisky","gin sour","martini","martini"),
+(twirl:"wine","whisky","martini","martini"),
+(twirl:"whisky","martini","martini")
+))]
+}
+:: proposition buy drink statement compassroom [any_proposition_buy_drink_statement]
+{(if:$current_location is "The Compass Room")[(if:$purchase is "gin sour")[(twirl:"gets you a gin sour.","orders you a gin sour.")(set:$gain to 2)](else-if:$purchase is "long island")[(twirl:"gets you a long island iced tea.","orders you a long island iced tea.")(set:$gain to 1)](else-if:$purchase is "martini")[(twirl:"gets you a martini.","orders you a martini.")(set:$gain to 3)](else-if:$purchase is "screwdriver")[(twirl:"gets you a screwdriver.","orders you a screwdriver.")(set:$gain to 1)]]
+}
+:: generic bar meridianroom initialize
+{(set:$meridianroom_installed to "true")(display:"meridianroom bar tracks")(set:$meridianroom_bartracks to "true")(set:$meridianroom_first_time to "true")(set:$meridianroom_npcs_present to (a:))(set:$meridianroom_regulars to (a:))
+}
+:: any bar set npcs present meridianroom [any_bar_chat_patrons]
+{(if:$current_location is "The Meridian Room")[(set:$npcs_present to $meridianroom_npcs_present)]
+}
+:: any bar cosplay set meridianroom [any_bar_cosplay_set]
+{(if:$current_location is "The Meridian Room")[(set:$image_location to "bar")(set:$cosplay_type to "any")(set:$bar_cosplay to "bar")(set:$cosplay_check to "false")]
+}
+:: bar girl load meridianroom [bar_girl_postload]
+{(if:$current_location is "The Meridian Room")[(set:$meridianroom_npcs_present to $meridianroom_npcs_present - (a:(npc:"id")))]
+}
+:: bar guy load meridianroom [bar_chat_guy_intercept]
+{(if:$current_location is "The Meridian Room")[(set:$meridianroom_npcs_present to $meridianroom_npcs_present - (a:(npc:"id")))]
+}
+:: bar intro meridianroom
+{
+(twirl:"“Good evening, and welcome to the Meridian Room.”",
+"“Welcome. May I suggest something from our reserve list?”",
+"“Good evening. Please, make yourself comfortable.”",
+"“Welcome back. Or welcome for the first time. Either way, you're in good hands.”",
+"“Good evening. The pianist takes requests, and so do I.”",
+"“Welcome to the Meridian Room. Shall I mix you something special?”",
+"“Good evening. You have excellent timing. I just opened a very good bottle.”",
+"“Welcome. Sit anywhere you like. Every seat here has a view.”")
+(display:"bar current patrons meridianroom")
+(set:$meridianroom_first_time to "false")
+}
+:: generic bar meridianroom [fullscreen]
+{
+(if:$meridianroom_first_time is "true")[(display:"bar current patrons meridianroom")(set:$meridianroom_first_time to "false")]
+(set:$events to (a:))(set:$outfit_button to (cond:$character's status is "cum","dont show","show outfit"))
+(set:$current_location to "The Meridian Room")
+(set:$current_location_icon to "dragonmods/summercityhotels/bars/meridianroomIcon.jpg")
+(set:$location_params to (dm:
+"name", "The Meridian Room",
+"crowded", "yes",
+"sleaze", 0,
+"spike chance", $bar_spike_chance,
+"spike passage", "bar spike",
+"intro passage", "bar intro meridianroom",
+"pause screen code", "bar pause screen",
+"options passage", "bar options meridianroom",
+"ambience", "bar muffled ambience",
+"change clothes", "false",
+"changing location name", "the women's bathroom",
+"changing location pic", "places/mall/bathroom.jpg",
+"bj location passage", "bar bj room",
+"sex location passage", "bar sex room",
+"sex location name", "one of the back rooms",
+"sex location pic", "places/bar/private room.jpg",
+"bj location name", "a back room off the *The Meridian Room*",
+"bj location pic", "places/bar/private room.jpg",
+"npc name", "Julian",
+"npc image", "dragonmods/summercityhotels/bartenders/meridianroombartender/portrait_normal.jpg",
+"bar server list", (a:"The Meridian Room"),
+"bartender list", (a:"The Meridian Room"),
+"server list", (a:),
+"main location image", "places/bar/meridianroomwide.jpg",
+"location refresh", "location and time and inventory",
+"registry parent", "meridianroom bar",
+"tags", (a:"indoors","bar","nightlife"),
+"home", "generic bar meridianroom",
+"home option", "Go back to the main area"
+))
+(if:$wharf_playlist is not $meridianroom_bar_tracks)[(set:$wharf_playlist to $meridianroom_bar_tracks)($play:"song",(twirl: ... $wharf_playlist))]
+(set:$ambience to "bar ambience")
+(display:"play ambience")
+(display:"any bar display set")
+(screen:[], [{
+|image>[(media:$location_params's "main location image")]
+(set:$npc to (dm:"name", $location_params's "npc name", "img", $location_params's "npc image"))
+(display:"location event")
+}])
+}
+:: bar options meridianroom
+{
+<div class='options'>
+|choices>[(if:(is_fem:))[(link:"Meet someone's eyes")[(if:$marked_timer > 0)[(display:"marked message")](else:)[(set:$param to "catcall")(display:"location event refresh")]](link:(twirl:"Sit down","Look around","Loiter"))[(display:"location event refresh")]]
+(display:"meridianroom bartender drinks")
+(unless:length of $meridianroom_npcs_present < 1)[(link:"Chat with someone")[(cs:"bar chat patrons")]](unless:$cigarettes is 0)[(link:"Cigarette Vending Machine")[(display:"meridianroom cigarette machine")(cs:"bad habits cigarette machine")](unless:$cigarette_select is 0)[(if:$cigarettes's $cigarette_select's "count" > 0)[(display:"smoke options")]](unless:$joint_select is 0)[(if:$weed's $joint_select's "rolled joints" > 0)[(display:"get high outside")]]]($passage_tags:"meridianroom_bar_options")(link:"Back to the lobby")[(cs:"sch meridian lobby")]]
+</div>
+}
+:: meridianroom bartender drinks
+{(if:$bartender_management_installed is "true")[(display:"bartender get current servers")(unless:$bar_servers_present's length < 1)[(set:$zipple_passage to "meridianroom bar bubba zipple")(display:"bartender bar menu injection links")](else:)[(display:"meridianroom bartender drinks links")]](else:)[(display:"meridianroom bartender drinks links")]
+}
+:: meridianroom bartender drinks links
+{(if:(knows_preg:))[(unless:$bartender_management_installed is "true" and (dm-names:$bar_server_registry) contains $current_location)[(link:"Order a drink")[(cs:"meridianroom bar bubba zipple")]]](else:)[(unless:$time_events contains "drink")[(unless:$bartender_management_installed is "true" and (dm-names:$bar_server_registry) contains $current_location)[(link:"Order a drink")[(set:$drink to "normal")(cs:"bar buy drink")]]](else:)[(if:(is_male:))[(display:"check spike")](unless:$spiked_recently is "true")[(unless:$bartender_management_installed is "true" and (dm-names:$bar_server_registry) contains $current_location)[(link:"Order another drink")[(set:$drink to "normal")(cs:"bar buy drink")]](if:$location_params's "spike chance" < 20)[(set:$location_params's "spike chance" to it + (twist:0,6))]](else:)[(set:$spiked_recently to 0)]]]
+}
+:: bar current patrons meridianroom
+{(set:$wharfbar_possible_npcs to ($wharf_possible_npcs - $wharf_assigned_bargirls))(set:$wharf_regular_npcs to (a:))(for: each _regular, ...$meridianroom_regulars)[(if:$wharfbar_possible_npcs contains _regular and $wharf_employee_list does not contain _regular)[(if:(random:1,3) is 1)[(set:$wharf_regular_npcs to it + (a:_regular))]]](display:"wharf bar girl bar assignment")(set:$meridianroom_npcs_present to $generic_bar_npcs_present)
+}
+:: meridianroom bar tracks
+{(newtrack:'meridianroom bar1','aud/dragonmods/summercityhotels/meridianroom/Song1.mp3')
+(newtrack:'meridianroom bar2','aud/dragonmods/summercityhotels/meridianroom/Song2.mp3')
+(newtrack:'meridianroom bar3','aud/dragonmods/summercityhotels/meridianroom/Song3.mp3')
+(newtrack:'meridianroom bar4','aud/dragonmods/summercityhotels/meridianroom/Song4.mp3')
+(newtrack:'meridianroom bar5','aud/dragonmods/summercityhotels/meridianroom/Song5.mp3')
+(set:$meridianroom_bar_tracks to (a:"meridianroom bar1","meridianroom bar2","meridianroom bar3","meridianroom bar4","meridianroom bar5"))
+}
+:: bar bubba zipple meridianroom [any_bar_bubba_zipple]
+{(if:$current_location is "The Meridian Room")[(cs:"meridianroom bar bubba zipple")]
+}
+:: meridianroom bar bubba zipple
+{<div style="position: relative; width: auto; height: auto;margin-bottom: 12px;"><img class='greyborder' src="img/places/bar/meridianroomwide vignette.jpg" style="width: 100%; height: auto; display: block;"><img src="img/ui/items/bubba zipple/bubba zipple.svg" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: hidden; padding:1px;"></div>
+The bartender shows you the Bubba Zipple menu.(unless:$global_events contains "bubba zipple song")[ Funny enough, the TV over the bar is playing an ad for it.](display:"bubba zipple play song")
+<div class='options'>[]<drink_options|(display:"bubba zipple purchase drink wharf")(set:$back to $location_params's "home")</div>
+}
+:: meridianroom cigarette machine
+{(set:$registry_place to (dm:"bh machine","meridianroom bar"))(unless:(datanames:$bh_vending_machines) contains "meridianroom bar")[(set:$bh_vending_machines's "meridianroom bar" to (dm:"id","meridianroom bar","parent","meridianroom bar","label","Cigarette Vending Machine","tooltip","A machine by the door, still taking cash.","desc","You find a vending machine stocked with cigarettes.","img","dragonmods/summercityhotels/bars/meridianroomCigaretteMachine.jpg","sort",60))]
+}
+:: meridianroom bar barkeeper description trigger [any_bar_barkeeper_description]
+{(if:$current_location is "The Meridian Room")[(display:"meridianroom bar barkeeper description")]
+}
+:: meridianroom bar barkeeper description
+{(twirl:"The mixologist stirs a martini with a long silver spoon, never once clinking the glass.",
+"The mixologist flames an orange peel over a coupe, and the scent drifts down the bar.",
+"The mixologist presents a bottle of single malt to a guest like he's introducing royalty.",
+"The mixologist carves a perfect sphere of ice from a clear block with three quiet strokes.",
+"The mixologist adjusts a row of crystal decanters by a fraction of an inch.",
+"The mixologist pours a measure of cognac and warms the snifter in his palm before serving it.",
+"The mixologist folds a linen napkin into a neat square and sets a drink upon it.",
+"The mixologist recommends a rare vintage in a low voice, as if sharing a secret.",
+"The mixologist garnishes a cocktail with a single edible flower, placed with tweezers.",
+"The mixologist nods to the pianist, who drifts into something soft and slow.")
+}
+:: sch set drink list meridianroom [any_bar_set_alt_drink_list]
+{(if:$current_location is "The Meridian Room")[(set:$any_drink_override to "true")]
+}
+:: bar buy drink meridianroom [any_drink_override]
+{(if:$current_location is "The Meridian Room")[(display:"cl drink link macro")(_cl_xdrink:"Whisky","whisky",14)(_cl_xdrink:"Fruity Cocktail","fruity cocktail",24)(_cl_xdrink:"Beer","beer",10)(_cl_xdrink:"Tequila shots","tequila",12)(_cl_xdrink:"Wine","wine",20)(_cl_xdrink:"Martini","martini",24)(_cl_xdrink:"White Russian","white russian",22)(_cl_xdrink:"Long Island Iced Tea","long island",16)(_cl_xdrink:"Keoke Coffee","keoke coffee",30)(_cl_xdrink:"Blood Wine","blood wine",50)]
+}
+:: sch set girl drink list meridianroom [any_bar_set_alt_girl_drink_list]
+{(if:$current_location is "The Meridian Room")[(set:$cl_girl_drink_override to "true")]
+}
+:: bar buy girl drink override meridianroom [any_girl_drink_override]
+{(if:$current_location is "The Meridian Room")[(_drink:"Whisky","whisky",14)(_drink:"Fruity Cocktail","fruity cocktail",24)(_drink:"Beer","beer",10)(_drink:"Tequila shots","tequila",12)(_drink:"Wine","wine",20)(_drink:"Martini","martini",24)(_drink:"White Russian","white russian",22)(_drink:"Long Island Iced Tea","long island",16)(_drink:"Keoke Coffee","keoke coffee",30)(_drink:"Blood Wine","blood wine",50)]
+}
+:: bar buy girl drink alcohol meridianroom [bar_drink_alcohol_content]
+{(if:$current_location is "The Meridian Room")[(set:_meridianroom_drinks to (dm:"martini",(twist:18,22) / 10,"white russian",(twist:14,18) / 10,"long island",(twist:20,25) / 10,"keoke coffee",(twist:12,16) / 10,"blood wine",(twist:15,20) / 10))(if:_meridianroom_drinks contains $purchase)[(set:$alcohol_content to $purchase of _meridianroom_drinks)]]
+}
+:: meridianroom bar buy girl drink ask her [any_bar_buy_girl_drink_ask_her]
+{(if:$current_location is "The Meridian Room")[(if:$npc's "likes" contains "whisky")[(set:$select to "whisky")“(twirl:"Get me a whisky.","I could go for a whisky.","How about a whisky?")”](else-if:$npc's "likes" contains "fruity cocktail")[(set:$select to "fruity cocktail")“(twirl:"Get me a fruity cocktail.","I could go for a fruity cocktail.","How about a fruity cocktail?")”](else-if:$npc's "likes" contains "beer")[(set:$select to "beer")“(twirl:"Get me a beer.","I could go for a beer.","How about a beer?")”](else-if:$npc's "likes" contains "tequila")[(set:$select to "tequila")“(twirl:"Get me a tequila shot.","I could go for a tequila shot.","How about a tequila shot?")”](else-if:$npc's "likes" contains "wine")[(set:$select to "wine")“(twirl:"Get me a glass of wine.","I could go for a glass of wine.","How about a glass of wine?")”](else-if:$npc's "likes" contains "martini")[(set:$select to "martini")“(twirl:"Get me a martini.","I could go for a martini.","How about a martini?")”](else-if:$npc's "likes" contains "white russian")[(set:$select to "white russian")“(twirl:"Get me a white russian.","I could go for a white russian.","How about a white russian?")”](else-if:$npc's "likes" contains "long island")[(set:$select to "long island")“(twirl:"Get me a long island iced tea.","I could go for a long island iced tea.","How about a long island iced tea?")”](else-if:$npc's "likes" contains "keoke coffee")[(set:$select to "keoke coffee")“(twirl:"Get me a keoke coffee.","I could go for a keoke coffee.","How about a keoke coffee?")”](else-if:$npc's "likes" contains "blood wine")[(set:$select to "blood wine")“(twirl:"Get me a glass of blood wine.","I could go for a glass of blood wine.","How about a glass of blood wine?")”]]
+}
+:: proposition buy drink meridianroom [any_proposition_buy_drink]
+{(if:$current_location is "The Meridian Room")[(set:$purchase to ($npc's "wealth") of (a:
+"wine",
+"wine",
+(twirl:"wine","beer","fruity cocktail"),
+(twirl:"wine","fruity cocktail","whisky"),
+(twirl:"wine","whisky","martini","white russian"),
+(twirl:"wine","whisky","martini","white russian","long island"),
+(twirl:"whisky","martini","white russian","keoke coffee"),
+(twirl:"whisky","martini","keoke coffee","blood wine"),
+(twirl:"martini","keoke coffee","blood wine","blood wine"),
+(twirl:"martini","blood wine","blood wine")
+))]
+}
+:: proposition buy drink statement meridianroom [any_proposition_buy_drink_statement]
+{(if:$current_location is "The Meridian Room")[(if:$purchase is "blood wine")[(twirl:"gets you a glass of blood wine.","orders you a glass of blood wine.")(set:$gain to 4)](else-if:$purchase is "keoke coffee")[(twirl:"gets you a keoke coffee.","orders you a keoke coffee.")(set:$gain to 2)](else-if:$purchase is "long island")[(twirl:"gets you a long island iced tea.","orders you a long island iced tea.")(set:$gain to 1)](else-if:$purchase is "martini")[(twirl:"gets you a martini.","orders you a martini.")(set:$gain to 3)](else-if:$purchase is "white russian")[(twirl:"gets you a white russian.","orders you a white russian.")(set:$gain to 2)]]
+}
+:: sch bartenders register [bartender_initialize_server]
+{(set:$bt_new to (dm:"id","sch backwash bartender","race","white","gender","male","possible names","Merle","name","Merle","unfamiliar name","bartender","home bar","The Backwash","traits",(a:"bitch","none"),"img","img/dragonmods/summercityhotels/bartenders/backwashbartender/portrait_normal.jpg","img wide","img/dragonmods/summercityhotels/bartenders/backwashbartender/bar_pour.jpg","img server","img/dragonmods/summercityhotels/bartenders/backwashbartender/bar_icon.jpg","img face","img/dragonmods/summercityhotels/bartenders/backwashbartender/bar","use bar art","false"))(display:"bartender register server")
+(set:$bt_new to (dm:"id","sch compassroom bartender","race","white","gender","female","possible names","Dana","name","Dana","unfamiliar name","bartender","home bar","The Compass Room","traits",(a:"kind","feminine"),"img","img/dragonmods/summercityhotels/bartenders/compassroombartender/portrait_normal.jpg","img wide","img/dragonmods/summercityhotels/bartenders/compassroombartender/bar_pour.jpg","img server","img/dragonmods/summercityhotels/bartenders/compassroombartender/bar_icon.jpg","img face","img/dragonmods/summercityhotels/bartenders/compassroombartender/bar","use bar art","false"))(display:"bartender register server")
+(set:$bt_new to (dm:"id","sch meridianroom bartender","race","white","gender","male","possible names","Julian","name","Julian","unfamiliar name","mixologist","home bar","The Meridian Room","traits",(a:"kind","nerdy"),"img","img/dragonmods/summercityhotels/bartenders/meridianroombartender/portrait_normal.jpg","img wide","img/dragonmods/summercityhotels/bartenders/meridianroombartender/bar_pour.jpg","img server","img/dragonmods/summercityhotels/bartenders/meridianroombartender/bar_icon.jpg","img face","img/dragonmods/summercityhotels/bartenders/meridianroombartender/bar","use bar art","false"))(display:"bartender register server")
+(if:(dm-names:$bar_girl_management) contains "sch backwash bartender")[(set:$bar_girl_management's "sch backwash bartender" to it + (dm:"img","img/dragonmods/summercityhotels/bartenders/backwashbartender/portrait_normal.jpg","img wide","img/dragonmods/summercityhotels/bartenders/backwashbartender/bar_pour.jpg","img server","img/dragonmods/summercityhotels/bartenders/backwashbartender/bar_icon.jpg","img face","img/dragonmods/summercityhotels/bartenders/backwashbartender/bar","use bar art","false"))]
+(if:(dm-names:$bar_girl_management) contains "sch compassroom bartender")[(set:$bar_girl_management's "sch compassroom bartender" to it + (dm:"img","img/dragonmods/summercityhotels/bartenders/compassroombartender/portrait_normal.jpg","img wide","img/dragonmods/summercityhotels/bartenders/compassroombartender/bar_pour.jpg","img server","img/dragonmods/summercityhotels/bartenders/compassroombartender/bar_icon.jpg","img face","img/dragonmods/summercityhotels/bartenders/compassroombartender/bar","use bar art","false"))]
+(if:(dm-names:$bar_girl_management) contains "sch meridianroom bartender")[(set:$bar_girl_management's "sch meridianroom bartender" to it + (dm:"img","img/dragonmods/summercityhotels/bartenders/meridianroombartender/portrait_normal.jpg","img wide","img/dragonmods/summercityhotels/bartenders/meridianroombartender/bar_pour.jpg","img server","img/dragonmods/summercityhotels/bartenders/meridianroombartender/bar_icon.jpg","img face","img/dragonmods/summercityhotels/bartenders/meridianroombartender/bar","use bar art","false"))]
+(set:$bar_girl_management_list to (dm-names:$bar_girl_management))
+}
+:: sch bartender roster [bartender_chat_register_bars]
+{(set:$bar_server_registry's "The Backwash" to (dm:"bartenders",(a:"sch backwash bartender"),"servers",(a:),"own menu","true"))
+(set:$bar_server_registry's "The Compass Room" to (dm:"bartenders",(a:"sch compassroom bartender"),"servers",(a:),"own menu","true"))
+(set:$bar_server_registry's "The Meridian Room" to (dm:"bartenders",(a:"sch meridianroom bartender"),"servers",(a:),"own menu","true"))
+}
+:: sch bar jobs [jobs_register]
+{(set:$jobs_new to (dm:"id","The Backwash bartender","location","The Backwash","zone","city","role","bartender","open",(a:"day","night"),"days",(a:"Friday","Saturday","Sunday"),"work days",3,"real",1))(display:"jobs add job")
+(set:$jobs_new to (dm:"id","The Compass Room bartender","location","The Compass Room","zone","city","role","bartender","open",(a:"day","night"),"days",(a:"Tuesday","Wednesday","Thursday"),"work days",3,"real",1))(display:"jobs add job")
+(set:$jobs_new to (dm:"id","The Compass Room waitress","location","The Compass Room","zone","city","role","waitress","open",(a:"day","night"),"seats",1,"real",0,"fill","true"))(display:"jobs add job")
+(set:$jobs_new to (dm:"id","The Meridian Room bartender","location","The Meridian Room","zone","city","role","bartender","open",(a:"day","night"),"days",(a:"Thursday","Friday","Saturday"),"work days",3,"real",1))(display:"jobs add job")
+(set:$jobs_new to (dm:"id","The Meridian Room waitress","location","The Meridian Room","zone","city","role","waitress","open",(a:"day","night"),"seats",1,"real",0,"fill","true"))(display:"jobs add job")
+}

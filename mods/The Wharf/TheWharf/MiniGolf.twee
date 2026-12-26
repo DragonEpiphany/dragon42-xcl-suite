@@ -1,0 +1,48 @@
+:: minigolf initialize [initialize]
+{(set:$minigolf_installed to "true")(set:$minigolf_holes to 9)(set:$minigolf_price to 25)(set:$minigolf_rounds to 0)(set:$minigolf_aces to 0)(set:$minigolf_best to 0)(set:$minigolf_has_best to "false")(set:$minigolf_seed to 0)(set:$minigolf_help to "true")(set:$minigolf_return to "minigolf played")(set:$minigolf_result to (dm:"outcome","none"))}
+
+:: minigolf init new [init_new]
+{(if:$minigolf_installed is not "true")[(display:"minigolf initialize")](if:$minigolf_price is 0)[(set:$minigolf_price to 25)]}
+
+:: Mini Golf wharf options [dragonmods_wharf]
+{Holes per round: |minigolfholes>[(print:$minigolf_holes)]
+(nl:1)(link-repeat:"3 holes")[(set:$minigolf_holes to 3)(replace:?minigolfholes)[3]] (link-repeat:"9 holes")[(set:$minigolf_holes to 9)(replace:?minigolfholes)[9]] (link-repeat:"18 holes")[(set:$minigolf_holes to 18)(replace:?minigolfholes)[18]]
+}
+
+:: minigolf course
+{<div class='options'>(set:_mg_again to "false")(display:"minigolf play link")</div>}
+
+:: minigolf play link
+{(set:_mg_label to "Play " + (str:$minigolf_holes) + " holes (" + (currency:$minigolf_price) + ")")(if:_mg_again is "true")[(set:_mg_label to "Play another round (" + (currency:$minigolf_price) + ")")](if:(money:) >= $minigolf_price)[(show_tooltip:[(link:_mg_label)[(pay_money:$minigolf_price)(cs:"minigolf tee off")]],[(print:"<img class='greyborder' src='img/dragonmods/wharf/activities/MiniGolf.jpg' width=100% height=auto>")(nl:1)Windmills, sand traps and a water hazard that has eaten a thousand balls.(if:$minigolf_has_best is "true")[ Your best round is (display:"minigolf best words").]])](else:)[(show_tooltip:[(link-repeat:"<font style='opacity: 0.5;color: #ffe4c4'>" + _mg_label + "</font>")[]],[A round costs (print:(currency:$minigolf_price)), and you don't have it on you.])]}
+
+:: minigolf best words
+{(if:$minigolf_best is 0)[even par](else-if:$minigolf_best > 0)[(print:$minigolf_best) over par](else:)[(print:0 - $minigolf_best) under par]}
+
+:: minigolf tee off
+(print:"<img class='greyborder' src='img/dragonmods/wharf/activities/MiniGolf.jpg' width=100% height=auto>")
+{(set:$minigolf_seed to (twist:1,999999999))(set:$minigolf_return to "minigolf played")(if:$minigolf_rounds is 0)[(set:$minigolf_help to "true")](else:)[(set:$minigolf_help to "false")](set:$minigolf_result to (dm:"outcome","none"))(set:_date to "Your date")(if:(datatype:$wharf_date_npc) is datamap)[(set:_date to (safeget:$wharf_date_npc,"name","string","Your date"))]}
+(twirl:"You pick a putter from the rack by the window and fish a ball out of the bucket, and the kid behind the counter slides you a scorecard and a stubby pencil.","The kid at the window hands over a putter, a scuffed orange ball and a scorecard with a coffee ring on it, then goes back to his phone.","You pay at the window for a putter, a ball and a scorecard, and the first windmill creaks around somewhere past the hedges.")(if:$wharf_date is "true")[ (twirl:_date + " grabs a pink ball before you can, which apparently settles who goes first.",_date + " picks out a putter like it's a serious decision, which it might be.",_date + " is already trash-talking before either of you has touched a ball.")]
+<div class='xcl-minigolf-return' style='display:none'>(link:"Continue")[(cs:$minigolf_return)]</div>
+(display:"minigolf launch")
+
+:: minigolf launch
+<script>window.WharfMiniGolf.launch();</script>
+
+:: minigolf played
+{(set:_r to $minigolf_result)(set:_diff to 0)(set:_newbest to "false")(set:_date to "your date")(if:(datatype:$wharf_date_npc) is datamap)[(set:_date to (safeget:$wharf_date_npc,"name","string","your date"))](if:_r's "outcome" is "finished")[(set:_diff to (_r's "total") - (_r's "par"))(set:$minigolf_rounds to it + 1)(set:$minigolf_aces to it + (_r's "aces"))(if:$minigolf_has_best is not "true")[(set:$minigolf_best to _diff)(set:$minigolf_has_best to "true")(set:_newbest to "true")](else-if:_diff < $minigolf_best)[(set:$minigolf_best to _diff)(set:_newbest to "true")]]}(print:"<img class='greyborder' src='img/dragonmods/wharf/activities/MiniGolf.jpg' width=100% height=auto>")
+(if:_r's "outcome" is "unavailable")[The kid behind the counter winces and points at a sign taped to the window: COURSE CLOSED FOR REPAIRS. He gives your money back without being asked.(gain_money:$minigolf_price)](else-if:_r's "outcome" is "left")[(display:"minigolf left words")](else:)[(display:"minigolf finished words")]
+<div class='options'>(set:_mg_again to "true")(display:"minigolf play link")(link:"Back to the course")[(display:"minigolf exit")]</div>
+
+:: minigolf left words
+{(if:_r's "holes" is 0)[You lean the putter back against the rack before you've even finished the first hole. Some days the windmills just win.](else:)[You give up after (print:_r's "holes") (if:_r's "holes" is 1)[hole](else:)[holes] and drop your scorecard in the trash on the way out so nobody ever sees it.](if:$wharf_date is "true")[ (print:_date) politely doesn't mention it all the way back to the beach.]}
+
+:: minigolf finished words
+{(set:_score to "even par")(if:_diff > 0)[(set:_score to (str:_diff) + " over par")](else-if:_diff < 0)[(set:_score to (str:0 - _diff) + " under par")]}You sink the last putt and add up the card: (print:_r's "total") strokes over (print:_r's "holes") holes, (print:_score).
+(if:_diff <= -3)[(twirl:"The kid at the window actually looks up from his phone when you hand the card back.","Somebody on the next hole starts a slow clap, and you decide to let it happen.","You're fairly sure that isn't supposed to be possible on a course with this many windmills.")](else-if:_diff < 0)[(twirl:"Not bad at all. You walk off the last green feeling like you could go pro, or at least like you could beat a twelve-year-old.","A tidy round. The windmills never stood a chance.")](else-if:_diff is 0)[(twirl:"Dead even with the course, which feels like a fair truce.","Par on the nose. The course and you agree to call it a draw.")](else-if:_diff <= 6)[(twirl:"A few too many putts, but the hot dog stand is right there to make you feel better.","The scorecard is a little embarrassing, so you fold it in half before anyone can read it.")](else:)[(twirl:"The scorecard looks more like a phone number than a golf score.","You're pretty sure the windmills were in on it together.")]
+(if:_r's "aces" > 0)[(if:_r's "aces" is 1)[You even sank a hole in one, and you plan to mention it to people for weeks.](else:)[You sank (print:_r's "aces") holes in one, and you plan to mention every one of them for weeks.]]
+(if:_r's "splashes" >= 3)[The water hazard kept (print:_r's "splashes") of your balls for a while, and you're on a first-name basis with it now.]
+(if:_newbest is "true" and $minigolf_rounds > 1)[That's your best round yet.]
+(if:$wharf_date is "true")[(if:_diff < 0)[“You hustled me,” (print:_date) says, laughing. “I want a rematch.”](else-if:_diff is 0)[(print:_date) bumps your shoulder on the way off the last green. “I haven't laughed that hard in weeks.”](else:)[(print:_date) takes your hand on the way off the course. “You're terrible at this,” (print:_date) says, sounding delighted about it.]]
+
+:: minigolf exit
+{(if:$time is 1)[(cs:"morning wharf miniature golf")](else-if:$time is 2)[(cs:"wharf miniature golf")](else:)[(cs:"night wharf miniature golf")]}

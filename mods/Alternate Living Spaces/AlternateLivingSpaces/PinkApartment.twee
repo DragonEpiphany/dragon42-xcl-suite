@@ -1,0 +1,1384 @@
+:: papt init [initialize init_new]
+{
+(set:$papt_installed to "true")
+(if:(datatype:$papt_her) is not datamap)[(set:$papt_her to (dm:))]
+(unless:(datanames:$papt_her) contains "met")[(set:$papt_her's "met" to "false")]
+(unless:(datanames:$papt_her) contains "base")[(set:$papt_her's "base" to "none")]
+(unless:(datanames:$papt_her) contains "key")[(set:$papt_her's "key" to "none")]
+(unless:(datanames:$papt_her) contains "voice")[(set:$papt_her's "voice" to "white")]
+(unless:(datanames:$papt_her) contains "submission")[(set:$papt_her's "submission" to 0)]
+(unless:(datanames:$papt_her) contains "torment")[(set:$papt_her's "torment" to 0)]
+(unless:(datanames:$papt_her) contains "dressed")[(set:$papt_her's "dressed" to 0)]
+(unless:(datanames:$papt_her) contains "pilled")[(set:$papt_her's "pilled" to 0)]
+(unless:(datanames:$papt_her) contains "used")[(set:$papt_her's "used" to 0)]
+(unless:(datanames:$papt_her) contains "refused")[(set:$papt_her's "refused" to 0)]
+(unless:(datanames:$papt_her) contains "last gender")[(set:$papt_her's "last gender" to "none")]
+(if:(datatype:$papt_bull) is not datamap)[(set:$papt_bull to (dm:))]
+(if:(datatype:$papt_here) is not string)[(set:$papt_here to "false")]
+(if:(datatype:$papt_img_dir) is not string)[(set:$papt_img_dir to "")]
+(if:(datatype:$papt_spike_back) is not string)[(set:$papt_spike_back to "hub")]
+(if:(datatype:$papt_prank_text) is not string)[(set:$papt_prank_text to "")]
+(if:(datatype:$papt_rounds) is not number)[(set:$papt_rounds to 0)]
+(if:(datatype:$papt_rounds_max) is not number)[(set:$papt_rounds_max to 2)]
+(if:(datatype:$papt_round_done) is not string)[(set:$papt_round_done to "false")]
+(if:(datatype:$papt_bull_tired) is not string)[(set:$papt_bull_tired to "false")]
+(if:(datatype:$papt_bull_stopped) is not string)[(set:$papt_bull_stopped to "false")]
+(set:$papt_v to $papt_her's "voice")
+(set:$papt_advance_morning_time to (macro: num-type _mins, [
+	(set:$morning_minute_cost to (cond:$morning_home_active is true,(max:0, _mins),0))
+	(set:$morning_clock to $morning_clock + $morning_minute_cost)
+	(set:$current_clock to $current_clock + $morning_minute_cost)
+	(out:)[{
+		(display:"papt tick")
+		(if:$morning_home_active is true and $morning_clock >= $morning_clock_end)[
+			(set:$morning_clock to $morning_clock_end)
+			(set:$current_clock to $morning_clock_start + $morning_clock_end)
+			(set:$morning_home_active to false)
+			(cs:"papt morning time up")
+		](else-if:$morning_home_active is true)[
+			(display:"papt morning sidebar")
+		]
+	}]
+]))
+}
+
+:: papt define space [als_define_space]
+{
+(unless:(datanames:$als_home) contains "pink apartment")[(set:$als_home to it + (dm:"pink apartment",(dm:"home name","Unit 3B",
+"sleep location","Your Room",
+"planner","activities menu",
+"duration",0,
+"payments","als hotel room cost stay",
+"cost",143,
+"week cost",1000,
+"night","als night",
+"night options","als night options",
+"shower","papt shower",
+"morning image","papt morning image",
+"bedroom image","papt night image",
+"tags",(a:"Wharf Apartment"))))]
+}
+
+:: papt morning image
+{
+(pic:"dragonmods/als/pinkapartment/YourRoomDay.jpg")
+}
+
+:: papt night image
+{
+(pic:"dragonmods/als/pinkapartment/YourRoomNight.jpg")
+}
+
+:: papt day setup [als_day_setup]
+{
+(set:$papt_visit_active to false)
+}
+
+:: papt activities pre [als_activities_pre]
+{
+(if:$als_temp is "pink apartment")[(activities:true,"Free morning","morning")]
+}
+
+:: papt pre slot [pre_slot_check]
+{
+(if:$als_temp is "pink apartment" and $time is 1 and $activity_selected is "Free morning")[(set:$activity_selected to "papt morning")]
+}
+
+:: papt gender now
+{
+(set:$papt_gender_now to (cond:(is_fem:),"female","male"))
+(set:$papt_mi to (cond:(is_fem:),"mija","mijo"))
+}
+
+:: papt sub up
+{
+(set:$papt_her's "submission" to (min:10,it + 1))
+(set:$papt_her's "torment" to (max:0,it - 1))
+}
+
+:: papt torment up
+{
+(set:$papt_her's "torment" to (min:10,it + 1))
+(set:$papt_her's "refused" to it + 1)
+}
+
+:: papt clone ok
+{
+(set:$papt_clone_ok to ((exists:"clone wars make template") and (exists:"clone wars show key") and (datatype:$npcs) is datamap and (datatype:$clone_wars_store) is datamap and (datatype:$clone_wars_rel_store) is datamap and (datatype:$relationships) is datamap))
+}
+
+:: papt pick her
+{
+(set:_pp_skip to (a:"leah","harley","kendra","gabbie","alexia","mariselle","hailey","stepsis","susanmorehead","joesarano"))
+(if:(datatype:$pseudo_girls_hidden) is array)[(set:_pp_skip to it + $pseudo_girls_hidden)]
+(if:(datatype:$wharf_tarot_base) is string)[(set:_pp_skip to it + (a:$wharf_tarot_base))]
+(if:(datatype:$gasngo_bases) is array)[(set:_pp_skip to it + $gasngo_bases)]
+(if:(datatype:$gasngo_base) is string)[(set:_pp_skip to it + (a:$gasngo_base))]
+(if:(datatype:$cave_girl_id) is string)[(set:_pp_skip to it + (a:$cave_girl_id))]
+(set:_pp_all to (a:))
+(set:_pp_dom to (a:))
+(for: each _pp_g, ...(dm-names:$npcs))[(if:(datatype:(_pp_g of $npcs)) is datamap and _pp_skip does not contain _pp_g)[(set:_pp_all to it + (a:_pp_g))(if:(safeget:(_pp_g of $npcs),"traits","array",(a:)) contains "bitch")[(set:_pp_dom to it + (a:_pp_g))]]]
+(if:_pp_dom's length > 0)[(set:$papt_her's "base" to (either:..._pp_dom))](else-if:_pp_all's length > 0)[(set:$papt_her's "base" to (either:..._pp_all))](else:)[(set:$papt_her's "base" to "none")]
+(if:$papt_her's "base" is not "none")[
+	(set:_pp_b to $papt_her's "base")
+	(set:_pp_r to (safeget:(_pp_b of $npcs),"race","str","white"))
+	(set:$papt_her's "voice" to (cond:_pp_r is "black","black",_pp_r is "asian","asian",_pp_r is "latin" or _pp_r is "latina" or _pp_r is "hispanic","latin","white"))
+	(set:$papt_v to $papt_her's "voice")
+]
+}
+
+:: papt build her
+{
+(set:_pb_id to $papt_her's "base")
+(set:_pb_busy to false)
+(if:(datatype:$clone_wars_out) is datamap)[(if:(dm-names:$clone_wars_out) contains _pb_id)[(set:_pb_busy to true)]]
+(unless:_pb_busy)[
+	(unless:(dm-names:$clone_wars_store) contains (_pb_id + "1"))[(set:$clone_wars_id to _pb_id)(set:$clone_wars_template_mode to "old")(display:"clone wars make template")]
+	(if:(dm-names:$clone_wars_store) contains (_pb_id + "1"))[
+		(set:_pb_rec to (deep-clone:(_pb_id + "1") of $clone_wars_store))
+		(set:$clone_wars_id to _pb_id)
+		(display:"clone wars pick clone name")
+		(set:_pb_name to $clone_wars_name)
+		(dm-add:_pb_rec,"id",_pb_id)
+		(dm-add:_pb_rec,"events",(a:))
+		(dm-add:_pb_rec,"topics",(a:))
+		(dm-add:_pb_rec,"name",_pb_name)
+		(dm-add:_pb_rec,"possible names",(a:_pb_name))
+		(dm-add:_pb_rec,"unfamiliar name","your roommate")
+		(dm-add:$clone_wars_store,"pinkroomie",_pb_rec)
+		(for: each _pb_x, "", " while female")[(if:(dm-names:$clone_wars_rel_store) contains (_pb_id + "1" + _pb_x))[
+			(set:$clone_wars_row to (deep-clone:(_pb_id + "1" + _pb_x) of $clone_wars_rel_store))
+			(display:"clone wars clean row")
+			(dm-add:$clone_wars_row,"name",_pb_name)
+			(dm-add:$clone_wars_rel_store,"pinkroomie" + _pb_x,$clone_wars_row)
+		]]
+		(set:$clone_wars_row to 0)
+		(if:(datatype:$npc_master_database) is datamap)[
+			(set:_pb_m to (safeget:$npc_master_database,"pinkroomie","datamap",(dm:)))
+			(dm-add:_pb_m,"female id",_pb_id)
+			(dm-add:_pb_m,"female clone","pinkroomie")
+			(dm-add:_pb_m,"male id","none")
+			(dm-add:_pb_m,"purple id","none")
+			(dm-add:_pb_m,"gender","female")
+			(dm-add:_pb_m,"bar","never")
+			(dm-add:$npc_master_database,"pinkroomie",_pb_m)
+		]
+		(if:(datatype:$clone_wars_dna) is datamap)[(dm-add:$clone_wars_dna,"pinkroomie",(dm:"dna","pinkroomie","base id",_pb_id,"real","false","form","female","pill","clone","role","roommate"))]
+		(set:$papt_her's "key" to "pinkroomie")
+	]
+]
+}
+
+:: papt make her
+{
+(display:"papt clone ok")
+(if:$papt_her's "base" is "none")[(display:"papt pick her")]
+(else-if:(datatype:$npcs) is datamap)[(if:(dm-names:$npcs) does not contain $papt_her's "base")[(display:"papt pick her")]]
+(if:$papt_her's "base" is not "none")[
+	(if:$papt_clone_ok)[(unless:(dm-names:$clone_wars_store) contains "pinkroomie")[(display:"papt build her")]]
+	(if:$papt_her's "key" is "none")[(set:$papt_her's "key" to $papt_her's "base")]
+]
+}
+
+:: papt load her
+{
+(set:$papt_here to "false")
+(display:"papt clone ok")
+(if:$papt_her's "key" is "pinkroomie" and $papt_clone_ok)[(if:(dm-names:$clone_wars_store) contains "pinkroomie")[
+	(set:$clone_wars_hold_at to "Pink Apartment")
+	(set:$clone_wars_key to "pinkroomie")
+	(display:"clone wars show key")
+	(if:$clone_wars_shown is "true")[
+		(set:$clone_wars_loading to "true")
+		(set:$select to $clone_wars_id)
+		(display:"load npc")
+		(display:"clone wars rel id")
+		(set:$npc_select to $clone_wars_rel_id)
+		(if:(is_fem:) and not ((npc:"events") contains "knows xchange"))[(set:$npc_select to it + " while female")]
+		(if:(dm-names:$relationships) contains $npc_select)[(display:"load relationship")]
+		(set:$clone_wars_loading to "false")
+		(set:$papt_here to "true")
+	]
+	(set:$clone_wars_hold_at to "none")
+]](else-if:$papt_her's "key" is not "none" and (datatype:$npcs) is datamap)[(if:(dm-names:$npcs) contains $papt_her's "key")[
+	(set:$select to $papt_her's "key")
+	(display:"load npc")
+	(set:$npc_select to $select)
+	(if:(is_fem:))[(set:$npc_select to it + " while female")]
+	(if:(dm-names:$relationships) contains $npc_select)[(display:"load relationship")]
+	(set:$papt_here to "true")
+]]
+(if:$papt_here is "true")[
+	(set:$her_name to (text:(npc:"name")))
+	(set:$papt_img_dir to (safeget:$npc,"img dir","str",""))
+](else:)[(set:$her_name to "your roommate")(set:$papt_img_dir to "")]
+(set:$papt_v to $papt_her's "voice")
+(display:"papt gender now")
+}
+
+:: papt check in [advance_time_pre]
+{
+(if:(datatype:$clone_wars_store) is datamap and (datatype:$clone_wars_out) is datamap and (exists:"clone wars check in"))[(if:(dm-names:$clone_wars_store) contains "pinkroomie")[
+	(set:_pc_id to (safeget:("pinkroomie" of $clone_wars_store),"id","str","none"))
+	(if:_pc_id is not "none")[(if:(dm-names:$clone_wars_out) contains _pc_id)[(if:(safeget:(_pc_id of $clone_wars_out),"key","str","") is "pinkroomie")[(set:$clone_wars_id to _pc_id)(display:"clone wars check in")]]]
+]]
+}
+
+:: papt make bull
+{
+(if:(datatype:$papt_bull) is not datamap)[(set:$papt_bull to (dm:))]
+(if:(datatype:$npcs_men) is datamap)[(if:(dm-names:$npcs_men) contains "pinkroomiebull")[(set:$papt_bull to (deep-clone:$npcs_men's "pinkroomiebull"))]]
+(unless:(datanames:$papt_bull) contains "id")[
+	(set:_mb_name to $her_name)
+	(set:_mb_race to $papt_her's "voice")
+	(set:_mb_dir to "img/npc/guys/pinkroomiebull/" + _mb_race + "/")
+	(set:$npc to (npc_create:"male",(dm:
+		"id","pinkroomiebull",
+		"first name",_mb_name,
+		"last name","",
+		"name",_mb_name,
+		"sex name",_mb_name,
+		"unfamiliar name","your roommate",
+		"img",_mb_dir + "portrait_normal.jpg",
+		"img dir",_mb_dir + "portrait_",
+		"gender","male",
+		"race",_mb_race,
+		"type","chad",
+		"age",24,
+		"agecat","twenties",
+		"generation","genz",
+		"looks",8,
+		"wealth",5,
+		"fitness",8,
+		"intellect",6,
+		"dominance",10,
+		"hygiene",9,
+		"personality",3,
+		"cockfatness",10,
+		"cockgirth",10,
+		"cocklength",10,
+		"cockrating",10,
+		"tags",(a:"dominant","bull"),
+		"description","your roommate on Blue Bull",
+		"descriptions",(a:"your roommate on Blue Bull"),
+		"unfamiliar names",(a:"your roommate"),
+		"alternate names",(a:"he",_mb_name,"your roommate"),
+		"alternate possessive names",(a:"his",_mb_name + "'s","your roommate's"),
+		"events",(a:"name"))))
+	(set:$papt_bull to (deep-clone:$npc))
+	(if:(datatype:$npcs_men) is datamap and (exists:"save npc male"))[
+		(display:"save npc male")
+		(if:(datatype:$npc_master_database) is datamap)[(if:(dm-names:$npc_master_database) contains "pinkroomie")[(set:$npc_master_database's "pinkroomie"'s "male id" to "pinkroomiebull")]]
+	]
+]
+(set:$npc to (deep-clone:$papt_bull))
+}
+
+:: papt move in
+{
+(display:"papt define space")
+($pay_money:1000)
+(set:$als_current to "pink apartment")
+(set:$als_home's "pink apartment"'s "duration" to it + 7)
+(set:$als_temp to "pink apartment")
+(display:"papt make her")
+(display:"papt load her")
+(if:$papt_her's "met" is "true")[(cs:"papt welcome back")](else:)[(set:$papt_her's "met" to "true")(cs:"papt tour")]
+}
+
+:: papt exit to wharf
+{
+(set:$papt_visit_active to false)
+(if:$papt_state is "tagging")[(set:$papt_state to "couch")(set:$papt_loc to "Living Room")]
+(display:"papt check in")
+(if:$time is 2)[(cs:"wharf prison road")](else-if:$time is 1)[(cs:"morning wharf prison road")](else:)[(cs:"night wharf prison road")]
+}
+
+:: papt tour
+{
+(pic:"dragonmods/als/pinkapartment/MoveInTour.jpg")
+<div class='options'><h3>Surfer's Paradise Apartments, Unit 3B</h3></div>
+The realtor's key is halfway to the lock of unit 3B when the door opens and a woman is standing in it, arms folded, looking at you like an order that arrived late. She's dressed for a night out at two in the afternoon, and the apartment behind her is so pink it seems to glow.(nl:2)
+(display:"papt say tour hello")(nl:2)
+The tour takes about forty seconds, because it's the same tiny unit as every other one in the building. The living room is a blush velvet couch drowning in heart pillows. The kitchen has a pink retro fridge and a cake stand with three cupcakes on it that you get the feeling you aren't allowed to eat.(nl:2)
+She shows you the bathroom: a vanity ringed with bulbs, more bottles than a department store counter, and a door with the lock on the outside. (display:"papt say tour lock")(nl:2)
+Her room is a white and pink boudoir behind a door with a gold star on it, and you don't get to see inside. Your room is next, and she has clearly been in it: pink sheets, a heart-shaped mirror, a fluffy stool at a little vanity, and a wardrobe that's already full.(nl:2)
+(if:(is_fem:))[(display:"papt say tour wardrobe female")](else:)[(display:"papt say tour wardrobe male")](nl:2)
+She leans in your doorway the way she's going to lean in it every day from now on. (display:"papt say tour rules")
+(display:"papt gender now")(set:$papt_her's "last gender" to $papt_gender_now)
+<div class='options'>(link:"Drop your stuff and head out")[(display:"papt exit to wharf")]</div>
+}
+
+:: papt welcome back
+{
+(pic:"dragonmods/als/pinkapartment/LivingRoom" + (cond:$time > 2,"Night","") + ".jpg")
+<div class='options'><h3>Unit 3B</h3></div>
+$her_name is on the pink couch exactly where you left her, as if she never got up.(nl:2)
+(display:"papt say welcome back")
+<div class='options'>(link:"Head out")[(display:"papt exit to wharf")]</div>
+}
+
+:: papt day door [day_paradise_apartments]
+{
+(if:$als_current is "pink apartment" and $wharf_date is not "true")[(link:"Go up to unit 3B")[(cs:"papt visit")]]
+}
+
+:: papt morning door [morning_paradise_apartments]
+{
+(if:$als_current is "pink apartment" and $wharf_date is not "true")[(link:"Go up to unit 3B")[(cs:"papt visit")]]
+}
+
+:: papt night door [night_paradise_apartments]
+{
+(if:$als_current is "pink apartment" and $wharf_date is not "true")[(link:"Go up to unit 3B")[(cs:"papt visit")]]
+}
+
+:: papt visit
+{
+(set:$papt_visit_active to true)
+(set:$morning_home_active to false)
+(set:$current_location to "Living Room")
+(set:$morning_prev_location to $current_location)
+(set:$papt_room_changed to "false")
+(set:$papt_after_sex to "visit")
+(set:$papt_ditch_until to 0)
+(display:"papt load her")
+(display:"papt sex params")
+(unless:$time_events contains "papt visit slot")[
+	(set:$time_events to it + (a:"papt visit slot"))
+	(set:$morning_actions_done to (a:))
+	(set:$papt_new to "none")
+	(if:$time > 2)[(set:$papt_state to (twirl:"kitchen","couch","couch","room","bathroom"))]
+	(else-if:$day_of_week is "Saturday" or $day_of_week is "Sunday")[(set:$papt_state to (twirl:"kitchen","couch","room","room"))]
+	(else:)[(set:$papt_state to (twirl:"kitchen","couch","room","out"))]
+	(display:"papt state loc")
+	(display:"papt prank roll")
+]
+(if:$papt_here is not "true")[(set:$papt_state to "out")(set:$papt_loc to "Out")]
+(screen:[],"papt hub")
+}
+
+:: papt state loc
+{
+(set:$papt_loc to (cond:$papt_state is "kitchen","Kitchen",$papt_state is "couch","Living Room",$papt_state is "bathroom","Bathroom",$papt_state is "out","Out","Her Room"))
+}
+
+:: papt toggle stay
+{
+(if:$als_temp is "pink apartment")[(link:"Sleep at Stepdad's tonight")[(set:$als_temp to "home")(replace:?papt_stay)[(display:"papt toggle stay")]]](else:)[(link:"Sleep here tonight")[(set:$als_temp to "pink apartment")(replace:?papt_stay)[(display:"papt toggle stay")]]]
+}
+
+:: papt sex params
+{
+(set:$location_params to (dm:
+	"name","Unit 3B",
+	"changing location name","your room",
+	"changing location pic","dragonmods/als/pinkapartment/YourRoomDay.jpg",
+	"sex location passage","papt her room sex area",
+	"sex location name","her room",
+	"location refresh","location and time and inventory",
+	"tags",(a:"clean","indoors","home"),
+	"ambience","morning",
+	"pause screen option","Your Room",
+	"home","papt after sex",
+	"home option","Your Room"))
+}
+
+:: papt morning
+{
+(set:$current_activity to "Free morning")
+(display:"papt morning start")
+(screen:[],"papt hub")
+}
+
+:: papt morning start
+{
+(set:
+	$morning_home_active to true,
+	$morning_chore_mode to false,
+	$morning_clock to 0,
+	$morning_clock_start to 420,
+	$morning_clock_end to 120,
+	$current_clock to 420,
+	$morning_actions_done to (a:),
+	$morning_prev_location to 0,
+	$current_location to "Your Room",
+	$papt_ditch_until to 0,
+	$papt_new to "none",
+	$papt_after_sex to "morning",
+	$papt_visit_active to false
+)
+(display:"papt load her")
+(set:$papt_state to (twirl:"asleep","asleep","kitchen","couch","bathroom"))
+(if:$papt_here is not "true")[(set:$papt_state to "out")]
+(display:"papt state loc")
+(display:"papt prank roll")
+(display:"papt sex params")
+(display:"morning ambience")
+}
+
+:: papt prank roll
+{
+(if:$papt_her's "torment" > 0 and $papt_here is "true" and not ($today_events contains "papt prank"))[
+	(set:$today_events to it + (a:"papt prank"))
+	(set:_pr_t to $papt_her's "torment")
+	(if:_pr_t <= 2)[(set:$papt_prank_text to (twirl:"Your clothes are folded on your bed in neat little piles, and there's a pink pair of panties sitting on top of every single one.","The coffee is pink this morning. So is the milk. You decide you don't want to know how."))]
+	(else-if:_pr_t <= 4)[(set:$papt_prank_text to (twirl:"The hot water is off again. You find out the hard way, and when you stumble out shivering she's in the hall holding a towel she won't hand over until you say please.","At six in the morning, K-pop starts blasting through your wall at full volume, and she's singing along to every word."))]
+	(else-if:_pr_t <= 6)[(set:$papt_prank_text to (twirl:"She locks the bathroom from the outside while you're in it, and only lets you out after you ask nicely in your best girl voice.","Every pair of pants you own is gone. There's a pleated pink skirt waiting on your chair instead."))]
+	(else-if:_pr_t <= 8)[(set:$papt_prank_text to (twirl:"You wake up with your nails painted pink and a full face of makeup on. She's sitting at your little vanity filing her own nails, watching you find out.","She has told the whole building you're her girlfriend. The guy behind the counter at the Gas N Go asks how “your girl” is doing."))]
+	(else:)[(set:$papt_prank_text to (twirl:"Every outfit you own is pink now, and every one of them is her size. Your old clothes are stuffed in a donation bag by the front door.","You wake up with her in your bed. When you try to move her, she just pulls you in tighter and holds on."))]
+	(set:$papt_new to "prank")
+]
+}
+
+:: papt tick
+{
+(if:$papt_state is "tagging")[
+	(if:$morning_clock >= $papt_ditch_until and $papt_loc is not $current_location)[
+		(if:$papt_ditch_until > 0)[(set:$papt_new to "found you")(set:$papt_ditch_until to 0)]
+		(set:$papt_loc to $current_location)
+	]
+](else-if:$papt_state is "asleep")[
+	(if:(twist:1,6) is 1)[(set:$papt_state to "tagging")(set:$papt_loc to $current_location)(set:$papt_new to "woke")]
+](else-if:$papt_state is "bathroom")[
+	(if:(twist:1,4) is 1)[(set:$papt_state to "tagging")(set:$papt_loc to $current_location)(set:$papt_new to "bathroom done")]
+]
+}
+
+:: papt morning sidebar
+{
+(replace:?right_post_options)[{
+	(morningclockwidget:)
+	(color:"Bisque")[(link:"End morning")[($notification_still:"Have a great day!")(defer:)[(cs:"papt morning end")]]]
+}]
+}
+
+:: papt morning shower sidebar
+{
+(replace:?right_post_options)[{(morningclockwidget:)}]
+}
+
+:: papt morning end
+{
+($notification:(twirl:"Morning wraps up.","You call it a morning.","You move on with your day."))
+(set:$morning_home_active to false)
+(display:"advance time")
+}
+
+:: papt morning time up
+{
+(set:$morning_home_active to false)
+(set:$morning_clock to $morning_clock_end)
+(set:$current_clock to $morning_clock_start + $morning_clock_end)
+(screen:"papt morning time up sidebar","papt morning time up screen")
+}
+
+:: papt morning time up sidebar
+{
+(display:"location and time")
+(replace:?right_post_options)[{
+	(morningclockwidget:)
+	<div><mark>Morning ends at 9:00 AM.</mark></div>
+}]
+}
+
+:: papt morning time up screen
+{
+($play:"ambience","morning")
+($format:[
+	The clock hits 9:00 AM before you can squeeze anything else out of the morning. (twirl:"$her_name is already telling you what to wear tomorrow.","Somewhere behind you, $her_name is adding something to your list.","$her_name checks her phone, then you, and smiles like she's already planned your evening.")
+])
+<div class='options'>(link:"Continue")[(display:"advance time")]</div>
+}
+
+:: papt hub
+{
+(if:$morning_home_active is true and $morning_prev_location is not 0 and $morning_prev_location is not $current_location)[($papt_advance_morning_time:2)]
+(else-if:$papt_visit_active is true and $morning_prev_location is not $current_location)[($papt_advance_morning_time:0)]
+(if:$morning_home_active is true or $papt_visit_active is true)[
+	(set:$papt_room_changed to (cond:$morning_prev_location is not $current_location,"true","false"))
+	(set:$morning_prev_location to $current_location)
+	(display:$location_params's "location refresh")
+	(if:$morning_home_active is true)[(display:"papt morning sidebar")]
+	(display:"papt use roll")
+	[(display:"papt room picture")]<image|
+	[(display:"papt room text")(display:"papt her room line")(if:$papt_offer is "none")[(display:"papt morning options")](else:)[(display:"papt offer")]]<text|
+]
+}
+
+:: papt use roll
+{
+(set:$papt_offer to "none")
+(if:(is_fem:) and $papt_here is "true" and $papt_state is "tagging" and $papt_loc is $current_location and $papt_room_changed is "true" and $papt_new is "none" and $papt_her's "submission" >= 4 and not ($today_events contains "papt use rolled"))[
+	(set:$today_events to it + (a:"papt use rolled"))
+	(if:(twist:1,3) is 1)[(set:$papt_offer to (cond:$papt_her's "submission" >= 7,"take","invite"))]
+]
+}
+
+:: papt portrait
+{
+(if:$papt_img_dir is not "")[(set:_po_mood to (cond:$papt_her's "torment" >= 5,"unhappy",$papt_her's "submission" >= 5 or $papt_new is "after sex","happy","normal"))<div class="top_left_pic">(print:"<img class='greyborder' src='" + $papt_img_dir + _po_mood + ".jpg' width=100% height=auto>")</div>]
+}
+
+:: papt room picture
+{
+(set:_rp_n to (cond:$time > 2,"Night",""))
+(if:$current_location is "Living Room")[(pic:"dragonmods/als/pinkapartment/LivingRoom" + _rp_n + ".jpg")]
+(else-if:$current_location is "Kitchen")[(pic:"dragonmods/als/pinkapartment/Kitchen" + _rp_n + ".jpg")]
+(else-if:$current_location is "Bathroom")[(pic:"dragonmods/als/pinkapartment/Bathroom" + (cond:$time > 2,"Night","") + ".jpg")]
+(else-if:$current_location is "Her Room")[(if:$papt_state is "asleep")[(pic:"dragonmods/als/pinkapartment/HerRoomAsleep.jpg")](else:)[(pic:"dragonmods/als/pinkapartment/HerRoom" + _rp_n + ".jpg")]]
+(else:)[(if:$time > 2)[(pic:"dragonmods/als/pinkapartment/YourRoomNight.jpg")](else:)[(pic:"dragonmods/als/pinkapartment/YourRoomDay.jpg")]]
+(if:$papt_loc is $current_location and $papt_state is not "asleep" and $papt_state is not "bathroom")[(display:"papt portrait")]
+}
+
+:: papt room text
+{
+(if:$morning_home_active is true)[(display:"papt room text morning")](else-if:$time > 2)[(display:"papt room text evening")](else:)[(display:"papt room text day")]
+(nl:2)
+}
+
+:: papt room text morning
+{
+(if:$current_location is "Living Room")[(twirl:"Morning light comes through the balcony door in a pink stripe, because she put tinted film on the glass. Every heart pillow on the couch has been fluffed and arranged.","The living room smells like vanilla and hairspray. A white fur rug lies in front of the couch like a sleeping animal.")]
+(else-if:$current_location is "Kitchen")[(twirl:"The pink fridge hums. A whiteboard on the door reads TODAY'S RULES in her handwriting, and your name is already on it.","The kitchen is spotless. Three cupcakes sit on the cake stand, and a note in front of them says NOT YOURS.")]
+(else-if:$current_location is "Bathroom")[(twirl:"The vanity bulbs make everyone look good, which is the point. The lock is still on the outside.","Bottles line every edge of the sink, all of them pink, all of them hers, and one small tray at the end is labeled YOURS.")]
+(else-if:$current_location is "Her Room")[(twirl:"Her room is white and pink and very clean. A shelf by the bed holds sealed pill boxes, blue on one side and pink on the other, labeled in a code you can't read.","Her room smells like expensive perfume. A gold star hangs on the inside of the door too, in case she forgets whose room it is.")]
+(else:)[(twirl:"Your room has pink sheets, a heart-shaped mirror and the little vanity she set up for you. Through the wall you can hear her humming.","Morning sun leaks through pink curtains you didn't pick. Somebody has laid today's outfit out on your chair, and it wasn't you.")]
+}
+
+:: papt room text day
+{
+(if:$current_location is "Living Room")[(twirl:"A makeover show plays to an empty room. A girl on the screen cries happy tears at her own reflection.","Afternoon sun falls across the velvet couch. A fashion magazine lies open on the coffee table with a page dog-eared and circled in pink.")]
+(else-if:$current_location is "Kitchen")[(twirl:"The kitchen is all daylight and pastel. The whiteboard on the fridge has grown a second column since this morning.","The pink fridge hums. Inside you find sparkling water, strawberries and a row of little smoothie bottles with your name on them.")]
+(else-if:$current_location is "Bathroom")[(twirl:"The bathroom is warm and smells like her shampoo. The window over the tub lets in a square of sun.","The mirror still has a lipstick kiss in the corner from this morning.")]
+(else-if:$current_location is "Her Room")[(twirl:"With the curtains open, her room looks like a showroom: white furniture, pink throws and a closet door that won't quite close over everything inside it.","Her bed is made with hotel corners. A blue pill box sits open on the nightstand.")]
+(else:)[(twirl:"Your room is small and warm in the afternoon. Through the window you can watch people come and go at the Gas N Go.","Your room is very pink. You keep forgetting that, and then you walk in and remember.")]
+}
+
+:: papt room text evening
+{
+(if:$current_location is "Living Room")[(twirl:"The fairy lights along the ceiling glow pink and white. The fur rug looks like a sleeping animal.","The living room is dark except for the TV and a pink candle burning on the coffee table.")]
+(else-if:$current_location is "Kitchen")[(twirl:"The window over the sink shows the red glow of the gas station sign across the street, which clashes with everything.","The kitchen is quiet. Two wine glasses sit on the counter, one of them already poured.")]
+(else-if:$current_location is "Bathroom")[(twirl:"The vanity bulbs buzz softly. The bathroom still smells like her bath bombs.","The bathroom is steamy and pink, and a silk robe hangs on the hook. It isn't yours. It might be now.")]
+(else-if:$current_location is "Her Room")[(twirl:"Her room glows soft pink from a salt lamp, and the bed is covered in more pillows than anyone needs.","Her room is lit by candles and her phone screen. A blue pill box sits on the nightstand where she can reach it.")]
+(else:)[(twirl:"Your room is dark except for the orange light from the street, and the gas station sign buzzes through the window.","Your room is quiet for once. Tomorrow's outfit is already on your chair.")]
+}
+
+:: papt her room line
+{
+(if:$papt_loc is $current_location)[
+	(if:$papt_new is "prank")[$papt_prank_text(nl:2)(display:"papt say torment")(nl:2)]
+	(else-if:$papt_new is "after sex")[(display:"papt say after sex")(nl:2)]
+	(else-if:$papt_new is "refused sex")[(display:"papt say refuse sex")(nl:2)]
+	(else-if:$papt_new is "woke")[Her door opens and $her_name walks out in a silk robe with her eye mask pushed up into her hair, finds you and starts giving orders before she's fully awake.(nl:2)(display:"papt say tagging")(nl:2)]
+	(else-if:$papt_new is "bathroom done")[The bathroom door swings open and $her_name steps out in a cloud of vanilla, checking herself in the hall mirror on the way. She finds you right away.(nl:2)(display:"papt say tagging")(nl:2)]
+	(else-if:$papt_new is "found you")[“There you are,” $her_name says, appearing in the doorway like you were the one who disappeared. “Don't run off on me.”(nl:2)]
+	(else-if:$papt_state is "asleep")[She sleeps on her back in a silk eye mask, perfectly still, like a queen in a tomb. Even asleep, she somehow looks like she's judging you.(nl:2)]
+	(else-if:$papt_state is "bathroom")[The bathroom door is shut and she's on the other side of it, singing. “Don't even think about it. I'll be out when I'm done being gorgeous.”(nl:2)]
+	(else-if:$papt_state is "kitchen")[(display:"papt say kitchen")(set:$papt_state to "tagging")(nl:2)]
+	(else-if:$papt_state is "couch")[(display:"papt say couch")(set:$papt_state to "tagging")(nl:2)]
+	(else-if:$papt_state is "room")[$her_name is at her vanity doing her lashes and watches you in the mirror. (display:"papt say tagging")(set:$papt_state to "tagging")(nl:2)]
+	(else-if:$papt_room_changed is "true")[(display:"papt follow line")(nl:2)]
+	(else:)[(twirl:"$her_name stays close, watching you like she's grading something.","$her_name leans on the nearest wall with her arms folded and waits for you to do something she can correct.","$her_name is still here, still watching.")(nl:2)]
+	(set:$papt_new to "none")
+](else:)[
+	(if:$papt_new is "prank")[$papt_prank_text(nl:2)(set:$papt_new to "none")]
+	(if:$papt_state is "asleep" and $current_location is not "Your Room")[Her door is shut, and the apartment is quiet in a way that feels temporary.(nl:2)]
+	(else-if:$papt_state is "room" and $current_location is not "Her Room")[(twirl:"From behind the door with the gold star comes the hum of a hair dryer.","Her door is shut, and soft pink light glows through the gap underneath it.")(nl:2)]
+	(else-if:$papt_state is "out" and ($current_location is "Living Room" or $current_location is "Kitchen"))[A pink sticky note on the TV says BE GOOD. A second note under it says I'LL KNOW.(nl:2)]
+	(else-if:$papt_state is "bathroom")[From behind the bathroom door, $her_name is singing a K-pop song very confidently and slightly wrong.(nl:2)]
+]
+}
+
+:: papt follow line
+{
+(if:$current_location is "Bathroom")[$her_name follows you into the bathroom without asking and sits on the edge of the tub. “Go on. I'm just making sure you do it right.”]
+(else-if:$current_location is "Your Room")[$her_name walks into your room like it's hers, which, from the way she redecorated it, it might be.]
+(else-if:$current_location is "Kitchen")[$her_name follows you into the kitchen and checks the whiteboard, then checks you against it.]
+(else-if:$current_location is "Her Room")[“You may enter,” $her_name says, following you into her own room. “Don't touch the pill boxes.”]
+(else:)[(display:"papt say tagging")]
+}
+
+:: papt morning options
+{
+<div class='options'>
+(if:$current_location is "Your Room")[
+	(if:(is_fem:) and (is_nude:))[(link:"Get dressed")[(display:"papt post shower outfit")(cs:"papt hub")]]
+]
+(if:$current_location is "Bathroom")[
+	(if:$papt_state is "bathroom")[(link:"Knock on the door")[($papt_advance_morning_time:2)(if:$morning_home_active is true or $papt_visit_active is true)[(set:$papt_state to "tagging")(set:$papt_loc to $current_location)(set:$papt_new to "bathroom done")(cs:"papt hub")]]]
+	(else-if:not ($morning_actions_done contains "shower"))[(link:"Shower")[(cs:"papt shower")]]
+	(if:(is_fem:) and not ($papt_state is "bathroom"))[(link:"Do your makeup")[(set:$after_makeup to "papt morning post makeup")(cs:"Do your makeup")]]
+]
+(if:$current_location is "Kitchen")[
+	(unless:$morning_actions_done contains "papt breakfast")[(link:(cond:$morning_home_active is true,"Make breakfast","Make something to eat"))[(display:"papt breakfast")]]
+	(if:(is_male:) and $papt_loc is "Kitchen" and $papt_state is "tagging" and not ($today_events contains "papt pill"))[(color:"bisque")[(link:"Eat what she made you")[(set:$papt_spike_back to "hub")(display:"papt pill offer")]]]
+]
+(if:$current_location is "Living Room")[
+	(unless:$morning_actions_done contains "papt news" or $morning_home_active is not true)[(link:"Watch the morning news")[(display:"papt watch news")]]
+]
+(if:$current_location is "Her Room" and $papt_state is "asleep")[
+	(link:"Wake her up")[(display:"papt wake her")]
+]
+(if:$papt_loc is $current_location and $papt_state is "tagging")[
+	(unless:$time_events contains ("papt order " + $current_location))[
+		(link:"Do what she says")[(display:"papt obey")]
+		(link:"Tell her no")[(display:"papt refuse")]
+	]
+	(if:($current_location is "Your Room" or $current_location is "Her Room") and not ($today_events contains "papt dressed"))[(link:"Let her dress you up")[(display:"papt dress up")]]
+	(link:"Slip away from her")[(display:"papt ditch her")]
+	(if:(is_fem:) and $papt_her's "submission" >= 4 and $current_location is not "Bathroom")[(color:"bisque")[(link:"Ask for a Blue Bull night")[(set:$papt_sex_spot to (cond:$current_location is "Your Room","your room","her room"))(set:$papt_sex_mode to "invite")(cs:"papt sex start")]]]
+]
+</div>
+(display:"als pets morning")
+<div class='options'>
+(for:each _room,"Your Room","Living Room","Kitchen","Bathroom","Her Room")[(unless:_room is $current_location)[(link:_room)[(set:$current_location to _room)(cs:"papt hub")]]]
+</div>
+(if:$papt_visit_active is true)[<div class='options'>[(display:"papt toggle stay")]<papt_stay|(link:"Leave")[(display:"papt exit to wharf")]</div>]
+}
+
+:: papt offer
+{
+(if:$papt_offer is "take")[$her_name catches you by the hips from behind before you've taken two steps into the room. You hear the snap of a blister pack, and when you turn your head she's swallowing something blue.(nl:2)(display:"papt say take")](else:)[$her_name blocks the doorway and looks you over slowly.(nl:2)(display:"papt say invite")]
+<div class='options'>[(color:"bisque")[(link:(cond:$papt_offer is "take","Let her","Say yes"))[(set:$papt_sex_spot to (cond:$current_location is "Bathroom","shower",$current_location is "Your Room","your room","her room"))(set:$papt_sex_mode to $papt_offer)(cs:"papt sex start")]](display:"papt refuse sex option")]<papt_choice|</div>
+}
+
+:: papt refuse sex option
+{
+(if:$papt_offer is "take" or $papt_her's "submission" >= 7)[(link:"Use Action Point (to say 'No')")[(set:$action_params to (dm:"cost",1,"result","papt refuse sex","type","change screen"))(display:"use action point")]]
+(else-if:(is_pp:))[(link:"Say no")[(set:_reason to "")(if:$pill_known is "true")[(set:_reason to " (People Pleaser Side Effect)🍀")](replace:?papt_choice)[*She asked, though. She actually asked.* _reason(nl:1)<div class='options'>(link:"Use Action Point (to say 'No')")[(set:$action_params to (dm:"cost",1,"result","papt refuse sex","type","change screen"))(display:"use action point")](color:"bisque")[(link:"Say yes")[(set:$papt_sex_spot to (cond:$current_location is "Bathroom","shower",$current_location is "Your Room","your room","her room"))(set:$papt_sex_mode to "invite")(cs:"papt sex start")]]</div>]]]
+(else:)[(link:"Say no")[(cs:"papt refuse sex")]]
+}
+
+:: papt refuse sex
+{
+(display:"papt torment up")
+(set:$papt_new to "refused sex")
+(set:$papt_offer to "none")
+(if:$papt_after_sex is "sleep")[(cs:"papt knock turned down")](else-if:$morning_home_active is true or $papt_visit_active is true)[(screen:[],"papt hub")](else:)[(cs:"Night")]
+}
+
+:: papt morning post makeup
+{
+(set:$current_location to "Bathroom")
+(unless:$morning_actions_done contains "makeup")[(set:$morning_actions_done to it + (a:"makeup"))]
+(set:$morning_prev_location to $current_location)
+($papt_advance_morning_time:(cond:(get_makeup:) >= 8,5,(get_makeup:) >= 6,10,(get_makeup:) >= 4,15,30))
+(if:$morning_actions_done contains "shower")[(display:"papt post shower outfit")]
+(if:$morning_home_active is true or $papt_visit_active is true)[(screen:[],"papt hub")]
+}
+
+:: papt breakfast
+{
+(set:$morning_actions_done to it + (a:"papt breakfast"))
+($papt_advance_morning_time:15)
+(if:$morning_home_active is true or $papt_visit_active is true)[(replace:?text)[(twirl:"You find yogurt and strawberries in the pink fridge and eat standing at the counter, watching the gas station across the street.","You make toast on the one burner she hasn't covered with a decorative tray and eat it at the little table.","You pour yourself a bowl of something called Princess Puffs, because it's the only cereal in the apartment.")
+(if:$papt_loc is "Kitchen" and $papt_state is "tagging")[(nl:2)(twirl:"$her_name watches you eat and moves your elbows off the table without a word.","$her_name takes the spoon out of your hand, cuts your toast into four neat triangles and hands it back.","“Small bites,” $her_name says. “Pretty girls take small bites.”")]
+<div class='options'>(link:"Continue")[(cs:"papt hub")]</div>]]
+}
+
+:: papt watch news
+{
+(set:$morning_actions_done to it + (a:"papt news"))
+($papt_advance_morning_time:10)
+(if:$morning_home_active is true or $papt_visit_active is true)[(newtrack:'weather','aud/ambience/house/weather.mp3')($play:"sound","weather")(replace:?text)[(print:$summer_city's "morningAnnouncement")
+(if:$papt_loc is "Living Room" and $papt_state is "tagging")[(nl:2)(twirl:"$her_name takes the remote out of your hand halfway through the weather and switches to a makeover show. “This is the news now.”","$her_name critiques the weather lady's outfit the whole time and then turns to look at yours.")]
+<div class='options'>(link:"Continue")[(cs:"papt hub")]</div>]]
+}
+
+:: papt wake her
+{
+($papt_advance_morning_time:2)
+(if:$morning_home_active is true or $papt_visit_active is true)[(set:$papt_state to "tagging")(set:$papt_loc to $current_location)(replace:?text)[You touch her shoulder. $her_name pushes the eye mask up and looks at you for a long, cold second.(nl:2)(display:"papt say wake")
+(set:$papt_new to "none")
+<div class='options'>(link:"Continue")[(cs:"papt hub")]</div>]]
+}
+
+:: papt ditch her
+{
+(if:$papt_visit_active is true)[(set:$papt_state to (cond:$current_location is "Her Room","couch","room"))(display:"papt state loc")]
+(else:)[(set:$papt_ditch_until to $morning_clock + (twist:10,15))
+(set:$papt_loc to "Her Room")]
+(replace:?text)[(twirl:"Her phone buzzes, and while she's reading it you slip out of the room. You have a few minutes, maybe.","You tell her you think her nail polish is chipped. She's gone to check before you finish the sentence.","“I'll be right back,” you say. She lets you go, and somehow that's worse.")
+<div class='options'>(link:"Continue")[(cs:"papt hub")]</div>]
+}
+
+:: papt obey
+{
+(set:$time_events to it + (a:"papt order " + $current_location))
+($papt_advance_morning_time:5)
+(if:$morning_home_active is true or $papt_visit_active is true)[(display:"papt sub up")(replace:?text)[(if:$current_location is "Kitchen")[She hands you her mug. You make her coffee exactly the way the whiteboard says: oat milk, two sugars, stirred clockwise.](else-if:$current_location is "Living Room")[She puts her feet in your lap and points at the bottle of lotion on the coffee table. You rub her feet until she says you can stop, which takes a while.](else-if:$current_location is "Bathroom")[She hands you the hair dryer and sits on the edge of the tub, and you dry her hair section by section while she watches you in the mirror.](else-if:$current_location is "Her Room")[She sits on her bed and holds out one foot. You paint her toenails pink, very carefully, while she tells you every place you missed.](else:)[She points at your vanity, and you tidy every brush and bottle into the order she likes while she sits on your bed and supervises.](nl:2)
+(display:"papt say obey")
+<div class='options'>(link:"Continue")[(cs:"papt hub")]</div>]]
+}
+
+:: papt refuse
+{
+(set:$time_events to it + (a:"papt order " + $current_location))
+($papt_advance_morning_time:2)
+(if:$morning_home_active is true or $papt_visit_active is true)[(display:"papt torment up")(replace:?text)[“No,” you tell her.(nl:2)
+(if:($current_location is "Your Room" or $current_location is "Her Room") and not ($today_events contains "papt dressed"))[(display:"papt say dress refuse")](else-if:$current_location is "Kitchen" and (is_male:))[(display:"papt say pill refuse")](else:)[(display:"papt say torment")]
+<div class='options'>(link:"Continue")[(cs:"papt hub")]</div>]]
+}
+
+:: papt dress up
+{
+(set:$today_events to it + (a:"papt dressed"))
+($papt_advance_morning_time:20)
+(if:$morning_home_active is true or $papt_visit_active is true)[(display:"papt sub up")(set:$papt_her's "dressed" to it + 1)(replace:?text)[(if:(is_fem:))[(display:"papt say dress female")](else:)[(if:$papt_her's "dressed" is 1)[She drags you into her room and sits you at her vanity, and before you can object there's a brush on your face.(nl:2)](else:)[She sits you at her vanity again. You don't fight it this time.(nl:2)](display:"papt say dress male")]
+<div class='options'>(link:"Continue")[(cs:"papt hub")]</div>]]
+}
+
+:: papt pill offer
+{
+(set:$today_events to it + (a:"papt pill"))
+(if:$papt_spike_back is "hub")[($papt_advance_morning_time:10)]
+(if:$papt_spike_back is not "hub" or $morning_home_active is true or $papt_visit_active is true)[(replace:?text)[(if:$drugging is "Non-con: Disabled")[She holds out a pink pill in a wrapper she has already peeled the label off.(nl:2)(display:"papt say pill offer")
+<div class='options'>(color:"bisque")[(link:"Take it")[(replace:?text)[(display:"papt pill take")]]](link:"Refuse")[(display:"papt torment up")(replace:?text)[(display:"papt say pill refuse")<div class='options'>(display:"papt pill back link")</div>]]</div>](else:)[(if:$papt_spike_back is "hub")[She slides a pink smoothie across the table and watches you drink it with her chin on her hand.](else:)[She pours you a glass of wine and watches you drink it over the rim of her own.](nl:2)(display:"papt say pill drink")(nl:2)You drink it. The aftertaste is a little sweet and a little chalky, and by the time you notice that, it's already too late.(nl:2)(display:"papt pill take")]]]
+}
+
+:: papt pill back link
+{
+(link:"Continue")[(if:$papt_spike_back is "night")[(cs:"Night")](else-if:$papt_spike_back is "sleep")[(display:"sleep link checks")](else:)[(cs:"papt hub")]]
+}
+
+:: papt pill take
+{
+(set:$spike_context to "none")(set:$spike_motive to "control")(display:"dynamic spike select pill")(set:$take_card_disabled to "papt spike finish")(display:"spike transform")
+}
+
+:: papt spike finish
+{
+(display:"papt sub up")
+(set:$papt_her's "pilled" to it + 1)
+(display:"papt gender now")
+(set:$papt_her's "last gender" to $papt_gender_now)
+(nl:2)
+(display:"papt say pill after")
+(display:"spike reluctance")
+<div class='options'>(link:"Continue")[(display:"register reluctance")(display:"refresh stats")(if:$papt_spike_back is "night")[(cs:"Night")](else-if:$papt_spike_back is "sleep")[(display:"sleep link checks")](else:)[(set:$papt_state to "tagging")(set:$papt_loc to $current_location)(cs:"papt hub")]]</div>
+}
+
+:: papt shower
+{
+(display:"display outfit")($play:"ambience","shower")(set:$type to "shower")(set:$current_location to "Bathroom")
+(set:$papt_after_sex to (cond:$morning_home_active is true,"morning",$papt_visit_active is true,"visit","slot"))
+(if:$morning_home_active is true)[(screen:"location and time and inventory","papt shower check")(display:"papt morning shower sidebar")](else:)[(screen:"location and time","papt shower check")]
+}
+
+:: papt shower check
+{
+[(pic:"dragonmods/als/pinkapartment/Bathroom" + (cond:$time > 2,"Night","") + ".jpg")]<image|
+[(if:$papt_state is "tagging" and $papt_loc is "Bathroom")[$her_name points at the door on her way out. “Ten minutes. Then I'm coming in to do your skincare.”(set:$papt_loc to "Living Room")(nl:2)]]<text|(display:"papt shower advance")
+}
+
+:: papt shower advance
+{
+(append:?text)[<div class='options'>(if:(is_fem:))[
+		(unless:(is_nude:))[
+		(link:"Strip.")[
+			(display:"strip")
+			(live:1s)[(replace:?text)[](display:"papt shower advance")(stop:)]
+		]](else:)[(link:"Take shower.")[(cs:"papt shower proceed")]]
+	](else:)[(link:"Take shower.")[(cs:"papt shower proceed")]]
+	</div>]
+}
+
+:: papt shower proceed
+{
+(unless:$today_events contains "shower event")[(set:$today_events to it + (a:"shower event"))]
+(if:$morning_home_active is true and not ($time_events contains "shower advanced"))[(set:$time_events to it + (a:"shower advanced"))($papt_advance_morning_time:20)(display:"papt morning shower sidebar")]
+(set:_walk_in to false)
+(if:(is_fem:) and $papt_here is "true" and $papt_her's "submission" >= 4 and not ($today_events contains "papt walk in rolled"))[(set:$today_events to it + (a:"papt walk in rolled"))(if:(twist:1,6) is 1)[(set:_walk_in to true)]]
+(if:_walk_in)[(cs:"papt walk in")](else:)[
+[(if:(is_male:))[(pic:"dragonmods/als/pinkapartment/Bathroom" + (cond:$time > 2,"Night","") + ".jpg")](else:)[(display:"shower image")($combo_portrait_state:"wet")]]<image|
+[(display:"shower thoughts")(display:"papt shower end")]<text|
+]
+}
+
+:: papt shower end
+{
+You take a (twirl:"nice, hot shower.","shower.","long shower, letting the water pound the back of your neck.") (icon:"charm","mark-icon")(display:"clear face debris")(unless:$hairstyle is 0)[(display:"als hairstyle shower")](display:"refresh portrait")(display:"refresh stats")
+($passage_tags:"als_shower_interrupt")
+(if:$marked_timer > 0)[<div class='options'><mark>You are no longer marked by the smell of (if:$marked_npc is "prison")[prisoner](else:)[(print:"name" of ($marked_npc of $relationships))'s] cum!</mark></div>(set:$marked_timer to 0)(set:$marked_npc to "none")](set:$shower_timer to 5)
+<div class='options'>(link:"Finish")[($notification:(twirl:"All clean...","Feeling fresh!","Let's kill it today!","That was refreshing!"))(live:0.1s)[(display:"papt shower leave")(stop:)]]</div>
+}
+
+:: papt shower leave
+{
+(if:$morning_home_active is true or $papt_visit_active is true)[(cs:"papt morning post shower")](else:)[(display:"advance time")]
+}
+
+:: papt post shower outfit
+{
+(if:$morning_home_active is true)[(display:"morning home post shower outfit")]
+(else-if:(is_nude:) and $outside_outfit is not 0)[(display:"wear clothes")($notification_still:"You get dressed again.")]
+}
+
+:: papt morning post shower
+{
+(set:$current_location to "Bathroom")
+(set:$morning_prev_location to $current_location)
+(unless:$morning_actions_done contains "shower")[(set:$morning_actions_done to it + (a:"shower"))]
+(display:"papt post shower outfit")
+(screen:[],"papt hub")
+}
+
+:: papt walk in
+{
+(set:$papt_state to "tagging")
+(set:$papt_loc to "Bathroom")
+(set:$papt_offer to (cond:$papt_her's "submission" >= 7,"take","invite"))
+[(display:"shower image")($combo_portrait_state:"wet")]<image|
+[<div class="top_left_pic">(pic:"dragonmods/als/pinkapartment/WalkIn.jpg")</div>
+You've got your eyes closed and your head tipped back under the spray when the bathroom door opens. Of course it does: the lock is on her side.(nl:2)
+$her_name leans on the vanity in her silk robe and watches you through the glass for a while before she says anything. Then she snaps a blue pill out of a blister pack and swallows it dry, and you watch it happen through the steam: she shoots up a few inches, her shoulders spread, her jaw squares, and by the time she straightens up there's a huge cock straining the front of her robe.(nl:2)
+(display:"papt say bull change")(nl:2)
+(if:$papt_offer is "take")[(display:"papt say take")](else:)[(display:"papt say invite")]
+[<div class='options'>
+(color:"bisque")[(link:"Let him in")[(set:$papt_sex_spot to "shower")(set:$papt_sex_mode to "walk in")(cs:"papt sex start")]]
+(link:"Tell him to get out")[(if:$papt_offer is "take")[(set:$action_params to (dm:"cost",1,"result","papt walk in out","type","change screen"))(display:"use action point")](else-if:(is_pp:))[(set:_reason to "")(if:$pill_known is "true")[(set:_reason to " (People Pleaser Side Effect)🍀")](replace:?papt_wchoice)[*He asked, though.* _reason(nl:1)<div class='options'>(link:"Use Action Point (to say 'No')")[(set:$action_params to (dm:"cost",1,"result","papt walk in out","type","change screen"))(display:"use action point")](color:"bisque")[(link:"Let him in")[(set:$papt_sex_spot to "shower")(set:$papt_sex_mode to "walk in")(cs:"papt sex start")]]</div>]](else:)[(cs:"papt walk in out")]]
+</div>]<papt_wchoice|]<text|
+}
+
+:: papt walk in out
+{
+(display:"papt torment up")
+[(display:"shower image")]<image|
+[“Out,” you tell him.(nl:2)
+He laughs, low and pleased, like you've told him a joke, and takes his time leaving. (display:"papt say refuse sex")(nl:2)
+You finish your shower with your back to the door.(nl:2)
+(display:"papt shower end")]<text|
+}
+
+:: papt sex start
+{
+(if:$papt_sex_mode is "again")[(set:$papt_rounds to it + 1)](else:)[(set:$papt_rounds to 1)(set:$papt_rounds_max to 2 + (floor:$papt_her's "submission" / 3))]
+(set:$papt_round_done to "false")
+(display:"papt make bull")
+(display:"npc screen update")
+(display:"papt sex params")
+(set:$stage to 0)
+(set:$reward to "nothing")
+(if:$papt_sex_spot is "shower")[(cs:"papt shower sex area")](else-if:$papt_sex_spot is "your room")[(cs:"papt your room sex area")](else:)[(cs:"papt her room sex area")]
+}
+
+:: papt shower sex area
+{
+(masteraudio:"stopall")
+(set:$room to "shower")
+(set:$couch to "bathroom counter")
+(set:$wall to (twirl:"shower wall","tiled wall","fogged shower glass"))
+(set:$floor to (twirl:"wet tile floor","fluffy pink bath mat","bathroom floor"))
+(set:$desk to "vanity")
+[(display:"shower image")]<image|
+[(set:$scene to (dm:"events",(a:"begin"),"status","foreplay","interrupt chance",0))(display:"papt sex text")]<text|(display:"sex transactional initialize")(display:"papt bull situation")
+(set:$interrupt_warn to "The water is starting to run cold.")
+(set:$interrupt to "Too late, someone pounds on the apartment door. You've been heard!")
+(set:$location_img to "<img class='greyborder' src='img/dragonmods/als/pinkapartment/Bathroom" + (cond:$time > 2,"Night","") + ".jpg' width=100% height=auto>")(set:$ambience to "shower")(display:"play ambience")
+}
+
+:: papt her room sex area
+{
+(masteraudio:"stopall")
+(set:$room to "boudoir")
+(set:$couch to "vanity stool")
+(set:$wall to (twirl:"pink wall","mirrored closet door","wall"))
+(set:$floor to (twirl:"fur rug","floor","pile of silk pillows"))
+(set:$desk to (twirl:"vanity","nightstand"))
+[(if:$time > 2)[(pic:"dragonmods/als/pinkapartment/HerRoomNight.jpg")](else:)[(pic:"dragonmods/als/pinkapartment/HerRoom.jpg")]]<image|
+[(set:$scene to (dm:"events",(a:"begin"),"status","foreplay","interrupt chance",0))(display:"papt sex text")]<text|(display:"sex transactional initialize")(display:"papt bull situation")
+(set:$interrupt_warn to "Her phone keeps lighting up on the nightstand. Somebody wants to video chat.")
+(set:$interrupt to "Too late, the video call connects. Her whole group chat just saw everything!")
+(set:$location_img to "<img class='greyborder' src='img/dragonmods/als/pinkapartment/HerRoom.jpg' width=100% height=auto>")(set:$ambience to "bedroom")(display:"play ambience")
+}
+
+:: papt your room sex area
+{
+(masteraudio:"stopall")
+(set:$room to "bedroom")
+(set:$couch to "bed")
+(set:$wall to (twirl:"thin bedroom wall","wall"))
+(set:$floor to (twirl:"floor","carpet"))
+(set:$desk to "little vanity")
+[(display:"papt night image")]<image|
+[(set:$scene to (dm:"events",(a:"begin"),"status","foreplay","interrupt chance",0))(display:"papt sex text")]<text|(display:"sex transactional initialize")(display:"papt bull situation")
+(set:$interrupt_warn to "The neighbor bangs on the thin wall.")
+(set:$interrupt to "Too late, the neighbor is yelling through the wall. Everyone heard that!")
+(set:$location_img to "<img class='greyborder' src='img/dragonmods/als/pinkapartment/YourRoomNight.jpg' width=100% height=auto>")(set:$ambience to "bedroom")(display:"play ambience")
+}
+
+:: papt sex text
+{
+(if:$papt_sex_mode is "again")[(twirl:"He hasn't gone soft at all. He catches your hip, pulls you back into place and lines himself up again.","You barely get your breath back before he's hard against you again, as heavy as the first time.","He gives you about a minute. Then his hand is on the back of your neck and he's ready to go again.","He's still dripping from the last round when he pushes you back down. Blue Bull doesn't let him stop.")]
+(else:)[(unless:$papt_sex_mode is "walk in")[(if:$today_events contains "papt bull")[He's still on Blue Bull from earlier. It lasts all night, and from the look of him he's nowhere near done.](else:)[She snaps a blue pill out of a blister pack in front of you, on purpose, and you watch it happen: she shoots up a few inches, her shoulders spread, her jaw squares, and by the time she straightens up there's a huge cock straining the front of her clothes. It's Blue Bull, the all-night kind. She tells you about it with a smile while it works: Bull pills are made for fertility clinics, for couples who want a baby, and they don't wear off until morning.(nl:2)(display:"papt say bull change")](nl:2)]
+(unless:$today_events contains "papt bull")[(set:$today_events to it + (a:"papt bull"))(display:"calculate pregnancy chance")]
+(if:$papt_sex_spot is "shower")[He steps into the shower still wearing the robe, and it's soaked through in a second. He turns you to face the tile and presses up behind you, and his cock lies hot and heavy against the small of your back. “Hands on the wall,” he murmurs. “Good girl.”]
+(else-if:$papt_sex_spot is "your room")[He walks you backward to your pink bed and pushes you down onto it with one hand, and the heart-shaped mirror catches the two of you as he climbs on top. “I decorated this room for exactly this,” he says.]
+(else:)[He pulls you into her room by the wrist and shuts the door with the gold star. He sits on the edge of the bed, spreads his knees and points at the fur rug between them. “Start there,” he says, “and then we'll see.”]]
+}
+
+:: papt after sex
+{
+(if:$papt_round_done is "true" and $papt_rounds < $papt_rounds_max and $morning_home_active is true and $morning_clock + 30 >= $morning_clock_end)[(set:$papt_rounds_max to $papt_rounds)]
+(if:$papt_round_done is "true" and $papt_rounds < $papt_rounds_max)[(display:"papt bull between")](else:)[(display:"papt after sex end")]
+}
+
+:: papt after sex end
+{
+(set:$papt_round_done to "false")
+(if:($papt_after_sex is "night" or $papt_after_sex is "sleep") and $papt_rounds >= 3)[(set:$papt_bull_tired to "true")]
+(set:$papt_her's "used" to it + 1)
+(if:$papt_bull_stopped is "true")[(set:$papt_bull_stopped to "false")](else:)[(display:"papt sub up")]
+(set:$papt_offer to "none")
+(if:$papt_after_sex is "morning" or $papt_after_sex is "visit")[
+	(set:$current_location to (cond:$papt_sex_spot is "shower","Bathroom",$papt_sex_spot is "your room","Your Room","Her Room"))
+	(set:$papt_state to "tagging")
+	(set:$papt_loc to $current_location)
+	(set:$papt_new to "after sex")
+	(set:$morning_prev_location to $current_location)
+	(if:$papt_sex_spot is "shower")[(unless:$morning_actions_done contains "shower")[(set:$morning_actions_done to it + (a:"shower"))]]
+	(display:"papt load her")
+	($papt_advance_morning_time:30)
+	(if:$morning_home_active is true or $papt_visit_active is true)[(screen:[],"papt hub")]
+](else-if:$papt_after_sex is "slot")[(display:"advance time")]
+(else-if:$papt_after_sex is "sleep")[(display:"sleep link checks")]
+(else-if:$papt_after_sex is "night")[(cs:"Night")]
+}
+
+:: papt bull situation
+{
+(set:$minigame's "situation" to "papt bull")
+(set:$minigame's "reason 1" to "You let your roommate take a Bull pill and breed you, again and again.")
+}
+
+:: papt bull goodbye
+{(set:$papt_round_done to "true")}(if:$his_choice is "creampie" and (is_fem:) and $pregnancy_enabled is not "Pregnancy Enabled: False")[(twirl:"You can feel how much he left in you. Bull pills were made for breeding, and his load feels like it.","It's a lot more than any normal man. You can feel it, warm and heavy, deep inside you.","He keeps himself pressed deep until the last of it is in you, as if he's making sure.")($notification_still:"🤰🏻 Your chance of pregnancy has increased slightly! 🤰🏻")(set:$time_events to it + (a:"slight preg chance increase"))(display:"calculate pregnancy chance") ](if:$papt_rounds < $papt_rounds_max)[(twirl:"He pulls out, and he's still rock hard.","He stays right where he is, breathing hard, and he doesn't soften at all.","He rolls off you, and his cock is still standing straight up.")](else:)[It takes him until the last round to soften, and even then he only just does.(nl:2)(display:"papt say bull spent")]
+
+:: papt bull he talks
+{(set:_bp to (cond:$papt_v is "white"," sweetie",$papt_v is "black"," baby",$papt_v is "latin"," mija",""))
+(set:_bl to (cond:
+	$description is "take my cock",(twirl:"Take it" + _bp + ".","All of it. You can take all of it.","That's a lot of cock for a little girl."),
+	$description is "own this pussy",(twirl:"This pussy's mine. It came with the lease.","Mine. Say it."),
+	$description is "feels good",(twirl:"Fuck, you're tight.","Squeeze it. Like that."),
+	$description is "you love it",(twirl:"Listen to you.","The neighbors can hear you" + _bp + ".","You were made for this."),
+	$description is "cum soon",(twirl:"I'm close. Don't you move.","Here it comes. The first of a lot."),
+	$description is "cum choice" and $his_choice is "creampie",(twirl:"I'm cumming in you. All of it.","You're taking every drop" + _bp + "."),
+	$description is "cum choice" and $his_choice is "face","I'm painting that pretty face.",
+	$description is "cum choice" and $his_choice is "mouth","Open. Swallow it all.",
+	(twirl:"Good girl.","Fuck" + _bp + ".")
+))
+(set:_bg to (twirl:"*Hnnh.*","*Hnngh.*","*Unh. Unh.*","*Nngh.*"))
+(set:_bs to (twist:1,3))
+}(if:_bs is 1)[_bg “_bl”](else-if:_bs is 2)[“_bl” He growls it into your ear.](else:)[“_bl” _bg]
+
+:: papt bull his moves [sex_his_action]
+{
+(if:(safeget:$minigame,"situation","string","") is "papt bull" and $action is not "insert" and not ((npc:"cock") is "in you") and (twist:1,3) is 1)[
+	(set:_pbm_keep to $actions)
+	(set:$actions to (a:))
+	(display:"tx his moves pool")
+	(set:$actions to it - $scene's "events")
+	(if:$actions's length > 0)[(set:$action to (either:...$actions))]
+	(set:$actions to _pbm_keep)
+]
+}
+
+:: papt bull preg chance [preg_chance]
+{
+(if:$today_events contains "papt bull" and (is_fem:))[(set:$base_preg_chance to it + 15)]
+}
+
+:: papt bull tired [advance_day_post]
+{
+(if:$papt_bull_tired is "true")[
+	(set:$papt_bull_tired to "false")
+	(set:$new_status to (dm:
+		"status","tired",
+		"emoji","🥱",
+		"strength",4,
+		"length",2,
+		"cause","Your roommate kept you up all night on Blue Bull.",
+		"charm buff",-1,
+		"intellect buff",-1,
+		"fitness buff",0,
+	))
+	(display:"new status")
+	(display:"refresh stats")
+]
+}
+
+:: papt bull between
+{
+(if:$morning_home_active is true)[($papt_advance_morning_time:30)]
+[(if:$papt_sex_spot is "shower")[(display:"shower image")](else-if:$papt_sex_spot is "your room")[(display:"papt night image")](else-if:$time > 2)[(pic:"dragonmods/als/pinkapartment/HerRoomNight.jpg")](else:)[(pic:"dragonmods/als/pinkapartment/HerRoom.jpg")]]<image|
+[(display:"papt say bull again")
+[<div class='options'>(color:"bisque")[(link:"Go again")[(set:$papt_sex_mode to "again")(cs:"papt sex start")]](display:"papt bull stop option")</div>]<papt_bchoice|]<text|
+}
+
+:: papt bull stop option
+{
+(if:$papt_offer is "take" or $papt_her's "submission" >= 7)[(link:"Use Action Point (to say 'No')")[(set:$action_params to (dm:"cost",1,"result","papt bull stopped","type","change screen"))(display:"use action point")]]
+(else-if:(is_pp:))[(link:"Tell him that's enough")[(set:_reason to "")(if:$pill_known is "true")[(set:_reason to " (People Pleaser Side Effect)🍀")](replace:?papt_bchoice)[*He's already hard again, and he wants you. Saying no feels impossible.* _reason(nl:1)<div class='options'>(link:"Use Action Point (to say 'No')")[(set:$action_params to (dm:"cost",1,"result","papt bull stopped","type","change screen"))(display:"use action point")](color:"bisque")[(link:"Go again")[(set:$papt_sex_mode to "again")(cs:"papt sex start")]]</div>]]]
+(else:)[(link:"Tell him that's enough")[(cs:"papt bull stopped")]]
+}
+
+:: papt bull stopped
+{
+(display:"papt torment up")
+(set:$papt_bull_stopped to "true")
+[(if:$papt_sex_spot is "shower")[(display:"shower image")](else-if:$papt_sex_spot is "your room")[(display:"papt night image")](else-if:$time > 2)[(pic:"dragonmods/als/pinkapartment/HerRoomNight.jpg")](else:)[(pic:"dragonmods/als/pinkapartment/HerRoom.jpg")]]<image|
+[“That's enough,” you tell him.(nl:2)
+(display:"papt say bull stopped")
+<div class='options'>(link:"Continue")[(display:"papt after sex end")]</div>]<text|
+}
+
+:: papt say bull again
+{
+(if:$papt_v is "black")[“Mm-mm. Don't you dare get up, baby. I'm just getting warmed up.”]
+(else-if:$papt_v is "asian")[“Again.” He doesn't ask. He just checks the time on his phone like it's a schedule.]
+(else-if:$papt_v is "latin")[“¡Otra vez! You think Papi's done? Ay, mija, we're just getting started.”]
+(else:)[“That's (print:(cond:$papt_rounds is 1,"one",$papt_rounds is 2,"two",$papt_rounds is 3,"three","four")),” he says, and he means the count, not that he's finished. “Don't get comfortable, sweetie. I'm good for all night.”]
+}
+
+:: papt say bull stopped
+{
+(if:$papt_v is "black")[“Oh, you're tapping out? Okay. Okay, baby. I'm keeping count.”]
+(else-if:$papt_v is "asian")[He takes out his phone and types something. “Stopped early. That goes on the list.”]
+(else-if:$papt_v is "latin")[“¡Ay, qué cruel! Leaving Papi like this?” He waves you off. “Go, go. Tomorrow you make it up to me.”]
+(else:)[“Fine. Fine.” He lies back, still hard, and laughs at the ceiling. “You'll owe me for that one, sweetie.”]
+}
+
+:: papt say bull spent
+{
+(if:$papt_v is "black")[“Damn, baby. You took all of it.” He stretches out with his hands behind his head. “Every last round.”]
+(else-if:$papt_v is "asian")[“Done.” He sounds pleased with himself. “You kept up. Almost.”]
+(else-if:$papt_v is "latin")[“Ay, Dios mío.” He flops back onto the pillows, grinning. “You see? Papi always finishes the job.”]
+(else:)[“Now that,” he says, “is how a roommate says good night.” He pats your thigh. “Same time tomorrow, sweetie.”]
+}
+
+:: papt night her [night_options]
+{
+(if:$als_temp is "pink apartment")[(link:"Knock on her door")[(cs:"papt night knock")]]
+}
+
+:: papt night knock
+{
+(set:$papt_after_sex to "night")
+(set:$current_location to "Her Room")
+(set:$papt_offer to "none")
+{(display:"papt load her")}
+[(pic:"dragonmods/als/pinkapartment/HerRoomNight.jpg")(display:"papt portrait")]<image|
+[(if:$papt_here is "true")[(display:"papt say knock her door")
+<div class='options'>(unless:$time_events contains "papt night chat")[(link:"Hang out")[(set:$time_events to it + (a:"papt night chat"))(replace:?text)[(display:"papt night chat")]]](if:(is_fem:))[(color:"bisque")[(link:"Have some fun")[(set:$papt_sex_spot to "her room")(set:$papt_sex_mode to "invite")(cs:"papt sex start")]]](if:(is_male:) and not ($today_events contains "papt pill"))[(link:"Have a glass of wine with her")[(set:$papt_spike_back to "night")(display:"papt pill offer")]](link:"Never mind")[(cs:"Night")]</div>](else:)[Nobody answers. A pink sticky note on her door says OUT. BE GOOD.
+<div class='options'>(link:"Never mind")[(cs:"Night")]</div>]]<text|
+}
+
+:: papt night chat
+{
+(twirl:"You sit on the floor in front of her bed while $her_name braids your hair and watches a makeover show over your head. She narrates every mistake the host makes.","$her_name paints your nails while you watch a dating show together. She tells you which contestant you'd be. It's the one who cries.","$her_name scrolls through her phone and shows you outfits she's going to buy for you. You don't get a vote. You get to say which one you like best, and then she buys the other one.","$her_name puts a sheet mask on your face, then one on hers, and you both lie on her bed staring at the ceiling while she talks about everyone she hates.")
+(display:"papt sub up")
+<div class='options'>(if:(is_fem:))[(color:"bisque")[(link:"Have some fun")[(set:$papt_sex_spot to "her room")(set:$papt_sex_mode to "invite")(cs:"papt sex start")]]](link:"Say goodnight")[(cs:"Night")]</div>
+}
+
+:: papt sleep interrupt [als_sleep_interrupt]
+{
+(if:$als_temp is "pink apartment" and not ($today_events contains "papt night knock rolled"))[
+	(set:$today_events to it + (a:"papt night knock rolled"))
+	(if:(twist:1,4) is 1)[
+		(if:(is_fem:) and $papt_her's "submission" >= 4)[(set:$als_sleep_interrupted to "true")(cs:"papt knocks")]
+		(else-if:(is_male:) and not ($today_events contains "papt pill"))[(set:$als_sleep_interrupted to "true")(cs:"papt knocks wine")]
+	]
+]
+}
+
+:: papt knocks
+{
+(set:$papt_after_sex to "sleep")
+(set:$papt_offer to (cond:$papt_her's "submission" >= 7,"take","invite"))
+{(display:"papt load her")}
+[(display:"papt night image")]<image|
+[<div class="top_left_pic">(pic:"dragonmods/als/pinkapartment/AtDoor.jpg")</div>
+You're pulling the covers up when somebody knocks on your door: two sharp knocks that don't sound like a question.(nl:2)
+(display:"papt say she knocks")
+[<div class='options'>(color:"bisque")[(link:"Let her in")[(set:$papt_sex_spot to "your room")(set:$papt_sex_mode to "invite")(cs:"papt sex start")]](display:"papt knock no option")</div>]<papt_knock|]<text|
+}
+
+:: papt knock no option
+{
+(link:"Turn her down")[(if:$papt_offer is "take")[(set:$action_params to (dm:"cost",1,"result","papt refuse sex","type","change screen"))(display:"use action point")](else-if:(is_pp:))[(set:_reason to "")(if:$pill_known is "true")[(set:_reason to " (People Pleaser Side Effect)🍀")](replace:?papt_knock)[*She'll just keep knocking.* _reason(nl:1)<div class='options'>(link:"Use Action Point (to say 'No')")[(set:$action_params to (dm:"cost",1,"result","papt refuse sex","type","change screen"))(display:"use action point")](color:"bisque")[(link:"Let her in")[(set:$papt_sex_spot to "your room")(set:$papt_sex_mode to "invite")(cs:"papt sex start")]]</div>]](else:)[(cs:"papt refuse sex")]]
+}
+
+:: papt knock turned down
+{
+(set:$papt_new to "none")
+[(display:"papt night image")]<image|
+[“Not tonight,” you call through the door.(nl:2)
+(display:"papt say refuse sex")(nl:2)
+You hear her walk away, slowly, so you can hear every step.
+<div class='options'>(link:"Go to sleep")[(display:"sleep link checks")]</div>]<text|
+}
+
+:: papt knocks wine
+{
+(set:$papt_spike_back to "sleep")
+{(display:"papt load her")}
+[(display:"papt night image")]<image|
+[<div class="top_left_pic">(pic:"dragonmods/als/pinkapartment/AtDoor.jpg")</div>
+You're pulling the covers up when your door opens without a knock. $her_name comes in with two glasses of wine and sits on the edge of your bed like she was invited.(nl:2)
+“Nightcap,” she says, and holds one out.
+<div class='options'>(color:"bisque")[(link:"Drink with her")[(display:"papt pill offer")]](link:"Tell her you're asleep")[(display:"papt torment up")(replace:?text)[(display:"papt say pill refuse")<div class='options'>(link:"Go to sleep")[(display:"sleep link checks")]</div>]]</div>]<text|
+}
+
+:: papt realty listing link [wharf_realty_listings]
+{
+(set:$wharf_realty_listings to it + 1)
+(if:$als_current is "pink apartment")[(link:"Manage your lease (unit 3B)")[(replace:?realty_text)[(display:"papt realty lease manage")]]](else:)[(link:"Surfer's Paradise, unit 3B")[(replace:?realty_text)[(display:"papt realty pitch")]]]
+}
+
+:: papt realty pitch
+{
+The realtor turns one more page and hesitates over it.(nl:2)
+“There's one more at Surfer's Paradise, unit 3B, one floor up from the other one. Same layout, same balcony, same gas station view. The roommate redecorated.” The realtor's smile goes tight. “She's very particular. She told me to send her somebody cute.” A long look at you. “You'll do.”(nl:2)
+“A thousand a week, first week up front. Same as downstairs.”
+<div class='options'>(link:"View listing")[(cs:"papt realty listing")]</div>
+}
+
+:: papt realty listing
+{
+(pic:"dragonmods/als/pinkapartment/RealtyListing.jpg")
+<div class='options'><h3>Surfer's Paradise Apartments, Unit 3B</h3></div>
+A second-floor unit at Surfer's Paradise with the same layout as every other unit in the building, a sun-faded balcony over the gas station, and not one surface that isn't pink.(nl:2)
+<b>Living room:</b> a blush velvet couch buried in heart pillows, a white fur rug and a TV that only seems to play makeover shows.(nl:1)
+<b>Eat-in kitchen:</b> a pink retro fridge, a two-burner stove and a table for two with a cake stand where the fruit bowl should be.(nl:1)
+<b>Bathroom:</b> a tub and shower combo, a vanity lit like a dressing room, and a door that locks only from the outside. The listing calls this “a feature.”(nl:1)
+<b>Two bedrooms:</b> hers, and the one she has already decorated for you.(nl:2)
+<b>Rent:</b> (currency:1000) per week, first week due at signing. The lease runs week to week.
+(if:$als_current is not "home" and $als_current is not "pink apartment")[(nl:2)(color:"bisque")[Signing this lease replaces the lease you have now.]]
+<div class='options'>(if:$character's "money" >= 1000)[(link:"Sign the lease")[(display:"papt move in")]](else:)[(link-repeat:"<font style='opacity: 0.5;color: #ffe4c4'>Sign the lease</font>")[](nl:1)*You need (currency:1000) for the first week.*](nl:1)(link:"Back to the realtor")[(if:$time is 1)[(cs:"morning wharf realty meeting")](else:)[(cs:"wharf realty meeting")]]</div>
+}
+
+:: papt realty lease manage
+{
+The realtor recognizes you and looks you over carefully, as if checking for glitter.(nl:2)
+“Still upstairs at Surfer's Paradise? With her?” A pause. “You look... different. What can I do for you?”(nl:2)
+(display:"als hotel room cost stay")
+<div class='options'>(link:"End lease")[(replace:?realty_text)[You sign the release form. The realtor stamps it without reading it.(nl:2)
+“I'll let her know. No, I won't. I'm not going up there.”(set:$als_current to "home")(set:$als_temp to "home")]]</div>
+}
+
+:: papt say tour hello
+{
+(if:$papt_v is "black")[“Mm. So you're what they sent me.” She circles you once, actually circles you, then nods. “I'm $her_name. Okay. I can work with this. Shoes off, baby, that rug cost more than your car.”]
+(else-if:$papt_v is "asian")[“Oh, you're cute.” She says it like a diagnosis. “Not finished, but cute. I'm $her_name. Come in. Shoes off. Don't touch anything yet, I haven't shown you where anything goes.”]
+(else-if:$papt_v is "latin")[“Ay, finally! I've been waiting all day.” She grabs your face in both hands, turns it left and right, and lets go. “I'm $her_name. Yes. Good bones. We can fix the rest. Shoes off, $papt_mi, come, come.”]
+(else:)[“Finally. You must be the new roommate. I'm $her_name.” She looks you over from your shoes to your hair, slowly, and makes a small decision you aren't told about. “You'll do. Come in, sweetie, and take your shoes off. We don't wear outside shoes on the rug.”]
+}
+
+:: papt say tour lock
+{
+(if:$papt_v is "black")[“Yeah, the lock's on the outside. Don't ask me why. Okay, ask me why. Because I said so.”]
+(else-if:$papt_v is "asian")[“The lock is on the outside so I can do your skincare when you forget. You'll forget.”]
+(else-if:$papt_v is "latin")[“The lock? Is for me. If you're in there too long, I come in. That's the rule.”]
+(else:)[“The lock's on my side. It's a trust exercise. You trust me.”]
+}
+
+:: papt say tour wardrobe male
+{
+(if:$papt_v is "black")[“Before you say anything, yes, those are all dresses, and yes, they're your size. I guessed. I'm never wrong.”]
+(else-if:$papt_v is "asian")[“Everything in here is your size,” she says. “I checked your file. Don't be weird about it, it's a lease, I'm allowed.” She is not allowed.]
+(else-if:$papt_v is "latin")[“I bought you clothes! Pretty ones. No, you can't bring yours in here. Yours are ugly. Mine are better.”]
+(else:)[“I picked some things out for you.” She opens the wardrobe. It's all dresses. “Don't make that face. You'll grow into them. Everybody does.”]
+}
+
+:: papt say tour wardrobe female
+{
+(if:$papt_v is "black")[“Look at you. Somebody already did half my job. I'll take it from here, baby.”]
+(else-if:$papt_v is "asian")[“You're already a girl. Good. Now you'll be a good one.”]
+(else-if:$papt_v is "latin")[“Ay, mira, you're already pretty! Okay, okay, now we make you perfect.”]
+(else:)[“I picked some things out for you. Oh, good, you already look the part. That saves us a week.”]
+}
+
+:: papt say tour rules
+{
+(if:$papt_v is "black")[“Here's how this works. I say, you do, we both have a nice time. You fight me, and you're gonna have a real long lease.”]
+(else-if:$papt_v is "asian")[“I keep a list. Things you'll do, things you'll wear, things you'll take. You'll love the list.”]
+(else-if:$papt_v is "latin")[“You're mine now, okay? Not like, legally. Like, emotionally. Welcome home.”]
+(else:)[“House rules are simple. I'm in charge, you're adorable, and you do what I say. Welcome home, sweetie.”]
+}
+
+:: papt say welcome back
+{
+(if:$papt_v is "black")[“Look who couldn't stay away. Mm-hm. Put your bag down, baby, we've got catching up to do.”]
+(else-if:$papt_v is "asian")[“I kept your list. It got longer while you were gone.”]
+(else-if:$papt_v is "latin")[“Ay, you came back to me! I knew it! I told the cupcakes you would.”]
+(else:)[“You came back.” She doesn't look surprised. “They always do. Your room's exactly how I left it, which is how I like it.”]
+}
+
+:: papt say kitchen
+{
+(if:$papt_v is "black")[$her_name is leaning on the pink fridge, scrolling her phone. “There you are. Sit down, I made you breakfast. Don't argue, eat.”]
+(else-if:$papt_v is "asian")[$her_name is lining up vitamins on a saucer, one by one. “Good morning. Sit. Breakfast first, then your list.”]
+(else-if:$papt_v is "latin")[$her_name is dancing at the stove to something only she can hear. “Mi amor! Sit, sit, I made you something special.”]
+(else:)[$her_name is at the counter in a silk robe, frosting a cupcake. “Morning, sweetie. Sit. I made you a smoothie.”]
+}
+
+:: papt say couch
+{
+(if:$papt_v is "black")[$her_name pats the couch next to her without looking away from the TV. “Sit. This next girl's about to get a glow-up. Pay attention.”]
+(else-if:$papt_v is "asian")[$her_name is painting her nails on the couch and doesn't look up. “Sit. Give me your hand. No, your other hand.”]
+(else-if:$papt_v is "latin")[$her_name is sprawled across the whole couch and makes you sit on the floor by her knees. “There. Perfect. Now you're the right height.”]
+(else:)[$her_name is curled on the couch with a face mask on, watching a makeover show. “Come here. You're watching this with me. It's educational.”]
+}
+
+:: papt say tagging
+{
+(if:$papt_v is "black")[(twirl:"“Uh-uh, I'm not done with you,” $her_name says.","“Walk like you mean it, baby,” $her_name says. “Hips.”")]
+(else-if:$papt_v is "asian")[(twirl:"“Chin up,” $her_name says. “Cute. Now hold it.”","“You're adding to the list,” $her_name says, without looking up from her phone.")]
+(else-if:$papt_v is "latin")[(twirl:"“Ay, where are you going? Come back here,” $her_name says.","“You're so pretty when you listen,” $her_name says, and pinches your cheek.")]
+(else:)[(twirl:"“Stand up straight, sweetie,” $her_name says. “Girls don't slouch.”","“Where are you going?” $her_name asks. “I didn't say you could go.”")]
+}
+
+:: papt say obey
+{
+(if:$papt_v is "black")[“See? Was that so hard?” $her_name pats your cheek. “That's my good roommate.”]
+(else-if:$papt_v is "asian")[“Good.” $her_name makes a little check mark in the air with one finger. “That's one.”]
+(else-if:$papt_v is "latin")[“Ay, look at you, so obedient!” $her_name kisses your cheek, hard. “I could eat you.”]
+(else:)[“Good job, sweetie.” $her_name doesn't look up. “See how easy it is when you just listen?”]
+}
+
+:: papt say dress male
+{
+(if:$papt_v is "black")[“Close your eyes. Close them. Good.” Ten minutes later she spins you to the mirror in a little pink skater dress, lashes and all. “Now tell me that's not you. Go ahead. Lie to me, baby.”]
+(else-if:$papt_v is "asian")[“This is step one of the list.” She does your brows, your lashes, a soft pink lip, and buttons you into a frilly blouse and a pleated skirt. She steps back and tilts her head. “Cute. Very cute. You'll be cuter when your body matches.”]
+(else-if:$papt_v is "latin")[She talks the whole time, half in Spanish, pinching your cheeks for color and squeezing you into a pink satin slip. When she turns you to the mirror she clasps her hands. “¡Mírala! Look at her! Ay, I could cry.”]
+(else:)[“Hold still. I've been dying to do this since you signed the lease.” She works fast, like she's done it a hundred times. When she turns you to the mirror there's a pretty, embarrassed stranger in it wearing lip gloss and a pink babydoll dress. “See? You were a girl this whole time. You just needed a manager.”]
+}
+
+:: papt say dress female
+{
+She sits you at her vanity and goes all the way: full lashes, a glossy pink lip, a lace set from her own drawer, heels a size too small and a big satin bow in your hair. Then she takes about forty pictures.(nl:2)
+(if:$papt_v is "black")[“There she is. That's my girl.”]
+(else-if:$papt_v is "asian")[“Now you're finished. Almost.”]
+(else-if:$papt_v is "latin")[“Perfect. Perfect! Now you're my doll.”]
+(else:)[“Now you look like my roommate.”]
+}
+
+:: papt say dress refuse
+{
+(if:$papt_v is "black")[“Mm-hm. Okay.” $her_name nods slowly. “Remember you said no. I'm gonna remember it too.”]
+(else-if:$papt_v is "asian")[$her_name takes out her phone and types something. “I'm writing that down.”]
+(else-if:$papt_v is "latin")[“Ay, you break my heart.” $her_name presses a hand to her chest. “Okay. Okay. You'll be sorry.”]
+(else:)[“That's fine, sweetie,” $her_name says. “I'll wait.” She does not sound like she'll wait.]
+}
+
+:: papt say pill drink
+{
+(if:$papt_v is "black")[“All of it, baby,” $her_name says. “Don't leave any.”]
+(else-if:$papt_v is "asian")[“Finish it,” $her_name says. “It's part of your list.”]
+(else-if:$papt_v is "latin")[“Drink, drink, mi amor,” $her_name says. “It's made with love.”]
+(else:)[“Drink up, sweetie,” $her_name says. “It's good for you.”]
+}
+
+:: papt say pill offer
+{
+(if:$papt_v is "black")[“Here. Swallow. I'm not telling you what it is, that's the fun part.”]
+(else-if:$papt_v is "asian")[“Your vitamin. Take it. It's on the list.”]
+(else-if:$papt_v is "latin")[“A surprise for you! Open your mouth. No, no peeking.”]
+(else:)[“Take this for me. Don't ask what it is. Trust me.”]
+}
+
+:: papt say pill refuse
+{
+(if:$papt_v is "black")[“Okay. Okay.” $her_name shrugs. “You'll take one eventually. Everybody does.”]
+(else-if:$papt_v is "asian")[“That goes on the list,” $her_name says. “In red.”]
+(else-if:$papt_v is "latin")[“Ay, so stubborn!” $her_name throws up her hands. “Fine. Tomorrow you take two.”]
+(else:)[“Your loss, sweetie,” $her_name says. “For now.”]
+}
+
+:: papt say pill after
+{
+(if:$papt_v is "black")[“Mm. Now that's my roommate.” $her_name grins down at you. “What'd I give you? Oh, baby. You'll figure it out.”]
+(else-if:$papt_v is "asian")[“Step two.” $her_name takes a picture of you. “Don't ask which one. It's more fun if you guess.”]
+(else-if:$papt_v is "latin")[“¡Ay, qué linda! Look at you, mija!” $her_name kisses your forehead. “Which one? It's a surprise. You'll love it.”]
+(else:)[“There she is.” $her_name crouches and tucks your new hair behind your ear. “Don't ask what it was, sweetie. You'll find out.”]
+}
+
+:: papt say bull change
+{
+(if:$papt_v is "black")[“Mm. Blue Bull, baby. Look at what I'm working with now.” He laughs, deep and pleased. “Come here.”]
+(else-if:$papt_v is "asian")[“Blue Bull.” He looks down at himself, satisfied, then at you. “Now you're the right size for me.”]
+(else-if:$papt_v is "latin")[“¡Ay, Dios! Every time!” He grabs himself through the silk and grins. “Come, mija. Papi's home.”]
+(else:)[“Blue Bull,” he says, and his voice has dropped an octave, but it's still all her. “Now kneel, sweetie. You know what girls are for.”]
+}
+
+:: papt say invite
+{
+(if:$papt_v is "black")[“You've got two choices, baby. Yes, or yes.”]
+(else-if:$papt_v is "asian")[“It's on the list. Come here.”]
+(else-if:$papt_v is "latin")[“Come to bed with me. Come, come, I'm not asking twice.”]
+(else:)[“Bedroom. Now. I'm asking nicely, sweetie, that's a gift.”]
+}
+
+:: papt say take
+{
+(if:$papt_v is "black")[“Keep doing what you're doing, baby. This won't take long. Okay, it'll take a while.”]
+(else-if:$papt_v is "asian")[“Hold still. You're my roommate. This is what roommates are for.”]
+(else-if:$papt_v is "latin")[“Shh, shh, don't talk, mija, just be pretty for me.”]
+(else:)[“Don't stop what you're doing, sweetie. I'm just using what's mine.”]
+}
+
+:: papt say after sex
+{
+(if:$papt_v is "black")[$her_name stretches like a cat, back in her own body now. “Mm-mm-mm. That's my girl. I'm keeping you.”]
+(else-if:$papt_v is "asian")[$her_name fixes her hair in the nearest mirror, herself again. “Checked off.” She kisses your forehead. “You did well.”]
+(else-if:$papt_v is "latin")[$her_name pulls you into her lap, all curves again, and won't let go. “¡Mi muñeca! You're perfect.”]
+(else:)[$her_name pats your cheek, back to her usual self. “Good girl. Same time tomorrow.”]
+}
+
+:: papt say refuse sex
+{
+(if:$papt_v is "black")[“Okay. Okay, baby.” Her voice is light, and that's the scary part. “I've got all the time in the world.”]
+(else-if:$papt_v is "asian")[“Noted.” A tiny laugh. “You keep adding to the list.”]
+(else-if:$papt_v is "latin")[“Ay, you're so cruel to me!” A dramatic sigh. “You'll break first. You always do.”]
+(else:)[“That's fine, sweetie.” She smiles. “I can do this forever. Can you?”]
+}
+
+:: papt say torment
+{
+(if:$papt_her's "torment" >= 5)[
+	(if:$papt_v is "black")[“I've got all the time in the world, baby,” $her_name says sweetly.]
+	(else-if:$papt_v is "asian")[“I'm very patient,” $her_name says. “You're not.”]
+	(else-if:$papt_v is "latin")[“You'll break first,” $her_name says, and kisses your cheek. “You always do.”]
+	(else:)[“I can do this forever, sweetie,” $her_name says. “Can you?”]
+](else:)[
+	(if:$papt_v is "black")[“Baby, you're the one making this hard,” $her_name says.]
+	(else-if:$papt_v is "asian")[“You keep adding to the list,” $her_name says.]
+	(else-if:$papt_v is "latin")[“Why do you make me do this?” $her_name sighs. “I love you!”]
+	(else:)[“You could make this so easy, sweetie,” $her_name says.]
+]
+}
+
+:: papt say wake
+{
+(if:$papt_v is "black")[“Did I say you could wake me up?” She sits up anyway. “Since you're here, go make my coffee. Oat milk. Go.”]
+(else-if:$papt_v is "asian")[“You woke me eleven minutes early.” She checks her phone to make sure. “That's going on the list.”]
+(else-if:$papt_v is "latin")[“¡Ay! What, what, is there a fire?” She sees it's you and melts. “Oh, it's you. Come here, give me a kiss, then go away.”]
+(else:)[“Sweetie.” She doesn't sit up. “Never do that again. Now that I'm up, you can do my hair.”]
+}
+
+:: papt say knock her door
+{
+(if:$papt_v is "black")[She opens it and leans on the frame. “Mm. Look who's knocking. What do you want, baby?”]
+(else-if:$papt_v is "asian")[She opens the door a crack. “You're up late. That's on the list.”]
+(else-if:$papt_v is "latin")[She flings it open. “Mi amor! You came to see me!”]
+(else:)[She opens it in a silk nightie. “Did you need something, or did you just miss me?”]
+}
+
+:: papt say she knocks
+{
+(if:$papt_v is "black")[“Baby. Door. Now.”]
+(else-if:$papt_v is "asian")[“Open the door. It's on tonight's list.”]
+(else-if:$papt_v is "latin")[“Mija! Open the door, I'm lonely!”]
+(else:)[“Open up, sweetie. I'm not knocking again.”]
+}

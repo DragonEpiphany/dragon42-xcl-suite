@@ -1,0 +1,282 @@
+:: omd bond ensure [initialize init_new]
+{
+(display:"omd dating ensure")
+(if:$omd_last_strike_day is not defined)[(set:$omd_last_strike_day to 0)]
+(if:$omd_strike_new is not defined)[(set:$omd_strike_new to "false")]
+(if:$omd_trip is not defined)[(set:$omd_trip to "none")]
+(if:$omd_trip_part is not defined)[(set:$omd_trip_part to 1)]
+(if:$omd_work is not defined)[(set:$omd_work to "false")]
+(if:$omd_slot_activity is not defined)[(set:$omd_slot_activity to "none")]
+}
+
+:: omd strike
+{
+(display:"omd bond ensure")
+(set:$omd_strike_new to "false")
+(unless:$omd_last_strike_day is $day)[
+	(set:$omd_last_strike_day to $day)(set:$omd_strike_new to "true")
+	(set:$omd_strikes to it + 1)(set:$omd_love to (max:0,it - 15))
+	(if:$omd_strikes >= 2)[
+		(set:$omd_contract to "void")(set:$omd_dropped to "true")(set:$omd_key to "false")(set:$omd_love to 0)(set:$omd_date_day to 0)
+		(if:$omd_live_in is "true")[(set:$omd_live_in to "false")(if:$als_current is "omd room")[(set:$als_current to "home")(set:$als_temp to "home")]]
+	]
+]
+}
+
+:: omd daily [daily]
+{
+(display:"omd bond ensure")
+(if:$omd_date_day > 0 and $omd_date_day < $day)[(if:$omd_contract is "active")[(set:$omd_strike_reason to "stood up")(display:"omd strike")(display:"omd callout")](set:$omd_date_day to 0)]
+(if:$omd_orders's "checked" is "false" and $omd_orders's "day" < $day)[(display:"omd orders evaluate")]
+(if:$day_of_week is "Monday" and $omd_week_day is not $day)[
+	(set:$omd_week_day to $day)
+	(if:$omd_contract is "active" and $omd_key is "true" and $day - $omd_key_day >= 7)[
+		(if:$omd_playtime_week < 5)[(set:$omd_playtime_streak to 0)(set:$omd_strike_reason to "playtime")(display:"omd strike")(display:"omd callout")](else:)[(set:$omd_playtime_streak to it + 1)]
+	]
+	(set:$omd_playtime_week to 0)
+]
+(set:$omd_day_activity to "none")(set:$omd_night_activity to "none")
+(if:$omd_contract is "active" and $omd_key is "true" and (is_fem:) and $omd_orders's "day" is not $day)[(display:"omd orders make")(display:"omd text orders")]
+}
+
+:: omd orders make
+{(set:$omd_orders to (dm:"day",$day,"slut",(twist:4,8),"day place",(either:"none","Old Man Daves","Old Man Daves","Nessus"),"night place",(either:"none","Nessus","Nessus","The Silk and Sax","Old Man Daves"),"day done","false","night done","false","outfit struck","false","checked","false"))}
+
+:: omd orders evaluate
+{
+(set:_omd_miss to 0)
+(if:$omd_orders's "day place" is not "none" and $omd_orders's "day done" is "false")[(set:$omd_slot_activity to $omd_day_activity)(display:"omd slot is work")(if:$omd_work is "false")[(set:_omd_miss to it + 1)]]
+(if:$omd_orders's "night place" is not "none" and $omd_orders's "night done" is "false")[(set:$omd_slot_activity to $omd_night_activity)(display:"omd slot is work")(if:$omd_work is "false")[(set:_omd_miss to it + 1)]]
+(set:$omd_orders's "checked" to "true")
+(if:_omd_miss > 0)[(set:$omd_strike_reason to "orders")(display:"omd strike")(display:"omd callout")]
+}
+
+:: omd slot record [pre_slot_check]
+{(if:$time is 2)[(set:$omd_day_activity to (text:$activity_selected))](else-if:$time > 2)[(set:$omd_night_activity to (text:$activity_selected))]}
+
+:: omd slot is work
+{(set:_omd_a to (text:$omd_slot_activity))(set:$omd_work to (cond:_omd_a contains "Work" or _omd_a contains "work" or _omd_a contains " job" or _omd_a is "Sell lemonade" or _omd_a is "Give sales demo","true","false"))}
+
+:: omd place name
+{(set:$omd_place_name to (cond:$omd_place_key is "Old Man Daves","the store",$omd_place_key is "The Silk and Sax","the Silk and Sax",$omd_place_key is "Nessus","Nessus","nowhere in particular"))}
+
+:: omd order tick
+{
+(display:"omd bond ensure")
+(if:$omd_contract is "active" and $omd_key is "true" and (is_fem:) and $omd_orders's "day" is $day)[
+	(if:$time is 2 and $omd_orders's "day place" is $current_location and $omd_orders's "day done" is "false")[(set:$omd_orders's "day done" to "true")(set:$omd_love to (min:100,it + 2))(display:"omd outfit check")]
+	(if:$time > 2 and $omd_orders's "night place" is $current_location and $omd_orders's "night done" is "false")[(set:$omd_orders's "night done" to "true")(set:$omd_love to (min:100,it + 2))(display:"omd outfit check")]
+]
+}
+
+:: omd tick nessus [nessus_bar_options]
+{(display:"omd order tick")}
+
+:: omd tick jazz [jazzbar_bar_options]
+{(display:"omd order tick")}
+
+:: omd outfit check
+{(if:$omd_orders's "outfit struck" is "false" and (datatype:$outfit) is datamap)[(if:(safeget:$outfit,"sluttiness","num",0) < $omd_orders's "slut")[(set:$omd_orders's "outfit struck" to "true")(set:$omd_strike_reason to "outfit")(display:"omd strike")(display:"omd callout")]]}
+
+:: omd playtime count
+{(set:$omd_playtime_week to it + 1)(set:$omd_playtime_slot to $day * 10 + $time)(set:$omd_love to (min:100,it + 3))}
+
+:: omd playtime
+{
+(pic:"dragonmods/oldmandaves/OldManDave.jpg")
+(display:"omd playtime count")
+(twirl:"Dave flips the sign on the door to BACK IN 20 MINUTES without asking whether you have twenty minutes.","Dave doesn't look up from the register. “Upstairs,” he says. “I'll be along when I'm done with this.” You go. He takes his time.","Dave takes you by the back of the neck, not hard, and steers you toward the stairs like he's returning a book to its shelf.")(nl:2)
+This week: (print:$omd_playtime_week) of 5.(nl:1)
+<div class='options'>(link:"Follow him upstairs")[(display:"old man daves fuck pc female prep")]</div>
+}
+
+:: omd key scene
+{
+(display:"omd pairing")
+(set:$omd_key to "true")(set:$omd_key_day to $day)(set:$omd_playtime_week to 0)(set:$omd_playtime_streak to 0)
+(if:$omd_form is "cookie")[(pic:"npc/girls/cookie/bar_happy.jpg")](else:)[(pic:"dragonmods/oldmandaves/OldManDave.jpg")]
+(if:$omd_pair is "sub")[Dave waits until the last customer leaves, then takes an old brass key off his ring and presses it into your palm, closing your fingers over it with his.(nl:2)“The store closes in the mornings. You don't.” He doesn't let go of your hand. “Come in the back when the sign says closed, and come dressed for me. From now on I'll send you a message every morning: what to wear, where I want you. And five times a week, you come up those stairs to me. That's playtime. It isn't optional.”](else-if:$omd_pair is "dom")[Cookie comes around the counter, and in the middle of the store she kneels and holds up an old brass key on both palms, like an offering.(nl:2)“For mornings, sir. When the sign says closed.” She keeps her eyes down. “Let yourself in. I'll be waiting, the way you like me.”](else-if:$omd_pair is "friend")[Dave tosses you an old brass key across the counter.(nl:2)“Back door. Mornings, when I'm closed and doing the books. Come have coffee with an old man.” He points at you. “You're still under contract, son. I've got opinions about your life, and you'll hear every one of them.”](else:)[Cookie presses an old brass key into your hand and folds your fingers over it.(nl:2)“Best friends have keys,” she says. “Mornings, when the store's closed. Come up and we'll do our nails and talk about boys.” She grins. “Well. About one boy.”]
+<div class='options'>(link:"Back to the store")[(cs:"old man daves main")]</div>
+}
+
+:: omd after hours
+{
+(display:"omd pairing")
+(set:$omd_after_hours to $day * 10 + $time)(set:$turns to 0)
+(if:$omd_pair is "sub" and (datatype:$outfit) is datamap and (safeget:$outfit,"sluttiness","num",0) < 6)[(cs:"omd after hours turned away")](else:)[(cs:"old man daves main")]
+}
+
+:: omd after hours turned away
+{
+(pic:"dragonmods/oldmandaves/date/BookstoreDave.jpg")
+(set:$omd_after_hours to 0)
+(set:$omd_strike_reason to "after hours outfit")(display:"omd strike")
+You let yourself in the back. Dave is waiting with the collar in his hands, and you watch him look at what you're wearing, top to bottom, and then put the collar back in his pocket.(nl:2)
+(display:"omd callout")
+<div class='options'>(link:"Go")[(display:"omd exit")]</div>
+}
+
+:: omd after hours text
+{(if:$omd_after_hours is ($day * 10 + $time))[(display:"omd pairing")(if:$omd_pair is "sub")[The store is dark except for the lamp behind the counter. Dave is waiting for you there with a leather collar in his hands, and he doesn't say anything at all until you've crossed the room and stopped in front of him.(nl:2)“Good,” he says, looking you over. “That's what I asked for.”](else-if:$omd_pair is "dom")[The store is dark except for the lamp behind the counter. Cookie is kneeling on the rug in front of it, hands on her thighs, eyes down, exactly where she knew you'd see her first.(nl:2)“Good morning, sir,” she says. “I'm ready.”](else-if:$omd_pair is "friend")[The store is dark and smells like coffee. Dave waves you over to the counter without looking up from his ledger and pours you a mug.](else:)[The store is dark except for the lamp behind the counter. Cookie bounces up from her stool and hugs you like it's been a year.]]}
+
+:: omd hangout
+{
+(display:"omd pairing")
+(set:$omd_hangout_day to $day)(set:$omd_love to (min:100,it + 2))
+(if:$omd_pair is "bff")[(pic:"npc/girls/cookie/bar_happy.jpg")](else:)[(pic:"dragonmods/oldmandaves/OldManDave.jpg")]
+(display:"omd text hangout")
+<div class='options'>(link:"Back to the store")[(cs:"old man daves main")]</div>
+}
+
+:: omd cookie asks
+{
+(pic:"npc/girls/cookie/bar_happy.jpg")
+Cookie waits until you're the only one at the counter, then folds her hands on it and looks up at you.(nl:2)
+“What should I wear tonight, sir?”(nl:2)
+(if:$als_installed is not "true" or $als_current is "home")[She hesitates, then adds, very softly, “And sir? A man ought to have a place of his own. Somewhere that's yours. I'd feel better knowing you had one.”(nl:2)]
+<div class='options'>(link:"“Something black and lacy.”")[(set:$omd_cookie_wear to "black lace")(cs:"omd cookie asks place")](link:"“That little sundress.”")[(set:$omd_cookie_wear to "the little sundress")(cs:"omd cookie asks place")](link:"“Nothing under your coat.”")[(set:$omd_cookie_wear to "nothing under her coat")(cs:"omd cookie asks place")](link:"“Surprise me.”")[(set:$omd_cookie_wear to "something she picked out for you")(cs:"omd cookie asks place")]</div>
+}
+
+:: omd cookie asks place
+{
+(pic:"npc/girls/cookie/bar_happy.jpg")
+“And where should I be, sir?”(nl:2)
+<div class='options'>(link:"“Nessus.”")[(set:$omd_cookie_place to "Nessus")(display:"omd cookie asks done")](link:"“The Silk and Sax.”")[(set:$omd_cookie_place to "The Silk and Sax")(display:"omd cookie asks done")](link:"“Right here. Wait for me.”")[(set:$omd_cookie_place to "Old Man Daves")(display:"omd cookie asks done")]</div>
+}
+
+:: omd cookie asks done
+{(set:$omd_cookie_day to $day)(set:$omd_love to (min:100,it + 2))(cs:"omd cookie asks thanks")}
+
+:: omd cookie asks thanks
+{
+(pic:"npc/girls/cookie/bar_happy.jpg")
+(set:$omd_place_key to $omd_cookie_place)(display:"omd place name")
+Cookie smiles like you've given her a present.(nl:2)
+“Tonight, then. (print:$omd_place_name), in (print:$omd_cookie_wear).” She bows her head. “Thank you for deciding, sir.”
+<div class='options'>(link:"Back to the store")[(cs:"old man daves main")]</div>
+}
+
+:: omd cookie waiting
+{
+(set:$omd_cookie_place to "done")(set:$omd_love to (min:100,it + 3))
+(set:$omd_pic_set to (cond:$current_location is "Nessus","DeathCookie",$current_location is "The Silk and Sax","SilkSaxCookie","BarCookie"))(set:$omd_pic_mood to "Happy")
+(display:"omd pic")
+She's exactly where you told her to be, in exactly what you told her to wear: (print:$omd_cookie_wear). When she sees you she stands, then waits, because you haven't told her to come to you yet.(nl:2)
+(twirl:"“I did it just like you said, sir.”","“Is this right? Tell me if it isn't.”","“Everyone's been looking at me. I only looked at the door.”")
+<div class='options'>(link:"Take her somewhere private")[(cs:"old man daves fuck pc male prep")](link:"Have a drink with her and call it a night")[(if:$current_location is "Old Man Daves")[(cs:"old man daves main")](else:)[(display:"navigate to home location")]]</div>
+}
+
+:: omd date pick
+{
+(display:"omd pairing")
+(if:$omd_form is "cookie")[(pic:"npc/girls/cookie/bar_happy.jpg")](else:)[(pic:"dragonmods/oldmandaves/OldManDave.jpg")]
+(if:$omd_pair is "sub")[Dave looks up from the register. “You want to go out.” He thinks about it. “Fine. Here's what we're doing.”](else:)[Cookie lights up. “Where are you taking me, sir?”]
+(if:$time is 2)[(nl:2)*Tonight at a bar:*]
+(if:$time > 2)[(nl:2)*Right now:*]
+<div class='options'>(if:$time is 2)[(link:"Nessus, tonight")[(set:$omd_date_place to "Nessus")(display:"omd date set")](link:"Another Wharf bar, tonight")[(set:$omd_date_place to "bar")(display:"omd date set")](link:"Dinner at T'Kron's, tonight")[(set:$omd_date_place to "Tkrons")(display:"omd date set")]](if:$time > 2)[(link:"Dinner at T'Kron's Steakhouse")[(cs:"omd tkrons arrive")](link:"Dinner at T'Kron's, tomorrow night")[(set:$omd_date_place to "Tkrons")(display:"omd date set tomorrow")](link:"Jazz at the Silk and Sax")[(set:$omd_trip to "SilkSax")(display:"omd trip begin")](link:"A movie at Deep Dive Cinema")[(set:$omd_trip to "Cinema")(display:"omd trip begin")](link:"The Library after dark")[(set:$omd_trip to "Library")(display:"omd trip begin")]](link:"Back")[(cs:"old man daves main")]</div>
+}
+
+:: omd date set
+{(set:$omd_date_day to $day)(set:$omd_date_form to $omd_form)(set:$omd_last_date_day to $day)(display:"omd date keep cookie")(cs:"omd date set text")}
+
+:: omd date set tomorrow
+{(set:$omd_date_day to $day + 1)(set:$omd_date_form to $omd_form)(set:$omd_last_date_day to $day)(display:"omd date keep cookie")(cs:"omd date set text")}
+
+:: omd date keep cookie
+{(if:$omd_date_place is "Tkrons" and $omd_date_form is "cookie")[(set:$omd_cookie_until to (max:$omd_cookie_until,$omd_date_day * 10 + 5))]}
+
+:: omd date set text
+{
+(if:$omd_form is "cookie")[(pic:"npc/girls/cookie/bar_happy.jpg")](else:)[(pic:"dragonmods/oldmandaves/OldManDave.jpg")]
+(set:_omd_when to (cond:$omd_date_day is $day,"tonight","tomorrow night"))
+(if:$omd_date_place is "Tkrons")[(if:$omd_form is "cookie")[“T'Kron's? (print:(upperfirst:_omd_when))?” Cookie presses both hands to her chest. “I'll wear something nice, sir. Come get me at the store and I'll be ready.”](else:)[“T'Kron's, then,” Dave says, and very nearly smiles. “Come by the store (print:_omd_when). Don't make me wait.”]](else-if:$omd_date_place is "Nessus")[(if:$omd_form is "cookie")[“Nessus,” Cookie says happily. “I'll be there when you walk in, sir.”](else:)[“Nessus,” Dave says. “Be on time.”]](else:)[(if:$omd_form is "cookie")[“Any bar you like, sir. Walk in and I'll be there.” She smiles. “I always know where you'll be.”](else:)[“Pick a bar. Any bar on the Wharf,” Dave says. “I'll find you. I always do.”]]
+*If you stand (cond:$omd_form is "cookie","her","him") up, it counts against you.*
+<div class='options'>(link:"Back to the store")[(cs:"old man daves main")]</div>
+}
+
+:: omd date bar
+{
+(display:"omd pairing")
+(set:$omd_date_day to 0)(set:$omd_love to (min:100,it + 10))
+(set:$omd_pic_set to (cond:$current_location is "Nessus" and $omd_form is "cookie","DeathCookie",$current_location is "Nessus","NessusDave",$omd_form is "cookie","BarCookie","BarDave"))(set:$omd_pic_mood to "Happy")
+(display:"omd pic")
+(display:"omd text bar date")
+<div class='options'>(if:$omd_pair is "sub")[(link:"Let him take you somewhere private")[(display:"omd playtime count")(display:"old man daves fuck pc female prep")]](else-if:$omd_pair is "dom")[(link:"Take her somewhere private")[(cs:"old man daves fuck pc male prep")]](link:"Call it a night")[(display:"navigate to home location")]</div>
+}
+
+:: omd trip begin
+{(set:$omd_last_date_day to $day)(set:$omd_love to (min:100,it + 10))(set:$omd_trip_part to 1)(cs:"omd trip")}
+
+:: omd trip
+{
+(display:"omd pairing")
+(set:$omd_pic_set to $omd_trip + (cond:$omd_form is "cookie","Cookie","Dave"))
+(set:$omd_pic_mood to (cond:$omd_trip_part is 1,"Normal","Happy"))
+(display:"omd pic")
+(display:"omd text trip")
+<div class='options'>(if:$omd_trip_part is 1)[(link:"Later...")[(set:$omd_trip_part to 2)(cs:"omd trip")]](else:)[(link:"Back to the store")[(cs:"old man daves main")](link:"Say goodnight")[(display:"omd exit")]]</div>
+}
+
+:: omd move in offer
+{
+(pic:"dragonmods/oldmandaves/OldManDave.jpg")
+Dave locks the front door at closing and doesn't flip the light off. He leans on the counter.(nl:2)
+“There's a room above the store. Bed, dresser, a window over the water. It's been empty since my second wife.” He says it like a fact about the plumbing. “You'll keep your things up there. You'll sleep in my bed most nights, and in yours when I say so. No rent. You pay me the way you already pay me.”(nl:2)
+He waits.(nl:2)
+“I'm not going to ask twice in one night.”
+<div class='options'>(link:"Move in")[(cs:"omd move in")](link:"“Not yet.”")[(cs:"old man daves main")]</div>
+}
+
+:: omd move in
+{
+(set:$omd_live_in to "true")
+(display:"omd define room")
+(set:$als_current to "omd room")(set:$als_temp to "omd room")
+(pic:"dragonmods/oldmandaves/date/RoomAboveDay.jpg")
+You carry your things up the narrow stairs. The room smells like old paper and cedar. Dave sets your bag on the bed, looks around once, and nods.(nl:2)
+“Welcome home,” he says. “Now come downstairs. There's a customer.”
+<div class='options'>(link:"Back to the store")[(cs:"old man daves main")]</div>
+}
+
+:: omd define room [als_define_space]
+{(if:$omd_live_in is "true")[(unless:(datanames:$als_home) contains "omd room")[(set:$als_home to it + (dm:"omd room",(dm:"home name","Above Old Man Dave's",
+"sleep location","Dave's Bed",
+"planner","activities menu",
+"duration",9999,
+"payments","omd room payments",
+"cost",0,
+"week cost",0,
+"night","als night",
+"night options","als night options",
+"shower","Shower",
+"morning image","omd room morning image",
+"bedroom image","omd room night image",
+"tags",(a:"Old Man Daves"))))]]}
+
+:: omd room payments
+{Dave won't take a cent for the room.}
+
+:: omd room morning image
+{(pic:"dragonmods/oldmandaves/date/RoomAboveDay.jpg")}
+
+:: omd room night image
+{(pic:"dragonmods/oldmandaves/date/RoomAboveNight.jpg")}
+
+:: omd bed option [night_options]
+{(if:$als_installed is "true" and $als_temp is "omd room" and $omd_live_in is "true" and $omd_contract is "active" and (is_fem:) and not ($time_events contains "omd bed"))[<div class='options'>(link:"Go to bed with Dave")[(set:$time_events to it + (a:"omd bed"))(cs:"omd bed with dave")]</div>]}
+
+:: omd bed with dave
+{
+(pic:"dragonmods/oldmandaves/date/RoomAboveNight.jpg")
+(set:$omd_love to (min:100,it + 1))
+(twirl:"Dave reads in bed with his glasses low on his nose. He lifts the blanket without looking at you, and you slide in under his arm. He reads you the last page aloud before he turns out the light.","Dave is already asleep, or pretending. When you climb in he pulls you back against him without opening his eyes. “Late,” he mutters. “Don't make a habit of it.”","Dave tells you which side of the bed is yours. It's the one nearer the door. “So you can get up first and make the coffee,” he says, and kisses your shoulder.")
+<div class='options'>(link:"Sleep")[(display:"sleep link checks")]</div>
+}
+
+:: omd winback
+{
+(set:$omd_winback to it + 1)(set:$omd_winback_day to $day)
+(pic:"dragonmods/oldmandaves/OldManDave.jpg")
+(display:"omd text winback")
+<div class='options'>(link:"Back")[(cs:"old man daves main")](link:"Leave")[(display:"omd exit")]</div>
+}

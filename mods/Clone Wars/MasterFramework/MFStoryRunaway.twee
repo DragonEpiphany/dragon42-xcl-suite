@@ -1,0 +1,350 @@
+:: mf story runaway register [mf_register_stories]
+{(dm-add:$mf_story_defs,"runaway",(dm:"title","Runaway","side","girl","start day",3,"start chance",35,"points",(dm:"wild",0,"trust",0,"faith",6),"stages",(a:(dm:"id","arrived","min",5,"max",7),(dm:"id","finding her feet","min",5,"max",7),(dm:"id","temptation","min",6,"max",8),(dm:"id","family","min",3,"max",4))))}
+
+:: mf story runaway cast
+{
+(if:(datatype:$npcs) is datamap)[(if:$npcs contains $mf_story_try)[
+	(set:_rc to $npcs's $mf_story_try)
+	(if:(datatype:_rc) is datamap)[
+		(set:$clone_wars_age_is to 0)
+		(if:(exists:"clone wars age of"))[(set:$clone_wars_age_ask to $mf_story_try)(display:"clone wars age of")]
+		(if:(safeget:_rc,"traits","array",(a:)) contains "religious" and ($clone_wars_age_is is 0 or $clone_wars_age_is >= 21))[(set:$mf_story_ok to "true")]
+	]
+]]
+}
+
+:: mf story runaway side
+{
+(set:$mf_stories's "runaway"'s "flags"'s "secret" to (either:"girl","boy"))
+(set:$mf_stories's "runaway"'s "flags"'s "promoter kind" to (either:"marcus","independent"))
+(set:$mf_stories's "runaway"'s "flags"'s "job" to "none")
+(set:_rs_avoid to (dm-names:$mf_story_of))
+(if:(datatype:$jobs_roster_men) is datamap)[(set:_rs_avoid to it + (dm-names:$jobs_roster_men))]
+(set:$mf_need to (dm:"place","Beach Walk","pool","catalog","reuse",30,"avoid",_rs_avoid))
+(display:"mf need man")
+(if:$mf_man_id is "none")[(set:$mf_need to (dm:"place","Beach Walk","reuse",30,"avoid",_rs_avoid))(display:"mf need man")]
+(if:$mf_man_id is not "none")[
+	(set:$mf_stories's "runaway"'s "side cast"'s "promoter" to $mf_man_id)
+	(dm-add:$mf_story_of,$mf_man_id,"runaway")
+	(if:$mf_people contains $mf_man_id)[(set:$mf_people's $mf_man_id's "rule" to "locked")]
+]
+}
+
+:: mf story runaway names
+{
+(set:_rn_s to $mf_stories's "runaway")
+(set:$rw_who to (text:_rn_s's "who"))
+(set:$rw_prom_id to (text:(safeget:_rn_s's "side cast","promoter","str","none")))
+(set:$mf_name_ask to $rw_who)(display:"mf story name of")(set:$rw_name to $mf_story_name)
+(set:$rw_prom to "the promoter")
+(if:$rw_prom_id is not "none")[(set:$mf_name_ask to $rw_prom_id)(display:"mf story name of")(set:$rw_prom to $mf_story_name)]
+(set:$rw_stage to _rn_s's "stage")
+(set:$rw_status to _rn_s's "status")
+(set:$rw_ending to _rn_s's "ending")
+(set:$rw_c to _rn_s's "choices")
+(set:$rw_wild to (safeget:_rn_s's "points","wild","num",0))
+(set:$rw_trust to (safeget:_rn_s's "points","trust","num",0))
+(set:$rw_faith to (safeget:_rn_s's "points","faith","num",6))
+(set:$rw_secret to (text:(safeget:_rn_s's "flags","secret","str","girl")))
+(set:$rw_pkind to (text:(safeget:_rn_s's "flags","promoter kind","str","independent")))
+(set:$rw_job to (text:(safeget:_rn_s's "flags","job","str","none")))
+(set:$rw_job_place to "work")
+(if:(datatype:$jobs_list) is datamap)[(if:$jobs_list contains $rw_job)[(set:$rw_job_place to (text:$jobs_list's $rw_job's "location"))]]
+(set:$rw_inn_pic to (cond:$time >= 3,"dragonmods/mfstories/runaway/InnRoomNight.jpg","dragonmods/mfstories/runaway/InnRoom.jpg"))
+(set:$rw_home to "Wharf Rat")
+(if:$rw_ending is "settled" and (exists:"wapt init"))[(set:$rw_home to "Wharf Apartments")]
+(set:$rw_return to (text:(safeget:$location_params,"home","str","navigate to home location")))
+(display:"mf story gg check")
+}
+
+:: mf story runaway pick
+{(set:$mf_choice to (dm:"story","runaway","id",$rw_pick's "id","points",(safeget:$rw_pick,"points","datamap",(dm:)),"advance",(text:(safeget:$rw_pick,"advance","str","no")),"friendship",(safeget:$rw_pick,"friendship","num",0)))(display:"mf story choose")(set:$rw_pick to 0)(display:"mf story runaway names")}
+
+:: mf story runaway job pick
+{
+(set:_jp_dressed to false)
+(if:(datatype:$jobs_uniforms) is datamap)[(if:$jobs_uniforms contains $rw_who)[(if:$jobs_uniforms's $rw_who contains "waitress")[(set:_jp_dressed to true)]]]
+(set:_jp_job to "library")
+(if:$rw_job_kind is "steady")[(set:_jp_job to (cond:$jobs_list contains "lala vintage","lala vintage","library"))]
+(else-if:$rw_job_kind is "wild")[(set:_jp_job to (cond:_jp_dressed,"Bitches Paradise waitress","bbc flyers"))]
+(else:)[(set:_jp_job to (cond:_jp_dressed,"Whisper Lounge waitress","library"))]
+(if:(datatype:$jobs_list) is datamap)[(unless:$jobs_list contains _jp_job)[(set:_jp_job to "library")]]
+(set:$mf_stories's "runaway"'s "flags"'s "job" to _jp_job)
+(set:$mf_stories's "runaway"'s "flags"'s "job kind" to $rw_job_kind)
+(set:$rw_job_kind to 0)
+(display:"mf story job refresh")
+(display:"mf story runaway names")
+}
+
+:: mf story runaway place
+{
+(display:"mf story runaway names")
+(set:_rp_w to $rw_who)
+(set:_rp_p to $rw_prom_id)
+(set:_rp_d to $mf_slot_day)
+(set:_rp_t to $mf_slot_part)
+(set:_rp_odd to $day - (floor:$day / 2) * 2 is 1)
+(set:_rp_at to "none")
+(set:_rp_pat to "none")
+(set:$mf_story_try to _rp_w)(display:"mf story on shift")
+(set:_rp_shift to $mf_story_shift)
+(if:$rw_status is "running")[
+	(if:$rw_stage is 1)[
+		(if:_rp_t is "morning")[(set:_rp_at to (cond:_rp_d is "Sunday","The Chapel","Wharf Rat"))]
+		(else-if:_rp_t is "day")[(set:_rp_at to (cond:(a:"Monday","Wednesday","Friday") contains _rp_d,"Paradise Mall","Solaro Bay"))]
+		(else:)[(set:_rp_at to (cond:_rp_odd,"Whisper Lounge","Wharf Rat"))]
+	](else-if:_rp_shift is not "none")[(set:_rp_at to _rp_shift)]
+	(else-if:$rw_stage is 2)[
+		(if:_rp_t is "morning")[(set:_rp_at to (cond:_rp_d is "Sunday","The Chapel","Wharf Rat"))]
+		(else-if:_rp_t is "day")[(set:_rp_at to (cond:_rp_d is "Monday","work break",_rp_d is "Wednesday","Beach Walk",(a:"Saturday","Tuesday") contains _rp_d,"Paradise Mall","Solaro Bay"))]
+		(else:)[(set:_rp_at to (cond:_rp_d is "Friday","Beach Bonfire",_rp_odd,"Whisper Lounge","Wharf Rat"))]
+	](else-if:$rw_stage is 3)[
+		(if:_rp_t is "morning")[(set:_rp_at to (cond:_rp_d is "Sunday" and $rw_faith >= 5,"The Chapel","Wharf Rat"))]
+		(else-if:_rp_t is "day")[(set:_rp_at to (cond:_rp_d is "Saturday","Paradise Mall",_rp_d is "Tuesday","Witness the Fitness",_rp_d is "Thursday","Beach Walk","Solaro Bay"))]
+		(else:)[(set:_rp_at to (cond:(a:"Wednesday","Friday","Saturday") contains _rp_d,"Beach Bonfire","Wharf Rat"))]
+	](else:)[
+		(if:_rp_t is "morning")[(set:_rp_at to "The Chapel")]
+		(else-if:_rp_t is "day")[(set:_rp_at to "Wharf Rat")]
+		(else:)[(set:_rp_at to (cond:$rw_wild >= 7,"Beach Bonfire","Wharf Rat"))]
+	]
+](else-if:$rw_status is "ended")[
+	(if:$rw_ending is "went home")[
+		(set:_rp_at to (cond:$day is $mf_stories's "runaway"'s "end day" + 1 and _rp_t is "morning","Beach Walk","Merritt"))
+	](else-if:_rp_shift is not "none")[(set:_rp_at to _rp_shift)]
+	(else-if:$rw_ending is "settled")[
+		(if:_rp_t is "morning")[(set:_rp_at to (cond:_rp_d is "Sunday" and $rw_faith >= 4,"The Chapel",$rw_home))]
+		(else-if:_rp_t is "day")[(set:_rp_at to (cond:_rp_d is "Saturday","Paradise Mall",_rp_d is "Sunday","Solaro Bay",$rw_home))]
+		(else:)[(set:_rp_at to (cond:_rp_odd,"Whisper Lounge","Wharf Rat"))]
+	](else:)[
+		(if:_rp_t is "morning")[(set:_rp_at to $rw_home)]
+		(else-if:_rp_t is "day")[(set:_rp_at to (cond:(a:"Saturday","Sunday") contains _rp_d,"Solaro Bay",$rw_home))]
+		(else:)[
+			(set:_rp_at to (cond:(a:"Wednesday","Friday","Saturday") contains _rp_d,"Beach Bonfire","Wharf Rat"))
+			(if:$rw_pkind is "marcus" and $marcus_manor_party is "true" and $rw_c contains any of (a:"shared her","left her at the fire"))[(set:_rp_at to "Marcus Manor")]
+		]
+	]
+]
+(if:_rp_p is not "none" and ($rw_stage >= 2 or $rw_status is "ended"))[
+	(if:_rp_t is "morning")[(set:_rp_pat to "his apartment")]
+	(else-if:_rp_t is "day")[(set:_rp_pat to "Beach Walk")]
+	(else:)[(set:_rp_pat to (cond:(a:"Wednesday","Friday","Saturday") contains _rp_d,"Beach Bonfire","Wharf Rat"))]
+	(if:_rp_at is "Marcus Manor")[(set:_rp_pat to "Marcus Manor")]
+]
+(set:$mf_sput to (a:_rp_w,_rp_at))(display:"mf story put")
+(if:_rp_p is not "none")[(set:$mf_sput to (a:_rp_p,_rp_pat))(display:"mf story put")]
+}
+
+:: mf story runaway tick
+{
+(display:"mf story runaway names")
+(if:$rw_stage is 1)[
+	(set:$rw_job_kind to "quiet")(display:"mf story runaway job pick")
+	(if:not ($rw_c contains "paid rent") and $rw_wild >= 3)[
+		(set:$mf_sexlog to (a:"runaway","stranger"))(display:"mf story sex log")
+		(set:$rw_pick to (dm:"id","paid her way","points",(dm:"wild",1)))(display:"mf story runaway pick")
+	]
+	(set:$mf_sid to "runaway")(set:$mf_story_to to 2)(display:"mf story stage")
+](else-if:$rw_stage is 2)[
+	(set:$mf_sid to "runaway")(set:$mf_story_to to 3)(display:"mf story stage")
+	(if:$rw_c contains "cut in early" and $rw_trust >= 6)[(set:$mf_stories's "runaway"'s "next day" to (max:$day + 1,$mf_stories's "runaway"'s "next day" - 2))]
+](else-if:$rw_stage is 3)[
+	(unless:$rw_c contains any of (a:"took her away","shared her","left her at the fire","traded yourself","refused the trade"))[
+		(set:$mf_sexlog to (a:"runaway","promoter"))(display:"mf story sex log")
+		(set:$rw_pick to (dm:"id","party without you","points",(dm:"wild",2)))(display:"mf story runaway pick")
+	]
+	(set:$mf_sid to "runaway")(set:$mf_story_to to 4)(display:"mf story stage")
+](else:)[
+	(set:_rt_end to "none")
+	(set:_rt_last to "none")
+	(for: each _rt_c, ...$rw_c)[(if:(a:"said talk to him","said owe him nothing","told ray happy","told ray misses","told ray truth") contains _rt_c)[(set:_rt_last to _rt_c)]]
+	(if:($rw_faith >= 7 and $rw_wild <= 5) or ($rw_c contains "said talk to him" and $rw_trust <= 3))[(set:_rt_end to "went home")]
+	(else-if:$rw_trust >= 6 and $rw_wild <= 6)[(set:_rt_end to "settled")]
+	(else-if:$rw_wild >= 7)[(set:_rt_end to "party girl")]
+	(else-if:$rw_trust > $rw_wild)[(set:_rt_end to "settled")]
+	(else-if:$rw_trust < $rw_wild)[(set:_rt_end to "party girl")]
+	(else:)[(set:_rt_end to (cond:(a:"said talk to him","told ray misses") contains _rt_last,"went home",(a:"said owe him nothing","told ray happy") contains _rt_last,"party girl","settled"))]
+	(set:$mf_sid to "runaway")(set:$mf_story_ending to _rt_end)(display:"mf story finish")
+]
+}
+
+:: mf story runaway end
+{
+(display:"mf story runaway names")
+(if:$rw_ending is "went home")[
+	(set:$mf_stories's "runaway"'s "flags"'s "job" to "none")
+	(if:(datatype:$jobs_roster) is datamap)[(if:$jobs_roster contains $rw_who)[(dm-delete:$jobs_roster,$rw_who)]]
+	(if:(datatype:$excluded_npcs_from_bar) is array)[(unless:$excluded_npcs_from_bar contains $rw_who)[(set:$excluded_npcs_from_bar to it + (a:$rw_who))]]
+	(display:"mf story job refresh")
+](else-if:$rw_ending is "settled")[
+	(if:$rw_trust >= 8)[(set:$mf_stories's "runaway"'s "flags"'s "lover" to "true")]
+	(if:$npcs contains $rw_who)[(set:$npcs's $rw_who's "events" to (safeget:$npcs's $rw_who,"events","array",(a:)) + (a:"mf runaway settled"))]
+](else:)[
+	(if:$rw_c contains any of (a:"shared her","left her at the fire"))[(set:$mf_stories's "runaway"'s "flags"'s "promoter girl" to "true")]
+	(if:$npcs contains $rw_who)[(set:$npcs's $rw_who's "events" to (safeget:$npcs's $rw_who,"events","array",(a:)) + (a:"mf runaway wild"))]
+	(if:$rw_c contains "told her bp" or $rw_wild >= 9)[(set:$rw_job_kind to "wild")(display:"mf story runaway job pick")]
+	(if:$rw_pkind is "marcus" and $mf_stories's "runaway"'s "flags"'s "promoter girl" is "true" and (exists:"mf north alley recruit"))[(set:$mf_recruit_id to $rw_who)(display:"mf north alley recruit")]
+]
+}
+
+:: mf story runaway lead inn
+{She walks you around the back of the Wharf Rat and up the outside stairs, and stops at her door with the key in her hand. “I don't want to be by myself tonight,” she says, and then, faster, before she can take it back, “and I don't want you to sleep in the chair.” She pulls you in by your shirt, and her first kiss is clumsy and so hungry it surprises both of you.}
+
+:: mf story runaway sex
+{
+(display:"mf story runaway names")
+(set:$mf_sid to "runaway")
+(set:$mf_story_sex to (dm:"who",$rw_who,"kind",(text:(safeget:$rw_sex,"kind","str","pc")),"place",(text:(safeget:$rw_sex,"place","str","her room over the Wharf Rat")),"pic",(text:(safeget:$rw_sex,"pic","str",$rw_inn_pic)),"after",(text:(safeget:$rw_sex,"after","str","none")),"lead",(text:(safeget:$rw_sex,"lead","str","none")),"couch","narrow bed","wall","thin wall over the bar","floor","worn carpet","desk","dresser with a cracked mirror","return",$rw_return))
+(set:$rw_sex to 0)
+(display:"mf story girl sex")
+}
+
+:: mf story runaway after first
+{(if:(is_fem:))[(if:$rw_secret is "girl")[She's quiet for a long time, and then she laughs, a real one, into your neck. “I knew it,” she says. “I knew it wasn't just a phase. I've known for years.”](else:)[She's quiet for a long time, staring at the ceiling with a stunned little smile. “I've never been with a girl,” she whispers. “Merritt would have a stroke. I think I'd like to do it again.”]](else:)[She lies on your chest afterward, tracing circles on your skin. “Nobody back home would believe me,” she whispers. “I don't think I believe me.”]}
+
+:: mf story runaway after party
+{She's back in her room over the Wharf Rat with sand still in her hair and a look on her face you haven't seen before. “I don't recognize myself,” she says. Then, slowly, she smiles. “I don't think I want to.”}
+
+:: mf story runaway after settled
+{She's wearing your shirt and nothing else, burning toast. “I called him,” she says without turning around. “I told him I'm staying. He said he'd pray for me.” She turns around, smiling. “I told him that was fine. I've got other plans for Sunday mornings now.”}
+
+:: mf story runaway chat
+{(display:"mf story runaway names")(set:$mf_sid to "runaway")(set:_ch_night to $time >= 3)(set:_ch_here to (text:$current_location))}|mf_rw_out>[(if:$rw_status is "ended")[(display:"mf story runaway chat ended")](else-if:$rw_stage is 1)[(display:"mf story runaway chat 1")](else-if:$rw_stage is 2)[(display:"mf story runaway chat 2")](else-if:$rw_stage is 3)[(display:"mf story runaway chat 3")](else:)[(display:"mf story runaway chat 4")]]
+
+:: mf story runaway chat 1
+{(set:_c1_night to $time >= 3)}(if:not ($rw_c contains "met"))[She jumps when you sit down, then laughs at herself. “Sorry. I'm sorry. I don't know anybody here, and I keep thinking everybody can tell.” She turns the glass in a slow circle. “I'm $rw_name. I just got here. Like, just got here. I still have the bus ticket in my pocket.”<div class='options'>(link:"Ask where she came from")[(set:$rw_pick to (dm:"id","met","points",(dm:"trust",1),"friendship",1))(display:"mf story runaway pick")(replace:?mf_rw_out)[“Merritt. You won't have heard of it. One stoplight, three churches, and my daddy preaches at the biggest one.” She says it like a confession. “He doesn't know where I am. I'd like to keep it that way a little longer.”(display:"mf story chat back")]](link:"Buy her a real drink")[(set:$rw_pick to (dm:"id","met","points",(dm:"wild",1)))(display:"mf story runaway pick")(replace:?mf_rw_out)[She stares at it for a long moment. “I've never had one of these.” She takes a sip, coughs, and then takes another one, braver. “Oh. Oh, that's... huh. Okay.”(display:"mf story chat back")]](link:"Tell her she picked the wrong town to hide in")[(set:$rw_pick to (dm:"id","met","points",(dm:"faith",1)))(display:"mf story runaway pick")(replace:?mf_rw_out)[Her face falls. “Everybody keeps saying that.” She looks at the door like she might run again. “Where else was I supposed to go?”(display:"mf story chat back")]]</div>](else-if:not ($rw_c contains any of (a:"paid rent","told her the wharf pays","said call him")))[(twirl:"“The room over the Wharf Rat is forty a night. I did the math on the back of a napkin.” She shows you the napkin. It isn't good math. “I've got about a week.”","“My phone keeps ringing. I don't answer it. I just watch it ring.”")<div class='options'>(if:(money:) >= 120)[(link:"Offer to cover a few nights ($120)")[(pay_money:120)(set:$rw_pick to (dm:"id","paid rent","points",(dm:"trust",2),"friendship",2))(display:"mf story runaway pick")(replace:?mf_rw_out)[“I can't let you...” She stops, and her eyes fill up. “Thank you. I'll pay you back. I swear I will.”(display:"mf story chat back")]]](link:"Tell her the Wharf pays girls who aren't shy")[(set:$rw_pick to (dm:"id","told her the wharf pays","points",(dm:"wild",2)))(display:"mf story runaway pick")(replace:?mf_rw_out)[She goes pink to her ears. “I'm not... I couldn't.” She's quiet for a while. “How much do they pay?”(display:"mf story chat back")]](link:"Tell her to call her father back")[(set:$rw_pick to (dm:"id","said call him","points",(dm:"faith",1)))(display:"mf story runaway pick")(replace:?mf_rw_out)[“You don't know him.” She says it softly. “He'd come get me. And then everything would just stop.”(display:"mf story chat back")]]</div>](else-if:_c1_night and $rw_trust >= 2 and not ($rw_c contains "first night"))[(display:"mf story runaway stay with me")](else:)[(twirl:"“The cook downstairs calls me sugar,” $rw_name says. “Nobody's ever called me sugar.”","“I walked the whole boardwalk today. Twice. Nobody asked me where I was going.” She looks amazed. “Nobody cared.”","She's drawn a little map of the Wharf on a napkin, with stars on the places she's been. There are four stars.")(display:"mf story chat back")]
+
+:: mf story runaway stay with me
+(display:"mf story runaway lead inn")<div class='options'>(if:$mf_gg is "true")[(link:"Stay")[(set:$rw_pick to (dm:"id","first night","points",(dm:"trust",2,"wild",1)))(display:"mf story runaway pick")(set:$rw_sex to (dm:"after","mf story runaway after first","lead","mf story runaway lead inn"))(display:"mf story runaway sex")]](link:"Not tonight")[(set:$rw_pick to (dm:"id","not tonight","points",(dm:"trust",1)))(display:"mf story runaway pick")(replace:?mf_rw_out)[You kiss her on the forehead and tell her to lock the door. She smiles like you've given her something better.(display:"mf story chat back")]]</div>
+
+:: mf story runaway chat 2
+{(set:_c2_night to $time >= 3)}(if:$rw_c contains "paid her way" and not ($rw_c contains any of (a:"no shame","not again")))[She can't look at you. “I did something I'm not proud of, to keep the room. I keep waiting to feel worse about it than I do.”<div class='options'>(link:"Tell her there's nothing to be ashamed of")[(set:$rw_pick to (dm:"id","no shame","points",(dm:"wild",1,"trust",1)))(display:"mf story runaway pick")(replace:?mf_rw_out)[She lets out a breath she's been holding for days. “Okay,” she says. “Okay. Then I won't be.”(display:"mf story chat back")]](link:"Tell her she doesn't have to do that again")[(set:$rw_pick to (dm:"id","not again","points",(dm:"faith",1,"trust",1)))(display:"mf story runaway pick")(replace:?mf_rw_out)[She nods without looking up. “I know. I just needed somebody to say it.”(display:"mf story chat back")]]</div>](else-if:$rw_trust >= 4 and not ($rw_c contains "heard the secret"))[(display:"mf story runaway secret")](else-if:$rw_trust >= 3 and not ($rw_c contains "paycheck"))[She's waving a pay envelope at you across the bar. “Come on. I'm buying, and then I'm buying something stupid, and then you're coming home with me.” She leans in. “I've been thinking about it all shift. I nearly dropped a tray.”<div class='options'>(if:$mf_gg is "true")[(link:"Go home with her")[(set:$rw_pick to (dm:"id","paycheck","points",(dm:"trust",1,"wild",1)))(display:"mf story runaway pick")(set:$rw_sex to (dm:"lead","none"))(display:"mf story runaway sex")]](link:"Let her buy you a drink instead")[(set:$rw_pick to (dm:"id","paycheck","points",(dm:"trust",1)))(display:"mf story runaway pick")(replace:?mf_rw_out)[She buys you two, and makes you promise next time.(display:"mf story chat back")]]</div>](else-if:_c2_night and $rw_wild >= 3 and not ($rw_c contains any of (a:"dared her","made her scream")))[She's got her shoes in her hand already. “Walk me down to the water,” she says. At South Cove she wades in to her ankles and turns around. “Dare me,” she says. “Dare me to do something Merritt would never forgive.”<div class='options'>(if:$mf_gg is "true")[(link:"Dare her to skinny-dip with you")[(set:$rw_pick to (dm:"id","dared her","points",(dm:"wild",2)))(display:"mf story runaway pick")(set:$rw_sex to (dm:"kind","public","place","South Cove","pic","dragonmods/wharf/locations/SouthCoveNight.jpg","lead","mf story runaway lead cove"))(display:"mf story runaway sex")]](link:"Dare her to scream at the ocean")[(set:$rw_pick to (dm:"id","made her scream","points",(dm:"faith",1,"trust",1)))(display:"mf story runaway pick")(replace:?mf_rw_out)[She does, all of it, every word she was never allowed to say, and laughs until she cries.(display:"mf story chat back")]]</div>](else-if:not ($rw_c contains "asked what she wants"))[(twirl:"“I got a job!” She actually bounces. “I carried six drinks on one tray and didn't spill any. Well, I spilled one. On a man. He tipped me anyway.”","“My daddy left a message. He said he isn't mad.” She smiles in a way that isn't a smile. “He always says that right before he's mad.”")<div class='options'>(link:"Ask her what she actually wants")[(set:$rw_pick to (dm:"id","asked what she wants","points",(dm:"trust",1)))(display:"mf story runaway pick")(replace:?mf_rw_out)[She thinks about it longer than anyone's ever let her. “I want to stay out until the sun comes up. I want to wear something that would get me sent home. I want somebody to want me and not pray about it after.”(display:"mf story chat back")]](if:not ($rw_c contains any of (a:"helped steady","told her bp")))[(link:"Help her find something steady")[(set:$rw_pick to (dm:"id","helped steady","points",(dm:"faith",1,"trust",1)))(display:"mf story runaway pick")(set:$rw_job_kind to "steady")(display:"mf story runaway job pick")(replace:?mf_rw_out)[You put her in touch with somebody who needs a reliable pair of hands in the daytime. She starts Monday, and she hugs you so hard your back cracks.(display:"mf story chat back")]](link:"Tell her the tips are better at Bitches Paradise")[(set:$rw_pick to (dm:"id","told her bp","points",(dm:"wild",2)))(display:"mf story runaway pick")(set:$rw_job_kind to "wild")(display:"mf story runaway job pick")(replace:?mf_rw_out)[Her eyes go wide at the name. A week later she's working there, and she's never had so much money in her life.(display:"mf story chat back")]]]</div>](else:)[(twirl:"“Somebody asked me if I was new in town,” $rw_name says. “I said no.” She grins. “It's been eleven days.”","“I bought a lipstick. Red. I haven't worn it yet. I just keep taking it out of my purse and looking at it.”","“I'm learning all the drinks,” she says, ticking them off on her fingers. “A Long Island has five liquors in it. Five! In one drink!”")(display:"mf story chat back")]
+
+:: mf story runaway lead cove
+{Her dress goes first, then everything under it, and she runs into the black water squealing. When you catch her she wraps both legs around your waist, and her mouth tastes like salt.}
+
+:: mf story runaway secret
+She takes your hand under the table. “I need to tell somebody the real reason I left, or I'm going to burst.”(nl:2)(if:$rw_secret is "girl")[She tells you about the choir loft and the deacon's daughter, about her father's face in the doorway.(if:(is_fem:))[ When she's done she doesn't wait for an answer, she kisses you right there at the bar, in front of everyone, and she's shaking.]](else:)[She tells you about the choir loft and the deacon's son, about how everybody said it was her fault and her father just stood there.(if:(is_male:))[ When she's done she pulls you toward the door. “He made me feel dirty,” she says. “I want somebody to make me feel good about it instead.”]]<div class='options'>(if:($rw_secret is "girl" and (is_fem:)) or ($rw_secret is "boy" and (is_male:)))[(if:$mf_gg is "true")[(link:"Kiss her back and take her home")[(set:$rw_pick to (dm:"id","heard the secret","points",(dm:"trust",3,"faith",-1)))(display:"mf story runaway pick")(set:$rw_sex to (dm:"lead","none"))(display:"mf story runaway sex")]]](link:"Tell her it's okay, gently")[(set:$rw_pick to (dm:"id","heard the secret","points",(dm:"trust",2)))(display:"mf story runaway pick")(replace:?mf_rw_out)[She wipes her eyes with a bar napkin and laughs at herself. “Okay,” she says. “Somebody knows. Somebody knows and they're still sitting here.”(display:"mf story chat back")]]</div>
+
+:: mf story runaway chat 3
+(if:$current_location is "Beach Bonfire" and not ($rw_c contains any of (a:"took her away","shared her","left her at the fire","traded yourself","refused the trade")))[(display:"mf story runaway party")](else-if:$rw_c contains any of (a:"left her at the fire","party without you") and $rw_trust >= 3 and not ($rw_c contains any of (a:"made up","big girl")))[She finds you in the hallway by the bathrooms and pushes you against the wall. “You just left me there,” she says, and she's angry and turned on and can't tell which. “Why did you leave me there?”<div class='options'>(if:$mf_gg is "true")[(link:"Make it up to her")[(set:$rw_pick to (dm:"id","made up","points",(dm:"trust",2)))(display:"mf story runaway pick")(set:$rw_sex to (dm:"lead","none"))(display:"mf story runaway sex")]](link:"Tell her she's a big girl")[(set:$rw_pick to (dm:"id","big girl","points",(dm:"wild",1,"trust",-2)))(display:"mf story runaway pick")(replace:?mf_rw_out)[Her mouth drops open. Then she turns around and walks straight back to the bar, and she doesn't look at you again tonight.(display:"mf story chat back")]]</div>](else-if:not ($rw_c contains any of (a:"warned her","told her go","going with her")))[“$rw_prom says I could make more in one night at a party than a week of shifts. Just for being there. Just for being fun.” She chews her lip. “What do you think he means by fun?”<div class='options'>(link:"Tell her exactly what he means")[(set:$rw_pick to (dm:"id","warned her","points",(dm:"faith",1,"trust",1)))(display:"mf story runaway pick")(replace:?mf_rw_out)[She goes very still. “Oh,” she says. “Oh. I'm an idiot.” Then, quieter: “He's really good at it, though. Making you feel special.”(display:"mf story chat back")]](link:"Tell her to go and find out")[(set:$rw_pick to (dm:"id","told her go","points",(dm:"wild",2)))(display:"mf story runaway pick")(replace:?mf_rw_out)[She laughs, nervous and thrilled. “You're a bad influence,” she says. She doesn't sound like she minds.(display:"mf story chat back")]](link:"Tell her you'll come with her")[(set:$rw_pick to (dm:"id","going with her","points",(dm:"trust",1)))(display:"mf story runaway pick")(replace:?mf_rw_out)[“You will?” The relief on her face is enormous. “Bonfire, then. Wednesday, Friday or Saturday. He says the fire's the best part.”(display:"mf story chat back")]]</div>](else:)[(twirl:"“I bought a dress.” She shows you on her phone, in the mirror at the mall, and then puts the phone away fast. “I look like somebody else. I like her.”","“I missed church on Sunday.” She waits for lightning. None comes. “Huh.”","“$rw_prom knows everybody,” she says. “Everybody. He walked me into a party and people knew my name before I said it.”")(display:"mf story chat back")]
+
+:: mf story runaway party
+The fire's high and the music's loud, and $rw_name is in the middle of it, in the dress, with a drink in each hand because somebody keeps giving them to her. $rw_prom has an arm around her waist.<div class='options'>(link:"Take her away from him")[(if:(is_fem:))[(replace:?mf_rw_out)[(display:"mf story runaway trade")]](else:)[(set:$rw_pick to (dm:"id","took her away","points",(dm:"trust",2,"wild",-1)))(display:"mf story runaway pick")(replace:?mf_rw_out)[$rw_prom just shrugs and lets her go, like a man who knows there'll be another fire. She leans on you the whole walk back, humming.(display:"mf story chat back")]]](if:$mf_gg is "true")[(link:"Join them")[(set:$rw_pick to (dm:"id","shared her","points",(dm:"wild",3)))(display:"mf story runaway pick")(set:$mf_sexlog to (a:"runaway","promoter"))(display:"mf story sex log")(set:$rw_sex to (dm:"kind","threesome","place","the beach past the bonfire","pic","dragonmods/mfstories/runaway/BonfireParty.jpg","lead","mf story runaway lead threesome","after","mf story runaway after party"))(display:"mf story runaway sex")]](link:"Leave her to it")[(set:$rw_pick to (dm:"id","left her at the fire","points",(dm:"wild",2)))(display:"mf story runaway pick")(set:$mf_sexlog to (a:"runaway","promoter"))(display:"mf story sex log")(replace:?mf_rw_out)[You leave her there in the firelight. The last thing you see is $rw_prom leading her down the dark end of the beach.(display:"mf story chat back")]]</div>
+
+:: mf story runaway lead threesome
+{She grabs both your hands and walks you down the beach past the last of the firelight, giggling and shushing herself. $rw_prom lays a towel on the sand like he's done it a hundred times. $rw_name looks back at you, eyes huge and bright. “Is this crazy? Tell me this is crazy.” She doesn't wait for an answer.}
+
+:: mf story runaway trade
+$rw_prom looks at you instead, slow, all the way down and back up. “Trade you, then,” he says. “You for her. Tonight.”<div class='options'>(link:"Go with him")[(set:$rw_pick to (dm:"id","traded yourself","points",(dm:"trust",3)))(display:"mf story runaway pick")(set:$mf_story_sex to (dm:"who",$rw_prom_id,"kind","promoter pc","place","the dunes past the fire","pic","dragonmods/mfstories/runaway/BonfireParty.jpg","after","mf story runaway after trade","return",$rw_return))(set:$mf_sid to "runaway")(display:"mf story man sex")](link:"Refuse")[(set:$rw_pick to (dm:"id","refused the trade","points",(dm:"wild",2)))(display:"mf story runaway pick")(set:$mf_sexlog to (a:"runaway","promoter"))(display:"mf story sex log")(replace:?mf_rw_out)[He shrugs and turns back to $rw_name. She goes with him.(display:"mf story chat back")]]</div>
+
+:: mf story runaway after trade
+{When you get back to the fire, $rw_name is sitting alone on a cooler with her shoes in her lap, waiting for you. She doesn't say anything. She just holds your hand the whole way back to the Wharf Rat.}
+
+:: mf story runaway chat 4
+(if:not ($rw_c contains any of (a:"said talk to him","said owe him nothing","asked her now")))[“He's here.” Her voice is very small. “He's at the Chapel. He brought my winter coat, like I'd need it, like I'm coming home next week.” She grips your hand. “He knows. He knows all of it, and he still drove nine hundred miles.”<div class='options'>(link:"Tell her to talk to him")[(set:$rw_pick to (dm:"id","said talk to him","points",(dm:"faith",2)))(display:"mf story runaway pick")(replace:?mf_rw_out)[She nods slowly, like you've said something she already knew.(display:"mf story chat back")]](link:"Tell her she doesn't owe him anything")[(set:$rw_pick to (dm:"id","said owe him nothing","points",(dm:"wild",1,"trust",1)))(display:"mf story runaway pick")(replace:?mf_rw_out)[“I don't,” she says, testing it. “I don't, do I?”(display:"mf story chat back")]](link:"Ask her what she wants")[(set:$rw_pick to (dm:"id","asked her now","points",(dm:"trust",1)))(display:"mf story runaway pick")(replace:?mf_rw_out)[(if:$rw_c contains "asked what she wants")[“You asked me that once before,” she says. “I know the answer now.” She doesn't tell you what it is.](else:)[“I want him to see me,” she says. “Just once. The real me.”](display:"mf story chat back")]]</div>](else-if:$rw_trust >= 4 and $mf_gg is "true" and not ($rw_c contains "last night"))[{(set:$rw_last to (either:"inn","chapel"))}(if:$rw_last is "chapel")[(display:"mf story runaway lead chapel")](else:)[She doesn't say anything when she opens the door, she just pulls you inside and doesn't turn the light on. “I don't know what I'm going to do tomorrow,” she whispers against your mouth. “So tonight I want to do everything.”]<div class='options'>(if:$mf_gg is "true")[(link:"Stay")[(set:$rw_pick to (dm:"id","last night","points",(cond:$rw_last is "chapel",(dm:"trust",2,"faith",-2,"wild",1),(dm:"trust",2))))(display:"mf story runaway pick")(set:$rw_sex to (cond:$rw_last is "chapel",(dm:"place","the back pew of the Chapel","pic","dragonmods/wharf/chapel/AphroditeTemple3.jpg","lead","mf story runaway lead chapel"),(dm:"lead","none")))(display:"mf story runaway sex")]]</div>](else:)[(twirl:"“He sat in the second pew all morning and didn't say a word to me,” she says. “He just held the coat.”","She keeps checking the door every time it opens.","“Whatever happens,” she says, “thank you for the ocean.”")(display:"mf story chat back")]
+
+:: mf story runaway lead chapel
+{She meets you outside the Chapel after dark with a key she shouldn't have. Inside it's all candlelight and old wood, and her father's winter coat is still folded on the second pew. She walks you past it to the back row and sits you down. “I spent my whole life in a pew like this one, being good,” she says, climbing into your lap. “Just once, I want to be bad in one.”}
+
+:: mf story runaway chat ended
+(if:$rw_ending is "settled")[(if:$mf_stories's "runaway"'s "flags"'s "lover" is "true" and $mf_gg is "true" and not ($rw_c contains "settled morning"))[She hooks a finger in your collar. “I have an apartment now,” she says. “With a bed. My bed. Come see it.”<div class='options'>(if:$mf_gg is "true")[(link:"Go home with her")[(set:$rw_pick to (dm:"id","settled morning","points",(dm:"trust",1)))(display:"mf story runaway pick")(set:$rw_sex to (dm:"place","her new apartment","after","mf story runaway after settled","lead","none"))(display:"mf story runaway sex")]]</div>](else:)[(twirl:"“I have a plant now,” she says. “His name is Pastor Ray. Don't tell my daddy.”","“I'm happy,” she says, like she's still getting used to the word. “I'm actually happy.”","“I still go to church sometimes. The Chapel. They don't mind what I did on Saturday night.”")(display:"mf story chat back")]](else-if:$rw_ending is "party girl")[(if:$current_location is "Beach Bonfire" and $mf_stories's "runaway"'s "flags"'s "promoter girl" is "true" and (safeget:$mf_stories's "runaway"'s "flags","threesome day","num",-99) + 7 <= $day)[$rw_name is in the middle of the party again, with $rw_prom's hand at the small of her back. She sees you and crooks a finger. “There you are. We were waiting.”<div class='options'>(if:$mf_gg is "true")[(link:"Go with them")[(set:$mf_stories's "runaway"'s "flags"'s "threesome day" to $day)(set:$mf_sexlog to (a:"runaway","promoter"))(display:"mf story sex log")(set:$rw_sex to (dm:"kind","threesome","place","the beach past the bonfire","pic","dragonmods/mfstories/runaway/BonfireParty.jpg","lead","mf story runaway lead threesome"))(display:"mf story runaway sex")]](link:"Not tonight")[(replace:?mf_rw_out)[She pouts, laughs, and is swept back into the music.(display:"mf story chat back")]]</div>](else:)[(twirl:"“Remember when I drank soda?” she asks, and finishes her third shot. “Me neither.”","She's wearing something that would have gotten her sent home in Merritt, and something that would have gotten her sent home here, too.","“I haven't slept before sunrise all week,” she says proudly.")(display:"mf story chat back")]](else:)[She isn't here anymore.(display:"mf story chat back")]
+
+:: mf story runaway beats
+{
+(display:"mf story runaway names")
+(set:_bt_here to (safeget:$mf_at,$mf_story_here,"array",(a:)))
+(set:_bt_she to _bt_here contains $rw_who)
+(set:_bt_he to _bt_here contains $rw_prom_id)
+(set:_bt_t to $mf_slot_part)
+(if:$rw_status is "running")[
+	(if:_bt_she and $mf_story_here is "Paradise Mall" and $rw_stage is 1)[(set:$mf_story_beats_ok to it + (a:(dm:"id","r1","weight",3,"hint","A girl is standing very still in front of a dress shop window.")))]
+	(if:_bt_she and $mf_story_here is "Solaro Bay" and $rw_stage is 1)[(set:$mf_story_beats_ok to it + (a:(dm:"id","r2","weight",3,"hint","Someone in a long skirt is sitting at the edge of the sand, fully dressed.")))]
+	(if:_bt_she and $mf_story_here is "The Chapel" and $rw_stage <= 3)[(set:$mf_story_beats_ok to it + (a:(dm:"id","r3","weight",2,"once","no","cool",7,"hint","Someone in the back pew has her head down.")))]
+	(if:_bt_she and $mf_story_here is "work break" and $rw_stage is 2)[(set:$mf_story_beats_ok to it + (a:(dm:"id","r4","weight",3,"hint","Someone familiar is sitting in the waiting area with a clipboard.")))]
+	(if:_bt_she and $mf_story_here is "Paradise Mall" and $rw_stage is 2 and $rw_wild >= 2)[(set:$mf_story_beats_ok to it + (a:(dm:"id","r5","weight",3,"hint","Someone you know just ducked into the lingerie store.")))]
+	(if:_bt_she and _bt_he and $mf_story_here is "Beach Walk" and $rw_stage is 2)[(set:$mf_story_beats_ok to it + (a:(dm:"id","r6","weight",3,"hint","There's a familiar laugh coming from the boardwalk railing.")))]
+	(if:_bt_she and $mf_story_here is "Paradise Mall" and $rw_stage is 3)[(set:$mf_story_beats_ok to it + (a:(dm:"id","r7","weight",3,"hint","Someone is holding two dresses up in a store mirror.")))]
+	(if:_bt_she and $mf_story_here is "Witness the Fitness" and $rw_stage is 3 and $rw_wild >= 4)[(set:$mf_story_beats_ok to it + (a:(dm:"id","r8","weight",3,"hint","The girl on the next treadmill looks a lot like someone you know.")))]
+	(if:_bt_he and $mf_story_here is "Beach Walk" and $rw_stage is 3 and not _bt_she)[(set:$mf_story_beats_ok to it + (a:(dm:"id","r9","weight",2,"hint",$rw_prom + " is leaning on the boardwalk railing, watching you.")))]
+	(if:_bt_she and $mf_story_here is "The Chapel" and $rw_stage is 4 and _bt_t is "morning")[(set:$mf_story_beats_ok to it + (a:(dm:"id","ray","weight",5,"hint","An older man in the second pew has a winter coat folded on his lap.")))]
+](else-if:$rw_ending is "went home" and _bt_she and $mf_story_here is "Beach Walk")[(set:$mf_story_beats_ok to it + (a:(dm:"id","goodbye","weight",9,"hint","Someone in a winter coat is waiting at the bus stop.")))]
+}
+
+:: mf story runaway beat out
+{(display:"mf story runaway names")(set:$mf_story_return to "place")}
+
+:: mf story runaway beat leave
+<div class='options'>(link:"Next")[(display:"mf story talk leave")]</div>
+
+:: mf story runaway beat load
+{(set:$mf_load_id to $rw_who)(display:"mf story load")(set:$mf_story_talk_id to $rw_who)}
+
+:: mf story runaway beat r1
+{(display:"mf story runaway beat out")(display:"mf story runaway beat load")}|mf_rw_out>[She's standing in front of a store window full of dresses she can't afford, close enough that her breath fogs the glass. When she sees you she steps back fast, like you caught her doing something wrong.<div class='options'>(if:(money:) >= 60)[(link:"Buy her the dress ($60)")[(pay_money:60)(set:$rw_pick to (dm:"id","bought dress","points",(dm:"trust",1,"wild",1),"friendship",2))(display:"mf story runaway pick")(replace:?mf_rw_out)[She comes out of the fitting room in it and turns in a slow circle. She doesn't say anything. She doesn't have to.(display:"mf story runaway beat leave")]]](link:"Window-shop with her")[(set:$rw_pick to (dm:"id","window shopped","points",(dm:"trust",1),"friendship",1))(display:"mf story runaway pick")(replace:?mf_rw_out)[You spend an hour pointing at things neither of you can afford. She laughs more in that hour than you've heard her laugh at all.(display:"mf story runaway beat leave")]]</div>]
+
+:: mf story runaway beat r2
+{(display:"mf story runaway beat out")(display:"mf story runaway beat load")}|mf_rw_out>[She's sitting at the edge of the sand fully dressed, long skirt and all, watching people swim. “I've never been in the ocean,” she says. “Is it cold? It looks cold.”<div class='options'>(link:"Take her in, clothes and all")[(set:$rw_pick to (dm:"id","ocean","points",(dm:"wild",1,"trust",1),"friendship",2))(display:"mf story runaway pick")(replace:?mf_rw_out)[She screams the whole way in, and then she floats on her back in her soaked skirt with her eyes closed and doesn't say anything for a long time.(display:"mf story runaway beat leave")]](link:"Sit with her")[(set:$rw_pick to (dm:"id","sat on the sand","points",(dm:"trust",1),"friendship",1))(display:"mf story runaway pick")(replace:?mf_rw_out)[You sit with her until the sun moves. She tells you the ocean in her Bible pictures was always calm.(display:"mf story runaway beat leave")]]</div>]
+
+:: mf story runaway beat r3
+{(display:"mf story runaway beat out")(display:"mf story runaway beat load")}She's in the back pew with her head down. Afterward she tells you the sermon was about the prodigal son. “Everybody always forgets,” she says, “that he had a great time first.”{(set:$rw_pick to (dm:"id","chapel","points",(dm:"trust",1)))(display:"mf story runaway pick")}(display:"mf story runaway beat leave")
+
+:: mf story runaway beat r4
+{(display:"mf story runaway beat out")(display:"mf story runaway beat load")}|mf_rw_out>[She's in the waiting area with an application on a clipboard, chewing the pen. “I'm applying everywhere,” she admits. “Even here. No offense.”<div class='options'>(link:"Put in a good word")[(set:$rw_pick to (dm:"id","good word","points",(dm:"trust",1,"faith",1),"friendship",1))(display:"mf story runaway pick")(replace:?mf_rw_out)[You walk her application to the right desk yourself. She mouths “thank you” three times on her way out.(display:"mf story runaway beat leave")]](link:"Wish her luck")[(replace:?mf_rw_out)[“Thanks,” she says. “I'm going to need it.”(display:"mf story runaway beat leave")]]</div>]
+
+:: mf story runaway beat r5
+{(display:"mf story runaway beat out")(display:"mf story runaway beat load")}|mf_rw_out>[She's in the lingerie store, holding something black and very small at arm's length like it might bite her. “For nobody,” she says, too fast. “It's for nobody.”<div class='options'>(if:$mf_gg is "true")[(link:"Tell her to wear it for you tonight")[(set:$rw_pick to (dm:"id","lingerie","points",(dm:"wild",2)))(display:"mf story runaway pick")(set:$rw_sex to (dm:"lead","mf story runaway lead lingerie"))(display:"mf story runaway sex")]](link:"Tell her it's not her")[(set:$rw_pick to (dm:"id","not her","points",(dm:"faith",1,"wild",-1)))(display:"mf story runaway pick")(replace:?mf_rw_out)[She hangs it back up, a little relieved and a little disappointed.(display:"mf story runaway beat leave")]]</div>]
+
+:: mf story runaway lead lingerie
+{That night she opens the door of her room over the Wharf Rat in the black thing and nothing else, with her arms crossed over her chest, blushing all the way down. Then she uncrosses them.}
+
+:: mf story runaway beat r6
+{(display:"mf story runaway beat out")(display:"mf story runaway beat load")}|mf_rw_out>[You see her talking to $rw_prom on the boardwalk before you see him. He's making her laugh. He looks at you over her shoulder, and his smile doesn't move.<div class='options'>(link:"Walk over and take her for coffee")[(set:$rw_pick to (dm:"id","cut in early","points",(dm:"trust",1)))(display:"mf story runaway pick")(replace:?mf_rw_out)[He lets her go with a little bow. “Later, sweetheart,” he says. She looks back at him once, on the way to the coffee stand.(display:"mf story runaway beat leave")]](link:"Leave them to it")[(set:$rw_pick to (dm:"id","let promoter in","points",(dm:"wild",1)))(display:"mf story runaway pick")(replace:?mf_rw_out)[You keep walking. When you look back, she's writing her number on his hand.(display:"mf story runaway beat leave")]]</div>]
+
+:: mf story runaway beat r7
+{(display:"mf story runaway beat out")(display:"mf story runaway beat load")}|mf_rw_out>[She's buying the dress. She holds two up. “Which one would get me in more trouble?”<div class='options'>(link:"Pick the shorter one")[(set:$rw_pick to (dm:"id","shorter dress","points",(dm:"wild",1)))(display:"mf story runaway pick")(replace:?mf_rw_out)[She bites her lip and buys it without trying it on.(display:"mf story runaway beat leave")]](link:"Pick the one she likes")[(set:$rw_pick to (dm:"id","her dress","points",(dm:"trust",1)))(display:"mf story runaway pick")(replace:?mf_rw_out)[“How did you know?” she asks, delighted.(display:"mf story runaway beat leave")]]</div>]
+
+:: mf story runaway beat r8
+{(display:"mf story runaway beat out")(display:"mf story runaway beat load")}|mf_rw_out>[She's on the treadmill next to yours in borrowed workout clothes two sizes too small, red-faced and grinning. “A girl at the party said I'd look good with a better butt,” she pants. “Was she right?”<div class='options'>(link:"Tell her she was always fine")[(set:$rw_pick to (dm:"id","always fine","points",(dm:"trust",1)))(display:"mf story runaway pick")(replace:?mf_rw_out)[She slows the treadmill down and looks at you for a long second. “Okay,” she says softly.(display:"mf story runaway beat leave")]](if:$mf_gg is "true")[(link:"Offer to walk her home after")[(set:$rw_pick to (dm:"id","spotted her","points",(dm:"wild",1)))(display:"mf story runaway pick")(set:$rw_sex to (dm:"lead","mf story runaway lead gym"))(display:"mf story runaway sex")]]</div>]
+
+:: mf story runaway lead gym
+{She doesn't bother changing. She's still in the borrowed clothes when she pushes you down on the bed in her room over the Wharf Rat, still breathing hard from the run, and she peels them off one at a time while you watch.}
+
+:: mf story runaway beat r9
+{(display:"mf story runaway names")(set:$mf_story_return to "place")(set:$mf_load_id to $rw_prom_id)(display:"mf story load")(set:$mf_story_talk_id to $rw_prom_id)}|mf_rw_out>[He's alone, and he stops you. “She talks about you,” he says. “Says you're her friend. Friends share.”<div class='options'>(link:"Tell him to stay away from her")[(set:$rw_pick to (dm:"id","stood up to him","points",(dm:"trust",1)))(display:"mf story runaway pick")(replace:?mf_rw_out)[He laughs, but he doesn't follow you.(display:"mf story runaway beat leave")]](link:"Tell him she makes her own choices")[(set:$rw_pick to (dm:"id","her own choices","points",(dm:"wild",1)))(display:"mf story runaway pick")(replace:?mf_rw_out)[“She does,” he agrees, smiling. “That's what I like about her.”(display:"mf story runaway beat leave")]](if:(is_fem:))[(link:"Tell him he can have you instead")[(set:$rw_pick to (dm:"id","traded yourself","points",(dm:"trust",3)))(display:"mf story runaway pick")(set:$mf_story_sex to (dm:"who",$rw_prom_id,"kind","promoter pc","place","the space under the boardwalk","spot","public","flash","main beach walk","pic","dragonmods/wharf/locations/BeachWalkMain.jpg","after","none","return",$mf_story_talk_return))(set:$mf_sid to "runaway")(display:"mf story man sex")]]</div>]
+
+:: mf story runaway beat ray
+{(display:"mf story runaway beat out")}|mf_rw_out>[An older man in a pressed short-sleeved shirt sits in the second pew with a winter coat folded on his lap. He knows who you are before you say anything. “You're the friend,” he says. “She mentioned you. She mentioned you a great deal.” He doesn't ask you to sit. “I'd like my daughter back. I'd like to know what it will take.”<div class='options'>(link:"Tell him she's happy here")[(set:$rw_pick to (dm:"id","told ray happy","points",(dm:"trust",1,"faith",-1)))(display:"mf story runaway pick")(replace:?mf_rw_out)[He looks at the coat in his lap for a long time. “Happy,” he says, as if it's a word in another language.(display:"mf story runaway beat leave")]](link:"Tell him she misses home")[(set:$rw_pick to (dm:"id","told ray misses","points",(dm:"faith",2)))(display:"mf story runaway pick")(replace:?mf_rw_out)[Something in his shoulders lets go. “Thank you,” he says. “Thank you for telling me that.”(display:"mf story runaway beat leave")]](if:$rw_c contains "heard the secret")[(link:"Tell him the truth, all of it")[(set:$rw_pick to (dm:"id","told ray truth","points",(dm:"faith",1,"trust",2)))(display:"mf story runaway pick")(replace:?mf_rw_out)[He's quiet a long time. “I know,” he says at last. “I've always known. I just didn't want it to be true out loud.”(display:"mf story runaway beat leave")]]]</div>]
+
+:: mf story runaway beat goodbye
+{(display:"mf story runaway beat out")(display:"mf story runaway beat load")}She's in the winter coat even though it's eighty degrees. “I'll write,” she says, and you both know she won't. She kisses you once, softly, on the corner of your mouth.(if:$rw_c contains "ocean")[ “Thank you for the ocean.”](display:"mf story runaway beat leave")
+
+:: mf story runaway talk
+{(display:"mf story runaway names")}|mf_rw_out>[(if:$mf_story_talk_id is $rw_prom_id)[(if:$rw_status is "ended" and $rw_ending is "party girl" and $mf_stories's "runaway"'s "flags"'s "promoter girl" is "true")[“She's the best thing that ever walked into one of my parties,” he says, watching $rw_name across the room. “You should come by more.”](else-if:$rw_stage <= 2)[(twirl:"“New girls every week,” he says, smiling at the crowd. “The trick is finding the ones who don't know yet what they want.”","“You know $rw_name?” He grins. “Sweet girl. Wound so tight she squeaks.”")](else:)[(twirl:"“She's coming along,” he says, about $rw_name, like she's a project. “She's going to be a lot of fun.”","He raises his glass to you. “The friend. She talks about you, you know.”")]](else:)[“Hey,” she says. “I can't really talk right now.”]<div class='options'>(link:"Leave")[(display:"mf story talk leave")]</div>]
+
+:: mf story runaway gossip
+{
+(display:"mf story runaway names")
+(set:_gs_n to $rw_name)
+(set:_gs to (a:))
+(if:$rw_status is "running")[
+	(if:$rw_stage is 1)[(set:_gs to it + (a:"“New girl at the end of the bar? Orders a soda and tips like she's paying off a debt. Somebody's daughter, you can tell from here.”","“That new girl, " + _gs_n + "? Watch her jump when somebody swears. It's kind of cute. Kind of sad.”"))]
+	(if:$rw_stage is 1 and $rw_c contains "paid rent")[(set:_gs to it + (a:"“Heard somebody's covering " + _gs_n + "'s room over the Rat. That you? Careful, those church girls fall hard.”"))]
+	(if:$rw_stage is 2)[(set:_gs to it + (a:"“" + _gs_n + ", the new girl? Sweetest thing. Writes the orders down in cursive.”"))]
+	(if:$rw_stage >= 2 and $rw_wild >= 4)[(set:_gs to it + (a:"“That church girl's loosening up. " + _gs_n + " asked me what a body shot was. Then she asked me to show her.”"))]
+	(if:$rw_c contains "heard the secret")[(set:_gs to it + (a:"“She told you, didn't she? " + _gs_n + " told me too, after a few drinks. Her daddy's going to find out where she is eventually. Small towns always do.”"))]
+	(if:$rw_stage >= 3)[(set:_gs to it + (a:"“" + _gs_n + " was at the Bonfire last night. She was not at church this morning, put it that way.”"))]
+	(if:$rw_c contains "shared her")[(set:_gs to it + (a:"“Heard you and " + $rw_prom + " took " + _gs_n + " down the beach. Half the Wharf heard, actually.”"))]
+	(if:$rw_c contains "traded yourself")[(set:_gs to it + (a:"“You went with " + $rw_prom + " so he'd leave that little preacher's girl alone? That's either the sweetest thing I've ever heard or the dumbest.”"))]
+	(if:$rw_c contains "warned her")[(set:_gs to it + (a:"“" + _gs_n + " turned " + $rw_prom + " down to his face. He's not used to that. I'd watch yourself.”"))]
+	(if:$rw_stage >= 3 and $rw_pkind is "marcus")[(set:_gs to it + (a:"“" + $rw_prom + " finds girls for Marcus. Everybody knows it except the girls.”"))]
+	(if:$rw_stage is 4)[(set:_gs to it + (a:"“There's a preacher staying at the Golden Hours. Came all the way from somewhere with one stoplight to get his daughter back.”"))]
+](else-if:$rw_ending is "went home")[
+	(set:_gs to it + (a:"“That church girl went home. Her daddy came and got her. Shame.”"))
+	(if:$rw_c contains "said talk to him")[(set:_gs to it + (a:"“I heard you're the one who told " + _gs_n + " to go home with him. Hope you're right about that.”"))]
+](else-if:$rw_ending is "settled")[(set:_gs to it + (a:"“" + _gs_n + "'s got a whole place now. Plants and everything.”"))]
+(else:)[
+	(set:_gs to it + (a:"“Remember when " + _gs_n + " drank soda? Me neither.”"))
+	(if:$rw_c contains "told her go")[(set:_gs to it + (a:"“She says you're the one who told her to go find out. Well. She found out.”"))]
+]
+(set:$mf_story_gossip_lines to it + _gs)
+}

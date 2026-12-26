@@ -43,6 +43,7 @@
 (unless:$mf_settings contains "clone staff")[(dm-add:$mf_settings,"clone staff","on")]
 (unless:$mf_settings contains "clone share")[(dm-add:$mf_settings,"clone share",30)]
 (unless:$mf_settings contains "encounters")[(dm-add:$mf_settings,"encounters","normal")]
+(unless:$mf_settings contains "stories")[(dm-add:$mf_settings,"stories","on")]
 (set:$mf_base_girls to (a:"alexia","mariselle","stepsis","mistress","hailey","gabbie","harley","kendra","leah"))
 (set:$mf_record_only to (a:"alexia","mariselle","stepsis","mistress","hailey","dredd","bruce","stepdad","hollis","andy","chuck trainer","darryl stevenson","karl waterfield","mall cop","matt bobson","steven tushkin"))
 (set:$mf_free_men to (a:"donjuan","alibaba","jonnychan"))
@@ -469,6 +470,7 @@
 	(set:$mf_put to (a:"marcusjones","Marcus Manor","party"))
 	(display:"mf put")
 ]
+(display:"mf stories place")
 (if:(datatype:$mf_pins) is datamap)[
 	(for: each _nw_id, ...(dm-names:$mf_pins))[
 		(for: each _nw_pin, ...($mf_pins's _nw_id))[
@@ -883,6 +885,7 @@
 ]
 <b>Master Framework</b> tracks (print:(dm-names:$mf_people)'s length) people: (print:_rp_count)now $mf_slot. Free to turn up anywhere: (print:$mf_here_maybe's length). Placed somewhere: (print:(dm-names:$mf_where)'s length).
 (print:_rp + "</table>")
+(display:"mf story report")
 }
 
 :: mf library summary [library_mod_summary]
@@ -902,6 +905,7 @@
 Clones in staff jobs: *(print:$mf_settings's "clone staff")* (link-repeat:"Switch")[(set:$mf_settings's "clone staff" to (cond:$mf_settings's "clone staff" is "on","off","on"))(replace:?mf_options)[(display:"mf options list")]](nl:1)
 Share of staff seats worked by clones: *(print:$mf_settings's "clone share")%* (for: each _op_n, 0, 10, 30, 50)[(link-repeat:(str:_op_n) + "%")[(set:$mf_settings's "clone share" to _op_n)(replace:?mf_options)[(display:"mf options list")]] ](nl:1)
 Men who come up to you: *(print:(safeget:$mf_settings,"encounters","str","normal"))* (for: each _op_e, "off", "rare", "normal", "often")[(link-repeat:_op_e)[(set:$mf_settings's "encounters" to _op_e)(replace:?mf_options)[(display:"mf options list")]] ](nl:1)
+NPC stories: *(print:(safeget:$mf_settings,"stories","str","on"))* (link-repeat:"Switch")[(set:$mf_settings's "stories" to (cond:(safeget:$mf_settings,"stories","str","on") is "on","off","on"))(set:$mf_now_slot to "none")(replace:?mf_options)[(display:"mf options list")]](nl:1)
 (link-repeat:"Show who's where")[(replace:?mf_options)[(display:"mf report")(nl:1)(link-repeat:"Back")[(replace:?mf_options)[(display:"mf options list")]]]]
 }
 
@@ -1271,7 +1275,7 @@ Men who come up to you: *(print:(safeget:$mf_settings,"encounters","str","normal
 	(display:"jobs men add job")
 ]
 (set:_ms_all to (a:"morning","day","night"))
-(set:$jobs_men_new to (dm:"id","Gas N Go night clerk","location","Gas N Go","title","night clerk","open",(a:"night"),"check","night wharf gas n more"))
+(set:$jobs_men_new to (dm:"id","Gas N Go night clerk","location","Gas N Go","title","night clerk","open",(a:"night"),"days",(a:"Monday","Thursday","Friday","Saturday"),"check","night wharf gas n go"))
 (display:"jobs men add job")
 (set:$jobs_men_new to (dm:"id","Glitz Tower night desk","location","Glitz Tower","title","night desk clerk","open",(a:"night"),"check","generic hotel GlitzTower main"))
 (display:"jobs men add job")
@@ -1628,8 +1632,8 @@ Men who come up to you: *(print:(safeget:$mf_settings,"encounters","str","normal
 :: mf men here south beach day [day_south_beach]
 {(set:$mf_men_place to "South Beach")(set:$mf_men_return to "wharf south beach")(display:"mf men links")}
 
-:: mf men here gas n go [night_gas_n_more]
-{(set:$mf_men_place to "Gas N Go")(set:$mf_men_return to "night wharf gas n more")(display:"mf men links")}
+:: mf men here gas n go [night_gas_n_go]
+{(set:$mf_men_place to "Gas N Go")(set:$mf_men_return to "night wharf gas n go")(display:"mf men links")}
 
 :: mf men here glitz desk [GlitzTower_desk_options]
 {(set:$mf_men_place to "Glitz Tower")(set:$mf_men_return to "generic hotel GlitzTower main")(display:"mf men links")}
@@ -1700,6 +1704,7 @@ Men who come up to you: *(print:(safeget:$mf_settings,"encounters","str","normal
 (display:"npc screen update")
 (display:"mf full art data")
 (set:_mc_pic to "npc/guys/" + $mf_man_id + "/bar_normal.jpg")
+(if:(datatype:$npc) is datamap)[(if:(safeget:$npc,"mf cat dir","str","") is not "" and (safeget:$npc,"img","str","") is not "")[(set:_mc_pic to (replaced:"img/","",(text:$npc's "img")))]]
 (if:(datatype:$mf_job_pics) is datamap)[
 	(set:_mc_pic to (safeget:$mf_job_pics,"generic","str",_mc_pic))
 	(set:_mc_pic to (safeget:$mf_job_pics,_mc_loc,"str",_mc_pic))
@@ -1712,28 +1717,28 @@ Men who come up to you: *(print:(safeget:$mf_settings,"encounters","str","normal
 }
 
 :: mf man greeting lifeguard
-{(if:$mf_man_first is "true")[The lifeguard pulls his sunglasses down an inch to get a look at you. “$mf_man_name. I'm the one who yells about the flags, so do us both a favor and read them.”](else:)[(twirl:"“Water's calm today,” $mf_man_name says, without taking his eyes off the surf.","$mf_man_name lifts two fingers off the arm of his chair and goes back to watching the water.","“Stay between the flags,” $mf_man_name says. It sounds like something he says in his sleep.")]}
+{(if:$mf_man_first is "true")[The lifeguard pulls his sunglasses down an inch to get a look at you. “$mf_man_name. I'm the one who yells about the flags, so do us both a favor and read them.”](else:)[(twirl:"“Water's calm today,” $mf_man_name says, without taking his eyes off the surf.","$mf_man_name lifts two fingers off the arm of his chair and goes back to watching the water.","“Stay between the flags,” $mf_man_name says. It sounds like something he says in his sleep.","$mf_man_name doesn't look away from the water. “Hey. Sunscreen. I'm not kidding.”","“Riptide's off the north end today,” $mf_man_name says. “Stay south.”","$mf_man_name spins his whistle around one finger and nods at you.","“Jellyfish are out,” $mf_man_name says. “If you get stung, don't let anybody talk you into the pee thing.”","$mf_man_name taps his sunglasses at you in greeting and goes right back to scanning the surf.")]}
 
 :: mf man greeting night clerk
-{(if:$mf_man_first is "true")[The night clerk looks up from a crossword he's been losing to for a while. “I'm $mf_man_name. If it's not on the shelf, we don't have it, and the bathroom key is on the hubcap.”](else:)[(twirl:"“You again,” $mf_man_name says, and slides the crossword out of your sight.","$mf_man_name nods at you over the register and goes back to watching the pumps.","“Coffee's fresh,” $mf_man_name says. “Fresh for this place, anyway.”")]}
+{(if:$mf_man_first is "true")[The night clerk looks up from a crossword he's been losing to for a while. “I'm $mf_man_name. If it's not on the shelf, we don't have it, and the bathroom key is on the hubcap.”](else:)[(twirl:"“You again,” $mf_man_name says, and slides the crossword out of your sight.","$mf_man_name nods at you over the register and goes back to watching the pumps.","“Coffee's fresh,” $mf_man_name says. “Fresh for this place, anyway.”","$mf_man_name turns the radio down about one notch when you come in. “Hey.”","“Hot dogs have been spinning since noon,” $mf_man_name says. “I wouldn't.”","$mf_man_name looks up from his phone and gives you a sleepy nod.","“If you're buying beer, I need to see ID,” $mf_man_name says, then waves it off. “Nah, I know you.”","$mf_man_name is restocking the cigarette rack and lifts a carton at you in greeting.")]}
 
 :: mf man greeting night desk clerk
-{(if:$mf_man_first is "true")[The night man at the desk straightens his tie when he sees you coming. “Good evening. I'm $mf_man_name, I'm here until sunrise, and I've seen everything at least twice.”](else:)[(twirl:"“Evening,” $mf_man_name says, as if you're the most normal thing he'll see all night.","$mf_man_name looks up from the security monitors and gives you a tired, friendly nod.","“Still here,” $mf_man_name says. “So am I.”")]}
+{(if:$mf_man_first is "true")[The night man at the desk straightens his tie when he sees you coming. “Good evening. I'm $mf_man_name, I'm here until sunrise, and I've seen everything at least twice.”](else:)[(twirl:"“Evening,” $mf_man_name says, as if you're the most normal thing he'll see all night.","$mf_man_name looks up from the security monitors and gives you a tired, friendly nod.","“Still here,” $mf_man_name says. “So am I.”","$mf_man_name sets down his paperback and folds his hands on the desk. “What can I do for you this evening?”","“Quiet night,” $mf_man_name says, then knocks on the desk. “Shouldn't have said that.”","$mf_man_name gives you a small professional smile. “Welcome back.”","“Ice machine on three is broken again,” $mf_man_name says. “Use the one on two.”","$mf_man_name is on the phone with someone very upset about towels. He gives you an apologetic wave.")]}
 
 :: mf man greeting store clerk
-{(if:$mf_man_first is "true")[The guy behind the card counter looks up from sorting a binder of rares. “Hey. I'm $mf_man_name. If you need a deck checked, I'm your guy, and if you need a deck built, I'm also your guy.”](else:)[(twirl:"“Got a new box in,” $mf_man_name says. “Don't tell anyone I told you.”","$mf_man_name lifts a card sleeve in greeting without looking up from the binder.","“You want to see something stupid?” $mf_man_name asks, and holds up a misprint he's way too proud of.")]}
+{(if:$mf_man_first is "true")[The guy behind the card counter looks up from sorting a binder of rares. “Hey. I'm $mf_man_name. If you need a deck checked, I'm your guy, and if you need a deck built, I'm also your guy.”](else:)[(twirl:"“Got a new box in,” $mf_man_name says. “Don't tell anyone I told you.”","$mf_man_name lifts a card sleeve in greeting without looking up from the binder.","“You want to see something stupid?” $mf_man_name asks, and holds up a misprint he's way too proud of.","“Tournament sign-up sheet's by the register,” $mf_man_name says. “Just saying.”","$mf_man_name is arguing with a kid about a trade and gives you a pained look over the kid's head.","“Don't buy anything off the guy in the parking lot,” $mf_man_name says. “Fakes. All of it.”","$mf_man_name grins at you. “Hey. Pull anything good lately?”","$mf_man_name is pricing a stack of cards and doesn't look up. “Yo.”")]}
 
 :: mf man greeting ranger
-{(if:$mf_man_first is "true")[The ranger touches the brim of his hat. “Afternoon. I'm $mf_man_name. Stay on the marked trails and I won't have to come find you.”](else:)[(twirl:"“Trails are dry today,” $mf_man_name says. “Good day for it.”","$mf_man_name gives you a nod and keeps an eye on the tree line.","“Seen a raccoon the size of a dog out by the bridge,” $mf_man_name says. “Just so you know.”")]}
+{(if:$mf_man_first is "true")[The ranger touches the brim of his hat. “Afternoon. I'm $mf_man_name. Stay on the marked trails and I won't have to come find you.”](else:)[(twirl:"“Trails are dry today,” $mf_man_name says. “Good day for it.”","$mf_man_name gives you a nod and keeps an eye on the tree line.","“Seen a raccoon the size of a dog out by the bridge,” $mf_man_name says. “Just so you know.”","“Pack it in, pack it out,” $mf_man_name says, which seems to be how he says hello.","$mf_man_name is writing something on a clipboard and tips his hat at you without stopping.","“Bees are bad up by the falls,” $mf_man_name says. “Go around if you can.”","$mf_man_name points his chin toward the trailhead. “Water's at the station if you need it.”","“Good to see somebody who actually stays on the trail,” $mf_man_name says.")]}
 
 :: mf man greeting usher
-{(if:$mf_man_first is "true")[The usher with the flashlight gives you a once-over. “I'm $mf_man_name. Phones off, feet off the seats, and if you're going to make out, do it in the back row like everybody else.”](else:)[(twirl:"“Enjoy the show,” $mf_man_name says, and clicks his flashlight on and off for emphasis.","$mf_man_name is sweeping popcorn into a dustpan and gives you a quick nod.","“Theater three's sticky,” $mf_man_name warns you. “Pick another one if you can.”")]}
+{(if:$mf_man_first is "true")[The usher with the flashlight gives you a once-over. “I'm $mf_man_name. Phones off, feet off the seats, and if you're going to make out, do it in the back row like everybody else.”](else:)[(twirl:"“Enjoy the show,” $mf_man_name says, and clicks his flashlight on and off for emphasis.","$mf_man_name is sweeping popcorn into a dustpan and gives you a quick nod.","“Theater three's sticky,” $mf_man_name warns you. “Pick another one if you can.”","$mf_man_name holds the door with one hand and tears your ticket with the other. “Left side's emptier.”","“No outside food,” $mf_man_name says, then looks at your hands. “Good.”","$mf_man_name is scraping gum off a seat and looks up at you like you might save him from it.","“If somebody's talking during the movie, come get me,” $mf_man_name says. “I live for that.”","$mf_man_name flicks his flashlight across your feet in greeting. “Watch the step.”")]}
 
 :: mf man greeting floor attendant
-{(if:$mf_man_first is "true")[The floor attendant is wearing a ring of keys big enough to open every cabinet in the building. “I'm $mf_man_name. Machine eats your token, you come get me. Machine eats your hand, you've done something wrong.”](else:)[(twirl:"“Two of the shooters are down today,” $mf_man_name says. “Everything else bleeps fine.”","$mf_man_name has a cabinet open with half its guts on the carpet and waves a screwdriver at you.","“High score board got updated,” $mf_man_name says. “You're not on it. Yet.”")]}
+{(if:$mf_man_first is "true")[The floor attendant is wearing a ring of keys big enough to open every cabinet in the building. “I'm $mf_man_name. Machine eats your token, you come get me. Machine eats your hand, you've done something wrong.”](else:)[(twirl:"“Two of the shooters are down today,” $mf_man_name says. “Everything else bleeps fine.”","$mf_man_name has a cabinet open with half its guts on the carpet and waves a screwdriver at you.","“High score board got updated,” $mf_man_name says. “You're not on it. Yet.”","“Claw machine's rigged,” $mf_man_name says. “Legally. Just so you know.”","$mf_man_name is jingling the key ring at a group of kids who look like they're up to something. He gives you a nod.","“Token changer's full, if you need it,” $mf_man_name says.","$mf_man_name is wiping down a joystick with a rag and a look of deep disgust. “Hey.”","“Somebody beat the pinball record earlier,” $mf_man_name says. “Grown man. Cried.”")]}
 
 :: mf man greeting generic
-{(if:$mf_man_first is "true")[He gives you a quick, polite once-over. “Hey. I'm $mf_man_name. I work here, in case that wasn't obvious.”](else:)[(twirl:"“Hey, you,” $mf_man_name says. “Need something?”","$mf_man_name looks up from what he's doing and gives you a nod.")]}
+{(if:$mf_man_first is "true")[He gives you a quick, polite once-over. “Hey. I'm $mf_man_name. I work here, in case that wasn't obvious.”](else:)[(twirl:"“Hey, you,” $mf_man_name says. “Need something?”","$mf_man_name looks up from what he's doing and gives you a nod.","$mf_man_name glances over and gives you a quick, friendly nod.","“Hey,” $mf_man_name says. “Back again?”","$mf_man_name is busy with something but lifts a hand at you.","“What's up?” $mf_man_name says.","$mf_man_name catches your eye and smiles. “Hey there.”","“Oh, hey,” $mf_man_name says. “Didn't see you come in.”","$mf_man_name wipes his hands on his pants and gives you his attention. “What can I do for you?”","“Busy day,” $mf_man_name says. “But not too busy for you. What's going on?”")]}
 
 :: mf mistaken check
 {
@@ -1829,74 +1834,81 @@ Men who come up to you: *(print:(safeget:$mf_settings,"encounters","str","normal
 {(display:"mf work check")(if:$mf_work_job is not "none" and not ($events contains "mf work talk"))[(link:"Ask about her work.")[(replace:?contents)[(display:"mf work talk")]]]}
 
 :: mf work talk
-{(display:"mf work check")}(if:(exists:"mf work talk " + $mf_work_topic))[(display:"mf work talk " + $mf_work_topic)](else:)[(display:"mf work talk staff")](if:$mf_work_clone is "true")[ (display:"mf work talk clone")]{
+{(display:"mf work check")}(if:(exists:"mf work talk " + $mf_work_topic))[(display:"mf work talk " + $mf_work_topic)](else:)[(display:"mf work talk staff")](if:$mf_work_clone is "true")[ (display:"mf work talk clone")]($passage_tags:"mf_work_talk"){
 (set:$events to it + (a:"mf work talk"))
+(set:$mf_work_topics_used to (a:))
 (set:$gain_friendship to 1)(set:$max_friendship to 10)(display:"change relationship")
-(if:(is_fem:))[(display:"bar chat girl options female")](else:)[(display:"bar chat girl options")]
+(display:"mf work menu")
 }
 
 :: mf work talk clone
 {(if:$mf_work_man is not "none")[She glances around and lowers her voice. “Don't spread it around, but I'm not really her. I'm on a clone pill for my shifts. Most days I'm a guy named $mf_work_man.”](else:)[She glances around and lowers her voice. “Don't spread it around, but I'm not really her. I'm on a clone pill for my shifts.”]}
 
 :: mf work talk staff
-{(twirl:"“I work at $mf_work_place,” $her_name says. “It pays the bills. Mostly.”","“Work? Don't get me started,” $her_name says, then thinks about it. “Okay, maybe get me started a little. $mf_work_place is a zoo.”")}
+{(twirl:"“I work at $mf_work_place,” $her_name says. “It pays the bills. Mostly.”","“Work? Don't get me started,” $her_name says, then thinks about it. “Okay, maybe get me started a little. $mf_work_place is a zoo.”","“$mf_work_place,” $her_name says. “Same faces, same problems, different day.”","“I work at $mf_work_place,” $her_name says. “It's fine. The people I work with are the best part.”","“Don't ask me about work,” $her_name says, laughing. “I'm off the clock. Okay, it's $mf_work_place. Now ask me something else.”")}
 
 :: mf work talk bartender
-{(twirl:"“I tend bar at $mf_work_place,” $her_name says. “Everybody tells their bartender everything. You'd be amazed.”","“The trick to tending bar,” $her_name says, “is remembering everybody's drink and nobody's problems.”")}
+{(twirl:"“I tend bar at $mf_work_place,” $her_name says. “Everybody tells their bartender everything. You'd be amazed.”","“The trick to tending bar,” $her_name says, “is remembering everybody's drink and nobody's problems.”","“I pour at $mf_work_place,” $her_name says. “I can make you a drink that tastes like dessert and hits like a truck.”","“Behind the bar at $mf_work_place,” $her_name says. “You learn real quick who's trouble just by how they order.”","“Bartending,” $her_name says. “The best tippers are always the guys who look like they won't.”")}
 
 :: mf work talk waitress
-{(twirl:"“I wait tables at $mf_work_place,” $her_name says, and flexes her toes in her shoes. “My feet hate me.”","“Guys think a big tip buys them my number,” $her_name says. “It buys them a smile. A nice one, though.”")}
+{(twirl:"“I wait tables at $mf_work_place,” $her_name says, and flexes her toes in her shoes. “My feet hate me.”","“Guys think a big tip buys them my number,” $her_name says. “It buys them a smile. A nice one, though.”","“I serve at $mf_work_place,” $her_name says. “I can carry six plates and a grudge at the same time.”","“Waitressing,” $her_name says. “Smile, refill, repeat. And never, ever trust table nine.”","“I work the floor at $mf_work_place,” $her_name says. “Some nights it's a dance. Some nights it's a war.”")}
 
 :: mf work talk library
-{(twirl:"“The library's quiet, which is the whole point,” $her_name says. “Mostly I reshelve the same twelve romance novels.”","“People think it's all books,” $her_name says. “It's mostly the printer jamming and me unjamming it.”")}
+{(twirl:"“The library's quiet, which is the whole point,” $her_name says. “Mostly I reshelve the same twelve romance novels.”","“People think it's all books,” $her_name says. “It's mostly the printer jamming and me unjamming it.”","“I work at the library,” $her_name says. “You'd be surprised how many people try to check out the computers.”","“Librarian,” $her_name says, and pushes up imaginary glasses. “Yes, I shush people. Yes, I enjoy it.”","“The library has regulars, same as a bar,” $her_name says. “They just whisper their problems.”")}
 
 :: mf work talk gallery
-{(twirl:"“I stand next to very expensive paintings and ask people not to touch them,” $her_name says.","“Half the people at the gallery are on a date and pretending to care about art,” $her_name says. “I can always tell which half.”")}
+{(twirl:"“I stand next to very expensive paintings and ask people not to touch them,” $her_name says.","“Half the people at the gallery are on a date and pretending to care about art,” $her_name says. “I can always tell which half.”","“I work the gallery floor,” $her_name says. “I've heard every possible opinion about modern art. Most of them are wrong.”","“Gallery work,” $her_name says. “I've caught three people trying to take selfies kissing a sculpture.”","“I watch the art at the gallery,” $her_name says. “Some days I swear the art watches back.”")}
 
 :: mf work talk shop
-{(twirl:"“I work the counter at $mf_work_place,” $her_name says. “The customers are weird, and the pay is weirder.”","“Retail,” $her_name says, the way other people say a swear word. “$mf_work_place, if you want to come watch me suffer.”")}
+{(twirl:"“I work the counter at $mf_work_place,” $her_name says. “The customers are weird, and the pay is weirder.”","“Retail,” $her_name says, the way other people say a swear word. “$mf_work_place, if you want to come watch me suffer.”","“I ring people up at $mf_work_place,” $her_name says. “Ask me how many times a day someone asks if we have it in the back.”","“Retail at $mf_work_place,” $her_name says. “The customer is always right. The customer is also usually drunk.”","“I stock shelves at $mf_work_place,” $her_name says. “I've folded the same sweater fifty times today.”")}
 
 :: mf work talk realty
-{(twirl:"“I show apartments,” $her_name says. “Mostly to people who can't afford them, which is everybody.”","“Real estate,” $her_name says. “I can tell you which buildings on the Wharf have rats, but it'll cost you a drink.”")}
+{(twirl:"“I show apartments,” $her_name says. “Mostly to people who can't afford them, which is everybody.”","“Real estate,” $her_name says. “I can tell you which buildings on the Wharf have rats, but it'll cost you a drink.”","“I'm in real estate,” $her_name says. “Cozy means tiny. Character means old. Ocean view means if you stand on the toilet.”","“I sell apartments,” $her_name says. “Everybody wants the Wharf. Nobody wants to pay for the Wharf.”","“Realty,” $her_name says. “I spend half my day unlocking doors for people who are never going to sign.”")}
 
 :: mf work talk ranger
-{(twirl:"“I'm a ranger at $mf_work_place,” $her_name says. “I spend all day telling people the trail is closed.”","“The raccoons out at $mf_work_place are organized,” $her_name says, completely serious. “I'm not joking. They have a leader.”")}
+{(twirl:"“I'm a ranger at $mf_work_place,” $her_name says. “I spend all day telling people the trail is closed.”","“The raccoons out at $mf_work_place are organized,” $her_name says, completely serious. “I'm not joking. They have a leader.”","“I work out at $mf_work_place,” $her_name says. “Best office in the city. No ceiling.”","“Ranger,” $her_name says. “I've pulled more drunk hikers out of creeks than I can count.”","“It's peaceful out at $mf_work_place,” $her_name says. “Until somebody tries to feed a bear a hot dog.”")}
 
 :: mf work talk cemetery
-{(twirl:"“I work at the cemetery,” $her_name says. “The residents never complain. The visitors, though.”","“Groundskeeping at the cemetery,” $her_name says. “It's peaceful. Mostly.”")}
+{(twirl:"“I work at the cemetery,” $her_name says. “The residents never complain. The visitors, though.”","“Groundskeeping at the cemetery,” $her_name says. “It's peaceful. Mostly.”","“I keep the cemetery looking nice,” $her_name says. “Somebody has to. The folks there earned it.”","“Cemetery work,” $her_name says. “It's the quietest job in Summer City. I talk to the headstones sometimes.”","“I mow around the graves,” $her_name says. “You get to know the names. Some of them feel like neighbors.”")}
 
 :: mf work talk cemetery night
-{(twirl:"“Night shift at the cemetery,” $her_name says. “You'd be amazed what people get up to out there after dark.”","“I lock the cemetery gates at night,” $her_name says. “Then I unlock them for whoever's paying me not to notice.”")}
+{(twirl:"“Night shift at the cemetery,” $her_name says. “You'd be amazed what people get up to out there after dark.”","“I lock the cemetery gates at night,” $her_name says. “Then I unlock them for whoever's paying me not to notice.”","“I walk the cemetery after dark,” $her_name says. “Mostly teenagers daring each other. Mostly.”","“Night watch at the cemetery,” $her_name says, and gives you a look. “Don't ask me about the crypt on the north side.”","“Graveyard shift,” $her_name says, “at an actual graveyard. Yes, I've heard that joke.”")}
 
 :: mf work talk lifeguard
-{(twirl:"“Lifeguard,” $her_name says. “Mostly I watch drunk guys try to swim out to the buoys.”","“I sit in a tall chair and yell about the flags,” $her_name says. “The tan's free, at least.”")}
+{(twirl:"“Lifeguard,” $her_name says. “Mostly I watch drunk guys try to swim out to the buoys.”","“I sit in a tall chair and yell about the flags,” $her_name says. “The tan's free, at least.”","“I guard the beach,” $her_name says. “I've done more sunburn triage than actual rescues.”","“Lifeguard,” $her_name says. “Everybody wants mouth-to-mouth. Nobody wants to actually be drowning.”","“I pull people out of the water,” $her_name says. “And yell at them for going in there in the first place.”")}
 
 :: mf work talk hotel
-{(twirl:"“Front desk at $mf_work_place,” $her_name says. “I've watched famous people check in under fake names. I'll never tell.”","“Somebody always loses a key card at three in the morning,” $her_name says. “Always. Every single night.”")}
+{(twirl:"“Front desk at $mf_work_place,” $her_name says. “I've watched famous people check in under fake names. I'll never tell.”","“Somebody always loses a key card at three in the morning,” $her_name says. “Always. Every single night.”","“I work the desk at $mf_work_place,” $her_name says. “You'd be shocked what people leave behind in the rooms.”","“Hotel work,” $her_name says. “I smile at everybody, and I know which rooms the cops have been to.”","“Front desk at $mf_work_place,” $her_name says. “Check-in's at three, and somebody always shows up at noon and argues about it.”")}
 
 :: mf work talk cinema
-{(twirl:"“I sell popcorn at the Deep Dive at a markup that should be illegal,” $her_name says.","“Theater floors are sticky for a reason,” $her_name says. “I'm the reason they're clean, eventually.”")}
+{(twirl:"“I sell popcorn at the Deep Dive at a markup that should be illegal,” $her_name says.","“Theater floors are sticky for a reason,” $her_name says. “I'm the reason they're clean, eventually.”","“I work at the Deep Dive,” $her_name says. “I've seen every movie we're showing twelve times. Ask me how they end.”","“Movie theater,” $her_name says. “I've caught couples doing things in the back row you would not believe.”","“I tear tickets at the Deep Dive,” $her_name says. “And I've got opinions about every movie, so don't get me started.”")}
 
 :: mf work talk arcade
-{(twirl:"“I run the floor at the Arcade,” $her_name says. “Half the job is fishing tokens out of machines with a coat hanger.”","“Grown men cry over high scores,” $her_name says. “I've seen it. I've handed them tissues.”")}
+{(twirl:"“I run the floor at the Arcade,” $her_name says. “Half the job is fishing tokens out of machines with a coat hanger.”","“Grown men cry over high scores,” $her_name says. “I've seen it. I've handed them tissues.”","“I work at the Arcade,” $her_name says. “Every day somebody swears a machine stole their quarter. Every day.”","“Arcade floor,” $her_name says. “I can tell you which claw machine actually pays out, but it'll cost you.”","“I hand out prize tickets at the Arcade,” $her_name says. “Grown adults will fight over a rubber spider.”")}
 
 :: mf work talk escort
-{(twirl:"“I keep private hours at $mf_work_place,” $her_name says, with a look that tells you exactly what that means. “The tips are good.”","“Let's just say I'm very popular with the regulars at $mf_work_place,” $her_name says, and smiles over her glass.")}
+{(twirl:"“I keep private hours at $mf_work_place,” $her_name says, with a look that tells you exactly what that means. “The tips are good.”","“Let's just say I'm very popular with the regulars at $mf_work_place,” $her_name says, and smiles over her glass.","“I entertain at $mf_work_place,” $her_name says, smoothing her dress. “Generous clients only.”","“Private work,” $her_name says, and lets the words sit there. “The kind where the client always gets what he pays for.”","“I keep company for a living,” $her_name says, eyes on yours. “You'd be surprised how many men just want somebody to listen.”")}
 
 :: mf work talk flyers
-{(twirl:"“I hand out flyers on the boardwalk,” $her_name says. “You've probably walked right past me pretending you didn't see me.”","“Flyers,” $her_name says, and holds up a hand like she's still carrying a stack. “You would not believe how fast people can look away.”")}
+{(twirl:"“I hand out flyers on the boardwalk,” $her_name says. “You've probably walked right past me pretending you didn't see me.”","“Flyers,” $her_name says, and holds up a hand like she's still carrying a stack. “You would not believe how fast people can look away.”","“I'm a professional flyer girl,” $her_name says. “Which means I've been told no more times than anybody you know.”","“I hand out flyers on the Wharf,” $her_name says. “I've got a thick skin and very strong calves.”","“Promotions,” $her_name says, like it's fancier than it is. “I stand on the boardwalk and smile at people who walk faster.”")}
 
 :: mf work talk chef
-{(twirl:"“I cook at Jirkislo's,” $her_name says. “Nobody sends anything back. Nobody would dare.”","“Kitchen work at Jirkislo's,” $her_name says. “Burns on both arms and I'd still pick it over anything else.”")}
+{(twirl:"“I cook at Jirkislo's,” $her_name says. “Nobody sends anything back. Nobody would dare.”","“Kitchen work at Jirkislo's,” $her_name says. “Burns on both arms and I'd still pick it over anything else.”","“I'm on the line at Jirkislo's,” $her_name says. “Hot pans, loud kitchen, best food on the Wharf.”","“Jirkislo's kitchen,” $her_name says. “You learn fast or you get burned. I learned fast.”","“I cook at Jirkislo's,” $her_name says. “Once you've worked that kitchen, everywhere else feels slow.”")}
 
 :: mf work talk bookshop
-{(twirl:"“I work at Old Man Dave's,” $her_name says. “He pays me in paperbacks and stories about the war. I'm not sure which war.”","“Used books,” $her_name says. “The shop smells like dust and old glue, and I love it.”")}
+{(twirl:"“I work at Old Man Dave's,” $her_name says. “He pays me in paperbacks and stories about the war. I'm not sure which war.”","“Used books,” $her_name says. “The shop smells like dust and old glue, and I love it.”","“I work at Old Man Dave's,” $her_name says. “Half the job is listening to Dave. The other half is finding where he put things.”","“Old Man Dave's,” $her_name says. “The chess regulars treat me like a granddaughter. I kind of love them.”","“Bookshop,” $her_name says. “I've read about half the stock. The other half Dave won't let me touch.”")}
 
 :: mf man work link [mf_man_chat_options]
 {(if:$mf_man_title is not "generic")[(link:"Ask about the job")[(replace:?mf_man_talk)[(display:"mf man work talk")]]]}
 
 :: mf man work talk
-{(twirl:"“Being a $mf_man_title isn't glamorous,” $mf_man_name says, “but nobody bothers me, and that's worth a lot.”","“You'd be surprised what a $mf_man_title sees,” $mf_man_name says. “People forget you're there.”","$mf_man_name shrugs. “It's a job. I show up, I do it, I go home. Some nights that's plenty.”")}
+{(twirl:"“Being a $mf_man_title isn't glamorous,” $mf_man_name says, “but nobody bothers me, and that's worth a lot.”","“You'd be surprised what a $mf_man_title sees,” $mf_man_name says. “People forget you're there.”","$mf_man_name shrugs. “It's a job. I show up, I do it, I go home. Some nights that's plenty.”","“Pay's fine. Hours are fine. People are the problem,” $mf_man_name says. “People are always the problem.”","“Best part of being a $mf_man_title? You learn who's a jerk real fast,” $mf_man_name says.","$mf_man_name laughs. “I'm not gonna be a $mf_man_title forever. That's what I tell myself, anyway.”","“Somebody's gotta do it,” $mf_man_name says. “Might as well be somebody who doesn't screw it up.”","“Ask me again in ten years,” $mf_man_name says. “If I'm still a $mf_man_title, buy me a drink and don't say anything.”")}
 :: Master Framework clonewars options [dragonmods_clonewars]
 {(display:"mf options")
 }
+:: mf work menu
+{<div class='options'>(unless:$mf_work_topics_used contains "likeit")[(link:"Do you like it there?")[(replace:?contents)[(set:$mf_work_topics_used to it + (a:"likeit"))(display:"mf work topic likeit")(display:"mf work menu")]]]($passage_tags:"mf_work_talk_topics")(link:"Talk about something else")[(replace:?contents)[(if:(is_fem:))[(display:"bar chat girl options female")](else:)[(display:"bar chat girl options")]]]</div>}
+
+:: mf work topic likeit
+{(if:$mf_work_topic is "escort")[(twirl:"“Like it?” $her_name laughs softly. “I like the money. Some nights I even like the company.”","“It has its moments,” $her_name says, and the look she gives you says some of those moments were very good.")](else-if:$mf_work_clone is "true")[(twirl:"“Honestly? Being somebody else for a shift is the best part,” $her_name says. “I get to leave her at work.”","“It's strange, but I like it,” $her_name says. “Nobody at $mf_work_place knows the real me, and that's kind of freeing.”")](else:)[(twirl:"“Most days,” $her_name says, turning her glass. “The people are the best part and the worst part, usually in the same shift.”","“I like it more than I admit to my boss,” $her_name says. “Don't tell anybody at $mf_work_place.”","“It's a job,” $her_name says, then softens a little. “Okay, it's a pretty good job. Some days.”")]}
+

@@ -1,0 +1,673 @@
+:: cougar catcall initialize [initialize init_new]
+{
+(unless:(datatype:$cougar_memory) is datamap)[(set:$cougar_memory to (dm:))]
+(unless:$cougar_catcalls is "off")[(set:$cougar_catcalls to "on")]
+(set:$cougar_active to "false")
+(unless:(datatype:$cougar_id) is string)[(set:$cougar_id to "none")]
+}
+:: cougar memory ensure
+{
+(unless:(datatype:$cougar_memory) is datamap)[(set:$cougar_memory to (dm:))]
+(if:(datatype:$today_events) is not array)[(set:$today_events to (a:))]
+(if:(datatype:$time_events) is not array)[(set:$time_events to (a:))]
+}
+:: cougar memory touch
+{
+(display:"cougar memory ensure")
+(unless:$cougar_memory contains $cougar_id)[(set:$cougar_memory's ($cougar_id) to (dm:"last","none","times",0,"day",0,"hoops",0))]
+}
+:: cougar memory record
+{
+(display:"cougar memory touch")
+(set:$cougar_memory's ($cougar_id)'s "last" to $cougar_result)
+(set:$cougar_memory's ($cougar_id)'s "day" to $day)
+(unless:$cougar_result is "rejected")[(set:$cougar_memory's ($cougar_id)'s "times" to it + 1)]
+(if:(a:"good","bad") contains $cougar_result)[(set:$cougar_memory's ($cougar_id)'s "hoops" to 0)]
+}
+:: cougar pool build
+{
+(set:$cougar_pool to (a:))
+(set:$cougar_ages to (dm:))
+(if:(datatype:$clone_wars_ages) is datamap)[
+	(for:each _cg_a, ...(dm-names:$clone_wars_ages))[
+		(set:_cg_age to (num:(text:_cg_a)))
+		(if:_cg_age >= 35)[
+			(set:_cg_list to $clone_wars_ages's (_cg_a))
+			(if:(datatype:_cg_list) is array)[(for:each _cg_g, ..._cg_list)[(set:$cougar_ages's (_cg_g) to _cg_age)]]
+		]
+	]
+](else:)[
+	(set:_cg_fixed to (dm:"carmenhayes",46,"avaknoxxx",38,"lisaann",42,"brandilove",48,"kendralust",48))
+	(for:each _cg_g, ...(dm-names:_cg_fixed))[(set:$cougar_ages's (_cg_g) to _cg_fixed's (_cg_g))]
+]
+(if:(datatype:$npcs) is datamap)[
+	(for:each _cg_age, ...(reversed:...(range:35,60)))[
+		(for:each _cg_g, ...(dm-names:$cougar_ages))[
+			(if:$cougar_ages's (_cg_g) is _cg_age and $npcs contains _cg_g)[
+				(unless:(safeget:$npcs's (_cg_g),"traits","array",(a:)) contains "lesbian")[(set:$cougar_pool to it + (a:_cg_g))]
+			]
+		]
+	]
+]
+}
+:: cougar busy list
+{
+(set:$cougar_busy to (a:))
+(if:(datatype:$jobs_on_now) is datamap)[(for:each _cg_j, ...(dm-names:$jobs_on_now))[(set:_cg_l to $jobs_on_now's (_cg_j))(if:(datatype:_cg_l) is array)[(set:$cougar_busy to it + _cg_l)]]]
+(if:(datatype:$jobs_busy_now) is datamap)[(set:$cougar_busy to it + (safeget:$jobs_busy_now,"all","array",(a:)))]
+(if:(datatype:$wharf_employee_list) is array)[(set:$cougar_busy to it + $wharf_employee_list)]
+(if:(datatype:$jobs_cops) is array)[(set:$cougar_busy to it + $jobs_cops)]
+(if:(datatype:$excluded_npcs_wharf_mods) is array)[(set:$cougar_busy to it + $excluded_npcs_wharf_mods)]
+(if:(datatype:$excluded_npcs_from_bar) is array)[(set:$cougar_busy to it + $excluded_npcs_from_bar)]
+(if:$wharf_date is "true" and (datatype:$wharf_date_id) is string)[(set:$cougar_busy to it + (a:$wharf_date_id))]
+}
+:: cougar available
+{
+(display:"cougar memory ensure")
+(display:"cougar pool build")
+(display:"cougar busy list")
+(set:$cougar_candidates to (a:))
+(for:each _cg_g, ...$cougar_pool)[
+	(set:_cg_ok to true)
+	(if:$cougar_busy contains _cg_g)[(set:_cg_ok to false)]
+	(if:$today_events contains ("cougar " + _cg_g))[(set:_cg_ok to false)]
+	(if:_cg_ok)[(set:$cougar_candidates to it + (a:_cg_g))]
+]
+}
+:: cougar pick
+{
+(set:$cougar_id to "none")
+(if:$cougar_candidates's length > 0)[
+	(set:_cg_bag to (a:))
+	(for:each _cg_g, ...$cougar_candidates)[
+		(set:_cg_w to (max:1, $cougar_ages's (_cg_g) - 34))
+		(if:$cougar_memory contains _cg_g)[(if:$cougar_memory's (_cg_g)'s "last" is "good")[(set:_cg_w to it * 3)]]
+		(for:each _cg_n, ...(range:1,_cg_w))[(set:_cg_bag to it + (a:_cg_g))]
+	]
+	(set:$cougar_id to (either:..._cg_bag))
+]
+}
+:: cougar mode set
+{
+(set:$cougar_mode to "first")
+(unless:$cougar_id is "none")[
+	(display:"cougar memory touch")
+	(set:_cg_last to $cougar_memory's ($cougar_id)'s "last")
+	(if:_cg_last is "good")[(set:$cougar_mode to "more")]
+	(else-if:_cg_last is "rejected")[(set:$cougar_mode to "pushy")]
+	(else-if:_cg_last is "bad")[(if:(twist:1,2) is 1)[(set:$cougar_mode to "humiliate")](else:)[(set:$cougar_id to "none")]]
+]
+}
+:: cougar location check
+{
+(set:$cougar_hit to "false")
+(if:$current_location is "End of the Road" and $cougar_catcalls is not "off")[(if:(is_male:))[(if:$turns > 0 and not ((mood:"ashamed")))[
+	(display:"cougar memory ensure")
+	(unless:$time_events contains "cougar catcall")[(if:(twist:1,5) <= 2)[
+		(display:"cougar available")
+		(display:"cougar pick")
+		(display:"cougar mode set")
+		(unless:$cougar_id is "none")[(set:$cougar_hit to "true")]
+	]]
+]]]
+}
+:: cougar bar catcall
+{
+(set:$sidebar to $location_params's "location refresh")
+|text>[
+(inc:'turns')
+(set:$time_events to it + (a:"cougar catcall"))
+(set:$cougar_place to "bar")
+(set:$cougar_bar to "End of the Road")
+(set:$cougar_home to "generic bar endroad")
+(set:$cougar_bar_pic to "places/bar/endroadwide.jpg")
+(set:$cougar_exit to "generic bar endroad")
+(display:"cougar load")
+(display:"cougar opener")
+(set:$options to "false")
+(display:"npc screen update")
+]
+(display:"breathing ambience")
+}
+:: cougar street check [wharf_all_check]
+{
+(if:$cougar_catcalls is not "off" and $wharf_date is not "true")[(if:(is_male:))[
+	(display:"cougar memory ensure")
+	(unless:$today_events contains "cougar street")[
+		(set:_cg_odds to (cond:$time is 3, 6, 12))
+		(if:(twist:1,_cg_odds) is 1)[
+			(display:"cougar available")
+			(display:"cougar pick")
+			(display:"cougar mode set")
+			(unless:$cougar_id is "none")[
+				(set:$today_events to it + (a:"cougar street"))
+				(set:$cougar_return to (text:$last_passage_displayed))
+				(live:0.1s)[(stop:)(cs:"cougar street approach")]
+			]
+		]
+	]
+]]
+}
+:: cougar street approach
+{
+(set:$cougar_place to "street")
+(unless:(passage_exists:$cougar_return))[(set:$cougar_return to (cond:$time is 1,"morning wharf pier one",$time is 3,"night wharf pier one","wharf pier one"))]
+(set:$cougar_exit to $cougar_return)
+(display:"cougar load")
+(display:"cougar nearest bar")
+[(media:$any_location_normal)]<cougar_image|
+(display:"cougar opener")
+(display:"npc screen update")
+}
+:: cougar load
+{
+(set:$cougar_entry to "catcall")
+(set:$select to $cougar_id)
+(display:"any bar cosplay load")
+(display:"load npc")
+(set:$npc_select to (npc:"id"))
+(display:"load relationship")
+(if:(datatype:$npc) is datamap)[(set:$npc's "gender" to "female")]
+(display:"cougar encounter start")
+}
+:: cougar encounter start
+{
+(display:"cougar memory ensure")
+(set:$today_events to it + (a:"cougar " + $cougar_id))
+(set:$cougar_rounds to 0)
+(set:$cougar_hers to 0)
+(set:$cougar_push to 0)
+(set:$cougar_paid to "false")
+(set:$cougar_active to "false")
+(set:$cougar_drink to (either:"tequila","whisky"))
+(set:$cougar_price to (cond:$cougar_drink is "tequila", 12, 14))
+(display:"cougar name set")
+}
+:: cougar images ensure
+{
+(unless:(datatype:$any_location_normal) is string and (datatype:$any_location_strip1) is string)[(set:$select to $cougar_id)(display:"any bar cosplay load")]
+}
+:: cougar name set
+{
+(if:(safeget:$npc,"familiarity male","num",0) > 0)[(set:$cougar_her to (npc:"name"))](else:)[(set:$cougar_her to "the " + (lowercase:(safeget:$npc,"unfamiliar name","string","older woman")))]
+(set:$cougar_Her to (upperfirst:$cougar_her))
+(display:"cougar pet set")
+}
+:: cougar pet set
+{
+(set:$cougar_pet to (either:"sweetie","baby boy","honey","sugar","young man","handsome","cutie","baby","little boy","darlin'","pretty boy","sweet thing","junior","kiddo","tiger","fresh meat"))
+(set:$cougar_Pet to (upperfirst:$cougar_pet))
+}
+:: cougar nearest bar
+{
+(set:_cg_s to (str-replaced:"morning ","",(text:$cougar_return)))
+(set:_cg_s to (str-replaced:"night ","",_cg_s))
+(set:_cg_s to (str-replaced:" alt","",_cg_s))
+(set:_cg_s to (str-replaced:" options","",_cg_s))
+(set:$cougar_bar to "End of the Road")
+(set:$cougar_home to "generic bar endroad")
+(set:$cougar_bar_pic to "places/bar/endroadwide.jpg")
+(if:(a:"wharf pier one","wharf pier two","wharf pier four","wharf small pier one") contains _cg_s)[
+	(set:$cougar_bar to "the Silk and Sax")(set:$cougar_home to "generic bar JazzBar")(set:$cougar_bar_pic to "places/bar/silkandsaxwide.jpg")
+](else-if:_cg_s is "wharf little pier one")[
+	(set:$cougar_bar to "the Love Boat")(set:$cougar_home to "generic bar Loveboat")(set:$cougar_bar_pic to "places/bar/loveboatwide.jpg")
+](else-if:(a:"wharf beach walk road","wharf beach walk beach front") contains _cg_s)[
+	(set:$cougar_bar to "the Whisper Lounge")(set:$cougar_home to "generic bar WhisperLounge")(set:$cougar_bar_pic to "places/bar/whisperloungewide.jpg")
+](else-if:(a:"wharf first street two","wharf north beach","wharf beach five","wharf alley north","wharf alley bare bliss cove") contains _cg_s)[
+	(set:$cougar_bar to "Nessus")(set:$cougar_home to "generic bar Nessus")(set:$cougar_bar_pic to "places/bar/nessuswide.jpg")
+](else-if:(a:"wharf first street four","wharf south beach","wharf beach one","wharf first street alley","wharf first street alley dead end") contains _cg_s)[
+	(set:$cougar_bar to "the Wharf Rat")(set:$cougar_home to "generic bar WharfRat")(set:$cougar_bar_pic to "places/bar/wharfratwide.jpg")
+](else-if:_cg_s is "wharf scu campus")[
+	(set:$cougar_bar to "the Siren's Call")(set:$cougar_home to "generic bar sirenscall")(set:$cougar_bar_pic to "places/bar/sirenswide.jpg")
+]
+}
+:: cougar opener
+{
+(if:$cougar_mode is "humiliate")[(display:"cougar humiliate")](else:)[
+(if:$cougar_place is "street")[(twirl:
+"A woman in heels that cost more than your rent peels away from the railing and falls into step beside you. $cougar_Her doesn't bother pretending it's a coincidence.",
+"“Well, look what washed up,” says a voice behind you. $cougar_Her is leaning on the wall with her sunglasses pushed up, eating you alive with her eyes.",
+"$cougar_Her steps right into your path and stops, so you have to stop too. She looks you up, then down, then up again, and takes her time about it.",
+"A whistle, then a laugh. $cougar_Her is waving you over from across the way, and when you hesitate she just comes to you instead.",
+"Somebody pinches your ass. You spin around and $cougar_Her is standing there, completely unbothered, licking her lips.")](else:)[(twirl:
+"A woman old enough to know exactly what she's doing slides off her stool and crosses the room toward you, hips first, like the floor belongs to her.",
+"Someone's perfume reaches you before she does. $cougar_Her plants herself at your elbow, close enough that her chest brushes your arm, and looks you over the way you'd look over a menu.",
+"$cougar_Her catches you looking, holds your eyes for one long second, then picks up her drink and walks straight at you without blinking.",
+"A hand lands flat on your lower back, warm and proprietary. When you turn, $cougar_Her is already smiling like she's decided something about you.",
+"$cougar_Her takes the stool next to yours without asking, turns it to face you, and crosses her legs slowly enough that you're meant to watch.")]
+(nl:2)
+(if:$cougar_mode is "more")[(twirl:
+"“There's my favorite boy. I've been thinking about you, you know. Mostly in the shower.”",
+"“Well, if it isn't the young man who made me forget my own name. I've come back to see if it was a fluke.”",
+"“Baby, I couldn't walk straight for two days after you. I want that again. Tonight.”",
+"“I told my girlfriends about you. They didn't believe me. I'm going to need a second sample.”",
+"“You. Me. The same room as last time. I've already been in there checking the lock.”",
+"“Don't you dare pretend you don't remember me, sugar. My nails are still in your back.”")
+](else-if:$cougar_mode is "pushy")[(twirl:
+"“You said no last time, baby boy. That was cute. I don't hear no twice.”",
+"“Oh, it's you, the one that got away. Not tonight, sweetie. Tonight you're getting caught.”",
+"“I've been patient. I don't like being patient. Sit down.”",
+"“Last time you ran. This time I wore shoes I can run in.”",
+"“You know what I think? I think you got scared. Don't worry, honey, Mama will go slow. At first.”",
+"“Nobody turns me down, junior. You just delayed it. And now you owe me interest.”")
+](else:)[(if:(twist:1,2) is 1)[“$cougar_Pet, (twirl:
+"you look like you've never had a real woman, and I'd love to be the first",
+"I've got shoes older than you, and I'd still ride you into the floor",
+"don't be shy, Mama doesn't bite unless you ask nicely",
+"those little college girls don't know what to do with you, but I do",
+"I'm going to ruin you for girls your own age",
+"come here and let a grown woman show you how it's done",
+"I could teach you things they don't cover in health class",
+"I bet you've got stamina, and I'm going to test it",
+"you're cute when you blush, so let's make you blush all night",
+"I've been married twice and divorced twice, so trust me when I say I know what I want, and it's you").”](else:)[(twirl:
+"“Oh, honey, look at you. All that energy and nobody to spend it on. That's a crime, and I'm here to fix it.”",
+"“I don't do small talk, sweetie. I do young men. Which one are you going to be?”",
+"“Mmm. Fresh. You still smell like your mama's fabric softener. Come here.”",
+"“I've had a long week, baby boy, and you look like exactly what the doctor ordered.”",
+"“Do you know what a woman my age wants? No? Come closer and I'll whisper it. Closer. Good boy.”",
+"“You've been staring at my tits since I walked in. That's fine, sugar. Now it's my turn to stare at you.”",
+"“Relax, cutie. I'm not looking for a husband. I've had two. I'm looking for a long, hard night.”",
+"“Girls your age want texts and feelings. I want you bent over a pool table. Which sounds more fun?”")]]
+(set:$turnon_stimulus to 3)(display:"male turnon calculation")(unless:$gain is 0)[(nl:1)(display:"gain arousal")]
+(display:"cougar react options")
+]
+}
+:: cougar react options
+{
+<div class='options'>
+(link:"Flirt back")[(set:$cougar_react to "flirt")(cs:"cougar react")]
+(link:"Play hard to get")[(set:$cougar_react to "hard")(cs:"cougar react")]
+(link:"Turn her down")[(cs:"cougar turn down")]
+(link:"Walk away")[(cs:"cougar walk away")]
+</div>
+}
+:: cougar react
+{
+(media:$any_location_happy)
+(if:$cougar_react is "flirt")[(twirl:
+"“You don't look a day over gorgeous,” you tell her. $cougar_Her laughs, throaty and delighted, and her hand slides higher up your leg. “Oh, he talks. And he says the right things.”",
+"You lean in and let her see you looking at her chest. “I was told to respect my elders.” “Then respect me, baby,” she purrs. “Hard. And often.”",
+"“Do you always hunt in this part of town?” you ask. She grins. “Only when they put out fresh bait.”")](else:)[(twirl:
+"“I'm not that easy,” you tell her. “Oh, I love that,” she says, and moves closer, not farther. “I've broken tougher men than you, sweetie. Usually in half an hour.”",
+"You look away from her. She takes your chin in her fingers and turns your face right back. “Eyes on me, junior.”",
+"You play it cool. She plays it hot, sliding her knee between yours. “Cool's fine, baby. I'll warm you up.”")]
+(gain_arousal_msg:1)
+<div class='options'>
+(if:$cougar_place is "street")[(if:$time is 1)[(link:"Next")[(cs:"cougar proposition")]](else:)[(link:"Let her lead you")[(cs:"cougar drag")]]](else:)[(link:"Next")[(cs:"cougar drinks ask")]]
+</div>
+}
+:: cougar drag
+{
+(media:$cougar_bar_pic)
+(twirl:
+"She hooks her arm through yours like you've been dating for years. “Come on, sweetie. $cougar_bar is right there, and you're buying.”",
+"“I don't do this kind of thing on the sidewalk, baby. Not in these shoes. $cougar_bar. Now.” She doesn't wait for an answer. She just starts walking, and your arm goes with her.",
+"$cougar_Her takes you by the wrist and steers you down the street like a woman returning something to the store. “Drinks first. I'm not an animal.”",
+"“You look thirsty, junior. So am I. Let's fix both.” She tows you toward $cougar_bar with a grip that says she's done this before.")
+(nl:2)
+(twirl:
+"She shoulders the door open, sits you down at the bar with a hand on your shoulder, and takes the stool right beside you.",
+"$cougar_Her waves at the bartender like he's an old friend, and maybe he is. “Two,” she says, pointing at herself and then at you.")
+(set:$cougar_place to "dragged")
+(set:$cougar_exit to $cougar_home)
+<div class='options'>(link:"Next")[(cs:"cougar drinks ask")]</div>
+}
+:: cougar drinks ask
+{
+(media:$cougar_bar_pic)
+(if:$cougar_entry is "chat")[(set:$cougar_entry to "catcall")(twirl:
+"You barely get out a hello before she's patting the stool next to her. “Sit, sweetie. I was wondering how long it'd take you to come over.”",
+"“Oh, you came to me? That's adorable. Most boys your age need a few drinks first. Speaking of which...”",
+"She doesn't let you start a conversation. She starts one for you. “You're going to buy me a drink, and then I'm going to tell you exactly what I'm going to do to you.”")(nl:2)]
+(twirl:
+"“Be a gentleman and buy a lady a drink, baby. And get one for yourself, you'll need it.”",
+"She orders two of the strongest things on the menu, then turns and smiles at you. “You're paying, right, sweetie? Of course you are.”",
+"“I like a man who pays. I like a young man who pays even more. Two, please. He's got it.”",
+"“I'll have whatever's strongest, and so will he. Isn't that sweet of you, honey?”")
+<div class='options'>
+(if:(money:) >= $cougar_price)[(link:"Buy two " + $cougar_drink + " ($" + (text:$cougar_price) + ")")[(cs:"cougar his treat")]](else:)[(link:"Check your wallet")[(set:$cougar_why to "broke")(cs:"cougar plies")]]
+(link:"I'm not buying")[(set:$cougar_why to "cheap")(cs:"cougar plies")]
+(link:"Turn her down")[(cs:"cougar turn down")]
+(link:"Walk away")[(cs:"cougar walk away")]
+</div>
+}
+:: cougar drink down
+{
+(set:$purchase to $cougar_drink)
+(display:"bar drink alcohol content")
+(set:$gain to $alcohol_content)
+(display:"drink alcohol")
+(set:$time_events to it + (a:"drink"))
+(set:$cougar_rounds to it + 1)
+(display:"refresh stats")
+}
+:: cougar his treat
+{
+(pic:"places/bar/drinks/" + $cougar_drink + ".jpg")
+(pay_money:$cougar_price)
+(set:$cougar_paid to "true")
+(display:"cougar drink down")
+(if:$cougar_rounds is 1)[(twirl:
+"She clinks her glass against yours. “Good boy. Now drink up, I like you a little loose.”",
+"She takes a slow sip and watches you over the rim. “Generous. I like that. Let's see what else you're generous with.”",
+"“Mmm. That's the first nice thing a man's done for me all week. Keep it up and you'll get a very nice thing back.”")](else:)[(twirl:
+"“Another? Oh, I knew I liked you.”",
+"“Look at you, spoiling me. Keep them coming, baby, Mama's getting warm.”")]
+(gain_arousal_msg:1)
+<div class='options'>
+(if:$cougar_rounds < 2 and (money:) >= $cougar_price)[(link:"Buy another round ($" + (text:$cougar_price) + ")")[(cs:"cougar his treat")]]
+(link:"Next")[(cs:"cougar proposition")]
+(link:"Walk away")[(cs:"cougar walk away")]
+</div>
+}
+:: cougar plies
+{
+(media:$cougar_bar_pic)
+(if:$cougar_hers is 0)[
+(if:$cougar_why is "broke")[(twirl:
+"She watches you count your cash and sighs. “Oh, sweetie. Broke and gorgeous. That's fine, Mama's got this.”",
+"“Put your wallet away before you embarrass us both, honey. I've got money. What I don't have is you.”")](else:)[(twirl:
+"“Cheap. Hm. That's okay, baby boy. I've got money, and I'm going to spend it getting you drunk.”",
+"She laughs at you, actually laughs. “Saving up for college? Fine. Mama's buying.”",
+"“Not even one drink? Ouch. Lucky for you, I don't need you to be a gentleman. I need you to be hard.”")]
+(nl:2)]
+(twirl:
+"She slides a glass across to you. “Drink, sweetie. You'll thank me later.”",
+"“Here. Bottoms up, baby boy. I want you warm, and I want you agreeable.”",
+"She orders you something with an umbrella in it, which you suspect is an insult, and something brown and neat for herself. “Drink.”",
+"“Shot. Now. No, you don't get a choice. That's how this works.”",
+"She pushes another one at you before the first is down. “Keep up, honey. I've been drinking since before you were born.”")
+(set:$cougar_hers to it + 1)
+<div class='options'>
+(link:"Drink it")[(cs:"cougar plies drink")]
+(link:"Don't drink it")[(cs:"cougar guilt")]
+(link:"Turn her down")[(cs:"cougar turn down")]
+(link:"Walk away")[(cs:"cougar walk away")]
+</div>
+}
+:: cougar plies drink
+{
+(pic:"places/bar/drinks/" + $cougar_drink + ".jpg")
+(display:"cougar drink down")
+(twirl:
+"It burns on the way down, and her hand settles on your thigh while you're still recovering.",
+"The second the glass touches the bar she's leaning into you, her lips almost at your ear. “There he is.”",
+"Warmth spreads through your chest. $cougar_Her watches it happen, pleased with herself, like she poured it into you personally.")
+(gain_arousal_msg:1)
+(display:"cougar plies next")
+}
+:: cougar plies next
+{
+<div class='options'>
+(if:$cougar_hers < 3)[(link:"Let her order another")[(cs:"cougar plies")]]
+(link:"Next")[(cs:"cougar proposition")]
+(link:"Walk away")[(cs:"cougar walk away")]
+</div>
+}
+:: cougar guilt
+{
+(media:$any_location_unhappy)
+(twirl:
+"“I bought that for you, baby, and you're going to leave it sitting there? Do you know how that makes me feel?”",
+"“Wow. Okay. A woman spends her own money on you and you look at it like it's poison. Your mother would be ashamed.”",
+"“Oh, so you'll let me buy it, but you won't drink it? That's rude, sweetie. That's very, very rude.”",
+"She puts on a pout that doesn't reach her eyes. “I thought you were sweet. I guess I was wrong. Again. Story of my life.”",
+"“I'm not going to beg, honey. I'm just going to sit here and look sad until you drink it.”")
+<div class='options'>
+(link:"Fine, drink it")[(cs:"cougar guilt drink")]
+(link:"Still no")[(cs:"cougar guilt no")]
+</div>
+}
+:: cougar guilt drink
+{
+(pic:"places/bar/drinks/" + $cougar_drink + ".jpg")
+(display:"cougar drink down")
+(twirl:
+"You sigh and knock it back. $cougar_Her is smiling again before the glass is empty. “See? Was that so hard?”",
+"You drink it just to make her stop looking at you like that. It works. She looks at you a completely different way instead.")
+(gain_arousal_msg:1)
+(display:"cougar plies next")
+}
+:: cougar guilt no
+{
+(media:$any_location_unhappy)
+You push it back across the bar. She lets the silence stretch, then shrugs and drinks it herself in one swallow. “More for me, then. You're going to regret that, baby. Not as much as I'm going to make you regret it, though.”
+(if:(get_willpower:) > 0)[(gain_willpower:-1)]
+<div class='options'>
+(link:"Next")[(cs:"cougar proposition")]
+(link:"Walk away")[(cs:"cougar walk away")]
+</div>
+}
+:: cougar proposition
+{
+(media:$any_location_happy)
+(if:$cougar_place is "street")[“Nothing's open, and I'm not driving you anywhere. The alley's dark enough. Don't be a baby.”](else:)[(twirl:
+"She finishes her drink and stands, and takes you by the belt. “Back room. Now. Don't make me ask twice, I'm too old to ask twice.”",
+"“Here's what's going to happen, sweetie. We're going to walk to the back. You're going to let me take my time. And then you're going to call your friends and lie about how long you lasted.”",
+"“I've got a key to the back room. Don't ask how. Come on, baby, Mama's done waiting.”",
+"She leans in, close enough that her lips brush your ear. “I'm not wearing anything under this dress. Do you want to find out if I'm lying, or do you want to go home and wonder?”",
+"“I'm going to fuck you until you can't stand up, honey. Come on.”")]
+<div class='options'>
+(link:(twirl:"Lead the way.","Yes, ma'am.","You had me at ‘back room.’"))[(cs:"cougar back room")]
+(link:"Not tonight")[(cs:"cougar turn down")]
+(link:"Walk away")[(cs:"cougar walk away")]
+</div>
+}
+:: cougar turn down
+{
+(media:$any_location_unhappy)
+(if:$cougar_push is 0)[
+	(set:_cg_resist to (get_willpower:) + (twist:1,6))
+	(set:_cg_press to (get_arousal:) + ((safeget:$character,"alcohol status","num",0) * 2) + $cougar_rounds)
+	(if:$cougar_mode is "pushy")[(set:_cg_press to it + 2)]
+	(if:_cg_resist >= _cg_press)[
+		(twirl:
+		"“I'm flattered,” you say, and you mean it, “but no.” $cougar_Her stares at you for a long moment, then sits back with a huff. “Your loss, little boy. Honestly, it really is your loss.”",
+		"You take her hand off your thigh and set it back where it came from. “Not tonight.” She looks almost impressed. “Hm. A boy who says no. How rare. How annoying.”")
+		(display:"cougar refused")
+	](else:)[
+		(set:$cougar_push to 1)
+		(twirl:
+		"You start to say no, and she puts a finger on your lips. “Shh. You don't mean that. Your mouth says no, but everything else is saying hell yes.”",
+		"“No?” She laughs and presses closer. “Baby, I've heard no from better men than you, and every one of them said yes by the end of the night.”",
+		"She doesn't even let you finish. “Mm-hm. Sure. Think about it, sweetie. I'll wait. Right here. Touching you.”")
+		<div class='options'>
+		(link:"Give in")[(cs:"cougar back room")]
+		(link:"Say no again")[(cs:"cougar turn down")]
+		</div>
+	]
+](else:)[
+	“I said no.” It comes out harder than you meant, and it costs you something to say it with her pressed against you like that. She finally pulls back. “Fine. FINE. Go home and jerk off to girls your own age.”
+	(if:(get_willpower:) > 0)[(gain_willpower:-1)]
+	(display:"cougar refused")
+]
+}
+:: cougar refused
+{
+(nl:2)(twirl:
+"“Your loss, sweetie. Go home and cry about it.”",
+"“Fine. Run back to your little girlfriends. They'll never do what I would've done to you.”",
+"“No? Okay, baby boy. But I'll be back. And next time you'll say yes.”",
+"“I've been turned down by better. Well, no, I haven't, but you get the point.”")
+(set:$cougar_result to "rejected")(display:"cougar memory record")
+<div class='options'>(link:"Leave")[(cs:$cougar_exit)]</div>
+}
+:: cougar walk away
+{
+(twirl:
+"You get up and walk. She calls something after you that makes the women nearby shriek with laughter, and you decide you don't want to know.",
+"You slip away before she can grab you again. Over your shoulder, she blows you a kiss. “I'll see you around, baby boy. I always do.”")
+(set:$cougar_result to "rejected")(display:"cougar memory record")
+<div class='options'>(link:"Leave")[(cs:$cougar_exit)]</div>
+}
+:: cougar back room
+{
+(if:$cougar_place is "street")[
+	(twirl:
+	"She pulls you into the alley behind a dumpster and has your belt undone before your back even hits the brick.",
+	"“Keep an eye out, baby. Or don't. I don't really care who sees.” She backs you into the shadows with both hands on your belt.")
+](else-if:$cougar_bar is "End of the Road")[
+	(pic:"places/bar/private room.jpg")
+	(twirl:
+	"She steers you past the restrooms and through an unmarked door, and kicks it shut behind you. The lock clicks. “Finally.”",
+	"One of the back rooms is barely bigger than a closet and smells like spilled beer and somebody else's perfume. She shoves you against the wall like she's been planning it all night, and she probably has.")
+](else:)[
+	(pic:"places/bar/private room.jpg")
+	(twirl:
+	"She has a word with the bartender, slips him something folded, and drags you through a door marked STAFF ONLY.",
+	"“They know me here,” she says, opening a door you didn't know existed. “They know to give me twenty minutes. Let's make it thirty.”")
+]
+(if:(datatype:$endroad_npcs_present) is array)[(set:$endroad_npcs_present to it - (a:$cougar_id))]
+(set:$cougar_active to "true")
+<div class='options'>(link:"Next")[(set:$stage to 0)(display:"wharf pre girl fuck")(cs:"girl fuck")]</div>
+}
+:: cougar humiliate
+{
+(twirl:
+"“Oh, look, ladies, it's Mister Ninety Seconds! Somebody get this boy a stopwatch, he likes to keep it short!”",
+"“HEY! Sweetie! Still trying to find it? I left you a map last time, but I guess you lost that too!”",
+"“Everybody, meet the biggest letdown of my whole year, and I've been through a divorce!”",
+"“Don't worry, girls, he's harmless. Trust me. I checked. It took about as long as a sneeze.”",
+"“Baby boy! I've had more fun at the DMV! At least they let me finish!”",
+"“There he is! The boy who apologized to me halfway through! Sorry, honey, that's not a position!”",
+"“Careful, ladies, he's all advertising and no product. I'd know, I paid full price!”")
+(nl:2)
+(if:$cougar_place is "street")[A couple on a bench stop talking to listen. The guy winces on your behalf. His girlfriend doesn't.](else:)[(twirl:
+"A couple of the women at the bar cackle into their drinks. One of them holds up her pinky and wiggles it at you.",
+"Somebody whistles low and sad. The bartender pretends not to hear, but his shoulders are shaking.",
+"Heads turn. Two women at the end of the bar look you over, then look at each other, then burst out laughing.")]
+<div class='options'>
+(link:"Laugh it off")[(cs:"cougar humiliate laugh")]
+(link:"Slink away")[(cs:"cougar humiliate slink")]
+</div>
+}
+:: cougar humiliate laugh
+{
+(media:$any_location_unhappy)
+(if:$character's "effective charm" >= (twist:2,7))[(twirl:
+"“Fair,” you say, and raise an imaginary glass to her. “I was nervous. You're a lot of woman.” It gets a laugh that's with you instead of at you, and $cougar_her rolls her eyes, but she's smiling.",
+"You shrug. “Everybody gets one bad night. Mine was with the best-looking woman around, so I'll take it.” The crowd groans and loses interest. $cougar_Her snorts. “Smooth. Shame it doesn't go all the way down.”")](else:)[(twirl:
+"You try a joke. It dies in the air. $cougar_Her laughs harder than anyone. “Oh, honey, you're bad at that too!”",
+"“At least I...” You don't have an end for that sentence. Neither does anyone else, except $cougar_her, who has three.")(if:(get_willpower:) > 0)[(gain_willpower:-1)]]
+<div class='options'>(link:"Leave")[(cs:$cougar_exit)]</div>
+}
+:: cougar humiliate slink
+{
+(twirl:
+"You keep your head down and walk. The laughter follows you a lot farther than it should.",
+"You turn around and leave without a word. Behind you, $cougar_her is already telling the story again, with hand gestures.")
+(if:(get_willpower:) > 0)[(gain_willpower:-1)]
+<div class='options'>(link:"Leave")[(cs:$cougar_exit)]</div>
+}
+:: girl sex aftermath image [around]
+{(if:$cougar_active is "true")[(set:$cougar_active to "false")(if:(npc:"id") is $cougar_id)[(set:$cougar_result to (cond:$select is "happy","good",$select is "unhappy","bad","normal"))(display:"cougar memory record")]](display:_around)}
+:: cougar kicked out [girl_cock_reaction]
+{(if:$cougar_active is "true" and $continue is not "true")[(set:$cougar_active to "false")(if:(npc:"id") is $cougar_id)[(set:$cougar_result to "bad")(display:"cougar memory record")]]}
+:: cougar chat option [bar_girl_options]
+{(if:$current_location is "End of the Road")[(if:(is_male:))[
+	(display:"cougar memory ensure")
+	(display:"cougar pool build")
+	(if:$cougar_pool contains (npc:"id"))[(unless:$today_events contains ("cougar " + (npc:"id")))[
+		(set:_cg_bad to false)
+		(set:_cg_id to (text:(npc:"id")))
+		(if:$cougar_memory contains _cg_id)[(if:$cougar_memory's (_cg_id)'s "last" is "bad")[(set:_cg_bad to true)]]
+		(unless:_cg_bad)[(link:"Cougar Chat")[
+			(set:$cougar_id to (npc:"id"))
+			(set:$cougar_entry to "chat")
+			(set:$cougar_place to "bar")
+			(set:$cougar_mode to "first")
+			(set:$cougar_bar to "End of the Road")
+			(set:$cougar_home to "generic bar endroad")
+			(set:$cougar_bar_pic to "places/bar/endroadwide.jpg")
+			(set:$cougar_exit to "generic bar endroad")
+			(display:"cougar images ensure")
+			(display:"cougar encounter start")
+			(cs:"cougar drinks ask")
+		]]
+	]]
+]]}
+:: cougar amends option [bar_girl_options]
+{(if:(is_male:))[
+	(display:"cougar memory ensure")
+	(set:_cg_id to (text:(npc:"id")))
+	(if:$cougar_memory contains _cg_id)[(if:$cougar_memory's (_cg_id)'s "last" is "bad")[(unless:$today_events contains ("cougar amends " + _cg_id))[
+		(link:"Make it up to her")[
+			(set:$cougar_id to (npc:"id"))
+			(set:$cougar_entry to "amends")
+			(set:$cougar_place to "bar")
+			(set:$cougar_bar to $current_location)
+			(set:$cougar_exit to (safeget:$location_params,"home","string","generic bar endroad"))
+			(set:$today_events to it + (a:"cougar amends " + $cougar_id))
+			(display:"cougar images ensure")
+			(display:"cougar name set")
+			(cs:"cougar amends")
+		]
+	]]]
+]}
+:: cougar amends
+{
+(set:$cougar_hoops to $cougar_memory's ($cougar_id)'s "hoops")
+(if:$cougar_hoops >= 3)[(display:"cougar amends rematch")](else:)[
+(media:$any_location_unhappy)
+(if:$cougar_hoops is 0)[
+	“Oh, look who it is. Back for another thirty seconds? I don't think I have the time to spare. Or wait, I do, it's only thirty seconds.”
+	<div class='options'>
+	(link:"Apologize")[(cs:"cougar amends try")]
+	(link:"Leave")[(cs:$cougar_exit)]
+	</div>
+](else-if:$cougar_hoops is 1)[
+	(set:$cougar_drink to (either:"tequila","whisky"))
+	(set:$cougar_price to (cond:$cougar_drink is "tequila", 12, 14))
+	“You again. Well, if you're going to hang around, at least make yourself useful. I'm thirsty.”
+	<div class='options'>
+	(if:(money:) >= $cougar_price)[(link:"Buy you both a round and take her teasing ($" + (text:$cougar_price) + ")")[(cs:"cougar amends try")]](else:)[You can't afford to buy her a round tonight.]
+	(link:"Leave")[(cs:$cougar_exit)]
+	</div>
+](else:)[
+	“Alright, you've had your apology and your drink. Last question. Why should I let you anywhere near me again?”
+	<div class='options'>
+	(link:"Tell her what you'll do differently")[(cs:"cougar amends try")]
+	(link:"Leave")[(cs:$cougar_exit)]
+	</div>
+]]
+}
+:: cougar amends try
+{
+(set:_cg_pass to false)
+(if:$cougar_hoops is 0)[
+	(media:$any_location_normal)
+	(if:$character's "effective charm" >= (twist:1,6))[(set:_cg_pass to true)“I was terrible,” you say. “You deserved better. I'm sorry.” She studies you for a long moment. “Huh. At least you know it.” She doesn't smile, but she doesn't tell you to leave, either.](else:)[You try to explain. She cuts you off halfway through the excuse. “Nope. Nope. Come back when you've got something better than excuses, baby boy.”]
+](else-if:$cougar_hoops is 1)[
+	(pic:"places/bar/drinks/" + $cougar_drink + ".jpg")
+	(pay_money:$cougar_price)
+	(display:"cougar drink down")
+	(twirl:
+	"“Mm, buying me drinks. Is this foreplay? Because I'd like it to last longer than the main event.”",
+	"“Careful, honey, don't finish that too quickly. Oh, sorry, sore spot.”")
+	(nl:2)
+	(if:(get_willpower:) + (twist:1,6) >= 5)[(set:_cg_pass to true)You buy the round and take every jab with a smile. By the third one she's laughing with you, not at you. “Okay. Okay. You've got thicker skin than I thought.”](else:)[One crack too many and your face shows it. She sees it and grins. “Aw, did I hurt his little feelings? Come back when you can take a joke, sweetie.”]
+](else:)[
+	(media:$any_location_happy)
+	(if:(max:$character's "effective charm", $character's "effective intellect") >= (twist:2,7))[(set:_cg_pass to true)You lean in and tell her, slowly and in detail, exactly what you're going to do differently. Her drink stops halfway to her mouth. “...Well,” she says, a little breathless. “Well, well, well.”](else:)[You try. It comes out sounding like a book report. She pats your cheek. “Practice, honey. Practice in the mirror. Come back when you're ready.”]
+]
+(if:_cg_pass)[(set:$cougar_memory's ($cougar_id)'s "hoops" to it + 1)]
+<div class='options'>
+(if:_cg_pass and $cougar_memory's ($cougar_id)'s "hoops" >= 3)[(link:"Next")[(cs:"cougar amends")]](else:)[(link:"Leave")[(cs:$cougar_exit)]]
+</div>
+}
+:: cougar amends rematch
+{
+(media:$any_location_happy)
+(twirl:
+"She sets her glass down and stands. “One more chance, baby boy. One. If you waste it, I'm telling the whole Wharf.” She jerks her head toward the back. “Come on.”",
+"“Fine. You've earned a second shot. Don't make me regret it, because I'll make you regret it twice as hard.”")
+<div class='options'>
+(link:"Go with her")[(cs:"cougar back room")]
+(link:"Not tonight")[(cs:$cougar_exit)]
+</div>
+}
+:: cougar catcalls option passage
+{Cougar catcalls: $cougar_catcalls(nl:1)
+(show_tooltip:[(link:"Set on")[(set:$cougar_catcalls to "on")(replace:?cougar_catcalls_option)[(display:"cougar catcalls option passage")]]],[Older women at End of the Road and on the Wharf streets may come after a male player.])(link:"Set off")[(set:$cougar_catcalls to "off")(replace:?cougar_catcalls_option)[(display:"cougar catcalls option passage")]]
+}

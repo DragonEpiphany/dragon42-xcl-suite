@@ -1,0 +1,43 @@
+:: mmp gossip topic [marcus_manor_topic]
+{(if:(datatype:$npc) is datamap)[(set:$response to '(display:"mmp topic line")')]}
+
+:: mmp topic line
+{(set:_mmp_id to (str:(npc:"id")))(set:_mmp_said to "false")
+(if:$mmp_contacts contains _mmp_id)[(set:_mmp_said to "true")(if:$mmp_state is "minus" and (random:1,2) is 1)[(display:"mmp say 15.7")](else:)[(display:"mmp say 1.4")]]
+(else-if:$day >= 15 and not ($mmp_rolled contains _mmp_id))[(set:$mmp_rolled to it + (a:_mmp_id))(if:(random:1,20) is 1)[(set:_mmp_said to "true")(set:$mmp_contacts's (_mmp_id) to (dm:"since",$day,"extra","false","parties",0))(display:"mmp say 1.3")]]
+(if:_mmp_said is "false")[(display:"mmp say 1.1")(if:$day < 15 and (random:1,2) is 1)[ (display:"mmp say 1.2")]]}
+
+:: mmp invite option [bar_girl_options bar_girl_options_female]
+{(if:(datatype:$npc) is datamap and $mmp_contacts contains (str:(npc:"id")) and $marcus_manor_party is "true" and $mmp_offer_day is not $day and $mmp_own_invite is not "true" and $mmp_banned is not "true" and $mmp_tonight is "none" and $mmp_at_party is not "true")[(link:"Ask about tonight's party")[(cs:"mmp invite talk")]]}
+
+:: mmp invite talk
+{(set:$mmp_offer_day to $day)(set:_mmp_id to (str:(npc:"id")))(set:_mmp_friend to (safeget:$relationship,"friendship","num",0))
+(if:(is_male:))[(display:"mmp say 2.4")(display:"bar chat girl options")]
+(else-if:_mmp_friend < 5)[(display:"mmp say 2.3")(display:"bar chat girl options")]
+(else-if:$mmp_contacts's (_mmp_id)'s "extra" is "true")[(display:"mmp say 2.1")
+<div class='options'>(link:"“I'd love to.”")[(cs:"mmp invite plus one yes")](link:"“Not tonight.”")[(cs:"mmp invite plus one no")]</div>]
+(else:)[(display:"mmp say 2.2")
+<div class='options'>(link:"“Deal.” (&#36;10,000)")[(cs:"mmp invite buy")](link:"“That's too rich for me.”")[(cs:"mmp invite buy no")]</div>]}
+
+:: mmp invite plus one yes
+{(set:$mmp_tonight to "plus one")(set:$mmp_host to (str:(npc:"id")))(set:$marcus_party_ticket to "true")
+(display:"mmp line 2.1/yes " + (str:(either:1,2)))
+($notification_still:"You're going to Marcus Manor tonight as " + $her_name + "'s plus-one. Meet her at the back gate on the estate trail after dark.")
+(display:"bar chat girl options")}
+
+:: mmp invite plus one no
+{(display:"mmp line 2.1/no")(display:"bar chat girl options")}
+
+:: mmp invite buy
+{(if:(money:) < 10000)[(display:"mmp line 2.2/not enough money")](else:)[(pay_money:10000)(set:$mmp_own_invite to "true")
+(display:"mmp line 2.2/deal " + (str:(either:1,2)))
+($notification_still:"You have an invitation to Marcus Manor. It gets you in once, and it keeps until you use it: take the front drive off the estate trail tonight, or pick Marcus Party in your planner on a later party night.")]
+(display:"bar chat girl options")}
+
+:: mmp invite buy no
+{(display:"mmp line 2.2/no")(display:"bar chat girl options")}
+
+:: mmp front drive link [eternal_summer_estate]
+{(if:$time is 3 and $mmp_banned is not "true" and $mmp_at_party is not "true")[
+(if:$mmp_event is not "none")[(display:"mmp event gate link " + $mmp_event)]
+(else-if:$marcus_manor_party is "true" and (($mmp_own_invite is "true" and (is_fem:)) or $mmp_male_invite is "true"))[(link:"The front drive of Marcus Manor")[(set:$mmp_tonight to "own")(cs:"mmp main gate")]]]}

@@ -1,0 +1,477 @@
+# meta
+metaVersion: 1
+name: "Car Booty"
+version: "1.27.1"
+author: "Dragon42/Shadowspawn"
+baseGameVersion:
+  atLeast: "0.27"
+# /meta
+
+:: carbooty initialize [initialize init_new]
+{(set:$carbooty_installed to "true")
+(unless:$carbooty is a datamap)[(set:$carbooty to (dm:))]
+(unless:$carbooty contains "partner")[(set:$carbooty's "partner" to "none")]
+(unless:$carbooty contains "ended")[(set:$carbooty's "ended" to (a:))]
+(unless:$carbooty contains "offer")[(set:$carbooty's "offer" to "none")]
+(unless:$carbooty contains "asked day")[(set:$carbooty's "asked day" to -99)]
+(unless:$carbooty contains "use week")[(set:$carbooty's "use week" to -1)]
+(unless:$carbooty contains "rides")[(set:$carbooty's "rides" to 0)]
+(unless:$carbooty contains "breakdown day")[(set:$carbooty's "breakdown day" to -99)]
+(unless:$carbooty contains "broke day")[(set:$carbooty's "broke day" to -1)]
+(unless:$carbooty contains "ride reason")[(set:$carbooty's "ride reason" to "none")]
+(unless:$carbooty contains "ride activity")[(set:$carbooty's "ride activity" to "none")]
+(unless:$carbooty contains "breakdown")[(set:$carbooty's "breakdown" to 1)]
+(unless:$carbooty contains "pay")[(set:$carbooty's "pay" to 1)]
+(unless:$carbooty contains "cash")[(set:$carbooty's "cash" to 0)]
+(unless:$carbooty contains "sobered")[(set:$carbooty's "sobered" to "false")]
+(unless:$carbooty contains "free use")[(set:$carbooty's "free use" to "on")]
+(unless:$carbooty contains "breakdowns")[(set:$carbooty's "breakdowns" to "on")]
+(unless:$carbooty contains "ask every trip")[(set:$carbooty's "ask every trip" to "off")]
+(unless:$carbooty contains "girl base")[(set:$carbooty's "girl base" to "none")]
+(unless:$carbooty contains "girl deal")[(set:$carbooty's "girl deal" to "false")]
+(unless:$carbooty contains "girl ended")[(set:$carbooty's "girl ended" to "false")]
+(unless:$carbooty contains "girl asked day")[(set:$carbooty's "girl asked day" to -99)]
+(unless:$carbooty contains "girl refusals")[(set:$carbooty's "girl refusals" to 0)]
+(unless:$carbooty contains "girl refuse month")[(set:$carbooty's "girl refuse month" to -1)]
+(unless:$carbooty contains "girl ask week")[(set:$carbooty's "girl ask week" to -1)]
+(unless:$carbooty contains "girl asks")[(set:$carbooty's "girl asks" to 0)]
+(unless:$carbooty contains "girl asks want")[(set:$carbooty's "girl asks want" to 0)]
+(unless:$carbooty contains "girl call day")[(set:$carbooty's "girl call day" to -1)]
+(unless:$carbooty contains "girl ride")[(set:$carbooty's "girl ride" to "none")]
+(unless:$carbooty contains "girl pay")[(set:$carbooty's "girl pay" to "false")]
+(unless:$carbooty contains "girl rides")[(set:$carbooty's "girl rides" to 0)]
+(unless:$carbooty contains "girl friend")[(set:$carbooty's "girl friend" to "none")]
+(unless:$carbooty contains "girl friends")[(set:$carbooty's "girl friends" to (a:))]
+(unless:$carbooty contains "girl friends met")[(set:$carbooty's "girl friends met" to (a:))]}
+
+:: carbooty partner check
+{(set:_cb_ok to false,_cb_name to "him",_cb_rk to "none")
+(set:_cb_pid to (safeget:$carbooty,"partner","string","none"))
+(unless:_cb_pid is "none")[(set:_cb_rk to "npc " + _cb_pid)(set:_cb_valid to false)
+(if:$npcs_men is a datamap)[(if:(datanames:$npcs_men) contains _cb_pid)[(if:$relationships contains _cb_rk)[(if:(checkdm:$relationships's _cb_rk,"tags","contains","fuckbuddy"))[(unless:(checkdm:$npcs_men's _cb_pid,"current gender","is","female"))[(set:_cb_valid to true)]]]]]
+(if:_cb_valid)[(set:_cb_ok to true)(set:_cb_name to (safeget:$npcs_men's _cb_pid,"first name","string",(safeget:$npcs_men's _cb_pid,"name","string","him")))](else:)[(set:$carbooty's "partner" to "none")]]}
+
+:: carbooty trip list
+{(set:_cb_trips to (a:"Find a job","Go to work","Visit the museum","Go to the museum","Go to the mall","Go shopping","Hit the bar","Go clubbing","Car contest","Apply at X-Press","Visit X-Press","Work at X-Press","Apply at JoyRide","Visit JoyRide","Work at JoyRide","Work at Rax","Go to the airport","Visit Pimp My Ride","Visit Big Volume Bill's","Visit Mutatio","Visit Pelican Trust","Visit Ukiyo","Go to the beach","Go to the gym","Go to the wharf","The Corinthian Hotel"))
+(set:_cb_nights to (a:"Hit the bar","Go clubbing","Go to the wharf","The Corinthian Hotel"))}
+
+:: carbooty is work
+{(set:_cb_work to false)(set:_cb_act to (str:$current_activity))
+(if:(lowercase:_cb_act) contains "work")[(set:_cb_work to true)]
+(if:(a:"Give sales demo","Sell lemonade","Fly to New York with Dredd","Call the father","Go to the museum","Car contest","The Corinthian Hotel","Night","Nothing") contains _cb_act)[(set:_cb_work to true)]
+(if:(passage_exists:"jobs refresh"))[(display:"jobs refresh")
+(for: each _cb_row, ..._registered_jobs)[(if:_cb_row is a datamap)[(if:_cb_row contains "planner activity")[(set:_cb_pa to _cb_row's "planner activity")(if:_cb_pa is an array)[(if:_cb_pa contains _cb_act)[(set:_cb_work to true)]](else-if:_cb_pa is _cb_act)[(set:_cb_work to true)]]]]]}
+
+:: carbooty slot check [pre_slot_check]
+{(unless:$time_events contains "carbooty checked")[(set:$time_events to it + (a:"carbooty checked"))
+(if:(is_fem:))[(display:"carbooty slot pick")(unless:_cb_go is "none")[(gt:_cb_go)]](else-if:(is_male:))[(display:"carbooty girl slot pick")(unless:_cb_go is "none")[(gt:_cb_go)]]]}
+
+:: carbooty slot pick
+{(set:_cb_go to "none")
+(display:"carbooty trip list")
+(if:(safeget:$carbooty,"offer","string","none") is not "none")[(set:_cb_go to "carbooty deal")]
+(else:)[(display:"carbooty partner check")
+(if:_cb_ok)[
+(set:_cb_week to (floor:$day / 7))
+(if:$time >= 1 and $time <= 3 and $carbooty's "free use" is "on" and (safeget:$carbooty,"use week","num",-1) < _cb_week and not ($today_events contains "pregnancy event"))[
+(display:"carbooty is work")
+(set:_cb_force to (cond:$time is 1,$morning_activity_force,$time is 2,$daytime_activity_force,$evening_activity_force))
+(if:not _cb_work and _cb_force is "none")[
+(set:_cb_left to ((6 - ($day % 7)) * 3) + (4 - $time))
+(if:_cb_left < 1)[(set:_cb_left to 1)]
+(if:(twist:1,_cb_left) is 1)[(set:_cb_go to "carbooty free use")]]]
+(if:_cb_go is "none" and $time is 4 and (safeget:$character,"alcohol status","num",0) > 0 and not ($today_events contains "night drive"))[(if:_cb_nights contains $evening_activity)[(set:$carbooty's "ride reason" to "drunk",$carbooty's "ride activity" to "Night",_cb_go to "carbooty stranded")]]
+(if:_cb_go is "none" and $time >= 1 and $time <= 3)[(if:_cb_trips contains $next)[
+(if:(owns_car:))[(if:$carbooty's "breakdowns" is "on" and $day - (safeget:$carbooty,"breakdown day","num",-99) >= 7 and (twist:1,12) is 1)[(set:$carbooty's "breakdown day" to $day,$carbooty's "breakdown" to (twist:1,3),$carbooty's "ride reason" to "breakdown",$carbooty's "ride activity" to $next,_cb_go to "carbooty stranded")]]
+(else-if:(money:) < 20 and (safeget:$carbooty,"broke day","num",-1) is not $day)[(set:$carbooty's "broke day" to $day,$carbooty's "ride reason" to "broke",$carbooty's "ride activity" to $next,_cb_go to "carbooty stranded")]
+(if:_cb_go is "none" and $carbooty's "ask every trip" is "on")[(set:$carbooty's "ride reason" to "trip",$carbooty's "ride activity" to $next,_cb_go to "carbooty stranded")]]]]]}
+
+:: carbooty deal flag [sex_finish]
+{(if:(is_fem:) and $location_params is a datamap)[(if:(safeget:$location_params,"name","string","") is "Your Bedroom" and $npc is a datamap)[
+(set:_cb_id to (safeget:$npc,"id","string",""))
+(unless:(a:"","stepdad","bruce") contains _cb_id or _cb_id is (safeget:$carbooty,"partner","string","none") or (safeget:$carbooty,"ended","array",(a:)) contains _cb_id or $day - (safeget:$carbooty,"asked day","num",-99) < 7)[
+(if:$relationships contains "npc " + _cb_id)[(if:(checkdm:$relationships's ("npc " + _cb_id),"tags","contains","fuckbuddy"))[(set:$carbooty's "offer" to _cb_id)]]]]]}
+
+:: carbooty deal [fullscreen]
+{(set:$npc_to_load to $carbooty's "offer")(set:$carbooty's "offer" to "none",$carbooty's "asked day" to $day)(display:"load npc male")}(if:$found is "true")[(set:$current_location to "Your Bedroom")(screen:"npc screen update location","carbooty deal text")](else:)[(gt:"events")]
+
+:: carbooty deal text
+{(display:"carbooty partner check")(set:_cb_old to _cb_name)}(pic:"dragonmods/carbooty/deal.jpg")Before he heads out, (npc:"name") hangs in your doorway, spinning his car keys around one finger.
+
+“So I've been thinking,” he says. “I'm always driving around anyway. You ever need a ride, day or night, you call me and I'll come get you. No questions asked.”
+
+He closes his fist around the keys and grins at you.
+
+“All I want back is one time a week. I show up whenever I feel like it, and you're mine for a while. Work's off limits, I'm not an animal, but anything else is fair game.”(if:_cb_ok)[
+
+You already have a deal like this with (print:_cb_old). Saying yes to (npc:"name") means calling it off with him.]
+<div class='options'>(link:"“Deal.”")[(cs:"carbooty deal yes")](link:"“I'll pass.”")[(cs:"carbooty deal no")]</div>
+
+:: carbooty deal yes [fullscreen]
+{(set:$carbooty's "partner" to (npc:"id"),$carbooty's "use week" to (floor:$day / 7))(display:"carbooty perk like")(set:$current_location to "Your Bedroom")}(screen:"npc screen update location","carbooty deal yes text")
+
+:: carbooty deal yes text
+(pic:"dragonmods/carbooty/deal.jpg")He laughs and drops his keys back in his pocket.
+
+“Good girl. Save my number somewhere you'll find it when you're drunk.” He's halfway out the door before he turns around. “And don't bother keeping track of when. I like surprises.”
+<div class='options'><mark>Car Booty: (npc:"name") will give you a ride whenever you call him.</mark></div>(simple_option:"events","...")
+
+:: carbooty deal no [fullscreen]
+{(set:$current_location to "Your Bedroom")}(screen:"npc screen update location","carbooty deal no text")
+
+:: carbooty deal no text
+(pic:"dragonmods/carbooty/deal.jpg")He shrugs like it doesn't matter, but he's still thinking about it on his way out.
+
+“Offer's open,” he says. “You'll change your mind the first time you're stuck at a bus stop at two in the morning.”(simple_option:"events","...")
+
+:: carbooty free use [fullscreen]
+{(set:$npc_to_load to $carbooty's "partner")(display:"load npc male")}(if:$found is "true")[(set:$current_location to "Your Bedroom")(play:"sound","doorbell")(screen:"npc screen update location","carbooty free use text")](else:)[(set:$carbooty's "partner" to "none")(gt:"events")]
+
+:: carbooty free use text
+{(set:_cb_apcost to (cond:(safeget:$character,"alcohol status","num",0) > 2,3,(safeget:$character,"alcohol status","num",0) is 2,2,1))}(pic:"dragonmods/carbooty/freeuse/" + (str:(twist:1,3)) + ".jpg")(if:$time is 1)[You're still padding around in your sleep shirt when the doorbell goes.](else-if:$time is 2)[You're grabbing your things to head out when someone knocks at the door.](else:)[You've barely kicked your shoes off for the evening when the doorbell rings.]
+
+It's (npc:"name"). He doesn't bother with hello. He steps inside, pushes the door shut behind him and looks you over like he's already decided how this goes.
+
+“My turn this week,” he says, already working on his belt. “You remember the deal.”
+
+Whatever you had planned for the (cond:$time is 1,"morning",$time is 2,"day","evening") goes right out of your head.
+<div class='options'>(link:"Let him")[(set:$carbooty's "use week" to (floor:$day / 7))(set:$option to "carbooty free use",$looksy_date to 0,$npc_select to "npc " + (npc:"id"),$rendezvous_next to "invite guy sex room")(cs:"invite guy bedroom transition")](if:$action_points >= _cb_apcost)[(link:"Use Action Point (to refuse)")[(set:$action_params to (dm:"cost",1,"result","carbooty free use refuse","type","change screen"))(display:"use action point")]](else:)[<mark>You don't have the Action Points to send him away.</mark>]</div>
+<div class='options'>//Refusing ends the deal with (npc:"name") for good.//</div>
+
+:: carbooty free use refuse [fullscreen]
+{(set:$carbooty's "ended" to (safeget:$carbooty,"ended","array",(a:)) + (a:$carbooty's "partner"))(set:$carbooty's "partner" to "none")(set:$current_location to "Your Bedroom")}(screen:"npc screen update location","carbooty free use refuse text")
+
+:: carbooty free use refuse text
+(pic:"dragonmods/carbooty/freeuse/refuse.jpg")You put a hand flat on his chest and stop him right there.
+
+“Not today,” you say. “Not anymore. The deal's off.”
+
+He looks at you for a long second, then buckles his belt back up.
+
+“Your loss,” he says. “Hope you like the bus.”
+
+The door shuts behind him, and you hear his car pull away.
+<div class='options'><mark>Car Booty: your deal with (npc:"name") is over for good.</mark></div>(simple_option:"events","Get on with your day")
+
+:: carbooty stranded [fullscreen]
+{(display:"carbooty partner check")(set:$current_location to (cond:$carbooty's "ride reason" is "drunk","Summer City","Your Bedroom"))}(screen:"location and time","carbooty stranded text")
+
+:: carbooty stranded text
+{(display:"carbooty partner check")(set:_cb_why to $carbooty's "ride reason")}(if:_cb_why is "drunk")[(pic:"dragonmods/carbooty/ride/curb night.jpg")The night air hits you as soon as you step outside, and the sidewalk tilts a little under your heels. You're in no shape to drive, and the bus stop looks about a mile away.](else-if:_cb_why is "breakdown")[(pic:"dragonmods/carbooty/breakdown/" + (str:$carbooty's "breakdown") + ".jpg")(if:$carbooty's "breakdown" is 1)[You turn the key and get nothing but a sad little click. The battery's dead.](else-if:$carbooty's "breakdown" is 2)[You're halfway to the car when you see it sitting low on one side. The front tire is completely flat.](else:)[The engine turns over, coughs, and starts pouring gray smoke out from under the hood. You shut it off fast.] Your car isn't going anywhere today.](else-if:_cb_why is "broke")[(pic:"dragonmods/carbooty/ride/bus stop" + (cond:$time >= 3," night","") + ".jpg")You dig through your bag at the bus stop and come up with (currency:(money:)) and a lint-covered breath mint. It's going to be a long, sweaty ride.](else:)[(pic:"dragonmods/carbooty/ride/bus stop" + (cond:$time >= 3," night","") + ".jpg")You're on your way out to catch the bus when you remember you've got another option.]
+
+(if:_cb_ok)[You could always call (print:_cb_name). He did say any time.]
+<div class='options'>(if:_cb_ok)[(link:"Call " + _cb_name)[(cs:"carbooty ride call")]](link:(cond:_cb_why is "drunk","Catch the night bus home","Take the bus"))[(gt:"events")]</div>
+
+:: carbooty ride call [fullscreen]
+{(set:$npc_to_load to $carbooty's "partner")(display:"load npc male")}(if:$found is "true")[(set:$current_location to "His Car")(play:"sound","car door")(play:"ambience","car ambience")(screen:"npc screen update location","carbooty ride call text")](else:)[(set:$carbooty's "partner" to "none")(display:"carbooty ride arrive")]
+
+:: carbooty ride call text
+{(set:_cb_why to $carbooty's "ride reason")}(pic:"dragonmods/carbooty/ride/pickup " + (cond:$time >= 3,"night","day") + ".jpg")(npc:"name") picks up on the second ring.(if:_cb_why is "drunk")[ “Stay right where you are,” he says. “I'm coming.”](else-if:_cb_why is "breakdown")[ “Car trouble? Sit tight, I'm close.”](else:)[ “Yeah, I can come get you. Give me ten minutes.”]
+
+(twirl:"Not long after, his car rolls up to the curb and the passenger door swings open.","His car pulls up a few minutes later, music thumping, and he leans over to push the passenger door open for you.","Before long his car swings in beside you, and he pops the passenger door without getting out.")
+
+“Hop in,” he says, and his eyes follow your legs the whole way into the seat. His hand settles on your knee. “So what's it going to be? Just the ride,” his thumb moves higher, “or are you paying me back?”
+<div class='options'>(link:"“Just the ride.”")[(cs:"carbooty ride plain")](link:"“I'll pay you back.”")[(cs:"carbooty ride pay")]</div>
+
+:: carbooty ride plain [fullscreen]
+{(display:"carbooty perk like")(set:$current_location to "His Car")}(screen:"npc screen update location","carbooty ride plain text")
+
+:: carbooty ride plain text
+(pic:"dragonmods/carbooty/ride/plain/" + (str:(cond:$time >= 3,3,$time is 1,2,1)) + ".jpg")(twirl:"He drives with one hand on the wheel and the other on your thigh, and he spends most of the ride telling you how good you look in that seat.","He keeps the radio loud and his hand on your knee, and every red light he leans over to steal a kiss.","He grumbles that you're a tease, but he gets you there anyway, and he doesn't take his hand off your leg once.")
+
+“Next time you're paying,” he says when he pulls over.
+<div class='options'>(link:(cond:$carbooty's "ride reason" is "drunk","Head inside","Get out"))[(display:"carbooty ride arrive")]</div>
+
+:: carbooty ride pay [fullscreen]
+{(set:$carbooty's "pay" to (twist:1,2))(set:_cb_drunk to (safeget:$character,"alcohol status","num",0))(if:_cb_drunk > 0)[(set:$character's "alcohol status" to _cb_drunk - 1)](set:$carbooty's "sobered" to (cond:_cb_drunk > 0,"true","false"))(set:$carbooty's "cash" to (twist:20,60))(gain_money:$carbooty's "cash")(display:"carbooty perk like")(display:"carbooty perk like")(if:$carbooty's "pay" is 1)[(set:$stats's "blowjobs given" to (safeget:$stats,"blowjobs given","num",0) + 1)(set:$stats's "loads swallowed" to (safeget:$stats,"loads swallowed","num",0) + 1)](else:)[(set:$stats's "sex as girl" to (safeget:$stats,"sex as girl","num",0) + 1)](set:$current_location to "His Car")}(screen:"npc screen update location","carbooty ride pay text")
+
+:: carbooty ride pay text
+(if:$carbooty's "pay" is 1)[(pic:"dragonmods/carbooty/ride/pay/drive " + (str:(twist:1,2)) + ".jpg")He grins and pulls back out into traffic while you lean over the console and get his zipper down.
+
+He drives slow and careful with one hand, the other wound in your hair, and he talks to you the whole time, telling you to take it deeper, telling you how good you are at this. Every bump in the road pushes him into your throat. By the time he groans and holds your head down, you've lost track of where you are.
+
+You swallow every drop and sit up just as he pulls over, wiping your mouth with the back of your hand.](else:)[(pic:"dragonmods/carbooty/ride/pay/backseat " + (str:(twist:1,2)) + ".jpg")He doesn't even make it out of the neighborhood. He pulls into a dark spot behind a closed-up strip mall, kills the engine and nods at the back seat.
+
+It's cramped back there. You end up on your knees on the seat with your face against the window and your skirt up around your waist while he fucks you hard enough to rock the whole car. The windows fog over in minutes.
+
+He pulls out at the last second and finishes all over the backs of your thighs, then climbs into the front and starts the engine like nothing happened.]
+
+“Pleasure doing business with you,” he says, and tucks a few bills into your hand. “Gas money. You earned it.”
+<div class='options'><mark>+(currency:$carbooty's "cash")</mark>(if:$carbooty's "sobered" is "true")[<mark>The rush clears your head a little.</mark>]<mark>(npc:"name") likes you more.</mark></div>
+<div class='options'>(link:(cond:$carbooty's "ride reason" is "drunk","Head inside","Get out"))[(display:"carbooty ride arrive")]</div>
+
+:: carbooty perk like
+{(set:_cb_rk2 to "npc " + (safeget:$carbooty,"partner","string","none"))
+(if:$relationships contains _cb_rk2)[(if:$relationships's _cb_rk2 is a datamap)[(set:$relationships's _cb_rk2's "friendship" to (min:25,(safeget:$relationships's _cb_rk2,"friendship","num",0) + 1))(set:$relationships's _cb_rk2's "attraction" to (min:25,(safeget:$relationships's _cb_rk2,"attraction","num",0) + 1))]]}
+
+:: carbooty ride arrive
+{(set:$carbooty's "rides" to (safeget:$carbooty,"rides","num",0) + 1)
+(set:_cb_why to $carbooty's "ride reason")(set:_cb_to to $carbooty's "ride activity")
+(set:$carbooty's "ride reason" to "none",$carbooty's "ride activity" to "none")
+(set:$time_events to it + (a:"carbooty rode"))
+(if:_cb_why is "offer")[(sc_travel_choose:false)]
+(else-if:_cb_why is "errand")[(sc_travel_bus:_cb_to)]
+(else:)[(if:_cb_to is "Go to the wharf" and (passage_exists:"Go to the wharf"))[(set:$wharf_arrive_lot to "true")](gt:"events")]}
+
+:: sc drive travel offer [around fullscreen]
+{(if:$time_events contains "carbooty rode")[(sc_travel_choose:false)](else:)[(display:_around)(if:(is_fem:) and not (owns_car:))[(display:"carbooty partner check")(if:_cb_ok)[(append:?screen)[<div class='options'>(link:"Call " + _cb_name + " for a ride")[(set:$carbooty's "ride reason" to "offer",$carbooty's "ride activity" to "none")(cs:"carbooty ride call")]</div>]]]]}
+
+:: job errand options [around]
+{(display:_around)(if:(is_fem:) and not (owns_car:) and not ($time_events contains "by car"))[(display:"carbooty partner check")(if:_cb_ok and _job_errand_offer is defined)[(if:_job_errand_offer is a datamap)[(if:(safeget:_job_errand_offer,"activity","string","") is not "")[(for: each _cb_offer, ...(a:_job_errand_offer))[(link:"Call " + _cb_name + " for a ride to " + (safeget:_cb_offer,"place","string","there"))[(set:$carbooty's "ride reason" to "errand",$carbooty's "ride activity" to _cb_offer's "activity")(cs:"carbooty ride call")]]]]]]}
+
+:: carbooty girl skip
+{(set:_cb_skip to (a:"leah","harley","kendra","gabbie","alexia","mariselle","hailey","stepsis","susanmorehead","joesarano"))
+(if:(datatype:$excluded_npcs_from_bar) is array)[(set:_cb_skip to it + $excluded_npcs_from_bar)]
+(if:(datatype:$pseudo_girls_hidden) is array)[(set:_cb_skip to it + $pseudo_girls_hidden)]
+(if:(datatype:$wharf_tarot_base) is string)[(set:_cb_skip to it + (a:$wharf_tarot_base))]
+(if:(datatype:$cave_girl_id) is string)[(set:_cb_skip to it + (a:$cave_girl_id))]
+(if:(datatype:$gasngo_base) is string)[(set:_cb_skip to it + (a:$gasngo_base))]
+(if:(datatype:$gasngo_bases) is array)[(set:_cb_skip to it + $gasngo_bases)]
+(if:(datatype:$npc_master_database) is datamap)[(for: each _cb_m, ...(dm-names:$npc_master_database))[(set:_cb_e to _cb_m of $npc_master_database)(if:(datatype:_cb_e) is datamap)[(if:(safeget:_cb_e,"bar","str","") is "never" and (safeget:_cb_e,"female clone","str","none") is not "none")[(set:_cb_skip to it + (a:(text:(safeget:_cb_e,"female id","str","none"))))]]]]}
+
+:: carbooty girl make [advance_time_pre]
+{(if:$sirenscall_installed is "true" and (exists:"clone wars make template") and (datatype:$carbooty) is datamap and (datatype:$npcs) is datamap and (datatype:$clone_wars_store) is datamap and (datatype:$clone_wars_rel_store) is datamap and (datatype:$relationships) is datamap)[
+(unless:(dm-names:$clone_wars_store) contains "carbootygirl1")[
+(if:(safeget:$carbooty,"girl base","string","none") is "none")[(display:"carbooty girl pick")]
+(else-if:(dm-names:$npcs) does not contain $carbooty's "girl base")[(display:"carbooty girl pick")]
+(unless:$carbooty's "girl base" is "none")[(display:"carbooty girl build")]]]}
+
+:: carbooty girl pick
+{(display:"carbooty girl skip")
+(set:_cb_new to (a:),_cb_all to (a:))
+(for: each _cb_g, ...(dm-names:$npcs))[(if:(datatype:(_cb_g of $npcs)) is datamap and _cb_skip does not contain _cb_g)[(set:_cb_all to it + (a:_cb_g))(unless:(safeget:(_cb_g of $npcs),"events","array",(a:)) contains any of (a:"name","sex"))[(set:_cb_new to it + (a:_cb_g))]]]
+(if:_cb_new's length > 0)[(set:$carbooty's "girl base" to (either:..._cb_new))](else-if:_cb_all's length > 0)[(set:$carbooty's "girl base" to (either:..._cb_all))](else:)[(set:$carbooty's "girl base" to "none")]}
+
+:: carbooty girl build
+{(set:_cb_id to $carbooty's "girl base")
+(set:_cb_busy to false)
+(if:(datatype:$clone_wars_out) is datamap)[(if:(dm-names:$clone_wars_out) contains _cb_id)[(set:_cb_busy to true)]]
+(unless:_cb_busy)[
+(unless:(dm-names:$clone_wars_store) contains (_cb_id + "1"))[(set:$clone_wars_id to _cb_id)(set:$clone_wars_template_mode to "old")(display:"clone wars make template")]
+(if:(dm-names:$clone_wars_store) contains (_cb_id + "1"))[
+(set:_cb_rec to (deep-clone:(_cb_id + "1") of $clone_wars_store))
+(set:$clone_wars_id to _cb_id)
+(display:"clone wars pick clone name")
+(set:_cb_gname to $clone_wars_name)
+(dm-add:_cb_rec,"id",_cb_id)
+(dm-add:_cb_rec,"events",(a:))
+(dm-add:_cb_rec,"topics",(a:))
+(dm-add:_cb_rec,"name",_cb_gname)
+(dm-add:_cb_rec,"possible names",(a:_cb_gname))
+(dm-add:_cb_rec,"unfamiliar name","the college girl")
+(dm-add:$clone_wars_store,"carbootygirl1",_cb_rec)
+(for: each _cb_x, "", " while female")[(if:(dm-names:$clone_wars_rel_store) contains (_cb_id + "1" + _cb_x))[
+(set:$clone_wars_row to (deep-clone:(_cb_id + "1" + _cb_x) of $clone_wars_rel_store))
+(display:"clone wars clean row")
+(dm-add:$clone_wars_row,"name",_cb_gname)
+(dm-add:$clone_wars_rel_store,"carbootygirl1" + _cb_x,$clone_wars_row)]]
+(set:$clone_wars_row to 0)
+(if:(datatype:$npc_master_database) is datamap)[
+(set:_cb_mrow to (safeget:$npc_master_database,"carbootygirl1","datamap",(dm:)))
+(dm-add:_cb_mrow,"female id",_cb_id)
+(dm-add:_cb_mrow,"female clone","carbootygirl1")
+(dm-add:_cb_mrow,"male id","none")
+(dm-add:_cb_mrow,"purple id","none")
+(dm-add:_cb_mrow,"gender","female")
+(dm-add:_cb_mrow,"bar","never")
+(dm-add:$npc_master_database,"carbootygirl1",_cb_mrow)]
+(if:(datatype:$clone_wars_dna) is datamap)[(dm-add:$clone_wars_dna,"carbootygirl1",(dm:"dna","carbootygirl1","base id",_cb_id,"real","true","form","female","pill","none","role","college girl"))]]]}
+
+:: carbooty girl show
+{(set:_cb_here to false)
+(if:(exists:"clone wars show key") and (datatype:$clone_wars_store) is datamap and (datatype:$clone_wars_out) is datamap)[(if:(dm-names:$clone_wars_store) contains "carbootygirl1")[
+(set:$clone_wars_hold_at to "none")
+(set:$clone_wars_key to "carbootygirl1")
+(display:"clone wars show key")
+(if:$clone_wars_shown is "true")[
+(set:$clone_wars_loading to "true")
+(set:$select to $clone_wars_id)
+(display:"load npc")
+(display:"clone wars rel id")
+(set:$npc_select to $clone_wars_rel_id)
+(display:"load relationship")
+(set:$clone_wars_loading to "false")
+(set:_cb_here to $found is "true")
+(set:_cb_gname to (text:(npc:"name")))
+(set:$her_name to _cb_gname)]]]
+(set:$clone_wars_hold_at to "none")}
+
+:: carbooty girl check in
+{(if:(exists:"clone wars check in") and (datatype:$clone_wars_store) is datamap and (datatype:$clone_wars_out) is datamap)[(if:(dm-names:$clone_wars_store) contains "carbootygirl1")[
+(set:_cb_ci to (safeget:("carbootygirl1" of $clone_wars_store),"id","str","none"))
+(if:_cb_ci is not "none")[(if:(dm-names:$clone_wars_out) contains _cb_ci)[(if:(safeget:(_cb_ci of $clone_wars_out),"key","str","") is "carbootygirl1")[(set:$clone_wars_id to _cb_ci)(display:"clone wars check in")]]]]]}
+
+:: carbooty sirenscall [sirenscall_bar_options]
+{(if:(is_male:) and (owns_car:) and ($time is 2 or $time is 3) and (datatype:$carbooty) is datamap and (datatype:$clone_wars_store) is datamap)[(if:$carbooty's "girl deal" is "false" and $carbooty's "girl ended" is "false" and $day - (safeget:$carbooty,"girl asked day","num",-99) >= 7 and (dm-names:$clone_wars_store) contains "carbootygirl1")[(set:_cb_inbar to false)(if:(datatype:$sirenscall_npcs_present) is array)[(if:$sirenscall_npcs_present contains $carbooty's "girl base")[(set:_cb_inbar to true)]](unless:_cb_inbar)[(link:"The girl asking around for a ride")[(cs:"carbooty girl meet")]]]]}
+
+:: carbooty girl meet [fullscreen]
+{(display:"carbooty girl show")}(if:_cb_here)[(set:$current_location to "The Sirens Call")(screen:"npc screen update location","carbooty girl meet text")](else:)[(cs:"generic bar sirenscall")]
+
+:: carbooty girl meet text
+{(set:_cb_gname to (text:(npc:"name")))}(pic:"places/bar/sirenswide.jpg")A girl in an oversized campus hoodie is working her way down the bar with her phone in one hand, asking every guy she passes the same question. Most of them shake their heads without looking up. When she gets to you, she leans on the empty stool beside yours and sighs.
+
+“Please tell me you drove here,” she says. “They towed my car off the student lot this morning, I've got class across campus tomorrow and a shift right after, and I have eleven dollars to my name.”
+
+You tell her your car is parked outside.
+
+She looks you over again, slower this time, and something in her face changes. “Okay. Here's my pitch. I'm (print:_cb_gname). You drive me where I need to go when I text you, and I make it worth your while. Whenever you want it, wherever you want it.” She bites her lip and lets her hand settle on your knee. “I'm really, really good at making it worth your while.”
+
+<div class='options'><mark>She'll text a few times a week for a ride. You can turn her down twice a month. A third time and the deal is over.</mark></div>
+<div class='options'>(link:"“Deal.”")[(cs:"carbooty girl deal yes")](link:"“Not interested.”")[(set:$carbooty's "girl asked day" to $day)(display:"carbooty girl check in")(cs:"generic bar sirenscall")]</div>
+
+:: carbooty girl deal yes [fullscreen]
+{(set:$carbooty's "girl deal" to "true",$carbooty's "girl asked day" to $day)(npc_add_unique:"events","name")(display:"update relationship name girl")(set:$gain_attraction to 2,$max_attraction to 10,$gain_friendship to 2,$max_friendship to 10)(display:"change relationship")(display:"save npc")(set:$current_location to "The Sirens Call")}(screen:"npc screen update location","carbooty girl deal yes text")
+
+:: carbooty girl deal yes text
+{(set:_cb_gname to (text:(npc:"name")))}(pic:"places/bar/sirenswide.jpg")“Deal,” you say, and she squeals loud enough that the bartender looks over. She throws her arms around your neck, then takes your phone right out of your hand and types her number in herself, saving it with a car and a kiss emoji.
+
+“I'll text you,” she says, handing it back. “A lot, probably. Sorry in advance.” She leans in close enough that her lips brush your ear. “And if you get bored and want me over, just say so. I'll come running.”
+<div class='options'><mark>Car Booty: (print:_cb_gname) will text you when she needs a ride. Pick “Car Booty Call” in your planner to call her over.</mark></div>
+<div class='options'>(link:"Back to the bar")[(display:"carbooty girl check in")(cs:"generic bar sirenscall")]</div>
+
+:: carbooty girl slot pick
+{(set:_cb_go to "none")
+(if:$carbooty's "girl deal" is "true" and $carbooty's "free use" is "on" and (owns_car:) and (datatype:$clone_wars_store) is datamap)[
+(set:_cb_week to (floor:$day / 7))
+(unless:(safeget:$carbooty,"girl ask week","num",-1) is _cb_week)[(set:$carbooty's "girl ask week" to _cb_week,$carbooty's "girl asks" to 0,$carbooty's "girl asks want" to (twist:2,4))]
+(if:$time >= 1 and $time <= 3 and $carbooty's "girl asks" < $carbooty's "girl asks want" and not ($today_events contains "pregnancy event"))[
+(display:"carbooty is work")
+(set:_cb_force to (cond:$time is 1,$morning_activity_force,$time is 2,$daytime_activity_force,$evening_activity_force))
+(if:not _cb_work and _cb_force is "none")[
+(set:_cb_left to ((6 - ($day % 7)) * 3) + (4 - $time))
+(set:_cb_need to $carbooty's "girl asks want" - $carbooty's "girl asks")
+(if:_cb_left < _cb_need)[(set:_cb_left to _cb_need)]
+(if:(twist:1,_cb_left) <= _cb_need)[(set:_cb_go to "carbooty girl text")]]]]}
+
+:: carbooty girl month
+{(set:_cb_month to (floor:$day / 28))
+(unless:(safeget:$carbooty,"girl refuse month","num",-1) is _cb_month)[(set:$carbooty's "girl refuse month" to _cb_month,$carbooty's "girl refusals" to 0)]}
+
+:: carbooty girl text [fullscreen]
+{(set:$carbooty's "girl asks" to it + 1)(display:"carbooty girl month")
+(set:$carbooty's "girl ride" to (cond:$time is 1,(either:"class","shift","mall"),$time is 2,(either:"class","shift","mall"),(either:"shift","mall","party")))
+(display:"carbooty girl show")}(if:_cb_here)[(set:$current_location to "Your Bedroom")(screen:"npc screen update location","carbooty girl text text")](else:)[(gt:"events")]
+
+:: carbooty girl text text
+{(set:_cb_gname to (text:(npc:"name")))(set:_cb_left to 2 - $carbooty's "girl refusals")(set:_cb_why to $carbooty's "girl ride")}(pic:"dragonmods/carbooty/girl/phone.jpg")Your phone buzzes (cond:$time is 1,"on the nightstand",$time is 2,"in your pocket","on the couch beside you"). It's (print:_cb_gname).
+
+<mark>(cond:_cb_why is "class","omg i overslept and my class is all the way across campus 😭 can u drive me?? pleeease",_cb_why is "shift","my shift starts in like 20 min and the bus just drove right past me 🙃 ride?? i'll be soooo grateful 😇",_cb_why is "mall","need to grab stuff at the mall and i have literally zero dollars for an uber lol. drive me? 🥺 i'll make it worth it","stuck at this party and everyone here is wasted 🙄 come get me?? pleeease 🥺💋")</mark>
+
+(twirl:"Two more texts land before you can answer, each one a row of pleading faces.","A second text lands right behind it: a winking face and a peach.","She follows it up with a selfie, pouting, her top tugged down just far enough to make the point.")
+<div class='options'>(link:"Give her a ride")[(cs:"carbooty girl ride")](if:_cb_left > 0)[(link:"“Not today.”")[(cs:"carbooty girl refuse")]](else:)[(link:"“Not today.” (ends the deal)")[(cs:"carbooty girl refuse")]]</div>
+<div class='options'>//Giving her a ride takes up your (cond:$time is 1,"morning",$time is 2,"day","evening"). Turn-downs left this month: (print:_cb_left)//</div>
+
+:: carbooty girl refuse [fullscreen]
+{(set:$carbooty's "girl refusals" to it + 1)(if:$carbooty's "girl refusals" > 2)[(set:$carbooty's "girl deal" to "false",$carbooty's "girl ended" to "true")](set:$current_location to "Your Bedroom")}(screen:"npc screen update location","carbooty girl refuse text")
+
+:: carbooty girl refuse text
+{(set:_cb_gname to (text:(npc:"name")))(set:_cb_left to 2 - $carbooty's "girl refusals")}(pic:"dragonmods/carbooty/girl/phone.jpg")(if:$carbooty's "girl ended" is "true")[You text back that you can't make it. Again.
+
+Her reply takes a while. <mark>wow ok. thats 3 times this month. found someone who actually picks up so dont worry about it 👋</mark>
+
+When you try to answer, the message won't go through. She's blocked your number.
+<div class='options'><mark>Car Booty: your deal with (print:_cb_gname) is over for good.</mark></div>](else:)[You text back that you can't make it today.
+
+<mark>ugh fine 😤</mark>
+
+A minute later, a second one comes in. <mark>ur lucky ur cute. dont make it a habit</mark>
+<div class='options'><mark>Turn-downs left this month: (print:_cb_left)</mark></div>]
+<div class='options'>(link:"Get on with your day")[(display:"carbooty girl check in")(set:$npc to 0)(gt:"events")]</div>
+
+:: carbooty girl friend pick
+{(set:$carbooty's "girl friend" to "none")
+(if:(twist:1,5) is 1)[
+(display:"carbooty girl skip")
+(set:_cb_skip to it + (a:$carbooty's "girl base") + (safeget:$carbooty,"girl friends met","array",(a:)))
+(set:_cb_pool to (a:))
+(if:(datatype:$sirenscall_regulars) is array)[(for: each _cb_g, ...$sirenscall_regulars)[(if:(dm-names:$npcs) contains _cb_g and _cb_skip does not contain _cb_g)[(set:_cb_pool to it + (a:_cb_g))]]]
+(if:_cb_pool's length is 0)[(for: each _cb_g, ...(dm-names:$npcs))[(if:(datatype:(_cb_g of $npcs)) is datamap and _cb_skip does not contain _cb_g)[(set:_cb_pool to it + (a:_cb_g))]]]
+(if:_cb_pool's length > 0)[(set:$carbooty's "girl friend" to (either:..._cb_pool))(set:$carbooty's "girl friends" to (safeget:$carbooty,"girl friends","array",(a:)) + (a:$carbooty's "girl friend"))(set:$carbooty's "girl friends met" to (safeget:$carbooty,"girl friends met","array",(a:)) + (a:$carbooty's "girl friend"))]]}
+
+:: carbooty girl friend meet [bar_girl_postload]
+{(if:(is_male:) and (datatype:$carbooty) is datamap and (datatype:$npc) is datamap)[(if:(safeget:$carbooty,"girl friends","array",(a:)) contains (safeget:$npc,"id","string",""))[(set:$carbooty's "girl friends" to it - (a:$npc's "id"))(set:$gain_attraction to 2,$max_attraction to 10)(display:"change relationship")(display:"save npc")]]}
+
+:: carbooty girl ride [fullscreen]
+{(set:$carbooty's "girl rides" to (safeget:$carbooty,"girl rides","num",0) + 1)
+(display:"carbooty girl friend pick")
+(set:$carbooty's "girl pay" to (cond:$carbooty's "girl friend" is "none" and (twist:1,3) is 1,"true","false"))
+(set:$gain_friendship to 1,$max_friendship to 25,$gain_attraction to 1,$max_attraction to 25)(display:"change relationship")(display:"save npc")
+(set:$current_location to "Your Car")(play:"sound","car door")(play:"ambience","car ambience")}(screen:"npc screen update location","carbooty girl ride text")
+
+:: carbooty girl ride text
+{(set:_cb_gname to (text:(npc:"name")))(set:_cb_why to $carbooty's "girl ride")(set:_cb_fid to $carbooty's "girl friend")(set:_cb_fname to "her friend")(unless:_cb_fid is "none")[(if:(dm-names:$npcs) contains _cb_fid)[(set:_cb_fname to (cond:(safeget:(_cb_fid of $npcs),"events","array",(a:)) contains "name",(safeget:(_cb_fid of $npcs),"name","string","her friend"),"a girl from the Siren's Call"))]]}(pic:"dragonmods/carbooty/girl/pickup " + (cond:$time is 3,"night","day") + ".jpg")(cond:_cb_why is "class","She's waiting on the curb outside her dorm with a backpack over one shoulder and an iced coffee she definitely couldn't afford.",_cb_why is "shift","She's pacing at the bus stop in her work polo, checking the time on her phone every few seconds.",_cb_why is "mall","She's sitting on the low wall outside her dorm in a tiny skirt, swinging her legs like she's got nowhere to be.","She's standing on the lawn outside a frat house with music thumping behind her, holding her shoes in one hand.") She lights up the second she sees your car and jogs over.(if:_cb_fid is not "none")[
+
+She isn't alone. A second girl slides into the back seat behind her, all smiles. “This is (print:_cb_fname),” (print:_cb_gname) says. “She needed a ride too. I hope that's cool. I told her all about you.” Her friend catches your eye in the mirror and gives you a little wave, and by the time you drop them off she has asked you twice whether you ever hang out at the Siren's Call.]
+
+(twirl:"She drops into the passenger seat, kicks her shoes off and puts her bare feet up on the dash, chattering about her week the whole way.","She hijacks your radio before the door is even shut and sings along, badly, with her hand resting high on your thigh.","She kisses your cheek, buckles up and spends the drive scrolling through her phone, reading you the dumbest posts out loud.")(if:$carbooty's "girl pay" is "true")[
+
+Halfway there, she turns in her seat and looks at you. “So I've got no gas money,” she says, sliding her hand up your thigh. “Again. Want me to pay you back the other way?”]
+
+{(set:$gain to 1)(set:$reason to "Cruising around with " + _cb_gname)(display:"gain positive mood")}<div class='options'><mark>(print:_cb_gname) likes you more.</mark>(if:_cb_fid is not "none")[<mark>(print:_cb_fname) will warm up to you faster the next time you meet her at a bar.</mark>]</div>
+<div class='options'>(if:$carbooty's "girl pay" is "true")[(link:"Road head")[(cs:"carbooty girl road head")](link:"Pull over somewhere")[(cs:"carbooty girl pull over")](link:"“Maybe next time.”")[(display:"carbooty girl drop")]](else:)[(link:"Drop her off")[(display:"carbooty girl drop")]]</div>
+
+:: carbooty girl drop
+{(set:$time_events to it + (a:"carbooty rode"))(display:"carbooty girl check in")(set:$npc to 0)(redirect:"advance time")}
+
+:: carbooty girl road head [fullscreen]
+{(set:$girl_select to (npc:"id"))(display:"girl sex tracks")
+(set:$img to (cond:$character's "race" is "black","bbc","bwc"))
+(set:$stage to 2)(set:$position to "bj")
+($bargirl_passage:"girl bj",[{(set:$current_img to "npc/girls/" + (npc:"id") + "/sex/" + (text:$img) + "/bj 2.mp4")}],[{(set:$current_img to "npc/girls/" + (npc:"id") + "/sex/" + (text:$img) + "/bj 2.mp4")}])
+(set:$sex_loop_continue to "true")(set:$sex_loop to "bj loop " + (npc:"id") + " " + (text:$img))(display:"play sex loop")
+(set:$stats's "blowjobs received" to (safeget:$stats,"blowjobs received","num",0) + 1)
+(set_arousal:0)
+(set:$gain_attraction to 1,$max_attraction to 25)(display:"change relationship")(display:"save npc")
+(set:$current_location to "Your Car")}(screen:"npc screen update location","carbooty girl road head text")
+
+:: carbooty girl road head text
+{(set:_cb_gname to (text:(npc:"name")))}(vid:$current_img)She has your zipper down before you even answer. You keep both hands on the wheel and your eyes on the road while she leans over the console and takes you in her mouth, slow and wet, humming every time you hit a red light.
+
+(twirl:"A truck pulls up beside you at an intersection, and the driver gets a long look down into your car. She doesn't stop. If anything she goes faster.","She pulls off just long enough to tell you to take the long way, then goes right back to it.","You miss your turn completely. She doesn't seem to mind going around the block.") By the time you pull up where she needs to be, you're gripping the wheel hard enough to hurt, and she swallows every drop before she sits up and wipes her mouth with the back of her hand.
+
+“Paid in full,” she says, grinning, and checks her lipstick in the mirror before she hops out.
+<div class='options'>(link:"Drive home")[(set:$sex_loop_continue to "false")(set:$sex_loop to 0)(display:"play sex loop")(display:"carbooty girl drop")]</div>
+
+:: carbooty girl pull over
+{(set:$current_location to "Your Car")(set:$current_location_icon to 0)
+(set:$location_params to (dm:"name","Your Car","crowded","no","sleaze",0,"change clothes","false","main location image","dragonmods/carbooty/ride/pay/backseat 1.jpg","tags",(a:"outdoors"),"ambience","car ambience","home","carbooty girl drop","home option","Drive her the rest of the way"))
+(set:$time_events to it + (a:"carbooty rode"))
+(npcportrait:"normal")(display:"save npc")(set:$stage to 0)(display:"carbooty pre girl fuck")(cs:"girl fuck")}
+
+:: carbooty pre girl fuck
+{(masteraudio: 'stopall')(set:$ambience to "car ambience")(display:"play ambience")(display:"play sex music")}
+
+:: carbooty girl activities [refresh_activities]
+{(if:(datatype:$carbooty) is datamap)[(set:_cb_callok to (is_male:) and $carbooty's "girl deal" is "true" and (safeget:$carbooty,"girl call day","num",-1) is not $day and (datatype:$clone_wars_store) is datamap)
+(activities:_cb_callok,"Car Booty Call","daytime",false,"Text your college girl to come over. She owes you a few rides.","🚗")
+(activities:_cb_callok,"Car Booty Call","evening",false,"Text your college girl to come over. She owes you a few rides.","🚗")]}
+
+:: Car Booty Call
+{(set:$carbooty's "girl call day" to $day)(display:"carbooty girl show")
+(if:_cb_here)[
+(npc_add_unique:"events","name")
+(set:$today_events to it + (a:"girl invited over","called girl over " + (text:(npc:"id")),"girl called you over"))
+(set:$current_activity to "Car Booty Call")
+(set:$girl_fuck_context to "home invite")
+(set:$girl_fuck_no_noise to "true")
+(set:$current_location to "Your Bedroom")
+(set:$ambience to "bedroom")(display:"play ambience")
+(screen:"npc screen update location","carbooty girl call text")](else:)[(screen:"location and time",[Nobody answers. <div class='options'>(link:"Next")[(redirect:"advance time")]</div>])]}
+
+:: carbooty girl call text
+{(set:_cb_gname to (text:(npc:"name")))}(pic:"dragonmods/carbooty/girl/phone.jpg")You text (print:_cb_gname) one word: “Come.”
+
+Her answer lands before you can even put the phone down. <mark>omw 😈 dont start without me</mark>
+<div class='options'>(link:"Wait for her")[(cs:"invite girl over greet")]</div>
+
+:: dragonmods 13 car booty [mod_options mod-settings-group:dragonmods]
+{(if:(find: _dmn where (passage_exists:_dmn), "dragonmods 01 cosplay and locations","dragonmods 02 clone wars","dragonmods 03 wharf","dragonmods 04 x-change battles","dragonmods 05 dreddful endings","dragonmods 06 stripper job","dragonmods 07 not so broken drum","dragonmods 08 any job","dragonmods 09 real resistance","dragonmods 10 what a shame","dragonmods 11 petname princess","dragonmods 12 the goblins pet")'s length is 0)[DragonMods Options:]<div class='options'>(link-repeat:"Car Booty...")[(replace:?dm13)[(display:"carbooty options select")]]</div>|dm13>[]
+}
+
+:: carbooty options select
+{(display:"carbooty partner check")
+(link-repeat:"Free use visits: " + $carbooty's "free use")[(set:$carbooty's "free use" to (cond:$carbooty's "free use" is "on","off","on"))(replace:?dm13)[(display:"carbooty options select")]](nl:1)
+(link-repeat:"Car breakdowns: " + $carbooty's "breakdowns")[(set:$carbooty's "breakdowns" to (cond:$carbooty's "breakdowns" is "on","off","on"))(replace:?dm13)[(display:"carbooty options select")]](nl:1)
+(link-repeat:"Ask before every trip: " + $carbooty's "ask every trip")[(set:$carbooty's "ask every trip" to (cond:$carbooty's "ask every trip" is "on","off","on"))(replace:?dm13)[(display:"carbooty options select")]](nl:1)
+(if:_cb_ok)[Your Car Booty deal is with (print:_cb_name).(nl:1)(link-repeat:"End the deal")[(set:$carbooty's "partner" to "none")(replace:?dm13)[(display:"carbooty options select")]]](else:)[You don't have a Car Booty deal right now.](nl:1)
+(if:$carbooty's "girl deal" is "true")[(display:"carbooty girl month")(set:_cb_oname to "your college girl")(if:(datatype:$clone_wars_store) is datamap)[(if:(dm-names:$clone_wars_store) contains "carbootygirl1")[(set:_cb_oname to (safeget:("carbootygirl1" of $clone_wars_store),"name","string","your college girl"))]]You give (print:_cb_oname) rides. Turn-downs left this month: (print:2 - $carbooty's "girl refusals").(nl:1)(link-repeat:"End the deal with her for good")[(set:$carbooty's "girl deal" to "false",$carbooty's "girl ended" to "true")(replace:?dm13)[(display:"carbooty options select")]]](else-if:$carbooty's "girl ended" is "true")[Your college girl found someone else to drive her around.](else:)[Men: a broke college girl at the Siren's Call needs rides.]}

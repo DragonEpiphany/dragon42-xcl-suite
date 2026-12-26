@@ -1,7 +1,7 @@
 # meta
 metaVersion: 1
 name: "Corinthian Hotel"
-version: "1.27.1"
+version: "1.27.2"
 loversLabId: "47176"
 author: "Dragon42/Shadowspawn"
 baseGameVersion:
@@ -19,7 +19,7 @@ requiredMods:
 # /meta
 
 :: corinthian hotel initialize [initialize]
-{(set:$corinthian_hotel_installed to "true")(set:$corinthian_hotel_level to 10)(set:$corinthian_hotel_room to 0)(set:$corinthian_hotel_cheap to 500)(set:$corinthian_hotel_cost to 2500)(set:$corinthian_hotel_upgrade to ($corinthian_hotel_cost + 5000))(set:$corinthian_hotel_luxury to ($corinthian_hotel_cost + 10000))
+{(set:$corinthian_hotel_installed to "true")(set:$corinthian_hotel_scale to 2)(set:$corinthian_hotel_level to 12)(set:$corinthian_hotel_room to 0)(set:$corinthian_hotel_cheap to 500)(set:$corinthian_hotel_cost to 2500)(set:$corinthian_hotel_upgrade to ($corinthian_hotel_cost + 5000))(set:$corinthian_hotel_luxury to ($corinthian_hotel_cost + 10000))
 }
 :: corinthian hotel nightly [init_new]
 {(if:$corinthian_hotel_installed is not "true")[(display:"corinthian hotel initialize")]
@@ -84,7 +84,8 @@ requiredMods:
 (cs:"generic hotel corinthian main")
 }
 :: generic hotel corinthian main [fullscreen]
-{   
+{(set:$corinthian_hotel_visited to "true")   
+    (set:$wharf_hotel_key to "corinthian")
     (set:$current_location to "The Corinthian")
     (set:$current_location_icon to "dragonmods/corinthianhotel/places/corinthian.jpg")
     (set:$location_params to (dm:
@@ -171,6 +172,7 @@ requiredMods:
 {
 <div class='options'>(if:$police_job_mod_present is "true")[(display:"police business check in")]($passage_tags:"corinthian_desk_options")
 (if:$corinthian_hotel_room is not 0)[
+	(if:(exists:"wharf hotel elevator"))[(link:"Elevator")[(set:$wharf_hotel_key to "corinthian")(cs:"wharf hotel elevator")]](else:)[
 	(link:"Go to your room")[
 		(cs:"generic hotel corinthian room")
 		]
@@ -179,7 +181,7 @@ requiredMods:
 		]
 	(link:"Fitness Room")[
 		(cs:"generic hotel corinthian fitness")
-		]
+		]]
 	(link:"Basement")[
 		(cs:"generic hotel corinthian basement")
 		]
@@ -333,22 +335,22 @@ requiredMods:
 	]
 ]	
 ]
-(if:$global_events contains "cor promotion")[
+(if:$police_job_status is "working")[](else-if:$global_events contains "cor promotion")[
 	(if:$time is 3)[
 		(link:"Corinthian Nights")[
-			(cs:"Corinthian Nights")
+			(display:"corinthian wharf leave")(cs:"Corinthian Nights")
 			]
 		]
 	](else-if:$mj_hired_Status is "hired")[
 	(if:$time is 1)[
 		(link:"Maid work")[
-			(cs:"Maid work")
+			(display:"corinthian wharf leave")(cs:"Maid work")
 			]
 		]
 	](else-if:$mj_hired_Status is "not hired")[
 	(if:$time is 1 or time is 2)[
 		(link:"Corinthian Interview")[
-			(cs:"Corinthian Interview")
+			(display:"corinthian wharf leave")(cs:"Corinthian Interview")
 			]
 		]
 	]
@@ -372,7 +374,7 @@ requiredMods:
 </div>
 }
 :: generic hotel corinthian pool
-{(pic:"dragonmods/corinthianhotel/generichotel/Pool" + (text:$corinthian_hotel_level) + ".jpg")
+{(set:$wharf_hotel_key to "corinthian")(pic:"dragonmods/corinthianhotel/generichotel/Pool" + (text:$corinthian_hotel_level) + ".jpg")
 <div class='options'>
             ($passage_tags:"corinthian_pool_options")
 (link:"Swim")[
@@ -380,11 +382,12 @@ requiredMods:
             (show_tooltip:[(link:(twirl:"Relax","Watch the waves","Lie on the beach","Play in the water","Relax on the beach","Relax"))[{
               (if:$turns > 2 and not ($status's "status" is "relaxed"))[{(display:"beach relaxation")}](else:)[That was fun!]
 }]],[Relax at the pool for a few turns, to get a long-lasting positive status with randomized effects.])
-        ](else:)[This would be more fun as a girl.]](link:"Go to your room")[(cs:"generic hotel corinthian room")](link:"Lobby")[(cs:"generic hotel corinthian main")](link:"Fitness Room")[(cs:"generic hotel corinthian fitness")](link:"Exit")[(if:$time is 2)[(cs:"wharf beach walk beach front")](else-if:$time is 1)[(cs:"morning wharf beach walk beach front")](else:)[(cs:"night wharf beach walk beach front")]]</div>
+        ](else:)[This would be more fun as a girl.]](if:(exists:"wharf hotel pool back"))[(link:"Fitness Room")[(cs:"generic hotel corinthian fitness")](link:"Hallway")[(display:"wharf hotel pool back")(cs:"wharf hotel floor")]](else:)[(link:"Go to your room")[(cs:"generic hotel corinthian room")](link:"Lobby")[(cs:"generic hotel corinthian main")](link:"Fitness Room")[(cs:"generic hotel corinthian fitness")](link:"Exit")[(if:$time is 2)[(cs:"wharf beach walk beach front")](else-if:$time is 1)[(cs:"morning wharf beach walk beach front")](else:)[(cs:"night wharf beach walk beach front")]]]</div>
 }
 :: generic hotel corinthian fitness
-|image>[(pic:"dragonmods/corinthianhotel/generichotel/Fitness" + (text:$corinthian_hotel_level) + ".jpg")]
+{(set:$wharf_hotel_key to "corinthian")|image>[(pic:"dragonmods/corinthianhotel/generichotel/Fitness" + (text:$corinthian_hotel_level) + ".jpg")]
 (display:"corinthian gym options")
+}
 
 :: corinthian gym options
 {
@@ -394,70 +397,60 @@ requiredMods:
             (unless:$today_events contains "Worked Out")[
                 (if:(is_male:))[
                     (link:(twirl:"Cardio & Lifting","Lifting","HIIT","60-Minute Fitness Bootcamp"))[
-                        (cs:"gym male workout")
+                        (set:$wharf_gym_hotel to "true")(cs:(cond:(exists:"wharf gym male workout"),"wharf gym male workout","gym male workout"))
                     ]
                 ](else:)[
                     ($char_passage:"gym options",[{
                     (if:(a:"alina","cassidy","jade","mia","scarlit") contains $character's "id")[
                         (link:(twirl:"Do some yoga","Attend a yoga class","Do yoga","Yoga"))[
                             (set:$type to "yoga")
-                            (cs:"gym female workout")
+                            (set:$wharf_gym_hotel to "true")(cs:(cond:(exists:"wharf gym female workout"),"wharf gym female workout","gym female workout"))
                         ]
                     ](else-if:$character's "id" is "ella")[
                         (link:(twirl:"Use the treadmill","Run on the treadmill"))[
                             (set:$type to "treadmill")
-                            (cs:"gym female workout")
+                            (set:$wharf_gym_hotel to "true")(cs:(cond:(exists:"wharf gym female workout"),"wharf gym female workout","gym female workout"))
                         ]
                     ](else-if:$character's "id" is "angela")[
                         (link:(twirl:"Use the machines","Use machines","Use the main gym"))[
                             (set:$type to "machines")
-                            (cs:"gym female workout")
+                            (set:$wharf_gym_hotel to "true")(cs:(cond:(exists:"wharf gym female workout"),"wharf gym female workout","gym female workout"))
                         ]
                     ](else-if:(a:"rae","lana","liya","jia") contains $character's "id")[
                         (link:(twirl:"High-Intensity Interval Training","High-Intensity Interval Training"))[
                             (set:$type to "pt")
-                            (cs:"gym female workout")
+                            (set:$wharf_gym_hotel to "true")(cs:(cond:(exists:"wharf gym female workout"),"wharf gym female workout","gym female workout"))
                         ]
                     ]}],[])
                 ]
             ]
-            (link:"Go to your room")[(cs:"generic hotel corinthian room")](link:"Lobby")[(cs:"generic hotel corinthian main")](link:"Swimming Pool")[(cs:"generic hotel corinthian pool")](link:"Exit")[(if:$time is 2)[(cs:"wharf beach walk beach front")](else-if:$time is 1)[(cs:"morning wharf beach walk beach front")](else:)[(cs:"night wharf beach walk beach front")]]
+            (if:(exists:"wharf hotel pool back"))[(link:"Swimming Pool")[(cs:"generic hotel corinthian pool")](link:"Hallway")[(display:"wharf hotel pool back")(cs:"wharf hotel floor")]](else:)[(link:"Go to your room")[(cs:"generic hotel corinthian room")](link:"Lobby")[(cs:"generic hotel corinthian main")](link:"Swimming Pool")[(cs:"generic hotel corinthian pool")](link:"Exit")[(if:$time is 2)[(cs:"wharf beach walk beach front")](else-if:$time is 1)[(cs:"morning wharf beach walk beach front")](else:)[(cs:"night wharf beach walk beach front")]]]
         </div>
 	]
 }
 :: generic hotel corinthian room
-{(pic:"dragonmods/corinthianhotel/generichotel/HotelRoom" + (text:$corinthian_hotel_room) + ".jpg")
-<div class='options'>(if:$corinthian_hotel_room is > 7)[
+{(set:$wharf_hotel_key to "corinthian")(pic:"dragonmods/corinthianhotel/generichotel/HotelRoom" + (text:$corinthian_hotel_room) + ".jpg")
+<div class='options'>(if:$corinthian_hotel_room is > 8)[
 	[(display:"generic hotel toggle stay")]<wharf_stay|
 	(link:"Bedroom")[(cs:"generic hotel corinthian bedroom")]
-	(link:"Swimming Pool")[(cs:"generic hotel corinthian pool")]
-	(link:"Fitness Room")[(cs:"generic hotel corinthian fitness")]
-	(link:"Lobby")[(cs:"generic hotel corinthian main")]
-	(link:"Exit")[
-		(if:$time is 2)[(cs:"wharf beach walk beach front")](else-if:$time is 1)[(cs:"morning wharf beach walk beach front")](else:)[(cs:"night wharf beach walk beach front")]
-		]
+	(display:"corinthian room way out")
 	](else:)[
 	[(display:"generic hotel toggle stay")]<wharf_stay|
 	(if:$wharf_date is "true" or $wharf_whore is "true")[
 		(link:"Fuck")[(cs:"generic hotel which fuck")]
-		]
+		](else-if:(exists:"wharf hotel escort call"))[(link:"Call for Escort")[(cs:"wharf hotel escort call")]]
             ($passage_tags:"corinthian_room_options")
 	(link:"Nap")[(cs:"wharf exit check")]
-	(link:"Swimming Pool")[(cs:"generic hotel corinthian pool")]
-	(link:"Fitness Room")[(cs:"generic hotel corinthian fitness")]
-	(link:"Lobby")[(cs:"generic hotel corinthian main")]
-	(link:"Exit")[
-		(if:$time is 2)[(cs:"wharf beach walk beach front")](else-if:$time is 1)[(cs:"morning wharf beach walk beach front")](else:)[(cs:"night wharf beach walk beach front")]
-		]
+	(display:"corinthian room way out")
 	]</div>}
 
 :: generic hotel corinthian bedroom
-{
+{(set:$wharf_hotel_key to "corinthian")
 (pic:"dragonmods/corinthianhotel/generichotel/PortalBedroom" + (text:$corinthian_hotel_room) + ".jpg")
 <div class='options'>
-(if:$wharf_date is "true" or $wharf_whore is "true")[(link:"Fuck")[(cs:"generic hotel which fuck")]]($passage_tags:"corinthian_room_options")(link:"Nap")[(cs:"wharf exit check")](link:"Main Room")[(cs:"generic hotel corinthian room")](link:"Exit")[
+(if:$wharf_date is "true" or $wharf_whore is "true")[(link:"Fuck")[(cs:"generic hotel which fuck")]](else-if:(exists:"wharf hotel escort call"))[(link:"Call for Escort")[(cs:"wharf hotel escort call")]]($passage_tags:"corinthian_room_options")(link:"Nap")[(cs:"wharf exit check")](link:"Main Room")[(cs:"generic hotel corinthian room")](unless:(exists:"wharf hotel room back"))[(link:"Exit")[
 		(if:$time is 2)[(cs:"wharf beach walk beach front")](else-if:$time is 1)[(cs:"morning wharf beach walk beach front")](else:)[(cs:"night wharf beach walk beach front")]
-]
+]]
 </div>
 }
 :: generic hotel corinthian basement
@@ -467,12 +460,164 @@ There is a sign posted: Employees Only(nl:2)
 And there are lots of employees about.(nl:1)
 <div class='options'>
 	($passage_tags:"corinthian_basement_options")
-	(link:"Go to your room")[(cs:"generic hotel corinthian room")]
+	(if:(exists:"wharf hotel elevator"))[(link:"Elevator")[(set:$wharf_hotel_key to "corinthian")(cs:"wharf hotel elevator")]](else:)[(link:"Go to your room")[(cs:"generic hotel corinthian room")]
 	(link:"Swimming Pool")[(cs:"generic hotel corinthian pool")]
-	(link:"Fitness Room")[(cs:"generic hotel corinthian fitness")]
+	(link:"Fitness Room")[(cs:"generic hotel corinthian fitness")]]
 	(link:"Lobby")[(cs:"generic hotel corinthian main")]
 </div>
 }
 :: Corinthian Hotel wharf options [dragonmods_wharf]
 {No settings yet.
+}
+:: corinthian hotel rescale [init_new advance_day_post]
+{(if:$corinthian_hotel_installed is "true" and $corinthian_hotel_scale is not 2)[(set:$corinthian_hotel_level to 12)(if:$corinthian_hotel_room is a number and $corinthian_hotel_room > 0)[(set:$corinthian_hotel_room to it + 2)](set:$corinthian_hotel_scale to 2)]
+}
+:: corinthian hotel wharf layout [wharf_hotel_layouts]
+{
+(dm-add:$wharf_hotel_layouts,"corinthian",(dm:"name","The Corinthian","location","The Corinthian","kind","tower","floors",40,"ranges",(a:(a:4,20),(a:21,34),(a:35,39),(a:40,40)),"penthouse","true","amenity",3,"pool floor",3,"breakfast","true","breakfast floor",2,"breakfast name","Grand Dining Room","laundry",40,"prefix","dragonmods/corinthianhotel/generichotel/","num","12","roomdir","dragonmods/corinthianhotel/generichotel/","lobby","generic hotel corinthian main","room","generic hotel corinthian room","pool","generic hotel corinthian pool","pool name","Swimming Pool","fitness","generic hotel corinthian fitness","back label","Hallway"))
+}
+
+:: corinthian hotel wharf tier [wharf_hotel_tier]
+{
+(if:$wharf_hotel_key is "corinthian")[
+	(set:$wharf_hotel_room_now to $corinthian_hotel_room)
+	(if:$corinthian_hotel_room is 0)[(set:$wharf_hotel_tier to 0)]
+	(else-if:$corinthian_hotel_room < $corinthian_hotel_level)[(set:$wharf_hotel_tier to 1)]
+	(else:)[(set:$wharf_hotel_tier to (min:4,$corinthian_hotel_room - $corinthian_hotel_level + 2))]
+]
+}
+
+:: corinthian room way out
+{(if:(exists:"wharf hotel room back"))[(link:"Hallway")[(display:"wharf hotel room back")(cs:"wharf hotel floor")]](else:)[(link:"Swimming Pool")[(cs:"generic hotel corinthian pool")](link:"Fitness Room")[(cs:"generic hotel corinthian fitness")](link:"Lobby")[(cs:"generic hotel corinthian main")](link:"Exit")[(if:$time is 2)[(cs:"wharf beach walk beach front")](else-if:$time is 1)[(cs:"morning wharf beach walk beach front")](else:)[(cs:"night wharf beach walk beach front")]]]}
+
+:: corinthian wharf promoted check
+{
+(set:$corinthian_wharf_promoted to "false")
+(if:(exists:"Corinthian Nights") and $global_events is an array)[(if:$global_events contains "cor promotion")[(set:$corinthian_wharf_promoted to "true")]]
+}
+
+:: corinthian wharf staff [wharf_hotel_staff]
+{
+(if:$wharf_hotel_key is "corinthian")[(if:$mj_hired_Status is "hired")[(set:$wharf_hotel_staff to "true")](else:)[(display:"corinthian wharf promoted check")(if:$corinthian_wharf_promoted is "true")[(set:$wharf_hotel_staff to "true")]]]
+}
+
+:: corinthian wharf staff desk [corinthian_desk_options]
+{
+(display:"corinthian wharf promoted check")
+(if:$corinthian_wharf_promoted is "true")[
+	(append:?text)[ (twirl:"The night manager catches your eye across the lobby and gives you the smallest nod. Everyone here knows who really runs the place after dark.","A bellhop straightens up when he sees you coming. Word gets around among the staff about who signs the night crew's envelopes.")]
+](else-if:$mj_hired_Status is "hired")[
+	(append:?text)[ (twirl:"The desk clerk recognizes you from the staff corridor and drops the grand welcome. “Oh, it's you. Laundry's free for staff, and the Grand Dining Room will feed you at breakfast even if you aren't staying.”","“Another shift?” the desk clerk asks with a tired smile. “Staff rooms are half off if you need somewhere to crash.”")]
+	(if:$corinthian_hotel_room is 0)[
+		(set:$corinthian_staff_rate to (round:$corinthian_hotel_cheap / 2))
+		(show_tooltip:[(link:"Staff rate room")[
+			(if:$character's "money" is < $corinthian_staff_rate)[You do not have enough money for a room.]
+			(else:)[
+				(set:$character's "money" to it - $corinthian_staff_rate)
+				(set:$corinthian_hotel_room to $corinthian_hotel_level - 5)
+				(if:$corinthian_hotel_room is > $wharf_date_room)[(set:$wharf_date_room to $corinthian_hotel_room)]
+				(set:$wharf_hotel_stay to "Go home for the night")
+				(cs:"generic hotel corinthian main")
+			]
+		]],[(print:"$" + (str:$corinthian_staff_rate)): one night in an economy room, Corinthian staff rate])
+	]
+](else-if:$mj_hired_Status is "fired")[
+	(append:?text)[ (twirl:"The desk clerk's smile cools by several degrees when they recognize you. They don't mention the maid job. They don't have to.","Two of the maids pushing a cart through the lobby spot you, whisper to each other and look away.")]
+]
+}
+
+:: corinthian wharf crew book [wharf_hotel_escort_books]
+{
+(if:$wharf_hotel_key is "corinthian" and $character's "gender" is "male")[
+	(display:"corinthian wharf promoted check")
+	(if:$corinthian_wharf_promoted is "true" and $corinthianpersons is an array)[
+		(set:_crew to (a:))
+		(for:each _p,...$corinthianpersons)[(if:(datatype:_p) is datamap)[(if:_p contains "origin" and _p contains "id")[(if:_p's "origin" is "bargirl" and $npcs contains (text:_p's "id"))[(set:_crew to it + (a:(text:_p's "id")))]]]]
+		(if:_crew's length > 0)[
+			(set:$wharf_escort_book_now to "crew")
+			(nl:2)''Your own Corinthian Nights crew, free but the others will notice:''(nl:1)
+			<span class='third'>(for:each _npc, ..._crew)[(display:"wharf hotel escort patron image")]</span>
+		]
+	]
+]
+}
+
+:: corinthian wharf recruit option [bar_girl_options bar_girl_options_female]
+{
+(if:$wharf_hotel_key is "corinthian" and $current_location is $wharf_hotel_breakfast_here and (exists:"convert to cor girl"))[
+	(display:"corinthian wharf promoted check")
+	(if:$corinthian_wharf_promoted is "true" and $corinthianpersons is an array)[
+		(set:_have to false)
+		(for:each _p,...$corinthianpersons)[(if:(datatype:_p) is datamap)[(if:_p contains "id")[(if:(text:_p's "id") is (text:(npc:"id")))[(set:_have to true)]]]]
+		(unless:_have or $today_events contains ("cor wharf recruit " + (text:(npc:"id"))))[
+			(link:"Offer her a job at the Corinthian")[(set:$today_events to it + (a:"cor wharf recruit " + (text:(npc:"id"))))(cs:"corinthian wharf recruit")]
+		]
+	]
+]
+}
+
+:: corinthian wharf recruit
+{
+(pic:"npc/girls/" + (text:(npc:"id")) + "/bar_happy.jpg")
+(if:$maxgirls is a number and $corinthianpersons's length >= $maxgirls)[You lean in to make your pitch, then remember your crew is already full. There's nowhere to put her until you build more room. You change the subject to the weather.]
+(else:)[
+	(set:_chance to (min:85,(max:15,25 + ((cond:$corcrewrespect is a number,$corcrewrespect,6)) * 5)))
+	You lean across the table and lower your voice. You tell (print:(npc:"name")) about the Corinthian's other business, the one that runs after dark, and the kind of money a girl like her could make in it.(nl:2)
+	(if:(random:1,100) <= _chance)[
+		(set:_cms to $currentmissionstate)
+		(set:$currentmissionstate to "success")
+		(display:"convert to cor girl")
+		(set:$currentmissionstate to _cms)
+		(twirl:"She sets down her coffee cup and studies you for a long moment. “Night work at the Corinthian,” she says slowly. “Okay. I'm in. When do I start?”","She laughs, then sees that you're serious. “The Corinthian? Seriously?” She glances around the dining room, at the crystal and the silver. “Yeah. Okay. Count me in.”")(nl:2)<mark>(print:(npc:"name")) joins your Corinthian Nights crew.</mark>
+	](else:)[
+		(twirl:"She gives you a polite, careful smile. “That's very flattering. But no. I'll stick to the breakfast buffet, thanks.”","“Is that what this is?” She pushes her plate away. “No thank you. I'm just here for the waffles.”")
+	]
+]
+<div class='options'>(link:"Back to the table")[(cs:"bar chat patrons")]</div>
+}
+
+:: corinthian wharf basement doors [corinthian_basement_options]
+{
+(if:$corfacilities is an array)[
+	(display:"corinthian wharf promoted check")
+	(if:$corinthian_wharf_promoted is "true")[
+		(if:$corfacilities contains "event room")[(link:"Event Room")[(set:$corinthian_wharf_fac to "event")(cs:"corinthian wharf facility")]]
+		(if:$corfacilities contains "bar")[(link:"Bar")[(set:$corinthian_wharf_fac to "bar")(cs:"corinthian wharf facility")]]
+		(if:$corfacilities contains "gloryhole booth")[(link:"Booth corridor")[(set:$corinthian_wharf_fac to "booth")(cs:"corinthian wharf facility")]]
+	]
+]
+}
+
+:: corinthian wharf facility
+{
+(set:_crew to (a:))
+(if:$corinthianpersons is an array)[(for:each _p,...$corinthianpersons)[(if:(datatype:_p) is datamap)[(if:_p contains "name")[(set:_crew to it + (a:(text:_p's "name")))]]]]
+(set:_girl to (cond:_crew's length > 0,(either:..._crew),"one of your girls"))
+(if:$corinthian_wharf_fac is "bar")[
+	(pic:"dragonmods/corinthianhotel/generichotel/CorinthianNightBar.jpg")
+	(if:$time is 3)[The lights are low and the bottles glow behind the bar. (print:_girl) is pouring drinks for a pair of guests who aren't on any official register. Upstairs nobody would believe this room is under their feet.]
+	(else:)[The basement bar is closed, with the stools up on the counter. It won't open until the night crew comes down.]
+](else-if:$corinthian_wharf_fac is "event")[
+	(if:$corfacilities contains "stage" and $corfacilities contains "bar")[(pic:"corinthian/corinthian event room.jpg")](else-if:$corfacilities contains "stage")[(pic:"dragonmods/corinthianhotel/generichotel/CorinthianStage.jpg")](else:)[(pic:"dragonmods/corinthianhotel/generichotel/CorinthianEventRoom.jpg")]
+	(if:$corfacilities contains "stage")[
+		(if:$time is 3)[Music thumps behind the double doors. Up on the stage, (print:_girl) has the whole room's attention, and the tips are piling up.]
+		(else:)[The event room is empty and smells like last night's champagne. A cleaner is mopping the stage.]
+	](else:)[
+		(if:$time is 3)[The event room is set up for tonight's private party, with low lights and chairs in a ring. (print:_girl) is checking the guest list at the door.]
+		(else:)[The event room is empty, the chairs stacked along the wall. It's a lot nicer than the rest of the basement used to be.]
+	]
+](else:)[
+	(pic:"dragonmods/corinthianhotel/generichotel/CorinthianBooth.jpg")
+	(if:$time is 3)[A narrow corridor behind the boiler room ends at a row of curtained booths. You can hear that at least one of them is busy.]
+	(else:)[The booth corridor is dark and quiet. Somebody has left a mop bucket by the door.]
+]
+<div class='options'>
+(if:$time is 3)[(if:$police_job_status is "working")[You can't run the operation while you're on shift with the police.](else:)[(link:"Run tonight's operation")[(display:"corinthian wharf leave")(cs:"Corinthian Nights")]]]
+(link:"Basement")[(cs:"generic hotel corinthian basement")]
+</div>
+}
+
+:: corinthian wharf leave
+{
+(if:(exists:"wharf leave quiet"))[(display:"wharf leave quiet")]
 }

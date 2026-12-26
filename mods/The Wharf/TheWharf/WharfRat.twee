@@ -148,7 +148,7 @@
             (else:)
             [(unless:$time_events contains "drink")[(unless:$bartender_management_installed is "true" and (dm-names:$bar_server_registry) contains $current_location)[(link:"Order a drink")[(set:$drink to "normal")(cs:"bar buy drink")]]](else:)
             [
-                (if:(is_male:))[(display:"check spike")]
+                (display:"wharfrat trip spike check")(if:(is_male:) and _wharfrat_trip_hit is false)[(display:"check spike")]
                 (unless:$spiked_recently is "true")[
                     (unless:$bartender_management_installed is "true" and (dm-names:$bar_server_registry) contains $current_location)[(link:"Order another drink")[(set:$drink to "normal")(cs:"bar buy drink")]]
                     (if:$location_params's "spike chance" < 20)[(set:$location_params's "spike chance" to it + (twist:0,6))]
@@ -409,4 +409,68 @@ The bartender non-judgmentally shows you the Bubba Zipple menu.(unless:$global_e
     (if:$police_date_skipped is not "missed")[	
 	(link:"Double date")[(cs:"police job prince double date")]]]]
 ]
+}
+:: wharfrat trip spike check
+{
+(set:_wharfrat_trip_hit to false)
+(if:(passage_exists:"shroom arc tick") and $shrooms is a datamap)[
+(unless:$drugging is "Non-con: Disabled" or $bh_shrooms is "Mushrooms: Disabled")[
+(if:$shroom_stage is 0 and (safeget:$character,"shroom status","num",0) is 0)[
+(unless:$today_events contains "wharfrat trip spike" or $today_events contains "spiked" or $time_events contains "wharfrat trip check")[
+(set:$time_events to it + (a:"wharfrat trip check"))
+(if:(twist:1,100) <= 3)[
+(set:_wharfrat_trip_hit to true)
+(set:$today_events to it + (a:"wharfrat trip spike"))
+(replace:?text)[(display:"wharfrat trip spike")]
+(set:$options to "false")
+]]]]]
+}
+:: wharfrat trip spike
+{
+(set:$wharfrat_trip_threshold to (twist:6,9))
+(pic:"places/bar/wharfratwide vignette.jpg",(dm:"class","greyborder"))
+(twirl:
+"A Deadhead in a faded Steal Your Face shirt leans in to ask what you're drinking, and a dropper bottle disappears back into his palm a second too late.",
+"Someone's tie-dye sleeve drifts over your glass while the jukebox rolls into “St. Stephen,” and a sugar cube is fizzing away at the bottom of your drink.",
+"A guy with a beard down to his chest grins at you, taps his nose, and says “tour batch, friend, you're welcome.” Your drink looks exactly the same as it did a second ago.",
+"The girl beside you is dancing to nothing in particular, and when she spins away from the bar you catch the glint of a tiny glass vial tucked back into her bra.",
+"Your drink was out of sight for a minute, and now there's a faint oily shimmer on top that wasn't there before."
+)
+<div class='options'>(link:(twirl:"Look closer.","Check the glass.","Something's off."))[($intellect_check:"wharfrat trip spike check result",(5 * $wharfrat_trip_threshold) + (10 * $character's "alcohol status"))](link:(twirl:"Drink anyway.","Take a big swallow.","Bottoms up."))[(display:"wharfrat trip spike dosed")]</div>(display:"location and time")
+}
+:: wharfrat trip spike check result
+{
+(if:$result is "pass")[(display:"wharfrat trip spike avoid")](else:)[(display:"wharfrat trip spike dosed")]
+}
+:: wharfrat trip spike avoid
+{
+(replace:?text)[(pic:"places/bar/wharfratwide vignette.jpg",(dm:"class","greyborder"))
+(twirl:
+"You slide the glass away and ask the bartender for a fresh one. The guy who was hovering over it just shrugs, mutters “more for me,” and drifts back toward the jukebox.",
+"You tip the drink out behind the bar rail. Whoever dosed it has already melted back into the crowd, humming along to the Dead.",
+"You hold the glass up to the light, see the shimmer, and set it down for good. Not tonight, Wharf Rat."
+)
+<div class='options'>(display:"location home link")</div>](display:$location_params's "location refresh")
+}
+:: wharfrat trip spike dosed
+{
+(display:"bad habits shrooms state init")
+(set:$shroom_peak to 4)
+(set:$shroom_stage to 2)
+(set:$character's "shroom status" to 2)
+(set:$shroom_last_trip to $day)
+(set:$stats's "trips taken" to it + 1)
+(set:$character's "shrooms taken" to it + 1)
+(set:$time_events to it + (a:"shrooms"))
+(replace:?text)[(pic:"places/bar/wharfratwide vignette.jpg",(dm:"class","greyborder"))
+(twirl:
+"It tastes faintly bitter, and then it doesn't taste like anything at all. By the time you set the glass down, the neon over the bar has started to breathe, slow and even, like it's asleep.",
+"You drink it down, and it hits faster than anything has a right to. The jukebox song stretches out like taffy, and every face in the Wharf Rat turns warm and soft and far too interesting.",
+"The bitterness lingers on your tongue for a moment. Then the floorboards ripple, the bottles behind the bar start glowing from the inside, and you understand, very calmly, that this is going to be a long night."
+)
+(nl:2)
+(twirl:"Whatever was in that drink, it was a lot of it.","Someone dosed you heavy, and it's only coming up.","This is the gentle part. You can already feel that.")
+(display:"shroom coming up")
+($passage_tags:"drug_shrooms")
+<div class='options'>(display:"location home link")</div>](display:"refresh stats")(display:$location_params's "location refresh")
 }

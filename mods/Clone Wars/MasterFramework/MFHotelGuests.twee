@@ -1,0 +1,262 @@
+:: mf hotel guests week [advance_day_post]
+{
+(if:$day_of_week is "Monday" or (datatype:$mf_hotel_guests) is not datamap)[(display:"mf hotel guests book")]
+(set:$mf_hotel_spots to (dm:))
+}
+
+:: mf hotel guests ensure
+{
+(unless:(datatype:$mf_hotel_guests) is datamap and (datatype:$mf_hotel_guest_of) is datamap)[(display:"mf hotel guests book")]
+(unless:(datatype:$mf_hotel_spots) is datamap)[(set:$mf_hotel_spots to (dm:))]
+}
+
+:: mf hotel guests defs
+{
+(set:$mf_hotel_defs to (a:))
+(if:(exists:"generic hotel GlitzTower main"))[(set:$mf_hotel_defs to it + (a:(dm:"key","glitz","likes",(a:"rich","feminine","bitch"),"avoid",(a:),"strict","true")))]
+(if:(exists:"generic hotel corinthian main"))[(set:$mf_hotel_defs to it + (a:(dm:"key","corinthian","likes",(a:"rich","feminine"),"avoid",(a:),"strict","true")))]
+(if:(exists:"sch meridian lobby"))[(set:$mf_hotel_defs to it + (a:(dm:"key","meridian","likes",(a:"rich","feminine","bitch"),"avoid",(a:),"strict","true")))]
+(if:(exists:"wharf bare bliss cove hotel main"))[(set:$mf_hotel_defs to it + (a:(dm:"key","bbc","likes",(a:"slut","bimbo","likes assertive"),"avoid",(a:),"strict","true")))]
+(if:(exists:"generic hotel Bungalows main"))[(set:$mf_hotel_defs to it + (a:(dm:"key","bungalows","likes",(a:"sporty","kind"),"avoid",(a:),"strict","false")))]
+(if:(exists:"sch harborview lobby"))[(set:$mf_hotel_defs to it + (a:(dm:"key","harborview","likes",(a:"nerdy","feminist","kind"),"avoid",(a:),"strict","false")))]
+(if:(exists:"generic hotel GoldenHours main"))[(set:$mf_hotel_defs to it + (a:(dm:"key","goldenhours","likes",(a:"slut","bimbo"),"avoid",(a:"rich"),"strict","false")))]
+(if:(exists:"sch starlite lobby"))[(set:$mf_hotel_defs to it + (a:(dm:"key","starlite","likes",(a:),"avoid",(a:"rich","feminine"),"strict","false")))]
+($passage_tags:"mf_hotel_defs")
+}
+
+:: mf hotel guests book
+{
+(display:"mf hotel guests defs")
+(set:$mf_hotel_pins to (dm:))
+(set:$mf_hotel_block to (a:))
+($passage_tags:"mf_hotel_guests_register")
+(set:$mf_hotel_guests to (dm:))
+(set:$mf_hotel_guest_of to (dm:))
+(set:_hg_keys to (a:))
+(for:each _hg_d,...$mf_hotel_defs)[(set:_hg_keys to it + (a:_hg_d's "key"))(dm-add:$mf_hotel_guests,_hg_d's "key",(a:))]
+(set:_hg_skip to (a:"dredd","bruce"))
+(if:(datatype:$mf_hotel_block) is array)[(set:_hg_skip to it + $mf_hotel_block)]
+(if:(datatype:$excluded_npcs_from_bar) is array)[(set:_hg_skip to it + $excluded_npcs_from_bar)]
+(if:(datatype:$excluded_npcs_wharf_mods) is array)[(set:_hg_skip to it + $excluded_npcs_wharf_mods)]
+(if:(datatype:$jobs_cops) is array)[(set:_hg_skip to it + $jobs_cops)]
+(if:(datatype:$mf_stories) is datamap)[(for:each _hg_s,...(datavalues:$mf_stories))[(if:(datatype:_hg_s) is datamap)[(if:(safeget:_hg_s,"status","str","waiting") is "running")[(set:_hg_skip to it + (a:(text:(safeget:_hg_s,"who","str","none"))))]]]]
+(set:_hg_pool to (a:))
+(if:(datatype:$npcs) is datamap)[(for:each _hg_g,...(dm-names:$npcs))[(unless:_hg_skip contains _hg_g)[(if:(datatype:$npcs's _hg_g) is datamap)[(if:$npcs's _hg_g contains "traits")[(set:_hg_pool to it + (a:_hg_g))]]]]]
+(if:(datatype:$mf_hotel_pins) is datamap and (datatype:$npcs) is datamap)[(for:each _hg_g,...(dm-names:$mf_hotel_pins))[(set:_hg_k to $mf_hotel_pins's _hg_g)(if:_hg_keys contains _hg_k and $npcs contains _hg_g)[(unless:$mf_hotel_guest_of contains _hg_g)[(set:$mf_hotel_guests's _hg_k to it + (a:_hg_g))(dm-add:$mf_hotel_guest_of,_hg_g,_hg_k)]]]]
+(set:_hg_pool to _hg_pool - (dm-names:$mf_hotel_guest_of))
+(if:_hg_pool's length > 1)[(set:_hg_pool to (shuffled:..._hg_pool))]
+(for:each _hg_d,...$mf_hotel_defs)[
+	(set:_hg_k to _hg_d's "key")
+	(set:_hg_want to (random:2,5) - ($mf_hotel_guests's _hg_k)'s length)
+	(set:_hg_match to (a:))
+	(set:_hg_rest to (a:))
+	(for:each _hg_g,..._hg_pool)[
+		(set:_hg_tr to (safeget:$npcs's _hg_g,"traits","array",(a:)))
+		(set:_hg_bad to false)
+		(set:_hg_good to false)
+		(for:each _hg_t,...(_hg_d's "avoid"))[(if:_hg_tr contains _hg_t)[(set:_hg_bad to true)]]
+		(for:each _hg_t,...(_hg_d's "likes"))[(if:_hg_tr contains _hg_t)[(set:_hg_good to true)]]
+		(if:_hg_bad is false and _hg_good is true)[(set:_hg_match to it + (a:_hg_g))]
+		(else-if:_hg_bad is false and _hg_d's "strict" is not "true")[(set:_hg_rest to it + (a:_hg_g))]
+	]
+	(set:_hg_pick to _hg_match + _hg_rest)
+	(if:_hg_want > 0 and _hg_pick's length > 0)[
+		(set:_hg_pick to (subarray:_hg_pick,1,(min:_hg_want,_hg_pick's length)))
+		(set:$mf_hotel_guests's _hg_k to it + _hg_pick)
+		(for:each _hg_g,..._hg_pick)[(dm-add:$mf_hotel_guest_of,_hg_g,_hg_k)]
+		(set:_hg_pool to it - _hg_pick)
+	]
+]
+}
+
+:: mf hotel busy now
+{
+(set:$mf_hotel_busy to (a:))
+(if:(datatype:$jobs_on_now) is datamap)[(for:each _hb_j,...(dm-names:$jobs_on_now))[(set:_hb_l to $jobs_on_now's _hb_j)(if:(datatype:_hb_l) is array)[(set:$mf_hotel_busy to it + _hb_l)]]]
+(if:(datatype:$jobs_busy_now) is datamap)[(set:$mf_hotel_busy to it + (safeget:$jobs_busy_now,"all","array",(a:)))]
+(if:$wharf_date is "true" and (datatype:$wharf_date_id) is string)[(set:$mf_hotel_busy to it + (a:$wharf_date_id))]
+}
+
+:: mf hotel breakfast pick
+{
+(display:"mf hotel guests ensure")
+(display:"mf hotel busy now")
+(set:$mf_hotel_breakfast_pick to (a:))
+(for:each _hp_g,...(safeget:$mf_hotel_guests,$mf_hotel_pick_key,"array",(a:)))[
+	(if:$npcs contains _hp_g)[(unless:$mf_hotel_busy contains _hp_g)[(if:(safeget:$npcs's _hp_g,"tags","array",(a:)) contains "cosplay_breakfast")[(set:$mf_hotel_breakfast_pick to it + (a:_hp_g))]]]
+]
+(if:$mf_hotel_breakfast_pick's length > 3)[(set:$mf_hotel_breakfast_pick to (subarray:(shuffled:...$mf_hotel_breakfast_pick),1,3))]
+}
+
+:: mf hotel morning away list
+{
+(set:$mf_hotel_away to (a:))
+(if:$time is 1 and (datatype:$mf_hotel_guests) is datamap)[
+	(for:each _ha_k,"glitz","bungalows","bbc","corinthian")[(set:$mf_hotel_away to it + (safeget:$mf_hotel_guests,_ha_k,"array",(a:)))]
+]
+}
+
+:: mf hotel morning away bars [any_bar_npc_spawn]
+{
+(display:"mf hotel morning away list")
+(if:$mf_hotel_away's length > 0 and (datatype:$generic_bar_npcs_present) is array)[
+	(unless:(text:$current_location) is (text:$wharf_hotel_breakfast_here))[(set:$generic_bar_npcs_present to it - $mf_hotel_away)]
+]
+}
+
+:: mf hotel morning away drum [not_so_broken_npc_spawn]
+{
+(display:"mf hotel morning away list")
+(if:$mf_hotel_away's length > 0 and (datatype:$npcs_present) is array)[(set:$npcs_present to it - $mf_hotel_away)]
+}
+
+:: mf hotel spot glitz pool [GlitzTower_pool_options]
+{(set:$mf_hs to (a:"glitz","pool","dragonmods/wharf/generichotel/Pool" + (text:$GlitzTower_hotel_level) + ".jpg","generic hotel GlitzTower pool","Glitz Tower Pool"))(display:"mf hotel spot")}
+
+:: mf hotel spot glitz gym [GlitzTower_gym_options]
+{(set:$mf_hs to (a:"glitz","gym","dragonmods/wharf/generichotel/Fitness" + (text:$GlitzTower_hotel_level) + ".jpg","generic hotel GlitzTower fitness","Glitz Tower Fitness Center"))(display:"mf hotel spot")}
+
+:: mf hotel spot goldenhours pool [GoldenHours_pool_options]
+{(set:$mf_hs to (a:"goldenhours","pool","dragonmods/wharf/generichotel/Pool" + (text:$GoldenHours_hotel_level) + ".jpg","generic hotel GoldenHours pool","Golden Hours Pool"))(display:"mf hotel spot")}
+
+:: mf hotel spot bungalows pool [Bungalows_pool_options]
+{(set:$mf_hs to (a:"bungalows","pool","dragonmods/wharf/generichotel/Pool" + (text:$Bungalows_hotel_level) + ".jpg","generic hotel Bungalows pool","Beachside Bungalows Pool"))(display:"mf hotel spot")}
+
+:: mf hotel spot bbc pool [wharf_bbc_pool_options]
+{(set:$mf_hs to (a:"bbc","pool","dragonmods/wharf/generichotel/Pool" + (text:$wharf_bbc_hotel_level) + ".jpg","generic hotel wharf bbc pool","Bare Bliss Cove Hotel Pool"))(display:"mf hotel spot")}
+
+:: mf hotel spot bbc gym [wharf_bbc_gym_options]
+{(set:$mf_hs to (a:"bbc","gym","dragonmods/wharf/generichotel/Fitness" + (text:$wharf_bbc_hotel_level) + ".jpg","generic hotel wharf bbc fitness","Bare Bliss Cove Hotel Gym"))(display:"mf hotel spot")}
+
+:: mf hotel spot corinthian pool [corinthian_pool_options]
+{(set:$mf_hs to (a:"corinthian","pool","dragonmods/corinthianhotel/generichotel/Pool" + (text:$corinthian_hotel_level) + ".jpg","generic hotel corinthian pool","Corinthian Swimming Pool"))(display:"mf hotel spot")}
+
+:: mf hotel spot corinthian gym [corinthian_gym_options]
+{(set:$mf_hs to (a:"corinthian","gym","dragonmods/corinthianhotel/generichotel/Fitness" + (text:$corinthian_hotel_level) + ".jpg","generic hotel corinthian fitness","Corinthian Fitness Center"))(display:"mf hotel spot")}
+
+:: mf hotel spot starlite pool [sch_starlite_pool_options]
+{(set:$mf_hs to (a:"starlite","pool","dragonmods/summercityhotels/generichotel/Pool" + (text:$sch_starlite_hotel_level) + ".jpg","sch starlite pool","Starlite Pool"))(display:"mf hotel spot")}
+
+:: mf hotel spot harborview pool [sch_harborview_pool_options]
+{(set:$mf_hs to (a:"harborview","pool","dragonmods/summercityhotels/generichotel/Pool" + (text:$sch_harborview_hotel_level) + ".jpg","sch harborview pool","Harborview Pool"))(display:"mf hotel spot")}
+
+:: mf hotel spot harborview gym [sch_harborview_gym_options]
+{(set:$mf_hs to (a:"harborview","gym","dragonmods/summercityhotels/generichotel/Fitness" + (text:$sch_harborview_hotel_level) + ".jpg","sch harborview fitness","Harborview Fitness Room"))(display:"mf hotel spot")}
+
+:: mf hotel spot meridian pool [sch_meridian_pool_options]
+{(set:$mf_hs to (a:"meridian","pool","dragonmods/summercityhotels/generichotel/Pool" + (text:$sch_meridian_hotel_level) + ".jpg","sch meridian pool","Meridian Pool"))(display:"mf hotel spot")}
+
+:: mf hotel spot meridian gym [sch_meridian_gym_options]
+{(set:$mf_hs to (a:"meridian","gym","dragonmods/summercityhotels/generichotel/Fitness" + (text:$sch_meridian_hotel_level) + ".jpg","sch meridian fitness","Meridian Fitness Room"))(display:"mf hotel spot")}
+
+:: mf hotel spot floor [wharf_hotel_floor_options]
+{(if:(datatype:$wharf_hotel_lay) is datamap)[(if:(safeget:$wharf_hotel_lay,"kind","str","none") is "tower" and $wharf_hotel_floor is not (safeget:$wharf_hotel_lay,"breakfast floor","num",0))[(set:$mf_hs to (a:$wharf_hotel_key,"floor",$wharf_hotel_lay's "prefix" + "Hall" + $wharf_hotel_lay's "num" + ".jpg","wharf hotel floor",$wharf_hotel_lay's "name" + " Hallway"))(display:"mf hotel spot")]]}
+
+:: mf hotel spot
+{
+(display:"mf hotel guests ensure")
+(set:_hs_k to 1st of $mf_hs)
+(set:_hs_sp to 2nd of $mf_hs)
+(set:_hs_id to _hs_k + " " + _hs_sp)
+(set:_hs_e to (safeget:$mf_hotel_spots,_hs_id,"array",(a:)))
+(unless:_hs_e's length is 3)[(set:_hs_e to (a:-1,-1,"none"))]
+(unless:1st of _hs_e is $day and 2nd of _hs_e is $time)[
+	(display:"mf hotel busy now")
+	(set:_hs_need to (cond:_hs_sp is "pool","cosplay_beach",_hs_sp is "gym","cosplay_gym","none"))
+	(set:_hs_c to (a:))
+	(for:each _hs_g,...(safeget:$mf_hotel_guests,_hs_k,"array",(a:)))[
+		(if:$npcs contains _hs_g)[(unless:($mf_hotel_busy contains _hs_g) or ($today_events contains ("mf hotel met " + _hs_g)))[(if:_hs_need is "none" or (safeget:$npcs's _hs_g,"tags","array",(a:)) contains _hs_need)[(set:_hs_c to it + (a:_hs_g))]]]
+	]
+	(set:_hs_who to "none")
+	(if:_hs_c's length > 0 and (random:1,100) <= (cond:_hs_sp is "pool",50,_hs_sp is "gym",40,25))[(set:_hs_who to (either:..._hs_c))]
+	(set:_hs_e to (a:$day,$time,_hs_who))
+	(dm-add:$mf_hotel_spots,_hs_id,_hs_e)
+]
+(unless:3rd of _hs_e is "none")[
+	(set:$mf_hotel_meet to (dm:"id",3rd of _hs_e,"key",_hs_k,"spot",_hs_sp,"pic",3rd of $mf_hs,"return",4th of $mf_hs,"name",5th of $mf_hs,"back loc",(text:$current_location)))
+	(link:(cond:_hs_sp is "pool","Talk to the girl by the pool",_hs_sp is "gym","Talk to the girl working out","Talk to the guest down the hall"))[(cs:"mf hotel guest meet")]
+]
+}
+
+:: mf hotel guest meet [fullscreen]
+{
+(set:$mf_hotel_meet_here to $mf_hotel_meet's "name")
+(set:$events to (a:))(set:$outfit_button to (cond:$character's status is "cum","dont show","show outfit"))
+(set:$current_location to $mf_hotel_meet_here)
+(set:$location_params to (dm:
+	"name", $mf_hotel_meet_here,
+	"crowded", "no",
+	"sleaze", 0,
+	"spike chance", 0,
+	"spike passage", "bar spike",
+	"intro passage", "mf hotel guest meet intro",
+	"pause screen code", "bar pause screen",
+	"options passage", "mf hotel guest meet options",
+	"ambience", (cond:$mf_hotel_meet's "spot" is "pool","beach ambience","bedroom"),
+	"change clothes", "false",
+	"changing location name", "the restroom",
+	"changing location pic", "places/mall/bathroom.jpg",
+	"bj location passage", "bar bj room",
+	"sex location passage", "bar sex room",
+	"sex location name", "her room",
+	"sex location pic", $mf_hotel_meet's "pic",
+	"bj location name", "her room",
+	"bj location pic", $mf_hotel_meet's "pic",
+	"npc name", "Guest",
+	"npc image", $mf_hotel_meet's "pic",
+	"main location image", $mf_hotel_meet's "pic",
+	"location refresh", "location and time and inventory",
+	"tags", (a:"indoors"),
+	"home", "mf hotel guest meet",
+	"home option", "Back"
+))
+(set:$ambience to $location_params's "ambience")
+(display:"play ambience")
+(display:"any bar display set")
+(screen:[], [{
+	|image>[(media:$location_params's "main location image")]
+	(set:$npc to (dm:
+		"name", $location_params's "npc name",
+		"img", $location_params's "npc image"
+	))
+	(display:"location event")
+}])
+}
+
+:: mf hotel guest meet intro
+{
+(if:$mf_hotel_meet's "spot" is "pool")[(twirl:"A woman is stretched out on a lounge chair by the water, sunglasses pushed up into her hair. She has the easy look of someone who isn't checking out any time soon.","Someone is doing slow laps in the pool. She surfaces at the near end, folds her arms on the edge and watches you with open curiosity.","A guest in a swimsuit is dangling her feet in the water, a paperback face down on the tiles beside her.")]
+(else-if:$mf_hotel_meet's "spot" is "gym")[(twirl:"A woman on the treadmill pulls out one earbud when you come in and gives you a quick nod between breaths.","Someone is stretching on a mat in the corner, her room key clipped to her waistband.","A guest is working through a set on the weight bench. She racks the bar and reaches for her water bottle.")]
+(else:)[(twirl:"A door opens down the hall, and a woman steps out with her room key in one hand and her shoes in the other.","A guest is standing at the ice machine, waiting for it to decide whether it works today.","Down the hall, a woman is fighting with her key card and losing.")]
+}
+
+:: mf hotel guest meet options
+{
+<div class='options'>(link:"Chat with her")[(cs:"bar chat patrons")](link:"Leave her be")[(display:"mf hotel guest meet leave")(cs:$mf_hotel_meet's "return")]</div>
+}
+
+:: mf hotel guest meet leave
+{
+(set:$current_location to $mf_hotel_meet's "back loc")
+(display:"npc screen clear")
+}
+
+:: mf hotel guest meet patrons [any_bar_chat_patrons]
+{
+(if:(datatype:$mf_hotel_meet) is datamap)[(if:$current_location is $mf_hotel_meet_here)[(set:$npcs_present to (a:$mf_hotel_meet's "id"))]]
+}
+
+:: mf hotel guest meet load [bar_girl_postload]
+{
+(if:(datatype:$mf_hotel_meet) is datamap)[(if:$current_location is $mf_hotel_meet_here)[(unless:$today_events contains ("mf hotel met " + $mf_hotel_meet's "id"))[(set:$today_events to it + (a:"mf hotel met " + $mf_hotel_meet's "id"))]]]
+}
+
+:: mf hotel guest meet cosplay [any_bar_cosplay_set]
+{
+(if:(datatype:$mf_hotel_meet) is datamap)[(if:$current_location is $mf_hotel_meet_here)[
+(set:$image_location to (cond:$mf_hotel_meet's "spot" is "pool","beach",$mf_hotel_meet's "spot" is "gym","gym","bar"))
+(set:$cosplay_type to "any")
+(set:$bar_cosplay to "bar")
+(set:$cosplay_check to "false")
+]]
+}

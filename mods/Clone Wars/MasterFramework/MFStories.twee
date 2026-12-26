@@ -1,0 +1,709 @@
+:: mf stories initialize [initialize init_new]
+{
+(if:(datatype:$mf_stories) is not datamap)[(set:$mf_stories to (dm:))]
+(if:(datatype:$mf_story_of) is not datamap)[(set:$mf_story_of to (dm:))]
+(if:(datatype:$mf_story_slot) is not string)[(set:$mf_story_slot to "none")]
+(if:(datatype:$mf_story_after) is not string)[(set:$mf_story_after to "none")]
+(if:(datatype:$mf_story_after_sid) is not string)[(set:$mf_story_after_sid to "none")]
+(if:(datatype:$mf_story_lock_roll) is not string)[(set:$mf_story_lock_roll to "none")]
+(display:"mf stories data")
+}
+
+:: mf stories data
+{
+(set:$mf_story_defs to (dm:))
+($passage_tags:"mf_register_stories")
+(for: each _sd_id, ...(dm-names:$mf_story_defs))[
+	(set:_sd_def to $mf_story_defs's _sd_id)
+	(unless:$mf_stories contains _sd_id)[(dm-add:$mf_stories,_sd_id,(dm:))]
+	(set:_sd_s to $mf_stories's _sd_id)
+	(for: each _sd_k, "status","who","form","ending")[(unless:_sd_s contains _sd_k)[(set:$mf_stories's _sd_id's _sd_k to (cond:_sd_k is "status","waiting","none"))]]
+	(for: each _sd_k, "stage","next day","beat day","start","stage day","end day")[(unless:_sd_s contains _sd_k)[(set:$mf_stories's _sd_id's _sd_k to 0)]]
+	(for: each _sd_k, "choices","beats done")[(unless:_sd_s contains _sd_k)[(set:$mf_stories's _sd_id's _sd_k to (a:))]]
+	(for: each _sd_k, "side cast","sex","flags")[(unless:_sd_s contains _sd_k)[(set:$mf_stories's _sd_id's _sd_k to (dm:))]]
+	(unless:_sd_s contains "points")[(set:$mf_stories's _sd_id's "points" to (safeget:_sd_def,"points","datamap",(dm:)))]
+	(for: each _sd_p, ...(dm-names:(safeget:_sd_def,"points","datamap",(dm:))))[
+		(unless:$mf_stories's _sd_id's "points" contains _sd_p)[(set:$mf_stories's _sd_id's "points"'s _sd_p to _sd_def's "points"'s _sd_p)]
+	]
+]
+}
+
+:: mf stories day [advance_day_post]
+{
+(if:(datatype:$mf_stories) is not datamap or (datatype:$mf_story_defs) is not datamap)[(display:"mf stories initialize")]
+(if:(datatype:$mf_settings) is not datamap)[(display:"mf settings data")]
+(if:(safeget:$mf_settings,"stories","str","on") is "on")[
+	(for: each _sy_id, ...(dm-names:$mf_story_defs))[
+		(set:$mf_sid to _sy_id)
+		(set:_sy_st to $mf_stories's _sy_id's "status")
+		(if:_sy_st is "waiting")[
+			(if:$day >= (safeget:$mf_story_defs's _sy_id,"start day","num",3) and (twist:1,100) <= (safeget:$mf_story_defs's _sy_id,"start chance","num",30))[(display:"mf story start")]
+		](else-if:_sy_st is "running")[
+			(if:$day >= $mf_stories's _sy_id's "next day")[(set:$mf_sid to _sy_id)(display:"mf story " + _sy_id + " tick")]
+		]
+	]
+]
+(set:$mf_now_slot to "none")
+}
+
+:: mf story skip list
+{
+(set:$mf_story_skip to (a:"leah","harley","kendra","gabbie","alexia","mariselle","hailey","stepsis","mistress","susanmorehead","joesarano","jillfaye","rileyreid","bobbisue","cookie"))
+(if:(datatype:$mf_base_girls) is array)[(set:$mf_story_skip to it + $mf_base_girls)]
+(if:(datatype:$mf_record_only) is array)[(set:$mf_story_skip to it + $mf_record_only)]
+(if:(datatype:$jobs_never) is array)[(set:$mf_story_skip to it + $jobs_never)]
+(if:(datatype:$excluded_npcs_from_bar) is array)[(set:$mf_story_skip to it + $excluded_npcs_from_bar)]
+(if:(datatype:$pseudo_girls_hidden) is array)[(set:$mf_story_skip to it + $pseudo_girls_hidden)]
+(if:(datatype:$gasngo_bases) is array)[(set:$mf_story_skip to it + $gasngo_bases)]
+(if:(datatype:$wharf_tarot_base) is string)[(set:$mf_story_skip to it + (a:$wharf_tarot_base))]
+(if:(datatype:$cave_girl_id) is string)[(set:$mf_story_skip to it + (a:$cave_girl_id))]
+(if:(datatype:$jobs_fixed_spots) is datamap)[(set:$mf_story_skip to it + (dm-names:$jobs_fixed_spots))]
+(if:(datatype:$mf_free_men) is array)[(set:$mf_story_skip to it + $mf_free_men)]
+(if:(exists:"pc counterpart check"))[(display:"pc counterpart check")(if:(datatype:$pc_counterpart_hidden) is string)[(set:$mf_story_skip to it + (a:$pc_counterpart_hidden))]]
+(if:$wharf_date is "true" and (datatype:$wharf_date_id) is string)[(set:$mf_story_skip to it + (a:$wharf_date_id))]
+}
+
+:: mf story start
+{
+(if:(exists:"mf story " + $mf_sid + " precast"))[(display:"mf story " + $mf_sid + " precast")]
+(set:$mf_people_stamp to "none")
+(display:"mf ensure")
+(display:"mf story skip list")
+(set:_ss_kind to (cond:(safeget:$mf_story_defs's $mf_sid,"side","str","girl") is "man","man","girl"))
+(set:_ss_pick to (a:))
+(for: each _ss_id, ...(dm-names:$mf_people))[
+	(set:_ss_p to $mf_people's _ss_id)
+	(if:_ss_p's "kind" is _ss_kind and _ss_p's "rule" is "free" and not ($mf_story_skip contains _ss_id) and not ($mf_story_of contains _ss_id))[
+		(set:$mf_story_try to _ss_id)
+		(set:$mf_story_ok to "false")
+		(display:"mf story " + $mf_sid + " cast")
+		(if:$mf_story_ok is "true")[(set:_ss_pick to it + (a:_ss_id))]
+	]
+]
+(if:_ss_pick's length > 0)[
+	(set:_ss_who to (either:..._ss_pick))
+	(set:$mf_stories's $mf_sid's "who" to _ss_who)
+	(dm-add:$mf_story_of,_ss_who,$mf_sid)
+	(set:$mf_stories's $mf_sid's "status" to "running")
+	(set:$mf_stories's $mf_sid's "start" to $day)
+	(display:"mf story " + $mf_sid + " side")
+	(set:$mf_story_to to 1)
+	(display:"mf story stage")
+]
+(set:$mf_story_try to 0)
+(set:$mf_story_skip to 0)
+}
+
+:: mf story stage
+{
+(set:_sg_list to (safeget:$mf_story_defs's $mf_sid,"stages","array",(a:)))
+(if:$mf_story_to >= 1 and $mf_story_to <= _sg_list's length)[
+	(set:_sg_def to _sg_list's ($mf_story_to))
+	(set:$mf_stories's $mf_sid's "stage" to $mf_story_to)
+	(set:$mf_stories's $mf_sid's "stage day" to $day)
+	(set:$mf_stories's $mf_sid's "next day" to $day + (twist:(safeget:_sg_def,"min","num",3),(safeget:_sg_def,"max","num",5)))
+]
+(set:$mf_story_to to 0)
+(set:$mf_now_slot to "none")
+}
+
+:: mf story finish
+{
+(set:$mf_stories's $mf_sid's "status" to "ended")
+(set:$mf_stories's $mf_sid's "ending" to $mf_story_ending)
+(set:$mf_stories's $mf_sid's "end day" to $day)
+(if:(exists:"mf story " + $mf_sid + " end"))[(display:"mf story " + $mf_sid + " end")]
+(set:$mf_story_ending to 0)
+(set:$mf_now_slot to "none")
+}
+
+:: mf story choose
+{
+(if:(datatype:$mf_choice) is datamap)[
+	(set:_ch_s to (text:(safeget:$mf_choice,"story","str","none")))
+	(if:$mf_stories contains _ch_s)[
+		(set:_ch_id to (text:(safeget:$mf_choice,"id","str","none")))
+		(unless:_ch_id is "none")[(set:$mf_stories's _ch_s's "choices" to it + (a:_ch_id))]
+		(set:_ch_pts to (safeget:$mf_choice,"points","datamap",(dm:)))
+		(for: each _ch_k, ...(dm-names:_ch_pts))[
+			(set:_ch_v to (safeget:$mf_stories's _ch_s's "points",_ch_k,"num",0) + _ch_pts's _ch_k)
+			(set:$mf_stories's _ch_s's "points"'s _ch_k to (min:10,(max:0,_ch_v)))
+		]
+		(if:(safeget:$mf_choice,"advance","str","no") is "yes")[(set:$mf_stories's _ch_s's "next day" to $day + 1)]
+		(set:_ch_rel to (safeget:$mf_choice,"friendship","num",0))
+		(if:_ch_rel is not 0 and (datatype:$npc) is datamap)[(set:$gain_friendship to _ch_rel)(set:$max_friendship to 10)(display:"change relationship")]
+	]
+]
+(set:$mf_choice to 0)
+}
+
+:: mf story flag
+{
+(if:(datatype:$mf_flag) is array)[(if:$mf_stories contains (1st of $mf_flag))[(set:$mf_stories's (1st of $mf_flag)'s "flags"'s (2nd of $mf_flag) to 3rd of $mf_flag)]]
+(set:$mf_flag to 0)
+}
+
+:: mf story sex log
+{
+(if:(datatype:$mf_sexlog) is array)[(if:$mf_stories contains (1st of $mf_sexlog))[
+	(set:_sl_s to 1st of $mf_sexlog)
+	(set:_sl_k to 2nd of $mf_sexlog)
+	(set:_sl_n to (safeget:$mf_stories's _sl_s's "sex",_sl_k,"num",0))
+	(set:$mf_stories's _sl_s's "sex"'s _sl_k to _sl_n + (cond:$mf_sexlog's length > 2,3rd of $mf_sexlog,1))
+]]
+(set:$mf_sexlog to 0)
+}
+
+:: mf story name of
+{
+(set:$mf_story_name to "someone")
+(if:(datatype:$mf_name_ask) is string)[
+	(if:(datatype:$npcs) is datamap and $npcs contains $mf_name_ask)[(set:$mf_story_name to (text:(safeget:$npcs's $mf_name_ask,"name","str","her")))]
+	(else-if:(datatype:$npcs_men) is datamap and $npcs_men contains $mf_name_ask)[(set:$mf_story_name to (text:(safeget:$npcs_men's $mf_name_ask,"first name","str",(text:(safeget:$npcs_men's $mf_name_ask,"name","str","him")))))]
+	(else-if:(datatype:$clone_wars_store) is datamap and $clone_wars_store contains $mf_name_ask)[(set:$mf_story_name to (text:(safeget:$clone_wars_store's $mf_name_ask,"name","str","her")))]
+]
+(if:(words:$mf_story_name)'s length > 1 and (datatype:$npcs) is datamap)[(if:$npcs contains $mf_name_ask)[(set:$mf_story_name to (text:(safeget:$npcs's $mf_name_ask,"first name","str",1st of (words:$mf_story_name))))]]
+(set:$mf_name_ask to 0)
+}
+
+:: mf story knows
+{
+(set:$mf_story_knows to "false")
+(display:"mf player form")
+(if:(datatype:$mf_knows_who) is string and (datatype:$mf_people) is datamap)[(if:$mf_people contains $mf_knows_who)[
+	(if:(safeget:$mf_people's $mf_knows_who,"knows","array",(a:)) contains $mf_player_form)[(set:$mf_story_knows to "true")]
+]]
+(set:$mf_knows_who to 0)
+}
+
+:: mf story on shift
+{
+(set:$mf_story_shift to "none")
+(if:(exists:"jobs ensure"))[(display:"jobs ensure")]
+(if:(datatype:$jobs_on_now) is datamap and (datatype:$jobs_list) is datamap and (datatype:$mf_story_try) is string)[
+	(for: each _os_j, ...(dm-names:$jobs_on_now))[
+		(if:$jobs_on_now's _os_j contains $mf_story_try and $jobs_list contains _os_j)[(set:$mf_story_shift to (text:$jobs_list's _os_j's "location"))]
+	]
+]
+}
+
+:: mf story jobs [jobs_register]
+{
+(if:(datatype:$mf_stories) is datamap and (datatype:$jobs_list) is datamap)[
+	(for: each _sj_id, ...(dm-names:$mf_stories))[
+		(set:_sj_s to $mf_stories's _sj_id)
+		(set:_sj_job to (text:(safeget:(safeget:_sj_s,"flags","datamap",(dm:)),"job","str","none")))
+		(if:_sj_job is not "none" and $jobs_list contains _sj_job and (safeget:_sj_s,"status","str","waiting") is not "waiting")[
+			(set:_sj_who to (text:(safeget:_sj_s,"who","str","none")))
+			(unless:_sj_who is "none" or $jobs_list's _sj_job's "pins" contains _sj_who)[(set:$jobs_list's _sj_job's "pins" to it + (a:_sj_who))]
+		]
+	]
+]
+}
+
+:: mf story job refresh
+{
+(if:(exists:"jobs register all") and (datatype:$jobs_defaults) is datamap)[
+	(display:"jobs register all")
+	(job_assign:"keep")
+	(display:"jobs update lists")
+	(set:$jobs_now_slot to "none")
+]
+(set:$mf_now_slot to "none")
+}
+
+:: mf stories place
+{
+(set:_keep_sid to $mf_sid)
+(if:(datatype:$mf_stories) is datamap and (datatype:$mf_settings) is datamap)[
+	(if:(safeget:$mf_settings,"stories","str","on") is "on")[
+		(for: each _sp_id, ...(dm-names:$mf_stories))[
+			(set:_sp_st to (safeget:$mf_stories's _sp_id,"status","str","waiting"))
+			(if:(_sp_st is "running" or _sp_st is "ended") and (exists:"mf story " + _sp_id + " place"))[
+				(set:$mf_sid to _sp_id)
+				(display:"mf story " + _sp_id + " place")
+			]
+		]
+	]
+]
+(set:$mf_sid to _keep_sid)
+}
+
+:: mf story put
+{
+(if:(datatype:$mf_sput) is array)[
+	(set:_pu_id to 1st of $mf_sput)
+	(set:_pu_place to 2nd of $mf_sput)
+	(unless:_pu_id is "none" or _pu_place is "none")[
+		(if:_pu_place is "work")[
+			(set:$mf_story_try to _pu_id)
+			(display:"mf story on shift")
+			(set:_pu_place to $mf_story_shift)
+		]
+		(unless:_pu_place is "none")[(set:$mf_put to (a:_pu_id,_pu_place,"story"))(display:"mf put")]
+	]
+]
+(set:$mf_sput to 0)
+}
+
+:: mf story crowd list
+{
+(set:$mf_story_crowd to (a:))
+(if:(datatype:$mf_stories) is datamap and (datatype:$npcs) is datamap)[
+	(display:"mf ensure")
+	(display:"mf update fresh")
+	(set:_cr_here to (safeget:$mf_at,$mf_crowd_place,"array",(a:)))
+	(for: each _cr_id, ..._cr_here)[
+		(if:$mf_story_of contains _cr_id and $npcs contains _cr_id)[(set:$mf_story_crowd to it + (a:_cr_id))]
+	]
+]
+(set:$mf_crowd_place to 0)
+}
+
+:: mf story crowd [any_bar_npc_spawn]
+{
+(if:(datatype:$generic_bar_npcs_present) is array)[
+	(set:$mf_crowd_place to (text:$current_location))
+	(display:"mf story crowd list")
+	(if:$mf_story_crowd's length > 0)[(set:$generic_bar_npcs_present to it - $mf_story_crowd + $mf_story_crowd)]
+]
+}
+
+:: mf story crowd drum [not_so_broken_npc_spawn]
+{
+(if:(datatype:$npcs_present) is array)[
+	(set:$mf_crowd_place to "The Broken Drum")
+	(display:"mf story crowd list")
+	(if:$mf_story_crowd's length > 0)[(set:$npcs_present to it - $mf_story_crowd + $mf_story_crowd)]
+]
+}
+
+:: generic bar BeachBonfire current patrons [around]
+{
+(display:_around)
+(if:(datatype:$beachbonfire_npcs_present) is array)[
+	(set:$mf_crowd_place to "Beach Bonfire")
+	(display:"mf story crowd list")
+	(if:$mf_story_crowd's length > 0)[(set:$beachbonfire_npcs_present to it - $mf_story_crowd + $mf_story_crowd)]
+]
+}
+
+:: mf story chat link [bar_girl_chat_subjects]
+{(display:"mf story chat check")(if:$mf_story_chat_sid is not "none")[(link:"“How are things?”")[(replace:?contents)[(display:"mf story chat")]]]}
+
+:: mf story chat link female [bar_girl_chat_subjects_female]
+{(display:"mf story chat check")(if:$mf_story_chat_sid is not "none")[(link:"“How are things?”")[(replace:?contents)[(display:"mf story chat")]]]}
+
+:: mf story chat check
+{
+(set:$mf_story_chat_sid to "none")
+(if:(datatype:$npc) is datamap and (datatype:$mf_story_of) is datamap)[(if:$npc contains "id" and not ($npc contains "clone key"))[
+	(set:_cc_id to (text:$npc's "id"))
+	(if:$mf_story_of contains _cc_id and not ($events contains "mf story chat"))[
+		(set:_cc_s to $mf_story_of's _cc_id)
+		(if:$mf_stories contains _cc_s and (safeget:$mf_settings,"stories","str","on") is "on")[
+			(if:(a:"running","ended") contains $mf_stories's _cc_s's "status" and (exists:"mf story " + _cc_s + " chat"))[(set:$mf_story_chat_sid to _cc_s)(set:$mf_story_chat_who to _cc_id)]
+		]
+	]
+]]
+}
+
+:: mf story chat
+{
+(display:"mf story chat check")
+(set:$events to it + (a:"mf story chat"))
+(set:$mf_sid to $mf_story_chat_sid)
+(set:$mf_story_return to "bar")
+}(if:$mf_sid is not "none")[(display:"mf story " + $mf_sid + " chat")]
+
+:: mf story chat back
+{(nl:2)(if:$mf_story_return is "bar")[(if:(is_fem:))[(display:"bar chat girl options female")](else:)[(display:"bar chat girl options")]](else:)[<div class='options'>(link:"Leave")[(display:"mf story talk leave")]</div>]}
+
+:: mf story links
+{
+(if:(datatype:$mf_stories) is datamap and $mf_installed is "true")[(if:(safeget:$mf_settings,"stories","str","on") is "on")[
+	(display:"mf ensure")
+	(display:"mf update fresh")
+	(set:_lk_here to (safeget:$mf_at,$mf_story_link_place,"array",(a:)))
+	(set:_lk_ret to $mf_story_link_return)
+	(for: each _lk_id, ..._lk_here)[
+		(if:$mf_story_of contains _lk_id)[
+			(set:_lk_s to $mf_story_of's _lk_id)
+			(set:_lk_girl to false)
+			(if:(datatype:$npcs) is datamap)[(if:$npcs contains _lk_id)[(set:_lk_girl to true)]]
+			(if:not _lk_girl and (exists:"mf story " + _lk_s + " talk"))[
+				(set:$mf_name_ask to _lk_id)(display:"mf story name of")
+				(set:_lk_label to "Talk to " + $mf_story_name)
+				(link:_lk_label)[(set:$mf_story_talk_id to _lk_id)(set:$mf_story_talk_sid to _lk_s)(set:$mf_story_talk_return to _lk_ret)(set:$mf_story_talk_place to $mf_story_link_place)(cs:"mf story talk")]
+			]
+		]
+	]
+]]
+}
+
+:: mf story links bars [bar_options sirenscall_bar_options endroad_bar_options wharfrat_bar_options nessus_bar_options nerdvanabar_bar_options dragonslair_bar_options jazzbar_bar_options loveboat_bar_options wharf_bbccabana_bar_options sindaenewinery_bar_options whisperlounge_bar_options theinn_bar_options beachbonfire_bar_options purpleoyster_bar_options jirkislos_bar_options cuntina_bar_options ettamogah_bar_options redneckvirgin_bar_options]
+{(if:(datatype:$location_params) is datamap)[(set:$mf_story_link_place to (text:$current_location))(set:$mf_story_link_return to (text:(safeget:$location_params,"home","str","navigate to home location")))(display:"mf story links")]}
+
+:: mf story links campus [scu_campus]
+{(set:$mf_story_link_place to "Summer City University")(set:$mf_story_link_return to "scu campus")(display:"mf story links")(set:$mf_spot to (a:"Summer City University","scu campus",(cond:$time is 3 or $time is 4,"dragonmods/scu/places/CampusQuadNight.jpg","dragonmods/scu/places/CampusQuad.jpg"),"the campus quad","none"))(display:"mf story spot link")}
+
+:: mf story links greek row [greek_row_options]
+{(set:$mf_story_link_place to "Greek Row")(set:$mf_story_link_return to (cond:$time is 1,"greek row no entrance","greek row entrance"))(display:"mf story links")(set:$mf_spot to (a:"Greek Row",$mf_story_link_return,"dragonmods/scu/places/GreekRow.jpg","Greek Row","none"))(display:"mf story spot link")}
+
+:: mf story spot beach walk day [day_wharf_beach_walk_main]
+{(set:$mf_spot to (a:"Beach Walk","wharf beach walk beach front","dragonmods/wharf/locations/BeachWalkMain.jpg","the Beach Walk","main beach walk"))(display:"mf story spot both")}
+
+:: mf story spot beach walk morning [morning_wharf_beach_walk_main]
+{(set:$mf_spot to (a:"Beach Walk","morning wharf beach walk beach front","dragonmods/wharf/locations/BeachWalkMainMorning.jpg","the Beach Walk","main beach walk"))(display:"mf story spot both")}
+
+:: mf story spot beach walk night [night_wharf_beach_walk_main]
+{(set:$mf_spot to (a:"Beach Walk","night wharf beach walk beach front","dragonmods/wharf/locations/BeachWalkMainNight.jpg","the Beach Walk","main beach walk"))(display:"mf story spot both")}
+
+:: mf story spot south cove day [day_south_cove]
+{(set:$mf_spot to (a:"South Cove","wharf beach one","dragonmods/wharf/locations/SouthCove.jpg","South Cove","south cove"))(display:"mf story spot both")}
+
+:: mf story spot south cove morning [morning_south_cove]
+{(set:$mf_spot to (a:"South Cove","morning wharf beach one","dragonmods/wharf/locations/SouthCoveMorning.jpg","South Cove","south cove"))(display:"mf story spot both")}
+
+:: mf story spot south cove night [night_south_cove]
+{(set:$mf_spot to (a:"South Cove","night wharf beach one","dragonmods/wharf/locations/SouthCoveNight.jpg","South Cove","south cove"))(display:"mf story spot both")}
+
+:: mf story spot both
+{(set:$mf_story_link_place to 1st of $mf_spot)(set:$mf_story_link_return to 2nd of $mf_spot)(display:"mf story links")(display:"mf story spot link")}
+
+:: the chapel loading [around]
+{(display:_around)(set:$mf_spot to (a:"The Chapel","the chapel main","dragonmods/wharf/chapel/AphroditeTemple3.jpg","the Chapel","none"))(display:"mf story spot link")}
+
+:: mf story spot link
+{
+(if:(datatype:$mf_spot) is array and (datatype:$mf_stories) is datamap)[
+	(set:_sk_spot to $mf_spot)
+	(set:$mf_story_here to 1st of _sk_spot)
+	(display:"mf story beat find")
+	(if:$mf_story_beat_pick is not "none")[
+		(set:_sk_hint to $mf_story_beat_hint)
+		(nl:1)(link:_sk_hint)[
+			(set:$location_params to (dm:"name",4th of _sk_spot,"crowded","no","sleaze",2,"main location image",3rd of _sk_spot,"bj location passage","bar bj room","sex location passage","bar sex room","bj location name","somewhere out of sight nearby","sex location name","somewhere out of sight nearby","bj location pic",3rd of _sk_spot,"sex location pic",3rd of _sk_spot,"tags",(a:"outdoors"),"home",2nd of _sk_spot,"home option","Go back","mf flash",5th of _sk_spot))
+			(set:$mf_story_here to 1st of _sk_spot)
+			(cs:"mf story beat start")
+		]
+	]
+]
+(set:$mf_spot to 0)
+}
+
+:: mf story beat register [register_location_encounters]
+{
+(for: each _br_p, "mall", "gym", "beach", "work_break", "bar", "club", "")[
+	(set:$registered_location_encounters to it + (a:(dm:
+		"id","mf_story_beat_" + (cond:_br_p is "","any",_br_p),
+		"parent",_br_p,
+		"trigger","refresh",
+		"passage","mf story beat start",
+		"visible passage","mf story beat visible",
+		"weight",8
+	)))
+]
+}
+
+:: mf story here
+{
+(set:$mf_story_here to (text:$current_location))
+(if:(a:"Break Room","Cafeteria") contains $mf_story_here)[(set:$mf_story_here to "work break")]
+}
+
+:: mf story beat visible
+{
+(set:$registry_visible to false)
+(if:$mf_installed is "true" and (datatype:$mf_stories) is datamap)[
+	(display:"mf story here")
+	(display:"mf story beat find")
+	(if:$mf_story_beat_pick is not "none")[(set:$registry_visible to true)]
+]
+}
+
+:: mf story beat find
+{
+(set:_keep_sid to $mf_sid)
+(set:$mf_story_beat_pick to "none")
+(set:$mf_story_beat_hint to "Someone you know is here.")
+(if:(datatype:$mf_settings) is datamap)[(if:(safeget:$mf_settings,"stories","str","on") is "on")[
+	(display:"mf slot")
+	(unless:$mf_story_slot is $mf_slot_key)[
+		(display:"mf ensure")
+		(display:"mf update fresh")
+		(set:_bf_here to (safeget:$mf_at,$mf_story_here,"array",(a:)))
+		(set:_bf_pool to (a:))
+		(for: each _bf_s, ...(dm-names:$mf_stories))[
+			(set:_bf_st to $mf_stories's _bf_s)
+			(if:(a:"running","ended") contains _bf_st's "status" and _bf_st's "beat day" is not $day and (exists:"mf story " + _bf_s + " beats"))[
+				(set:_bf_people to (a:_bf_st's "who",_bf_st's "form") + (dm-values:_bf_st's "side cast"))
+				(if:_bf_here contains any of _bf_people)[
+					(set:$mf_sid to _bf_s)
+					(set:$mf_story_beats_ok to (a:))
+					(display:"mf story " + _bf_s + " beats")
+					(for: each _bf_b, ...$mf_story_beats_ok)[
+						(set:_bf_id to (text:(safeget:_bf_b,"id","str","none")))
+						(set:_bf_ok to _bf_id is not "none")
+						(if:(safeget:_bf_b,"once","str","yes") is "yes" and _bf_st's "beats done" contains _bf_id)[(set:_bf_ok to false)]
+						(set:_bf_cool to (safeget:_bf_b,"cool","num",0))
+						(if:_bf_cool > 0 and (safeget:_bf_st's "flags","beat " + _bf_id,"num",-99) + _bf_cool > $day)[(set:_bf_ok to false)]
+						(if:_bf_ok)[(for: each _bf_n, ...(range:1,(max:1,(safeget:_bf_b,"weight","num",1))))[(set:_bf_pool to it + (a:(a:_bf_s,_bf_id,(text:(safeget:_bf_b,"hint","str","Someone you know is here.")))))]]
+					]
+				]
+			]
+		]
+		(if:_bf_pool's length > 0)[
+			(set:_bf_got to (either:..._bf_pool))
+			(set:$mf_story_beat_pick to "yes")
+			(set:$mf_story_beat_sid to 1st of _bf_got)
+			(set:$mf_story_beat_id to 2nd of _bf_got)
+			(set:$mf_story_beat_hint to 3rd of _bf_got)
+		]
+	]
+]]
+(set:$mf_story_beats_ok to 0)
+(set:$mf_sid to _keep_sid)
+}
+
+:: mf story beat start
+{
+(display:"mf slot")
+(if:$mf_story_beat_pick is not "yes")[(display:"mf story here")(display:"mf story beat find")]
+(if:$mf_story_beat_pick is "yes")[
+	(set:$mf_sid to $mf_story_beat_sid)
+	(set:$mf_story_beat to $mf_story_beat_id)
+	(set:$mf_story_slot to $mf_slot_key)
+	(set:$mf_stories's $mf_sid's "beat day" to $day)
+	(unless:$mf_stories's $mf_sid's "beats done" contains $mf_story_beat)[(set:$mf_stories's $mf_sid's "beats done" to it + (a:$mf_story_beat))]
+	(set:$mf_stories's $mf_sid's "flags"'s ("beat " + $mf_story_beat) to $day)
+	(set:$mf_story_return to "place")
+	(set:$mf_story_talk_return to (text:(safeget:$location_params,"home","str","navigate to home location")))
+	(set:$mf_story_beat_pick to "none")
+	|image>[(media:(safeget:$location_params,"main location image","str","dragonmods/wharf/locations/BeachWalkMain.jpg"))]
+	|text>[(display:"mf story " + $mf_sid + " beat " + $mf_story_beat)]
+](else:)[
+	(set:$mf_story_beat_pick to "none")
+	|image>[(media:(safeget:$location_params,"main location image","str","dragonmods/wharf/locations/BeachWalkMain.jpg"))]
+	|text>[You thought you saw someone you knew, but whoever it was is gone.<div class='options'>(link:"Next")[(cs:(text:(safeget:$location_params,"home","str","navigate to home location")))]</div>]
+]
+}
+
+:: mf story load
+{
+(set:$mf_story_loaded to "none")
+(if:(datatype:$mf_load_id) is string)[
+	(if:(datatype:$clone_wars_store) is datamap and $clone_wars_store contains $mf_load_id)[
+		(set:$clone_wars_hold_at to (text:$current_location))
+		(set:$clone_wars_key to $mf_load_id)
+		(if:(exists:"clone wars show key"))[(display:"clone wars show key")]
+		(if:$clone_wars_shown is "true")[
+			(set:$clone_wars_loading to "true")
+			(set:$select to $clone_wars_id)
+			(display:"load npc")
+			(display:"clone wars rel id")
+			(set:$npc_select to $clone_wars_rel_id)
+			(if:(is_fem:) and not ((npc:"events") contains "knows xchange"))[(set:$npc_select to it + " while female")]
+			(if:(dm-names:$relationships) contains $npc_select)[(display:"load relationship")]
+			(set:$clone_wars_loading to "false")
+			(set:$her_name to (text:(npc:"name")))
+			(set:$mf_story_loaded to "clone")
+		]
+		(set:$clone_wars_hold_at to "none")
+	](else-if:(datatype:$npcs) is datamap and $npcs contains $mf_load_id)[
+		(set:$select to $mf_load_id)
+		(display:"load npc")
+		(set:$npc_select to $mf_load_id)
+		(if:(is_fem:) and not ((npc:"events") contains "knows xchange"))[(set:$npc_select to it + " while female")]
+		(if:(dm-names:$relationships) contains $npc_select)[(display:"load relationship")]
+		(set:$her_name to (text:(npc:"name")))
+		(set:$mf_story_loaded to "girl")
+	](else-if:(datatype:$npcs_men) is datamap and $npcs_men contains $mf_load_id)[
+		(set:$mf_man_id to $mf_load_id)
+		(display:"mf load man")
+		(set:$mf_story_loaded to "man")
+	]
+	(if:$mf_story_loaded is not "none")[
+		(set:$mf_met_id to $mf_load_id)
+		(display:"mf met")
+		(display:"npc screen update")
+	]
+]
+(set:$mf_load_id to 0)
+}
+
+:: mf story check in
+{
+(if:(datatype:$mf_ci_key) is string and (datatype:$clone_wars_store) is datamap and (datatype:$clone_wars_out) is datamap)[(if:(dm-names:$clone_wars_store) contains $mf_ci_key)[
+	(set:_sc_id to (safeget:($mf_ci_key of $clone_wars_store),"id","str","none"))
+	(if:_sc_id is not "none")[(if:(dm-names:$clone_wars_out) contains _sc_id)[(if:(safeget:(_sc_id of $clone_wars_out),"key","str","") is $mf_ci_key)[(set:$clone_wars_id to _sc_id)(display:"clone wars check in")]]]
+]]
+(set:$mf_ci_key to 0)
+}
+
+:: mf story talk
+{
+(set:$mf_sid to $mf_story_talk_sid)
+(set:$mf_story_return to "talk")
+(set:$mf_load_id to $mf_story_talk_id)
+(display:"mf story load")
+(set:_tk_pic to "dragonmods/wharf/locations/BeachWalkMain.jpg")
+(if:(datatype:$location_params) is datamap)[(set:_tk_pic to (text:(safeget:$location_params,"main location image","str",_tk_pic)))]
+(if:$mf_story_loaded is "man")[(display:"mf full art data")(set:_tk_pic to "npc/guys/" + $mf_story_talk_id + "/bar_normal.jpg")(if:(datatype:$npcs_men) is datamap)[(if:$npcs_men contains $mf_story_talk_id)[(if:(safeget:$npcs_men's $mf_story_talk_id,"mf cat dir","str","") is not "" and (safeget:$npcs_men's $mf_story_talk_id,"img","str","") is not "")[(set:_tk_pic to (replaced:"img/","",(text:$npcs_men's $mf_story_talk_id's "img")))]]]]
+}|image>[(media:_tk_pic)]|text>[(display:"mf story " + $mf_sid + " talk")]
+
+:: mf story talk leave
+{
+(if:(datatype:$clone_wars_store) is datamap)[(if:$clone_wars_store contains (text:$mf_story_talk_id))[(set:$mf_ci_key to (text:$mf_story_talk_id))(display:"mf story check in")]]
+(unless:$wharf_date is "true")[(set:$npc to 0)]
+(cs:(cond:(datatype:$mf_story_talk_return) is string,$mf_story_talk_return,"navigate to home location"))
+}
+
+:: mf story girl sex
+{
+(set:_gs to $mf_story_sex)
+(set:$mf_story_after to (text:(safeget:_gs,"after","str","none")))
+(set:$mf_story_after_sid to $mf_sid)
+(set:$mf_story_lock_roll to (text:(safeget:_gs,"lock","str","none")))
+(set:$mf_sexlog to (a:$mf_sid,(text:(safeget:_gs,"kind","str","pc"))))(display:"mf story sex log")
+(set:$mf_load_id to (text:(safeget:_gs,"who","str","none")))
+(display:"mf story load")
+(set:_gs_ret to (text:(safeget:_gs,"return","str","navigate to home location")))
+(set:$location_params to (dm:"name",(text:(safeget:_gs,"place","str","her room")),"crowded","no","sleaze",0,"change clothes","false","main location image",(text:(safeget:_gs,"pic","str","dragonmods/wharf/locations/BeachWalkMain.jpg")),"tags",(a:"indoors"),"ambience","bedroom","home",_gs_ret,"home option","Go"))
+(if:(datatype:$wharf_flash_here) is not string)[(set:$wharf_flash_here to "none")]
+}(if:$mf_story_loaded is "none")[(cs:_gs_ret)](else-if:(is_male:))[{(npcportrait:"normal")(display:"save npc")(set:$stage to 0)(if:(exists:"wharf pre girl fuck"))[(display:"wharf pre girl fuck")](cs:"girl fuck")}](else-if:(datatype:$lesbianed) is datamap and (exists:"lesbianed lesbianize bargirl"))[(cs:"mf story lesbianed")](else:)[(cs:_gs_ret)]
+
+:: mf story lesbianed
+{
+(display:"lesbianed lesbianize bargirl")
+(set:_ls to $mf_story_sex)
+(set:$room to "bedroom")
+(set:$couch to (text:(safeget:_ls,"couch","str","bed")))
+(set:$wall to (text:(safeget:_ls,"wall","str","wall")))
+(set:$floor to (text:(safeget:_ls,"floor","str","floor")))
+(set:$desk to (text:(safeget:_ls,"desk","str","dresser")))
+(set:$scene to (dm:"events",(a:"begin"),"status","foreplay","interrupt chance",0))
+(set:$ambience to "bedroom")
+(display:"play ambience")
+[(pic:(text:(safeget:_ls,"pic","str","dragonmods/wharf/locations/BeachWalkMain.jpg")))(if:(exists:(text:(safeget:_ls,"lead","str","none"))))[(display:(text:_ls's "lead"))](else:)[$her_name pulls you close, and neither of you is in any hurry to let go.]]<text|
+(display:"lesbianed sex transactional initialize")
+(set:$interrupt_warn to "Someone's footsteps go by outside...")
+(set:$interrupt to "Whoever it was keeps walking.")
+}
+
+:: mf story gg check
+{(set:$mf_gg to "false")(if:(is_male:))[(set:$mf_gg to "true")](else-if:(datatype:$lesbianed) is datamap and (exists:"lesbianed lesbianize bargirl"))[(set:$mf_gg to "true")]}
+:: girl sex aftermath options [around]
+{
+(set:_ga_after to "none")
+(if:(datatype:$mf_story_after) is string)[(set:_ga_after to $mf_story_after)]
+(if:_ga_after is not "none" and $mf_story_lock_roll is not "none" and $type is "creampie")[
+	(set:$mf_sid to $mf_story_after_sid)
+	(if:(exists:"mf story " + $mf_sid + " lock"))[(display:"mf story " + $mf_sid + " lock")]
+]
+(set:$mf_story_lock_roll to "none")
+(set:$mf_story_after to "none")
+}(if:_ga_after is not "none" and (exists:_ga_after))[(display:_ga_after)(nl:2)](display:_around)
+
+:: mf story man sex
+{
+(set:_ms to $mf_story_sex)
+(set:$mf_sexlog to (a:$mf_sid,(text:(safeget:_ms,"kind","str","pc"))))(display:"mf story sex log")
+(set:$mf_story_after to (text:(safeget:_ms,"after","str","none")))
+(set:$mf_story_after_sid to $mf_sid)
+(set:$mf_load_id to (text:(safeget:_ms,"who","str","none")))
+(display:"mf story load")
+(set:_ms_pic to (text:(safeget:_ms,"pic","str","dragonmods/wharf/locations/BeachWalkMain.jpg")))
+(set:$location_params to (dm:
+	"name",(text:(safeget:_ms,"place","str","his room")),
+	"crowded","no",
+	"sleaze",3,
+	"spike chance",0,
+	"change clothes","false",
+	"bj location passage","bar bj room",
+	"bj location name",(text:(safeget:_ms,"place","str","his room")),
+	"bj location pic",_ms_pic,
+	"sex location passage","bar sex room",
+	"sex location name",(text:(safeget:_ms,"place","str","his room")),
+	"sex location pic",_ms_pic,
+	"tags",(a:"indoors"),
+	"ambience","bedroom",
+	"home","mf story man after",
+	"home option","Next"
+))
+(set:$mf_story_man_return to (text:(safeget:_ms,"return","str","navigate to home location")))
+(if:(exists:"wharf sex place apply"))[
+	(set:_ms_spot to (text:(safeget:_ms,"spot","str","none")))
+	(if:_ms_spot is "public")[(set:$wharf_sex_place to "public")(set:$wharf_flash_here to (text:(safeget:_ms,"flash","str","main beach walk")))](else-if:_ms_spot is not "none")[(set:$wharf_sex_place to _ms_spot)]
+	(display:"wharf sex place apply")
+	(set:$location_params's "home" to "mf story man after")
+]
+(set:$reward to "nothing")
+(set:$stage to 0)
+}(if:$mf_story_loaded is "man")[(cs:$location_params's "sex location passage")](else:)[(cs:$mf_story_man_return)]
+
+:: mf story man after
+|image>[(media:(text:(safeget:$location_params,"main location image","str","dragonmods/wharf/locations/BeachWalkMain.jpg")))]|text>[(if:$mf_story_after is not "none" and (exists:$mf_story_after))[(set:$mf_sid to $mf_story_after_sid)(display:$mf_story_after)](else:)[You take a minute to pull yourself back together.](set:$mf_story_after to "none")<div class='options'>(link:"Next")[(unless:$wharf_date is "true")[(set:$npc to 0)](cs:$mf_story_man_return)]</div>]
+
+:: mf story train
+{
+(set:$mf_train_round to it + 1)
+(set:$mf_sid to $mf_train_sid)
+}|image>[(media:$mf_train_pic)]|text>[(if:$mf_train_round <= $mf_train_line's length)[{(set:_tr_who to $mf_train_line's ($mf_train_round))(set:$mf_name_ask to _tr_who)(display:"mf story name of")(set:$mf_train_name to $mf_story_name)(set:$mf_sexlog to (a:$mf_sid,"train"))(display:"mf story sex log")}(display:"mf story " + $mf_sid + " train round")<div class='options'>(if:$mf_train_round < $mf_train_line's length)[(link:"Next")[(cs:"mf story train")]](else:)[(link:"Next")[(cs:"mf story " + $mf_sid + " train end")]]</div>](else:)[(display:"mf story " + $mf_sid + " train end")]]
+
+:: mf story gossip pick
+{
+(set:_keep_sid to $mf_sid)
+(set:$mf_story_gossip to "")
+(if:(datatype:$mf_stories) is datamap)[(if:(safeget:$mf_settings,"stories","str","on") is "on")[
+	(set:_gp_lines to (a:))
+	(for: each _gp_s, ...(dm-names:$mf_stories))[
+		(set:_gp_st to $mf_stories's _gp_s)
+		(if:(_gp_st's "status" is "running" or (_gp_st's "status" is "ended" and _gp_st's "end day" + 14 >= $day)) and (exists:"mf story " + _gp_s + " gossip"))[
+			(unless:(datatype:$npc) is datamap and (text:(safeget:$npc,"id","str","")) is _gp_st's "who")[
+				(set:$mf_sid to _gp_s)
+				(set:$mf_story_gossip_lines to (a:))
+				(display:"mf story " + _gp_s + " gossip")
+				(set:_gp_lines to it + $mf_story_gossip_lines)
+			]
+		]
+	]
+	(if:_gp_lines's length > 0)[(set:$mf_story_gossip to (either:..._gp_lines))]
+]]
+(set:$mf_story_gossip_lines to 0)
+(set:$mf_sid to _keep_sid)
+}
+
+:: bartender chat gossip [around]
+{
+(set:$mf_story_gossip to "")
+(if:(twist:1,3) is 1)[(display:"mf story gossip pick")]
+}(if:$mf_story_gossip is not "")[$bt_Name leans on the bar. (print:$mf_story_gossip)](else:)[(display:_around)]
+
+:: mf story personality check
+{
+(set:$mf_story_gossip to "")
+(if:(twist:1,4) is 1 and (datatype:$npc) is datamap and (exists:"mf story gossip pick"))[(display:"mf story gossip pick")]
+}
+
+:: mf story personality line
+{(dec:'boredom')}$her_name leans in a little. (print:$mf_story_gossip){(if:(is_fem:))[(display:"bar chat girl options female")](else:)[(display:"bar chat girl options")]}
+
+:: mf story report
+{
+(if:(datatype:$mf_stories) is datamap)[
+	(for: each _rs_s, ...(dm-names:$mf_stories))[
+		(set:_rs_st to $mf_stories's _rs_s)
+		(set:$mf_name_ask to (text:_rs_st's "who"))(display:"mf story name of")
+		(nl:1)<b>(print:(text:(safeget:(safeget:$mf_story_defs,_rs_s,"datamap",(dm:)),"title","str",_rs_s)))</b>: (print:_rs_st's "status")(if:_rs_st's "status" is not "waiting")[, (print:$mf_story_name) ((print:_rs_st's "who")), stage (print:_rs_st's "stage"), next move on day (print:_rs_st's "next day")(if:_rs_st's "ending" is not "none")[, ending (print:_rs_st's "ending")]]
+	]
+]
+}
+
+:: mf story debug
+{
+(display:"mf stories initialize")
+<b>NPC story tools</b> (testing only)
+(for: each _db_s, ...(dm-names:$mf_story_defs))[(nl:1)(print:_db_s): (print:$mf_stories's _db_s's "status"), stage (print:$mf_stories's _db_s's "stage") (link-repeat:"Start")[(set:$mf_sid to _db_s)(set:$mf_stories's _db_s's "status" to "waiting")(display:"mf story start")(replace:?mf_story_debug_out)[Started: (print:$mf_stories's _db_s's "who")]] (link-repeat:"Next move")[(set:$mf_sid to _db_s)(display:"mf story " + _db_s + " tick")(replace:?mf_story_debug_out)[Now stage (print:$mf_stories's _db_s's "stage"), (print:$mf_stories's _db_s's "status")]]]
+(nl:1)|mf_story_debug_out>[]
+}
