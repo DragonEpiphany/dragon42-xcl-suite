@@ -20,6 +20,7 @@
   - Scentsibility (Athena): loads after The Wharf, as intended.
   - Neon Desires (Athena): your X-Change choker can snap again when you blow a well-hung guy at a bar hookup or in the bedroom, and during deepthroat positions. Taking a choker off resets your makeup like a pill wearing off.
   - Neon Desires Wharf (Athena): the shop is open in the morning too, on the Main Pier and in Plan Your Day. Leaving it in the morning puts you back on the morning pier.
+  - Bad Habits 1.3.1.1 (Athena): a dealer away from the club no longer lays his wraps and pills out on a table that isn't there, and pill prices read "an Anchor", not "a Anchor".
   - Beta Blockers Offline is removed. The game switches it off, and censoring now lives in the XCL Launcher.
 
 ## Installer 1.0.0 (2026-11-29)
