@@ -13,7 +13,19 @@
 (if:(datatype:$trained_want) is not number)[(set:$trained_want to 0)]
 (if:(datatype:$trained_avg) is not number)[(set:$trained_avg to 5)]
 (if:(datatype:$trained_from_hotel) is not string)[(set:$trained_from_hotel to "false")]
+(if:(datatype:$trained_forced) is not string)[(set:$trained_forced to "false")]
+(if:(datatype:$trained_knockoff) is not string)[(set:$trained_knockoff to "false")]
+(if:(datatype:$trained_shady_first) is not string)[(set:$trained_shady_first to "false")]
+(if:(datatype:$trained_shady_up) is not string)[(set:$trained_shady_up to "false")]
+(if:(datatype:$trained_shady_day) is not number)[(set:$trained_shady_day to -1)]
 (if:(datatype:$trained_ids) is not array)[(set:$trained_ids to (a:))]
+(if:(datatype:$trained_wrecked) is not string)[(set:$trained_wrecked to "false")]
+(if:(datatype:$trained_wreck_day) is not number)[(set:$trained_wreck_day to -1)]
+(if:(datatype:$trained_day_pushes) is not number)[(set:$trained_day_pushes to 0)]
+(if:(datatype:$trained_day_pushes_day) is not number)[(set:$trained_day_pushes_day to -1)]
+(if:(datatype:$trained_said) is not array)[(set:$trained_said to (a:))]
+(if:(datatype:$trained_raid) is not string)[(set:$trained_raid to "ready")]
+(if:(datatype:$trained_cops_left) is not number)[(set:$trained_cops_left to 0)]
 }
 
 :: trained live
@@ -34,16 +46,20 @@
 (set:$trained_best_npc to 0)
 (set:$trained_event to "none")
 (set:$trained_crisis_mid to "ready")
+(set:$trained_raid to "ready")
+(set:$trained_cops_left to 0)
 (set:$trained_outfit to "none")
 (set:$trained_kind to "man")
 (set:$trained_after to "trained wrap")
 (set:$trained_end_max to 4 + (get_fitness:) + $trained_training)
-(set:$trained_end to $trained_end_max)
+(if:$trained_tired_day is $day)[(set:$trained_end to (min:$trained_end_max,(max:1,$trained_tired_end + 3)))](else:)[(set:$trained_end to $trained_end_max)]
+(display:"trained wrecked now")(if:_tw_on)[(set:$trained_end to (max:1,(floor:$trained_end / 2)))]
 (set:$trained_floor to 0 - (3 + (floor:(get_fitness:) / 3)))
 (set:_ls_t to (safeget:$trained_themes,$trained_theme,"datamap",(dm:)))
 (set:$trained_pay to (safeget:_ls_t,"pay","num",25))
 (unless:$trained_gig is "none")[(set:$trained_mult to (safeget:(safeget:$trained_gigs,$trained_gig,"datamap",(dm:)),"mult","num",1))](else:)[(set:$trained_mult to 1)(set:$trained_booking to 0)]
 (display:"trained line build")
+(if:$trained_shady_first is "true" and (datatype:$trained_shady_npc) is datamap)[(set:$trained_queue to (a:(dm:"kind","shady","key","")) + $trained_queue)(set:$trained_total to $trained_queue's length)(set:$trained_shady_first to "false")]
 (set:$trained_want to 0)
 }
 
@@ -64,13 +80,13 @@
 (set:$current_location_icon to 0)
 }(pic:$trained_img)
 <div class='options'><h3>(if:$trained_gig is not "none")[(print:(safeget:_li_g,"label","str","The gig"))](else:)[(print:(safeget:_li_t,"label","str","The line"))]</h3></div>(if:$trained_gig is not "none")[(print:(safeget:_li_g,"intro","str",""))](else:)[(print:(safeget:_li_t,"intro","str","They're waiting for you, and they're not going anywhere."))](nl:2)(display:"trained count words")(nl:2)(display:"trained status line")
-<div class='options'>(display:"masculinity crisis link")(link:"Walk away")[(set:$trained_active to "false")(display:"trained go back")]</div>
+<div class='options'>(display:"masculinity crisis link")(unless:$trained_forced is "true")[(link:"Walk away")[(set:$trained_active to "false")(display:"trained go back")]]</div>{(display:"trained sidebar line")}
 
 :: trained count words
 {(set:_cw_n to $trained_total)}(if:_cw_n is 1)[There's only one of him, for now.](else:)[You count (print:_cw_n) of them, and (twirl:"every one of them is already looking at you like you belong to him.","none of them seem to be in any hurry to leave.","the ones at the back are already arguing about who's next.")]
 
 :: trained status line
-{(set:_sl_e to (max:0,$trained_end))(set:_sl_gap to (max:0,$trained_end_max - _sl_e))}<mark>⚡ Endurance: (if:$trained_end > 0)[(str-repeated:_sl_e,"⚡")(str-repeated:_sl_gap,"·")](else:)[running on empty(if:$trained_end < 0)[ (str-repeated:(abs:$trained_end),"🥵")]] (print:$trained_end) / (print:$trained_end_max)(nl:1)💵 The pot: (currency:$trained_pot)(if:$trained_total > 0)[(nl:1)🚶 (print:$trained_count) done, (print:(max:0,$trained_total - $trained_count)) still waiting]</mark>
+{(set:_sl_e to (max:0,$trained_end))(set:_sl_gap to (max:0,$trained_end_max - _sl_e))}<mark>⚡ Endurance: (if:$trained_end > 0)[(str-repeated:_sl_e,"⚡")(str-repeated:_sl_gap,"·")](else:)[running on empty(if:$trained_end < 0)[ (str-repeated:(abs:$trained_end),"🥵")]] (print:$trained_end) / (print:$trained_end_max)(nl:1)💵 The pot: (currency:$trained_pot)(if:$trained_total > 0)[(nl:1)🚶 (print:$trained_count) done, (print:(max:0,$trained_total - $trained_count)) still waiting](display:"trained wrecked now")(if:_tw_on)[(nl:1)🥴 WRECKED: you started with half your endurance, but you're already wrecked, so your body has stopped fighting it. You pass out slower.]</mark>
 
 :: trained first man
 {(display:"trained load next")(cs:"trained sex area")}
@@ -91,7 +107,7 @@
 (set:$location_img to $trained_img)
 (display:"npc screen update")
 [(pic:$trained_img)]<image|
-[(set:$scene to (dm:"events",(a:"begin"),"status","foreplay","interrupt chance",0,"no caught meter",true))(display:"trained step up text")(nl:2)]<text|(if:$trained_kind is "bolts")[(display:"trained bolts initialize")](else:)[(display:"trained sex initialize")]
+[(display:"trained scene seed")(display:"trained step up text")(nl:2)]<text|(if:$trained_kind is "bolts")[(display:"trained bolts initialize")](else:)[(display:"trained sex initialize")]
 (set:$interrupt_warn to "")
 (set:$interrupt to "")
 }
@@ -111,6 +127,7 @@
 (set:$reward to "nothing")
 (insert_meters:"your","pleasure","lubrication","first")
 (display:"sex common initialize")
+(display:"trained caught sync")
 
 (set:$scene_type to "sex transactional")
 (set:$scene's "status" to "foreplay")
@@ -128,7 +145,7 @@
 }[(unless:(checkdm:$scene,"no caught meter","is",true))[<div class='options'><mark>Chance of getting caught:</mark>(display:"sex transactional chance of getting caught")</div>](display:"sex transactional option links")(unless:$current_activity is "Go clubbing")[(if:$music is "yes")[($centered:[(link:"No music")[{(set:$music to "no")(set:$song to 0)(display:"play song")}]])]]]<options|
 
 :: sex transactional end links [around]
-{(display:"trained live")(if:$trained_live)[(display:"trained between")](else:)[(display:_around)]}
+{(display:"trained live")(if:$trained_live and $trained_knockoff is "true" and (datatype:$his_choice) is string and $his_choice is not "none")[(cs:"trained knockoff fizz")](else-if:$trained_live)[(display:"trained between")](else:)[(display:_around)]}
 
 :: npc request relationship [around]
 {(display:"trained live")(if:$trained_live)[(display:"sex transactional end final")](else:)[(display:_around)]}
@@ -140,6 +157,8 @@
 (set:_tb_sat to (get_npc_satisfaction:))
 (set:$trained_names to it + (a:(text:(safeget:$npc,"name","str","a stranger"))))
 (set:_tb_pay to (round:$trained_pay * (max:0.5,_tb_sat / 5) * $trained_mult))
+(set:_tb_cop to $trained_kind is "cop")
+(if:_tb_cop)[(set:_tb_pay to 0)(set:$trained_cops_left to (max:0,it - 1))]
 (set:$trained_pot to it + _tb_pay)
 (if:_tb_sat > $trained_best_sat and $trained_kind is "man" and (datatype:$npc) is datamap)[(set:$trained_best_sat to _tb_sat)(set:$trained_best_npc to $npc)]
 (display:"trained drain")
@@ -147,10 +166,23 @@
 (remove_meters:"your","pleasure","stamina","control","lubrication")
 (remove_meters:"npc")
 (display:"refresh portrait")
-}<div class='options'><mark>He leaves (currency:_tb_pay) in the pot.</mark></div>|trained_choices>[(display:"trained between choices")]
+(display:"trained sidebar line")
+}<div class='options'><mark>(if:_tb_cop)[He doesn't leave anything in the pot. Cops never pay.](else:)[He leaves (currency:_tb_pay) in the pot.]</mark></div>|trained_choices>[(display:"trained between choices")]
 
 :: trained between choices
-<div class='options'>(display:"trained status line")</div><div class='options'>(if:$trained_count >= $trained_total)[<mark>That was the last of them.</mark>(nl:1)(link:"Finish")[(cs:"trained line end")]](else-if:$trained_end <= $trained_floor)[<mark>Your legs give out under you.</mark>(nl:1)(link:"Everything goes dark")[(cs:"trained pass out")]](else-if:$trained_event is not "none")[(display:"trained event text")(display:"trained event crisis")(link:"Tap out")[(cs:"trained line end")]](else-if:$trained_end > 0)[(link:"Next")[(cs:"trained go next")](if:$trained_breaths < 2)[(link:"Catch your breath")[(display:"trained breath")(replace:?trained_choices)[(display:"trained breath text")(display:"trained between choices")]]](link:"Tap out")[(cs:"trained line end")]](else:)[<mark>You've got nothing left, and there are still (print:$trained_total - $trained_count) of them waiting.</mark>(nl:1)(link:"Push through")[(gain_willpower:-1)(set:$trained_mult to it + 0.25)(cs:"trained go next")](link:"Tap out")[(cs:"trained line end")]]</div>
+<div class='options'>(display:"trained status line")</div><div class='options'>(if:$trained_count >= $trained_total)[<mark>That was the last of them.</mark>(nl:1)(link:"Finish")[(cs:"trained line end")]](else-if:$trained_end <= $trained_floor)[<mark>Your legs give out under you.</mark>(nl:1)(link:"Everything goes dark")[(cs:"trained pass out")]](else-if:$trained_event is not "none")[(display:"trained event text")(display:"trained event crisis")(unless:$trained_cops_left > 0)[(link:"Tap out")[(cs:"trained line end")]]](else-if:$trained_end > 0)[(link:"Next")[(cs:"trained go next")](if:$trained_breaths < 2)[(link:"Catch your breath")[(display:"trained breath")(replace:?trained_choices)[(display:"trained breath text")(display:"trained between choices")]]](unless:$trained_cops_left > 0)[(link:"Tap out")[(cs:"trained line end")]]](else:)[<mark>You've got nothing left, and there are still (print:$trained_total - $trained_count) of them waiting.</mark>(nl:1)(display:"trained push odds")(link:"Push through (" + (text:$trained_push_odds) + "%)")[(display:"trained push roll")](if:$trained_cops_left > 0)[(nl:1)<mark>The cops aren't done with you, and they don't care how tired you are.</mark>](else:)[(link:"Tap out")[(cs:"trained line end")]]]</div>
+
+:: trained push odds
+{(unless:$trained_pushes_day is $day)[(set:$trained_pushes_n to 0)(set:$trained_pushes_day to $day)](display:"trained wrecked now")(set:$trained_push_odds to (cond:_tw_on,(a:90,75,60,50,40,30,20,10),(a:75,50,30,25,20,15,10,5))'s (min:8,$trained_pushes_n + 1))}
+
+:: trained time reset [advance_time_pre]
+{(set:$trained_pushes_day to 0)(set:$trained_tired_day to 0)}
+
+:: trained shame clear [advance_time_pre advance_day_pre]
+{(if:$trained_shamed is "true")[(set:$trained_shamed to "false")(if:(mood:"ashamed"))[(display:"set mood to none")]]}
+
+:: trained push roll
+{(display:"trained push odds")(set:$trained_pushes_n to it + 1)(if:(random:1,100) <= $trained_push_odds)[(gain_willpower:-1)(set:$trained_mult to it + 0.25)(display:"trained day push count")(cs:"trained go next")](else:)[(replace:?trained_choices)[<div class='options'>(display:"trained status line")</div><div class='options'><mark>(twirl:"You try to get up for the next one, and your legs just fold.","You tell them you're fine, and then the room tilts sideways.","You reach for the next one and your arms won't hold you anymore.")</mark>(nl:1)(link:"Everything goes dark")[(cs:"trained pass out")]</div>]]}
 
 :: trained load next
 {
@@ -158,10 +190,26 @@
 (set:$trained_event to "none")
 (set:_ln to (dm:"kind","gen","key",""))
 (if:$trained_queue's length > $trained_count)[(set:_ln to $trained_queue's ($trained_count + 1))]
+(set:$his_choice to "none")
+(set:$trained_shady_up to "false")
+(set:_ln_k to (safeget:_ln,"kind","str","gen"))
+(if:_ln contains "npc" and (datatype:_ln's "npc") is datamap)[
+	(set:$npc to _ln's "npc")
+	(set:$trained_kind to (cond:_ln_k is "bolts","bolts",_ln_k is "copgen","cop","man"))
+	(if:_ln_k is "bolts")[(set:$wg_lesbian_gang_now to "bolts")](else:)[(display:"petname initial")]
+](else:)[(display:"trained build man")]
+(if:$trained_kind is "man")[(set:$npc's "gender" to "male")]
+}
+
+:: trained build man
+{
 (set:_ln_k to (safeget:_ln,"kind","str","gen"))
 (set:_ln_key to (safeget:_ln,"key","str",""))
 (set:$trained_kind to "man")
-(if:_ln_k is "id" and (exists:"mf load man") and (datatype:$npcs_men) is datamap)[
+(if:_ln_k is "shady" and (datatype:$trained_shady_npc) is datamap)[
+	(set:$npc to $trained_shady_npc)
+	(set:$trained_shady_up to "true")
+](else-if:_ln_k is "id" and (exists:"mf load man") and (datatype:$npcs_men) is datamap)[
 	(if:$npcs_men contains _ln_key)[(set:$mf_man_id to _ln_key)(display:"mf load man")]
 ](else-if:_ln_k is "cat" and (exists:"mf make catalog"))[
 	(set:$mf_enc_row to 0)
@@ -170,6 +218,10 @@
 ](else-if:_ln_k is "frat" and (exists:"mf make frat"))[
 	(set:$mf_pool_slot to _ln_key)
 	(display:"mf make frat")
+](else-if:_ln_k is "cop" or _ln_k is "copgen")[
+	(set:$trained_cop_kind to _ln_k)
+	(set:$trained_cop_key to _ln_key)
+	(display:"trained police load")
 ](else-if:_ln_k is "bolts")[
 	(set:$trained_kind to "bolts")
 	(display:"trained make bolt")
@@ -183,7 +235,7 @@
 }
 
 :: trained step up text
-{(set:_su_t to (safeget:$trained_themes,$trained_theme,"datamap",(dm:)))(set:_su_first to (safeget:_su_t,"first","array",(a:)))(set:_su_lines to (safeget:_su_t,"lines","array",(a:)) + (a:"He's barely zipped up before the next one shoulders past him, already working his belt open.","Somebody in the line whistles as the next one steps up and takes you by the hips like he's been waiting all night for this.","The next one doesn't bother with hello. He looks you over, grins at the mess the last one left, and gets his cock out.","There's a little shuffle in the line, and then a new pair of hands is on you, warmer than the last pair and in more of a hurry.","“My turn,” the next one says, and nobody argues with him."))(if:$trained_kind is "bolts")[(set:_su_lines to (a:"She's barely let go of you before the next girl pushes in, already tugging her harness tight.","The next Bolt steps up, snapping her gum, and looks you over like she's deciding where to start.","“Move,” the next one tells the girl in front of her, and then she's the one with her hands on you."))(set:_su_first to (a:"The first girl in line cracks her knuckles, grins, and waves the others back. “Me first. I called it.”"))]}(if:$trained_count is 0 and _su_first's length > 0)[(print:(either:..._su_first))](else-if:$trained_count is 0)[The first one steps out of the line and comes toward you, and the rest of them crowd in close to watch.](else:)[(print:(either:..._su_lines))](nl:2)(print:(upperfirst:(text:(safeget:$npc,"description","str","another stranger")))) is number (print:$trained_count + 1) of (print:$trained_total).
+{(set:_su_t to (safeget:$trained_themes,$trained_theme,"datamap",(dm:)))(set:_su_first to (safeget:_su_t,"first","array",(a:)))(set:_su_lines to (safeget:_su_t,"lines","array",(a:)) + (a:"He's barely zipped up before the next one shoulders past him, already working his belt open.","Somebody in the line whistles as the next one steps up and takes you by the hips like he's been waiting all night for this.","The next one doesn't bother with hello. He looks you over, grins at the mess the last one left, and gets his cock out.","There's a little shuffle in the line, and then a new pair of hands is on you, warmer than the last pair and in more of a hurry.","“My turn,” the next one says, and nobody argues with him."))(if:$trained_kind is "bolts")[(set:_su_lines to (a:"She's barely let go of you before the next girl pushes in, already tugging her harness tight.","The next Bolt steps up, snapping her gum, and looks you over like she's deciding where to start.","“Move,” the next one tells the girl in front of her, and then she's the one with her hands on you."))(set:_su_first to (a:"The first girl in line cracks her knuckles, grins, and waves the others back. “Me first. I called it.”"))]}(if:$trained_kind is "cop")[(display:"trained police step up")](else-if:$trained_shady_up is "true")[(twirl:"The old man from the boxcars pushes his way to the front of the line, and nobody argues with him. “Bought and paid for,” he tells the others, and he's already got his belt open. “Y'all can have her when I'm done.”","“Front of the line, boys, she owes me,” the old man says, and he elbows his way up. He looks you over slow, like a man checking the tires on a truck he's already bought, and spits in the gravel. “Pill worked real good, sugar.”")](else-if:$trained_count is 0 and _su_first's length > 0)[(set:_ts_key to "first")(display:"trained say")(print:_ts_out)](else-if:$trained_count is 0)[The first one steps out of the line and comes toward you, and the rest of them crowd in close to watch.](else:)[(set:_ts_key to "step")(display:"trained say")(print:_ts_out)](nl:2)(print:(upperfirst:(text:(safeget:$npc,"description","str","another stranger")))) is number (print:$trained_count + 1) of (print:$trained_total).
 
 :: trained line end
 {
@@ -199,7 +251,10 @@
 (set:$trained_closing to "true")
 (set:$trained_after to "trained wake")
 (set:$trained_push to it + 1)
+(set:$trained_wrecked to "true")
 (display:"trained close")
+(set:$trained_tired_day to 0)
+(set:$trained_pushes_day to 0)
 }(pic:$trained_img)
 <div class='options'><h3>Lights out</h3></div>The last thing you remember is somebody laughing and somebody else telling him to shut up and hold your legs. Then nothing.(nl:2)(display:"trained wake text")(nl:2)(display:"trained summary")
 <div class='options'>(display:"trained finish links")</div>
@@ -210,8 +265,11 @@
 (if:_cl_full and $trained_gig is not "none")[(set:$trained_pot to it + $trained_booking)]
 (gain_money:$trained_pot)
 (set:$trained_lines to it + 1)
-(set:_cl_grow to (min:2,$trained_push))
-(if:_cl_full)[(set:_cl_grow to it + 1)]
+(if:$trained_venue is "drive")[(set:$trained_drive_ran to "true")]
+(set:_cl_grow to (cond:$trained_push > 0 or _cl_full,1,0))
+(set:$trained_tired_end to $trained_end)
+(set:$trained_tired_day to $day)
+(if:(mood:"ashamed"))[(set:$trained_shamed to "true")]
 (set:$trained_grew to (min:20,$trained_training + _cl_grow) - $trained_training)
 (set:$trained_training to it + $trained_grew)
 (set:$trained_beat to $trained_count > $trained_record and $trained_record > 0)
@@ -259,10 +317,15 @@
 (display:"refresh portrait")
 ($passage_tags:"sex_finish")
 (set:$trained_active to "false")
+(set:$trained_forced to "false")
 (set:$trained_closing to "false")
 (set:$trained_best_npc to 0)
 (set:$npc to 0)
+(set:$trained_raid to "ready")
+(set:$trained_cops_left to 0)
+(set:$trained_queue to (a:))
+(display:"trained knockoff end")
 }
 
 :: trained go back
-{(if:$trained_venue is "deadend")[(cs:(cond:$time is 1,"morning wharf first street alley dead end",$time is 2,"wharf first street alley dead end","night wharf first street alley dead end"))](else-if:$trained_venue is "drive")[(cs:"trained switchyard")](else-if:$trained_venue is "gangs" and (datatype:$trained_return) is string)[(cs:$trained_return)](else-if:$trained_venue is "launcher")[(cs:"trained launcher")](else:)[(cs:"advance time")]}
+{(if:$trained_venue is "deadend")[(cs:(cond:$time is 1,"morning wharf first street alley dead end",$time is 2,"wharf first street alley dead end","night wharf first street alley dead end"))](else-if:$trained_venue is "drive")[(set:$current_location to "The Switchyard")(set:$current_location_icon to 0)(display:"location and time")(cs:"trained switchyard")](else-if:$trained_venue is "gangs" and (datatype:$trained_return) is string)[(cs:$trained_return)](else-if:$trained_venue is "launcher")[(display:"location and time")(cs:"trained launcher")](else-if:$trained_venue is "corinthian")[(cs:"trained cor after")](else:)[(cs:"advance time")]}

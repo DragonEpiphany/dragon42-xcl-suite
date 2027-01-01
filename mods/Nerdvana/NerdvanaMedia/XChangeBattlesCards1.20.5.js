@@ -5,9 +5,9 @@ var buildCard = function(id, name, set, rarity, value, tags, type) {
     let img_small = "<div class=trading_card_small><img class=borderless src=img/tc/"+id_base+".png width=100% height=auto></div>";
 
     if (type === "foil"){
-        img = "<div class=trading_card><video class=borderless height=50%; src=img/tc/" + id_base + ".mp4 autoplay loop muted playsinline/></div>";
-        img_base = "<video class=borderless height=50%; src=img/tc/" + id_base + ".mp4 autoplay loop muted playsinline/>";
-        img_small = "<div class=trading_card_small><video class=borderless height=50%; src=img/tc/" + id_base + ".mp4 autoplay loop muted playsinline/></div>";
+        img = "<div class=trading_card><video class=borderless src=img/tc/" + id_base + ".mp4 width=100% height=auto autoplay loop muted playsinline></video></div>";
+        img_base = "<video class=borderless src=img/tc/" + id_base + ".mp4 width=100% height=auto autoplay loop muted playsinline></video>";
+        img_small = "<div class=trading_card_small><video class=borderless src=img/tc/" + id_base + ".mp4 width=100% height=auto autoplay loop muted playsinline></video></div>";
     }
 
     return toMap({

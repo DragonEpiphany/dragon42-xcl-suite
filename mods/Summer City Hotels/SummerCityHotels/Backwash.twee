@@ -1,0 +1,622 @@
+:: bkw initialize [initialize init_new]
+{
+(if:(datatype:$bkw_roster) is not array)[(set:$bkw_roster to (a:))]
+(if:$bkw_gen is not defined or (datatype:$bkw_gen) is not number)[(set:$bkw_gen to 0)]
+(if:(datatype:$bkw_seated) is not datamap)[(set:$bkw_seated to (dm:))]
+(if:(datatype:$bkw_mode) is not string)[(set:$bkw_mode to "none")]
+(if:(datatype:$bkw_her) is not string)[(set:$bkw_her to "false")]
+(if:(datatype:$bkw_recruited) is not string)[(set:$bkw_recruited to "false")]
+(if:(datatype:$bkw_working) is not string)[(set:$bkw_working to "false")]
+(if:(datatype:$bkw_cut_open) is not string)[(set:$bkw_cut_open to "false")]
+(if:(datatype:$bkw_cut_note) is not string)[(set:$bkw_cut_note to "")]
+(if:$bkw_cut_day is not defined or (datatype:$bkw_cut_day) is not number)[(set:$bkw_cut_day to -1)]
+(if:$bkw_money_before is not defined or (datatype:$bkw_money_before) is not number)[(set:$bkw_money_before to 0)]
+(if:(datatype:$bkw_buy) is not string)[(set:$bkw_buy to "none")]
+(if:(datatype:$bkw_bj_only) is not string)[(set:$bkw_bj_only to "false")]
+(if:(datatype:$bkw_pick_base) is not string)[(set:$bkw_pick_base to "none")]
+(if:(datatype:$bkw_pick_man) is not string)[(set:$bkw_pick_man to "none")]
+(display:"bkw dealer ensure")
+(if:(datatype:$bkw_curtis_here) is not string)[(set:$bkw_curtis_here to (cond:(twist:1,3) < 3,"true","false"))]
+}
+
+:: bkw ready
+{
+(set:$bkw_ready to "false")
+(if:(exists:"clone wars new clone") and (exists:"cw ensure man master") and (exists:"clone wars load id") and (exists:"clone wars bar approach"))[(if:(datatype:$npcs) is datamap and (datatype:$npcs_men) is datamap and (datatype:$clone_wars_store) is datamap and (datatype:$clone_wars_rel_store) is datamap and (datatype:$npc_master_database) is datamap and (datatype:$relationships) is datamap)[(set:$bkw_ready to "true")]]
+}
+
+:: bkw roster clean
+{
+(set:_rc_keep to (a:))
+(set:_rc_named to (a:"tkron"))
+(if:(datatype:$clone_wars_men) is array)[(set:_rc_named to it + $clone_wars_men)]
+(for: each _rc_k, ...$bkw_roster)[(if:(dm-names:$npc_master_database) contains _rc_k)[
+	(set:_rc_e to _rc_k of $npc_master_database)
+	(set:_rc_b to (text:(safeget:_rc_e,"female id","str","none")))
+	(set:_rc_c to (text:(safeget:_rc_e,"female clone","str","none")))
+	(set:_rc_m to (text:(safeget:_rc_e,"male id","str","none")))
+	(if:(dm-names:$npcs) contains _rc_b and (dm-names:$clone_wars_store) contains _rc_c and (dm-names:$npcs_men) contains _rc_m and _rc_named does not contain _rc_m and _rc_m is _rc_k)[(set:_rc_keep to it + (a:_rc_k))]
+]]
+(set:$bkw_roster to _rc_keep)
+}
+
+:: bkw roster fill
+{
+(display:"bkw roster clean")
+(for: each _rf_i, ...(range:1,8))[(if:$bkw_roster's length < 8)[(display:"bkw pick base")(if:$bkw_pick_base is not "none")[(display:"bkw make man")(if:$bkw_pick_man is not "none")[(display:"bkw build")]]]]
+(set:$bkw_pick_base to "none")
+(set:$bkw_pick_man to "none")
+}
+
+:: bkw pick base
+{
+(set:_pb_skip to (a:"leah","harley","kendra","gabbie","alexia","mariselle","hailey","stepsis","susanmorehead","joesarano"))
+(if:(datatype:$excluded_npcs_from_bar) is array)[(set:_pb_skip to it + $excluded_npcs_from_bar)]
+(if:(datatype:$pseudo_girls_hidden) is array)[(set:_pb_skip to it + $pseudo_girls_hidden)]
+(if:(datatype:$wharf_tarot_base) is string)[(set:_pb_skip to it + (a:$wharf_tarot_base))]
+(if:(datatype:$cave_girl_id) is string)[(set:_pb_skip to it + (a:$cave_girl_id))]
+(if:(datatype:$gasngo_bases) is array)[(set:_pb_skip to it + $gasngo_bases)]
+(for: each _pb_m, ...(dm-names:$npc_master_database))[(set:_pb_e to _pb_m of $npc_master_database)(if:(datatype:_pb_e) is datamap)[(if:(safeget:_pb_e,"bar","str","") is "never" and (safeget:_pb_e,"female clone","str","none") is not "none")[(if:(safeget:_pb_e,"work","str","") is not "backwash" or $bkw_roster contains _pb_m)[(set:_pb_skip to it + (a:(text:(safeget:_pb_e,"female id","str","none"))))]]]]
+(set:_pb_all to (a:))
+(for: each _pb_g, ...(dm-names:$npcs))[(if:(datatype:(_pb_g of $npcs)) is datamap and _pb_skip does not contain _pb_g)[(if:(safeget:(_pb_g of $npcs),"tags","array",(a:)) contains any of (a:"cosplay_whore","cosplay_alley"))[(set:_pb_all to it + (a:_pb_g))]]]
+(if:_pb_all's length > 0)[(set:$bkw_pick_base to (either:..._pb_all))](else:)[(set:$bkw_pick_base to "none")]
+}
+
+:: bkw make man
+{
+(set:$bkw_pick_man to "none")
+(set:_mm_hold to $npc)
+(set:_mm_type to $npc_type)
+(set:$npc_type to "normal")
+(if:(exists:"generate random male generic"))[(display:"generate random male generic")](else:)[(display:"generate random guy")]
+(if:(datatype:$npc) is datamap)[
+	(set:_mm_used to (dm-names:$npcs_men) + (dm-names:$npc_master_database))
+	(for: each _mm_k, ...(dm-names:$npc_master_database))[(set:_mm_e to _mm_k of $npc_master_database)(if:(datatype:_mm_e) is datamap)[(for: each _mm_f, "male id", "female id", "purple id")[(if:_mm_e contains _mm_f)[(set:_mm_used to it + (a:(text:_mm_f of _mm_e)))]]]]
+	(set:_mm_id to "none")
+	(for: each _mm_i, ...(range:1,50))[(if:_mm_id is "none")[(set:$bkw_gen to it + 1)(unless:_mm_used contains ("backwashman" + (str:$bkw_gen)))[(set:_mm_id to "backwashman" + (str:$bkw_gen))]]]
+	(if:_mm_id is not "none")[
+		(set:$npc's "id" to _mm_id)
+		(set:$npc's "gender" to "male")
+		(display:"save npc male")
+		(if:(dm-names:$npcs_men) contains _mm_id)[(set:$bkw_pick_man to _mm_id)]
+	]
+]
+(set:$npc to _mm_hold)
+(set:$npc_type to _mm_type)
+}
+
+:: bkw build
+{
+(set:_bb_id to $bkw_pick_base)
+(set:_bb_hold_swap to $npc_swap)
+(set:_bb_hold_master to $npc_master)
+(set:$clone_wars_id to $bkw_pick_man)
+(display:"cw ensure man master")
+(set:_bb_p to $cw_person)
+(if:_bb_p is $bkw_pick_man and (dm-names:$npc_master_database) contains _bb_p)[
+	(set:$npc_swap to _bb_p)
+	(set:$npc_master to (deep-clone:(_bb_p of $npc_master_database)))
+	(set:$npc_master's "female id" to _bb_id)
+	(set:$clone_wars_id to _bb_id)
+	(set:$clone_wars_slot to "female")
+	(set:$cw_dna_pill to "clone")
+	(display:"clone wars new clone")
+	(set:_bb_key to $clone_wars_key)
+	(if:(dm-names:$clone_wars_store) contains _bb_key)[
+		(set:$clone_wars_store's (_bb_key)'s "unfamiliar name" to "working girl")
+		(for: each _bb_x, "", " while female")[(if:(dm-names:$clone_wars_rel_store) contains (_bb_key + _bb_x))[(set:$clone_wars_rel_store's (_bb_key + _bb_x)'s "name" to "Working girl")]]
+		(set:$npc_master's "female clone" to _bb_key)
+		(set:$npc_master's "bar" to "never")
+		(set:$npc_master's "work" to "backwash")
+		(set:$npc_master_database to it + (dm:_bb_p,$npc_master))
+		(set:$bkw_roster to it + (a:_bb_p))
+	]
+]
+(set:$npc_swap to _bb_hold_swap)
+(set:$npc_master to _bb_hold_master)
+}
+
+:: bkw nightly [advance_day_post]
+{
+(if:(datatype:$bkw_roster) is array)[(if:$bkw_roster's length > 0 and (twist:1,10) is 1)[(set:$bkw_roster to it - (a:(either:...$bkw_roster)))]]
+(set:$bkw_seated to (dm:))
+(set:$bkw_bj_only to "false")
+(set:$bkw_curtis_here to (cond:(twist:1,3) < 3,"true","false"))
+}
+
+:: bkw seat
+{
+(display:"bkw roster fill")
+(set:$bkw_bj_only to "false")
+(set:$bkw_seated to (dm:))
+(set:_bs_busy to (a:))
+(if:(datatype:$wharf_assigned_bargirls) is array)[(set:_bs_busy to $wharf_assigned_bargirls)]
+(set:_bs_free to (a:))
+(for: each _bs_k, ...$bkw_roster)[
+	(set:_bs_b to (text:(safeget:(_bs_k of $npc_master_database),"female id","str","none")))
+	(set:_bs_ok to (dm-names:$npcs) contains _bs_b and _bs_busy does not contain _bs_b)
+	(if:_bs_ok and (datatype:$clone_wars_out) is datamap)[(if:(dm-names:$clone_wars_out) contains _bs_b)[(unless:(safeget:(_bs_b of $clone_wars_out),"key","str","") is (text:(safeget:(_bs_k of $npc_master_database),"female clone","str","none")))[(set:_bs_ok to false)]]]
+	(if:_bs_ok)[(set:_bs_free to it + (a:(dm:"id",_bs_b,"man",_bs_k,"form","female")))]
+]
+(if:_bs_free's length > 1)[(set:_bs_free to (shuffled:..._bs_free))]
+(if:_bs_free's length > 0)[(for: each _bs_s, ...(subarray:_bs_free,1,(min:3,_bs_free's length)))[(dm-add:$bkw_seated,_bs_s's "id",_bs_s)]]
+(set:$backwash_npcs_present to (a:))
+(if:(dm-names:$bkw_seated)'s length > 0)[(set:$backwash_npcs_present to (dm-names:$bkw_seated))]
+(display:"bkw seat assert")
+}
+
+:: bkw seat assert
+{
+(if:$bkw_mode is "clone" and (datatype:$bkw_seated) is datamap)[(if:(dm-names:$bkw_seated)'s length > 0)[(set:$clone_wars_bar_slot to (text:$day) + " " + (text:$time) + " The Backwash")(set:$clone_wars_bar_seated to (deep-clone:$bkw_seated))]]
+}
+
+:: bkw one girl
+{
+(set:$wharfbar_possible_npcs to ($wharf_possible_npcs - $wharf_assigned_bargirls))(set:$wharf_regular_npcs to (a:))(display:"wharf bar girl bar assignment")
+(set:$backwash_npcs_present to (a:))
+(if:(datatype:$generic_bar_npcs_present) is array)[(if:$generic_bar_npcs_present's length > 0)[
+	(set:$backwash_npcs_present to (a:(1st of $generic_bar_npcs_present)))
+	(set:$wharf_assigned_bargirls to it - ($generic_bar_npcs_present - $backwash_npcs_present))
+]]
+}
+
+:: bkw chat patrons [any_bar_chat_patrons]
+{(if:$current_location is "The Backwash")[(display:"bkw seat assert")]}
+
+:: bkw girl load [bar_girl_load]
+{
+(set:$bkw_her to "false")
+(if:$current_location is "The Backwash" and $bkw_mode is "clone" and (datatype:$bkw_seated) is datamap)[(if:(dm-names:$bkw_seated) contains $select)[(set:$bkw_her to "true")(display:"bkw seat assert")]]
+}
+
+:: bar chat girl greeting [around]
+{(if:$bkw_her is "true" and $current_location is "The Backwash" and not (is_fem:))[(display:"bkw greeting")](else:)[(display:_around)]}
+
+:: bkw greeting
+{(display:"update relationship name girl")(set:$social_timer to 0)(set:$approachable to "true")}(twirl:"She swivels on her stool before you even get there and looks you up and down, slow. “Hey there, handsome. You buying, or just looking?”","She's already smiling when you walk up, the kind of smile that comes with a price tag. “Looking for some company tonight, sugar?”","She pats the sticky stool next to hers. “Sit down, honey. I don't bite unless you ask nice.”","She lets her knee bump yours as you sit. “I've seen you looking. Go ahead and ask, everybody does.”")
+
+:: bar chat girl options cont [around]
+{(if:$bkw_her is "true" and $current_location is "The Backwash" and not (is_fem:))[(display:"bkw girl options")](else:)[(display:_around)]}
+
+:: bkw girl options
+{
+<div class='options'>
+(unless:(npc:"events") contains any of (a:"introduce","knows xchange") or $events contains "introduce")[(link:"Introduce yourself")[(cs:"girl introduce yourself")(set:$line to (npc:"name"))(display:"bar npc voice line")]](else:)[(unless:$events's last is "chat")[(link:"Chat")[(cs:"bar girl chat")]]]
+(unless:$events's last is "buy girl drink" or $events's 2ndlast is "buy girl drink")[(link:"Buy her a drink")[(cs:"bar buy girl drink")]]
+(link:"Buy yourself a drink")[(set:$drink to "girl")(cs:"bar buy drink")]
+(link:"Ask to fuck")[(replace:?bkw_offer)[(display:"bkw price")]]
+($passage_tags:"bar_girl_options")
+(link:"Leave")[(cs:"bar chat patrons")]
+</div>|bkw_offer>[]
+}
+
+:: bkw price
+“(twirl:"Nothing in here's free, sugar. A hundred gets you my mouth, and two-fifty gets you all of me.","You want to fuck? Sure. It's a hundred for head and two-fifty for the full ride, cash up front.","I'm working, honey. A hundred for a blowjob, two-fifty for everything. Merle doesn't run tabs, and neither do I.","Cash first, then the back room. A hundred to suck you off, two-fifty to fuck.")”
+<div class='options'>(link:"Blowjob ($100)")[(set:$bkw_buy to "bj")(display:"bkw pay")](link:"Sex ($250)")[(set:$bkw_buy to "sex")(display:"bkw pay")]</div>
+
+:: bkw pay
+{
+(set:_bp_price to (cond:$bkw_buy is "bj",100,250))
+(if:$character's "money" < _bp_price)[(replace:?bkw_offer)[“(twirl:"Come back when you've got the cash, sugar.","No money, no honey.","Cash up front, sweetie. That's the rule.")”]]
+(else:)[
+	(set:$character's "money" to it - _bp_price)
+	(set:$events to it + (a:"agree to fuck"))
+	(if:(is_fem:))[(cs:"bkw lesbianed")]
+	(else:)[(if:$bkw_buy is "bj")[(set:$bj_pending to "true")(set:$bkw_bj_only to "true")](else:)[(set:$bj_pending to "false")(set:$bkw_bj_only to "false")](cs:"bkw back room")]
+]
+}
+
+:: bkw back room
+{
+(display:"save npc")
+(masteraudio:'stopall')
+(set:$ambience to "car ambience")
+(display:"play ambience")
+(display:"play sex music")
+(pic:"places/bar/private room.jpg")
+}(if:$bkw_buy is "bj")[(twirl:"She counts the bills twice, tucks them into her bra and leads you past the broken bathroom to a back room with a bare mattress. She's on her knees before the door finishes swinging shut.","She takes the hundred, folds it into her bra and walks you to the back by your belt. The lock mostly works. She doesn't bother checking.")](else:)[(twirl:"She counts the bills twice, tucks them into her bra and leads you past the broken bathroom to a back room with a bare mattress and a lock that mostly works.","She folds the money into her bra and pulls you to one of the back rooms by the hand. The door doesn't close all the way, and she doesn't seem to care.")]
+<div class='options'>(link:"Next")[(cs:"girl fuck")]</div>
+
+:: bkw options female [bar_girl_options_female]
+{(if:$bkw_her is "true" and $current_location is "The Backwash" and (datatype:$lesbianed) is datamap and (exists:"lesbianed lesbianize bargirl"))[(link:"Ask about a back room")[(replace:?bkw_offer_f)[(display:"bkw price female")]]|bkw_offer_f>[]]}
+
+:: lesbianed bar girl ask to fuck [around]
+{(if:$bkw_her is "true" and $current_location is "The Backwash")[(pic:"npc/girls/" + (npc:"id") + "/bar_normal.jpg")(display:"bkw price female")(display:"bar chat girl options")](else:)[(display:_around)]}
+
+:: bkw price female
+{(set:$events to it + (a:"ask to fuck"))}“(twirl:"Aw, honey, I'd love to, but I'm on the clock. Two-fifty and we take one of the back rooms.","Girls pay too, sweetie. Two-fifty for a back room and an hour of me.","I don't do freebies, not even for pretty girls. Two-fifty, cash.")”
+<div class='options'>(link:"Pay her ($250)")[(set:$bkw_buy to "sex")(display:"bkw pay")]</div>|bkw_offer>[]
+
+:: bkw lesbianed
+{
+(display:"lesbianed lesbianize bargirl")
+(set:$room to "back room")
+(set:$couch to "bare mattress")
+(set:$wall to "wood-paneled wall")
+(set:$floor to "sticky linoleum floor")
+(set:$desk to "stack of beer crates")
+(set:$scene to (dm:"events",(a:"begin"),"status","foreplay","interrupt chance",0))
+(set:$ambience to "bedroom")
+(display:"play ambience")
+[(pic:"places/bar/private room.jpg")She folds your money into her bra, takes your hand and leads you past the broken bathroom to a back room with a bare mattress. She locks the door behind you, then thinks about it and shoves a beer crate against it too.]<text|
+(display:"lesbianed sex transactional initialize")
+(set:$interrupt_warn to "Somebody rattles the doorknob...")
+(set:$interrupt to "Whoever it was moves on to the next door.")
+}
+
+:: bkw recruit chat [bar_girl_chat_subjects_female]
+{(if:$bkw_her is "true" and $current_location is "The Backwash")[(link:"Ask about her work.")[(replace:?contents)[(display:"bkw work talk")]]]}
+
+:: bkw work talk
+{(set:$social_timer to 0)}(if:$bkw_recruited is "true")[“Did you talk to Merle yet?” She nudges you with her elbow. “Don't forget to tell him I sent you. That finder's fee is my rent.”](else-if:$relationship's "friendship" >= 3)[She glances toward the bar, then leans in close.
+
+“Okay, real talk. I sell it. Most of us in here do, and the guys who come in know it. Merle gives us the stools and the back rooms, and the house takes a quarter of whatever we make.” She looks you over like she's pricing you. “I wasn't even born a girl, you know. Some guy at SWP sold me this face in a pill, and it pays a lot better than my old one did.”
+
+She taps the bar in front of you. “You'd do good in here. Real good. Go ask Merle about a job, and tell him I sent you. He pays me a finder's fee for every new girl.”{(set:$bkw_recruited to "true")(set:$gain_friendship to 1)(set:$max_friendship to 10)(display:"change relationship")}](else:)[(twirl:"She laughs and waves it off. “My work? I sit here and look pretty, honey. Buy me a few drinks and maybe I'll tell you more.”","“A little of this, a little of that.” She winks. “Ask me again when we're friends.”","She shrugs one shoulder. “I keep busy. You'll figure it out if you hang around long enough.”")]
+{(display:"bar chat girl options")}
+
+:: bkw merle job [backwash_bar_options]
+{(if:(is_fem:))[(if:$bkw_working is "true")[(link:"Tell Merle you're done working here")[(cs:"bkw merle quit")]](else-if:$bkw_recruited is "true")[(link:"Ask Merle about a job")[(cs:"bkw merle job talk")]]]}
+
+:: bkw merle job talk
+{(pic:"dragonmods/summercityhotels/bartenders/backwashbartender/portrait_normal.jpg")}Merle wipes the same spot on the bar he's been wiping since you walked in and doesn't look up. “Somebody tell you I'm hiring?”
+
+You tell him one of the girls sent you.
+
+“Figures.” He tosses the rag over his shoulder. “Here's how it works. You sit, you drink, you let the guys come to you. Anybody wants to take you in back, he pays you, and the house gets a quarter of it. Cops don't come in here, and I don't want to know your name.” He finally looks at you. “You in?”
+<div class='options'>(link:"Take the job")[(set:$bkw_working to "true")(cs:"bkw merle hired")](link:"Not tonight")[(cs:"generic bar backwash")]</div>
+
+:: bkw merle hired
+{(pic:"dragonmods/summercityhotels/bartenders/backwashbartender/portrait_normal.jpg")}“Good.” Merle nods at the row of stools. “Find a seat and smile at somebody. I'll be watching the door, and the till.”
+<div class='options'>(link:"Back to the bar")[(cs:"generic bar backwash")]</div>
+
+:: bkw merle quit
+{(pic:"dragonmods/summercityhotels/bartenders/backwashbartender/portrait_normal.jpg")(set:$bkw_working to "false")}Merle shrugs like you told him the weather. “Your call. The stool will still be here if you change your mind.”
+<div class='options'>(link:"Back to the bar")[(cs:"generic bar backwash")]</div>
+
+:: pelican trust credit override [around]
+{
+(display:_around)
+(if:$current_location is "The Backwash" and $bkw_working is "true" and (is_fem:) and $npc_type is not "coworker" and $reward is not "credit")[(unless:(npc:"id") is "bruce")[
+	(if:$reward is not "money" or $reward_amount < 25)[(set:$reward_amount to (max:25,5 * ((npc:"wealth") + (get_charm:) + (safeget:$npc,"first impression","num",0))))]
+	(set:$reward to "money")
+	(set:$bkw_money_before to $character's "money")
+	(set:$bkw_cut_day to $day)
+	(set:$bkw_cut_open to "true")
+]]
+}
+
+:: bkw house cut take
+{
+(if:$bkw_cut_open is "true")[
+	(set:$bkw_cut_open to "false")
+	(if:$bkw_cut_day is $day)[(set:_hc_gain to $character's "money" - $bkw_money_before)(if:_hc_gain > 0)[(set:_hc_cut to (ceil:_hc_gain / 4))(set:$character's "money" to it - _hc_cut)(set:$bkw_cut_note to (str:_hc_cut))]]
+]
+}
+
+:: bkw house cut sex finish [sex_finish]
+{(display:"bkw house cut take")}
+
+:: bkw house cut note
+{(if:$bkw_cut_note is not "")[<div class='options'><mark>Merle holds out a hand as you come back to the bar, and you count the house's quarter into it: $(print:$bkw_cut_note).</mark></div>(set:$bkw_cut_note to "")]}
+
+:: girl insert attempt [around]
+{(if:$bkw_bj_only is "true" and $bkw_her is "true" and $current_location is "The Backwash")[(display:"bkw upsell")](else:)[(display:_around)]}
+
+:: girl fuck options type [around]
+{(if:$bkw_bj_only is "true" and $bkw_her is "true" and $current_location is "The Backwash")[(display:"bkw upsell")](else:)[(display:_around)]}
+
+:: bkw upsell
+{
+(set:_up_bj to false)
+(if:(datatype:$current_img) is string)[(if:$current_img contains "/bj" and $current_img contains ".mp4")[(set:_up_bj to true)]]
+(if:_up_bj)[(vid:$current_img)](else:)[(pic:"places/bar/private room.jpg")]
+}(twirl:"She catches your hips before you can line up, breathing hard, and her grin is all business even with her lipstick smeared. “Uh-uh. The hundred bought my mouth.” She drags a nail down your stomach. “Two-fifty more and you can have the rest of me. Say yes, baby, I'm already dripping for it.”","She wraps her fingers around you and holds you right there at her entrance, close enough that you can feel how wet she is. “You want in? It's two-fifty,” she whispers, rocking against you just enough to make it hurt. “Pay me now and I won't make you wait another second.”","She turns her face up from your lap, chin wet, and licks her lips. “I could keep sucking,” she says, voice gone low and rough, “or you could put two-fifty on the nightstand and fuck me the way you've been wanting to since you sat down.”")
+<div class='options'>
+(if:$character's "money" >= 250)[(link:"Pay her ($250)")[(set:$character's "money" to it - 250)(set:$bkw_bj_only to "false")(set:$bkw_buy to "sex")(cs:"girl insert attempt")]](else:)[<span class='shadow'>You don't have $250 on you.</span><br/>]
+(link:"Just her mouth")[(set:$bj to "true")(cs:"girl bj begin")]
+</div>
+
+:: bkw dealer ensure
+{
+(if:(datatype:$npcs_men) is datamap and (exists:"named man dansuarez"))[(display:"named man dansuarez")]
+(if:$coke is a datamap and (datatype:$npcs_men) is datamap and (dm-names:$npcs_men) contains "dansuarez")[
+	(unless:(datanames:$coke) contains "wbada harbour cut")[
+		(set:$coke's "wbada harbour cut" to (dm:
+			"id", "wbada harbour cut",
+			"name", "Harbour Cut",
+			"img", "ui/items/coke/street.png",
+			"purity", 1,
+			"price", 90,
+			"lines", 0,
+			"gram lines", 5,
+			"desc", "Stepped on twice before it ever saw the water. Cheap, and it shows.",
+			"seller", "dansuarez"
+		))
+	]
+	(unless:(datanames:$coke) contains "wbada customs seizure")[
+		(set:$coke's "wbada customs seizure" to (dm:
+			"id", "wbada customs seizure",
+			"name", "Customs Seizure",
+			"img", "ui/items/coke/fish scale.png",
+			"purity", 3,
+			"price", 220,
+			"lines", 0,
+			"gram lines", 5,
+			"desc", "It fell off a container, he says, in the tone of a man who pushed it.",
+			"seller", "dansuarez"
+		))
+	]
+]
+(if:$ecstasy is a datamap and (datatype:$npcs_men) is datamap and (dm-names:$npcs_men) contains "dansuarez")[
+	(unless:(datanames:$ecstasy) contains "wbada anchors")[
+		(set:$ecstasy's "wbada anchors" to (dm:
+			"id", "wbada anchors",
+			"name", "Anchors",
+			"singular", "Anchor",
+			"img", "ui/items/ecstasy/dolphins.png",
+			"strength", 2,
+			"price", 30,
+			"pills", 0,
+			"blurb", "Pressed in a lock-up behind the fish market. Solid, he swears.",
+			"warn", "false",
+			"desc", "A chalky blue tablet with an anchor stamped into it.",
+			"seller", "dansuarez"
+		))
+	]
+]
+}
+
+:: bkw dealer link [backwash_bar_options]
+{
+(display:"bkw dealer who")
+(if:_bkd_s and _bkd_c)[(link:"Speak to a dealer")[(cs:"bkw dealer picker")]](else-if:_bkd_s)[(link:"Speak to a dealer")[(set:$npc_to_load to "dansuarez")(cs:"bkw dealer chat")]](else-if:_bkd_c)[(link:"Speak to a dealer")[(set:$npc_to_load to "matthewcurtis")(cs:"bkw curtis chat")]]
+}
+
+:: bkw dealer who
+{
+(set:_bkd_s to false)(set:_bkd_c to false)
+(if:$cigarettes is not 0 and $police_job_status is not "working")[
+	(if:(exists:"buy coke"))[(display:"bkw dealer ensure")(if:(datatype:$npcs_men) is datamap and (dm-names:$npcs_men) contains "dansuarez")[(set:_bkd_s to true)]]
+	(if:$bh_coke is "Cocaine: Disabled" and $bh_ecstasy is "Ecstasy: Disabled")[(set:_bkd_s to false)]
+	(if:$bkw_curtis_here is "true" and (exists:"bad habits joint info"))[(display:"bkw curtis ensure")(if:(datatype:$npcs_men) is datamap and (dm-names:$npcs_men) contains "matthewcurtis" and $weed is a datamap)[(set:_bkd_c to true)]]
+]
+}
+
+:: bkw dealer picker
+{
+(display:"bkw dealer who")
+(display:"npc screen clear")
+<span class='third'>
+(if:_bkd_s)[(link-repeat:(pic:"npc/guys/dansuarez/bar_icon.jpg",(dm:"class","wobbly","aspect-ratio","9/16")))[(set:$npc_to_load to "dansuarez")(cs:"bkw dealer chat")]]
+(if:_bkd_c)[(link-repeat:(pic:"npc/guys/matthewcurtis/bar_icon.jpg",(dm:"class","wobbly","aspect-ratio","9/16")))[(set:$npc_to_load to "matthewcurtis")(cs:"bkw curtis chat")]]
+</span>
+<div class='options'>(link:"Back")[(cs:"generic bar backwash")]</div>
+}
+
+:: bkw dealer chat
+{(set:$npc_to_load to "dansuarez")
+	[
+		(display:"load npc male")
+		(set:$npc's "gender" to "male")
+		(set:$npc_select to "dansuarez")(set:$wharf_select to "dansuarez")
+		(display:"load relationship")
+		(display:"npc screen update")
+		(pic:"npc/guys/dansuarez/bar_icon.jpg")
+	]<center_picture|
+	[[
+		(display:"bkw dealer greeting")
+	]<chat_text|
+	(print:"")
+	(set:$events to (a:"", ""))
+	(display:"bkw dealer options")]<text|
+}
+
+:: bkw dealer greeting
+{
+	(twirl:
+		"He has the last stool at the end of the bar and a glass of something he hasn't touched. “Sit if you are buying. Keep walking if you are not.”",
+		"He keeps one eye on Merle and the other on the door. “You did not come in here for the beer,” he says. “Nobody does.”",
+		"He nods you onto the stool beside him. “Quietly. Merle does not mind, so long as nobody makes him notice.”",
+		"He turns his glass slowly on the bar while you sit. “What do you need? I am not here to listen to the music.”",
+		"“The girls at the bar send me most of my business,” he says, without looking at them. “What can I do for you?”",
+		"He pushes his glass aside to clear the bar between you. “Coke or pills. Say which, and keep your voice down.”"
+	)
+}
+
+:: bkw dealer options
+{
+	<div class='options'>
+		(unless:$bh_coke is "Cocaine: Disabled")[(if:$coke is a datamap)[
+			(link:"Buy Coke")[(cs:"buy coke")]
+		]]
+		(unless:$bh_ecstasy is "Ecstasy: Disabled")[(if:$ecstasy is a datamap)[
+			(link:"Buy Pills")[(cs:"buy ecstasy")]
+		]]
+		(link:"Leave")[
+			(display:"save npc male")
+			(cs:"generic bar backwash")
+		]
+	</div>
+}
+
+:: bad habits dealer chat passage [around]
+{
+(display:_around)
+(if:$current_location is "The Backwash" and (safeget:$npc,"id","string","") is "dansuarez")[(set:$bh_dealer_chat to "bkw dealer chat")]
+}
+
+:: bkw curtis ensure
+{
+(if:(datatype:$npcs_men) is datamap and (exists:"named man matthewcurtis"))[(display:"named man matthewcurtis")]
+(if:(exists:"bad habits weed state init"))[(display:"bad habits weed state init")]
+(if:(exists:"bad habits shrooms state init"))[(display:"bad habits shrooms state init")]
+(if:$weed is a datamap)[
+	(unless:(datanames:$weed) contains "bkw dockside kush")[
+		(set:$weed's "bkw dockside kush" to (dm:
+			"id", "bkw dockside kush",
+			"name", "Dockside Kush",
+			"img", "img/ui/items/weed/diesel.jpg",
+			"joints", 0,
+			"rolled joints", 0,
+			"price", 180,
+			"bag joints", 6,
+			"pitch", "this dockside kush",
+			"status buffs", (dm:"charm buff",1,"intellect buff",1,"fitness buff",-2),
+			"desc", "Dense, sticky buds that smell like the bay at low tide. An easy, even high.",
+			"seller", "matthewcurtis"
+		))
+	]
+	(unless:(datanames:$weed) contains "bkw pier pressure")[
+		(set:$weed's "bkw pier pressure" to (dm:
+			"id", "bkw pier pressure",
+			"name", "Pier Pressure",
+			"img", "img/ui/items/weed/blue cheese.jpg",
+			"joints", 0,
+			"rolled joints", 0,
+			"price", 240,
+			"bag joints", 6,
+			"pitch", "some pier pressure",
+			"status buffs", (dm:"charm buff",3,"intellect buff",-1,"fitness buff",-2),
+			"desc", "Frosty and loud. It makes you chatty and a little dumb.",
+			"seller", "matthewcurtis"
+		))
+	]
+]
+(if:$shrooms is a datamap)[
+	(unless:(datanames:$shrooms) contains "bkw wavy caps")[
+		(set:$shrooms's "bkw wavy caps" to (dm:
+			"id","bkw wavy caps",
+			"name","Wavy Caps",
+			"img","ui/items/shrooms/liberty caps.png",
+			"potency",2,
+			"price",100,
+			"doses",0,
+			"bag doses",3,
+			"seller","matthewcurtis"))
+	]
+	(unless:(datanames:$shrooms) contains "bkw blue meanies")[
+		(set:$shrooms's "bkw blue meanies" to (dm:
+			"id","bkw blue meanies",
+			"name","Blue Meanies",
+			"img","ui/items/shrooms/golden teachers.png",
+			"potency",3,
+			"price",180,
+			"doses",0,
+			"bag doses",3,
+			"seller","matthewcurtis"))
+	]
+]
+}
+
+:: bkw curtis chat
+{(set:$npc_to_load to "matthewcurtis")
+	[
+		(display:"load npc male")
+		(set:$npc's "gender" to "male")
+		(set:$npc_select to "matthewcurtis")
+		(display:"load relationship")
+		(display:"npc screen update")
+		(pic:"npc/guys/matthewcurtis/bar_icon.jpg")
+	]<center_picture|
+	[[
+		(display:"bkw curtis greeting")
+	]<chat_text|
+	(print:"")
+	(set:$events to (a:"", ""))
+	(display:"bkw curtis options")]<text|
+}
+
+:: bkw curtis greeting
+{
+	(twirl:
+		"He's leaning on the wall by the bathrooms with his hands jammed in his jacket pockets. “Yo. You looking? I got green, I got caps. That's it, that's the menu.”",
+		"He gives you a quick chin-up nod from the end of the bar. “What's good? If you want the hard stuff, that's the other guy. I keep it natural.”",
+		"He pulls one earbud out and lets it hang. “Sup. You smoking tonight, or you trying to see some colors?”",
+		"He grins like you're already friends. “Okay, okay, a customer. Merle hates it when I just stand here, so buy something, yeah?”",
+		"He's thumbing through his phone and barely looks up. “Weed or shrooms, that's all I got. Pick one.”"
+	)
+}
+
+:: bkw curtis options
+{
+	<div class='options'>
+		(link:"Buy Weed")[(cs:"bkw curtis buy weed")]
+		(unless:$bh_shrooms is "Mushrooms: Disabled")[(if:$shrooms is a datamap)[(link:"Buy Mushrooms")[(cs:"bkw curtis buy shrooms")]]]
+		(link:"Leave")[
+			(display:"save npc male")
+			(cs:"generic bar backwash")
+		]
+	</div>
+}
+
+:: bkw curtis buy weed
+{
+	[[(pic:"npc/guys/matthewcurtis/bar_normal.jpg")]<center_picture|
+	(set:_bcw_pitch to "")
+	(for: each _bcw_g, ...(datanames:$weed))[(if:(safeget:$weed's _bcw_g,"seller","string","callum") is "matthewcurtis")[(set:_bcw_p to (safeget:$weed's _bcw_g,"pitch","string","this stuff"))(if:_bcw_pitch is "")[(set:_bcw_pitch to _bcw_p)](else:)[(set:_bcw_pitch to it + ", or " + _bcw_p)]]]
+	He pulls two baggies out of his jacket and holds them up to the light. “Tonight I got (print:_bcw_pitch). Same bag size either way, and you roll it yourself, unless you're nice to me.”
+	(nl:2)
+	<div class='options'>[]<bcw_options|(display:"bkw curtis weed list")</div>]<text|
+}
+
+:: bkw curtis weed list
+{
+(set:_bcw_prices to "")
+(for: each _bcw_g, ...(datanames:$weed))[(set:_bcw_rec to $weed's _bcw_g)(if:(safeget:_bcw_rec,"seller","string","callum") is "matthewcurtis")[(set:_bcw_line to "$" + (text:(safeget:_bcw_rec,"price","num",200)) + " for the " + (lowercase:(safeget:_bcw_rec,"name","string","bag")))(if:_bcw_prices is "")[(set:_bcw_prices to _bcw_line)](else:)[(set:_bcw_prices to it + ", " + _bcw_line)]]]
+(replace:?bcw_options)[<mark>Bags run (print:_bcw_prices).</mark>(nl:1)
+(for: each _bhw_g, ...(datanames:$weed))[(set:_bhw_rec to $weed's _bhw_g)(if:(safeget:_bhw_rec,"seller","string","callum") is "matthewcurtis")[
+	(set:_bcw_price to (safeget:_bhw_rec,"price","num",200))
+	(set:_bcw_label to (uppercase:(safeget:_bhw_rec,"name","string","?")))
+	(if:(money:) >= _bcw_price)[(show_tooltip:[{(link-repeat:_bcw_label)[{(set:$joint_select to _bhw_g)(display:"bkw curtis weed process")}]}],[(display:"bad habits joint info")])](else:)[<mark>(print:(safeget:_bhw_rec,"name","string","?")): you can't afford it.</mark>(nl:1)]
+]]
+(display:"bkw curtis roll offer")
+(link:"Back")[(cs:"bkw curtis chat")]]
+}
+
+:: bkw curtis roll offer
+{
+(set:_bcw_loose to false)
+(for: each _bcw_g, ...(datanames:$weed))[(if:(safeget:$weed's _bcw_g,"joints","num",0) > 0)[(set:_bcw_loose to true)]]
+(if:_bcw_loose and $bkw_curtis_rolled is not $day)[(link:"Can you roll these up for me?")[(cs:"bkw curtis roll")]]
+}
+
+:: bkw curtis weed process
+{(replace:?bcw_options)[(set:$se to "kaching")(display:"play sound")<mark>(set:$weed's $joint_select's "joints" to it + (safeget:$weed's $joint_select,"bag joints","num",6))(display:"refresh item inventory")(display:"weed quantity check")He drops the baggie in your hand. “Enjoy.”</mark>(nl:1)(link:"Buy more")[(display:"bkw curtis weed list")](display:"bkw curtis roll offer")(link:"Back")[(cs:"bkw curtis chat")]](unless:$today_events contains "bought weed")[(set:$gain_friendship to (twist:0,2),$max_friendship to 25)(display:"change relationship")](set:$today_events to it + (a:"bought weed"))(pay_money:(safeget:$weed's $joint_select,"price","num",200))
+}
+
+:: bkw curtis roll
+{
+	[(pic:"scenes/generic/weed/rolling joint.jpg")]<center_picture|
+	(for: each _bcw_g, ...(datanames:$weed))[(if:(safeget:$weed's _bcw_g,"joints","num",0) > 0)[(set:$weed's _bcw_g's "rolled joints" to it + $weed's _bcw_g's "joints")(set:$weed's _bcw_g's "joints" to 0)]]
+	(set:$bkw_curtis_rolled to $day)(display:"refresh item inventory")
+	“Yeah, fine, gimme.” He takes all your loose weed and rolls it on the bar right under Merle's nose, fast and neat, licking each paper shut with a flick of his tongue.
+	(nl:2)
+	He slides the joints back to you in a tidy row. “Once a night, though. I'm not your personal roller.”
+	(nl:2)
+	<div class='options'>(link:"Back")[(cs:"bkw curtis chat")]</div>
+}
+
+:: bkw curtis buy shrooms
+{
+	[[(pic:"npc/guys/matthewcurtis/bar_normal.jpg")]<center_picture|
+	He lowers his voice for the first time all night. “Okay, these are the real deal. Eat them at home, not in here. Last guy who ate them in here spent an hour talking to the bathroom mirror.”
+	(nl:2)
+	<div class='options'>[]<bcs_options|(display:"bkw curtis shroom list")</div>]<text|
+}
+
+:: bkw curtis shroom list
+{
+(set:_bcs_prices to "")
+(for: each _bcs_g, ...(datanames:$shrooms))[(set:_bcs_rec to $shrooms's _bcs_g)(if:(safeget:_bcs_rec,"seller","string","callum") is "matthewcurtis")[(set:_bcs_line to "$" + (text:(safeget:_bcs_rec,"price","num",0)) + " for the " + (safeget:_bcs_rec,"name","string","bag"))(if:_bcs_prices is "")[(set:_bcs_prices to _bcs_line)](else:)[(set:_bcs_prices to it + ", " + _bcs_line)]]]
+(replace:?bcs_options)[<mark>(print:_bcs_prices). Sold by the bag.</mark>(nl:1)
+(for: each _bhs_g, ...(datanames:$shrooms))[(set:_bhs_rec to $shrooms's _bhs_g)(if:(safeget:_bhs_rec,"seller","string","callum") is "matthewcurtis")[
+	(set:_bcs_price to (safeget:_bhs_rec,"price","num",0))
+	(if:(money:) >= _bcs_price)[(show_tooltip:[{(link-repeat:(uppercase:(safeget:_bhs_rec,"name","string","?")))[{(set:$shroom_select to _bhs_g)(display:"bkw curtis shroom process")}]}],[(display:"shroom info")])](else:)[<mark>(print:(safeget:_bhs_rec,"name","string","?")): you can't afford it.</mark>(nl:1)]
+]]
+(link:"Back")[(cs:"bkw curtis chat")]]
+}
+
+:: bkw curtis shroom process
+{(replace:?bcs_options)[(set:$se to "kaching")(display:"play sound")<mark>(set:$shrooms's $shroom_select's "doses" to it + (safeget:$shrooms's $shroom_select,"bag doses","num",3))(display:"refresh item inventory")He presses the bag into your palm like a handshake. “Have fun.”</mark>(nl:1)(set:$today_events to it + (a:"bought shrooms"))(link:"Buy more")[(display:"bkw curtis shroom list")](link:"Back")[(cs:"bkw curtis chat")]](pay_money:(safeget:$shrooms's $shroom_select,"price","num",0))
+}

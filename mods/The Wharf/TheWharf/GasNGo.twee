@@ -28,11 +28,15 @@
 (if:(datatype:$gasngo_clerk) is not string)[(set:$gasngo_clerk to "none")]
 (if:(datatype:$gasngo_here) is not string)[(set:$gasngo_here to "false")]
 (if:(datatype:$gasngo_show_key) is not string)[(set:$gasngo_show_key to "none")]
+(if:(datatype:$clone_wars_store) is datamap)[(for: each _gi_k, ...(dm-names:$clone_wars_store))[(if:(datatype:(_gi_k of $clone_wars_store)) is datamap)[(if:(safeget:(_gi_k of $clone_wars_store),"unfamiliar name","str","") is "the gas station girl")[(set:$clone_wars_store's (_gi_k)'s "unfamiliar name" to "gas station girl")]]]]
+(if:(datatype:$npcs_men) is datamap)[(for: each _gi_m, (a:"dalepruitt","the station owner","station owner"), (a:"wendell","the creep with the gum","creep with the gum"))[(if:(dm-names:$npcs_men) contains (1st of _gi_m))[(if:(datatype:((1st of _gi_m) of $npcs_men)) is datamap)[(if:(safeget:((1st of _gi_m) of $npcs_men),"unfamiliar name","str","") is (2nd of _gi_m))[(set:$npcs_men's (1st of _gi_m)'s "unfamiliar name" to (3rd of _gi_m))]]]]]
 (if:(datatype:$gasngo_hold) is not string)[(set:$gasngo_hold to "Gas N Go")]
 (if:(datatype:$gasngo_spot) is not string)[(set:$gasngo_spot to "none")]
 (if:(datatype:$gasngo_flirty) is not string)[(set:$gasngo_flirty to "false")]
 (if:$gasngo_gain is not defined or (datatype:$gasngo_gain) is not number)[(set:$gasngo_gain to 0)]
 (if:$gasngo_date is not defined or (datatype:$gasngo_date) is not number)[(set:$gasngo_date to 0)]
+(if:(datatype:$gasngo_number) is not string)[(set:$gasngo_number to "false")]
+(if:(datatype:$gasngo_phone_mode) is not string)[(set:$gasngo_phone_mode to "plain")]
 (set:$gasngo_prices to (a:400,600,2000,2000))
 (set:$gasngo_unlock to (a:2,4,5,7))
 (set:$gasngo_jobs to (a:
@@ -50,6 +54,7 @@
 {
 (set:$gasngo_met to "false")
 (set:$gasngo_trust to 0)
+(set:$gasngo_trust_change to 0)
 (set:$gasngo_chapter to 0)
 (set:$gasngo_chat_day to -1)
 (set:$gasngo_flirt_day to -1)
@@ -64,6 +69,7 @@
 (set:$gasngo_creep_day to -1)
 (set:$gasngo_creep_left to "false")
 (set:$gasngo_quit to "false")
+(set:$gasngo_number to "false")
 }
 
 :: gasngo key
@@ -115,7 +121,7 @@
 		(dm-add:_gb_rec,"topics",(a:))
 		(dm-add:_gb_rec,"name",_gb_name)
 		(dm-add:_gb_rec,"possible names",(a:_gb_name))
-		(dm-add:_gb_rec,"unfamiliar name","the gas station girl")
+		(dm-add:_gb_rec,"unfamiliar name","gas station girl")
 		(dm-add:$clone_wars_store,_gb_key,_gb_rec)
 		(for: each _gb_x, "", " while female")[(if:(dm-names:$clone_wars_rel_store) contains (_gb_id + "1" + _gb_x))[
 			(set:$clone_wars_row to (deep-clone:(_gb_id + "1" + _gb_x) of $clone_wars_rel_store))
@@ -179,9 +185,14 @@
 
 :: gasngo trust add
 {
+(set:_gta_old to $gasngo_trust)
 (set:$gasngo_trust to (max:0,(min:100,$gasngo_trust + $gasngo_gain)))
+(set:$gasngo_trust_change to it + $gasngo_trust - _gta_old)
 (set:$gasngo_gain to 0)
 }
+
+:: gasngo trust note
+(if:$gasngo_trust_change > 0)[($notification_still:"Trust +" + (str:$gasngo_trust_change))]{(set:$gasngo_trust_change to 0)}
 
 :: gasngo can flirt
 {
@@ -194,7 +205,7 @@
 {
 (if:(datatype:$npcs_men) is datamap)[
 	(unless:(dm-names:$npcs_men) contains "dalepruitt")[
-		(set:$npc to (npc_create:"male",(dm:"id","dalepruitt","first name","Dale","last name","Pruitt","name","Dale Pruitt","sex name","Dale","unfamiliar name","the station owner","img","img/npc/guys/dalepruitt/portrait_normal.jpg","img dir","img/npc/guys/dalepruitt/portrait_","gender","male","race","white","type","bad","age",56,"agecat","fifties","generation","genx","looks",2,"tags",(a:),"events",(a:))))
+		(set:$npc to (npc_create:"male",(dm:"id","dalepruitt","first name","Dale","last name","Pruitt","name","Dale Pruitt","sex name","Dale","unfamiliar name","station owner","img","img/npc/guys/dalepruitt/portrait_normal.jpg","img dir","img/npc/guys/dalepruitt/portrait_","gender","male","race","white","type","bad","age",56,"agecat","fifties","generation","genx","looks",2,"tags",(a:),"events",(a:))))
 		(display:"save npc male")
 	]
 	(unless:(dm-names:$npcs_men) contains "wendell")[(display:"gasngo wendell make")]
@@ -216,7 +227,7 @@
 	(set:_wm_gen to "genx")
 	(if:_wm_dir contains "/millenial/")[(set:_wm_gen to "millenial")](else-if:_wm_dir contains "/genz/")[(set:_wm_gen to "genz")]
 	(set:_wm_cat to (cond:_wm_age < 30,"twenties",_wm_age < 40,"thirties",_wm_age < 50,"forties",_wm_age < 60,"fifties","sixties"))
-	(set:$npc to (npc_create:"male",(dm:"id","wendell","first name","Wendell","last name","","name","Wendell","sex name","Wendell","unfamiliar name","the creep with the gum","img",_wm_dir + "portrait_normal.jpg","img dir",_wm_dir + "portrait_","gender","male","race",4th of _wm_r,"type",5th of _wm_r,"age",_wm_age,"agecat",_wm_cat,"generation",_wm_gen,"looks",2,"tags",(a:),"events",(a:))))
+	(set:$npc to (npc_create:"male",(dm:"id","wendell","first name","Wendell","last name","","name","Wendell","sex name","Wendell","unfamiliar name","creep with the gum","img",_wm_dir + "portrait_normal.jpg","img dir",_wm_dir + "portrait_","gender","male","race",4th of _wm_r,"type",5th of _wm_r,"age",_wm_age,"agecat",_wm_cat,"generation",_wm_gen,"looks",2,"tags",(a:),"events",(a:))))
 	(display:"save npc male")
 ]
 }
@@ -243,7 +254,7 @@
 {(set:$gasngo_clerk_name to "the night clerk")(if:$gasngo_clerk is not "none")[(set:$gasngo_clerk_name to (text:(safeget:($gasngo_clerk of $npcs_men),"name","str","the night clerk")))]}
 
 :: gasngo street link [day_gas_n_go morning_gas_n_go night_gas_n_go]
-{(if:$wharf_date is not "true")[(link:"Go inside")[(cs:"gasngo inside")]]}
+{(if:$wharf_date is not "true")[(link:"Go inside")[(cs:"gasngo inside")](if:$wharf_by_car is "true")[(link:"Fill up your car")[(set:$gasngo_pump_from to "street")(cs:"gasngo pump")]]]}
 
 :: gasngo pic
 {(if:$time is 3)[(pic:"dragonmods/gasngo/GasNGoInsideNight.jpg")](else:)[(pic:"dragonmods/gasngo/GasNGoInside.jpg")]}
@@ -300,11 +311,12 @@ For a second you think it's $clone_wars_real_name: the face, the hair, everythin
 
 She doesn't quite look at you.
 
-(display:"gasngo v creep left")]
+(display:"gasngo v creep left")](if:$gasngo_fund >= 1 and $gasngo_number is not "true" and $gasngo_trust >= 70)[{(display:"gasngo number record")}
+
+(display:"gasngo number give")]
 
 :: gasngo options
-{(display:"gasngo can flirt")(set:_go_need to 0)(set:_go_price to 0)(if:$gasngo_fund < 4)[(set:_go_need to ($gasngo_fund + 1) of $gasngo_unlock)(set:_go_price to ($gasngo_fund + 1) of $gasngo_prices)](set:_go_date to $gasngo_dates + 1)(set:_go_dtrust to (cond:_go_date is 1,30,_go_date is 2,50,70))}(if:$gasngo_steps >= 4 and $gasngo_dale_cam is not "true" and $gasngo_event is not "dale")[(display:"gasngo dale cam")(nl:2)]<div class='options'><mark>Trust: (print:$gasngo_trust) of 100</mark>
-(if:$gasngo_chat_day is not $day)[(link:"Talk")[(cs:"gasngo talk")]](if:$gasngo_flirty is "true" and $gasngo_flirt_day is not $day)[(link:"Flirt")[(cs:"gasngo flirt")]](if:$gasngo_fund < 4 and $gasngo_help_day is not $day and $gasngo_chapter >= _go_need)[(show_tooltip:[(link:"Help her out")[(cs:"gasngo help")]],[(display:"gasngo help hint")])](if:$gasngo_flirty is "true" and $gasngo_dates < 3 and $gasngo_date_day is not $day and $gasngo_trust >= _go_dtrust and $gasngo_chapter >= 3)[(link:"Ask her out")[(cs:"gasngo date")]](if:$gasngo_girlfriend is "true" and $gasngo_flirty is "true")[(link:"Flip the sign to BACK IN 5")[(cs:"gasngo bed")]](link:"Leave")[(display:"gasngo leave")]</div>
+{(display:"gasngo can flirt")(set:_go_need to 0)(set:_go_price to 0)(if:$gasngo_fund < 4)[(set:_go_need to ($gasngo_fund + 1) of $gasngo_unlock)(set:_go_price to ($gasngo_fund + 1) of $gasngo_prices)](set:_go_date to $gasngo_dates + 1)(set:_go_dtrust to (cond:_go_date is 1,30,_go_date is 2,50,70))}(if:$gasngo_steps >= 4 and $gasngo_dale_cam is not "true" and $gasngo_event is not "dale")[(display:"gasngo dale cam")(nl:2)](display:"gasngo trust note")<div class='options'>(if:$gasngo_chat_day is not $day)[(link:"Talk")[(cs:"gasngo talk")]](if:$gasngo_flirty is "true" and $gasngo_flirt_day is not $day)[(link:"Flirt")[(cs:"gasngo flirt")]](if:$gasngo_fund < 4 and $gasngo_help_day is not $day and $gasngo_chapter >= _go_need)[(show_tooltip:[(link:"Help her out")[(cs:"gasngo help")]],[(display:"gasngo help hint")])](if:$gasngo_flirty is "true" and $gasngo_dates < 3 and $gasngo_date_day is not $day and $gasngo_trust >= _go_dtrust and $gasngo_chapter >= 3)[(link:"Ask her out")[(cs:"gasngo date")]](if:$gasngo_girlfriend is "true" and $gasngo_flirty is "true")[(link:"Flip the sign to BACK IN 5")[(cs:"gasngo bed")]](if:$wharf_by_car is "true")[(link:"Fill up my car")[(set:$gasngo_pump_from to "inside")(cs:"gasngo pump")]](link:"Leave")[(display:"gasngo leave")]</div>
 
 :: gasngo back
 {(set:$gasngo_first to "false")}(display:"gasngo options")
@@ -322,6 +334,7 @@ She doesn't quite look at you.
 ]
 (set:$npc to 0)
 (set:$gasngo_visit to "")
+(set:$gasngo_trust_change to 0)
 (cs:(cond:$time is 1,"morning wharf gas n go",$time is 2,"wharf gas n go","night wharf gas n go"))
 }
 
@@ -332,7 +345,7 @@ She doesn't quite look at you.
 “I'm just covering,” she says, without looking up. “The regular girl works the doubles. Don't ask me how, I'd die.”](else:)[Nobody's behind the counter. A cardboard sign taped to the register says BACK IN 5, and from the look of the dust on it, it's been up a while.]
 |gasngo_cover_talk>[]
 (if:$gasngo_steps >= 4 and $gasngo_dale_cam is not "true")[(nl:1)(display:"gasngo dale cam")]
-<div class='options'>(if:_cv_name is not "none")[(link:"Ask about the station")[(display:"gasngo step")(replace:?gasngo_cover_talk)[(nl:1)“Dale's a creep,” _cv_name says, finally looking up. “Pay at the pump if you can. The inside register's always short, and guess whose fault that is. Never his.”]]](link:"Look around")[(display:"gasngo step")(cs:"gasngo inside")](link:"Leave")[(display:"gasngo leave")]</div>
+<div class='options'>(if:_cv_name is not "none")[(link:"Ask about the station")[(display:"gasngo step")(replace:?gasngo_cover_talk)[(nl:1)“Dale's a creep,” _cv_name says, finally looking up. “Pay at the pump if you can. The inside register's always short, and guess whose fault that is. Never his.”]]](link:"Look around")[(display:"gasngo step")(cs:"gasngo inside")](if:$wharf_by_car is "true")[(link:"Fill up your car")[(set:$gasngo_pump_from to "inside")(cs:"gasngo pump")]](link:"Leave")[(display:"gasngo leave")]</div>
 
 :: gasngo talk
 {(display:"gasngo step")(display:"gasngo her")(set:$gasngo_chat_day to $day)(set:_gt to (cond:$gasngo_chapter < 7,$gasngo_chapter + 1,$day % 2 is 0,8,9))(if:$gasngo_chapter < 7)[(set:$gasngo_chapter to it + 1)](set:$gasngo_gain to 4)(display:"gasngo trust add")(if:$gasngo_here is "true")[(set:$gain_friendship to 1)(set:$max_friendship to 8)(display:"change relationship")(display:"save npc")]}(display:"gasngo pic")
@@ -381,25 +394,41 @@ She disappears into the back. The cot creaks for a while. When she comes back ou
 (display:"gasngo back")
 
 :: gasngo help hint
-{(set:_hh to $gasngo_fund + 1)}(if:_hh is 1)[A phone that works, so a manager can call her back. (print:(currency:400))](else-if:_hh is 2)[An interview outfit and a real haircut. (print:(currency:600))](else-if:_hh is 3)[A deposit on a room of her own, so she can stop sleeping in the stockroom. (print:(currency:2000))](else:)[Pay off what Dale says she owes him, so she can quit. (print:(currency:2000))]
+{(set:_hh to $gasngo_fund + 1)}(if:_hh is 1)[A phone that works, so a manager can call her back. Radio Shack on Beach Walk North sells them.](else-if:_hh is 2)[An interview outfit and a real haircut. (print:(currency:600))](else-if:_hh is 3)[A deposit on a room of her own, so she can stop sleeping in the stockroom. (print:(currency:2000))](else:)[Pay off what Dale says she owes him, so she can quit. (print:(currency:2000))]
 
 :: gasngo help
 {(display:"gasngo step")(display:"gasngo her")(set:_gh to $gasngo_fund + 1)(set:_gh_p to _gh of $gasngo_prices)}(display:"gasngo pic")
 (if:_gh is 1)[Her phone is a brick with a cracked screen. You could get her a real one, with a plan, so that when she finally applies somewhere, somebody can actually call her back.](else-if:_gh is 2)[She'd need something to wear to an interview that isn't a Gas N Go polo or a top with a mustard stain, and a haircut from somebody who isn't her.](else-if:_gh is 3)[Rooms come up at Surfer's Paradise across the street now and then. A deposit and the first month would get her off the cot in the stockroom for good.](else:)[Two thousand dollars. That's what Dale says she owes for every robbery that ever hit his register. It isn't real money she ever borrowed, but as long as she believes it is, she can't walk out the door.]
-<div class='options'>(if:(money:) >= _gh_p)[(link:"Pay for it (" + (currency:_gh_p) + ")")[(cs:"gasngo help pay")]](else:)[<font style='opacity: 0.5;color: #ffe4c4'>(print:"You need " + (currency:_gh_p) + ".")</font>](link:"Not today")[(cs:"gasngo help no")]</div>
+<div class='options'>(if:_gh is 1)[(if:$items contains "prepaid phone")[(link:"Give her the phone")[(set:$gasngo_phone_mode to "plain")(cs:"gasngo help pay")](if:$gasngo_number is not "true")[(link:"Store her number in your phone")[(set:$gasngo_phone_mode to "store")(cs:"gasngo help pay")]]](else:)[<font style='opacity: 0.5;color: #ffe4c4'>You need a phone for her. Radio Shack on Beach Walk North sells prepaid ones for (print:(currency:400)).</font>]](else-if:(money:) >= _gh_p)[(link:"Pay for it (" + (currency:_gh_p) + ")")[(cs:"gasngo help pay")]](else:)[<font style='opacity: 0.5;color: #ffe4c4'>(print:"You need " + (currency:_gh_p) + ".")</font>](link:"Not today")[(cs:"gasngo help no")]</div>
 
 :: gasngo help no
 {(display:"gasngo her")}(display:"gasngo pic")
 You decide it'll have to wait. She doesn't know what you were thinking about, and she smiles at you anyway.
 (display:"gasngo back")
 
+:: gasngo number record
+{(set:$gasngo_number to "true")(if:$gasngo_here is "true")[(npc_add_unique:"events","got number")(npc_add_unique:"events","name")(display:"save npc")]}
+
+:: gasngo number give
+She fishes the new phone out of her pocket and holds her hand out for yours.
+
+(display:"gasngo v number give")
+
+She types her number in with her tongue between her teeth, gets it wrong once, and fixes it.<div class='options'><mark>You have her number.</mark></div>
+
 :: gasngo help pay
-{(display:"gasngo her")(set:_hp to $gasngo_fund + 1)(set:_hp_p to _hp of $gasngo_prices)(set:_hp_ok to $gasngo_help_day is not $day and (money:) >= _hp_p and $gasngo_fund < 4)(if:_hp_ok)[(pay_money:_hp_p)(display:"refresh stats")(set:$gasngo_fund to _hp)(set:$gasngo_help_day to $day)(set:$gasngo_gain to 10)(display:"gasngo trust add")(if:$gasngo_here is "true")[(set:$gain_friendship to 2)(set:$max_friendship to 10)(display:"change relationship")(display:"save npc")]]}(if:not _hp_ok)[(display:"gasngo pic")
+{(display:"gasngo her")(set:_hp to $gasngo_fund + 1)(set:_hp_p to _hp of $gasngo_prices)(set:_hp_ok to $gasngo_help_day is not $day and $gasngo_fund < 4 and ((_hp is 1 and $items contains "prepaid phone") or (_hp is not 1 and (money:) >= _hp_p)))(set:_hp_store to _hp_ok and _hp is 1 and $gasngo_phone_mode is "store" and $gasngo_number is not "true")(set:_hp_give to _hp_ok and _hp is 1 and (not _hp_store) and $gasngo_number is not "true" and $gasngo_trust + 10 >= 70)(set:$gasngo_phone_mode to "plain")(if:_hp_ok)[(if:_hp is 1)[(set:$items to it - (a:"prepaid phone"))](else:)[(pay_money:_hp_p)(display:"refresh stats")](set:$gasngo_fund to _hp)(set:$gasngo_help_day to $day)(set:$gasngo_gain to (cond:_hp_store,-10,10))(display:"gasngo trust add")(if:_hp_store or _hp_give)[(display:"gasngo number record")](if:$gasngo_here is "true")[(set:$gain_friendship to 2)(set:$max_friendship to 10)(display:"change relationship")(display:"save npc")]]}(if:not _hp_ok)[(display:"gasngo pic")
 It didn't work out today.
-(display:"gasngo back")](else-if:_hp is 4)[(display:"gasngo quit")](else:)[(if:_hp is 3)[(pic:"dragonmods/gasngo/GasNGoRoom.jpg")](else:)[(display:"gasngo pic")]
+(display:"gasngo back")](else-if:_hp is 4)[(display:"gasngo quit")](else:)[(if:_hp is 3)[(pic:"dragonmods/gasngo/GasNGoRoom.jpg")](else-if:_hp is 1)[(pic:"dragonmods/gasngo/GasNGoPhoneCloseup.jpg")](else:)[(display:"gasngo pic")]
 (if:_hp is 1)[You put the box on the counter. It takes her a full minute to understand it's for her. She turns the new phone on, and it lights up with five bars.
 
-(display:"gasngo v fund1")](else-if:_hp is 2)[You take her shopping on her break, and then to a salon on Beach Walk where a woman with a pencil behind her ear fixes whatever she did to her bangs. She stares at herself in the mirror.
+(display:"gasngo v fund1")(if:_hp_store)[
+
+Before she can put it in her pocket, you take it back and call your own phone with it, so her new number shows up on your screen. You save it while she watches, and her smile slips a little.
+
+(display:"gasngo v number took")<div class='options'><mark>You have her number.</mark></div>](else-if:_hp_give)[
+
+(display:"gasngo number give")]](else-if:_hp is 2)[You take her shopping on her break, and then to a salon on Beach Walk where a woman with a pencil behind her ear fixes whatever she did to her bangs. She stares at herself in the mirror.
 
 (display:"gasngo v fund2")](else:)[You hand her the key to a little room at Surfer's Paradise, right across Prison Road. It has a window, a door that locks, and a bed with an actual mattress. The next time you see her, she looks like she's slept.
 
@@ -459,11 +488,11 @@ When her shift ends, you walk her down Prison Road to End of the Road. She order
 (display:"gasngo v date2")
 
 She laughs at everything you say, and twice she laughs so hard she snorts, and both times she covers her face like she's done something wrong. You tell her she hasn't. She doesn't believe you, but she stops covering her face.
-<div class='options'>(link:"Next")[(set:$npc to 0)(display:"gasngo key")(set:$gasngo_show_key to $gasngo_key)(display:"gasngo check in")(redirect:"advance time")]</div>](else:)[(pic:"dragonmods/wharf/locations/SouthBeachMorning.jpg")
+(display:"gasngo trust note")<div class='options'>(link:"Next")[(set:$npc to 0)(display:"gasngo key")(set:$gasngo_show_key to $gasngo_key)(display:"gasngo check in")(redirect:"advance time")]</div>](else:)[(pic:"dragonmods/wharf/locations/SouthBeachMorning.jpg")
 You wait for her at the end of her night shift, and when the morning girl takes over the counter, you walk her down to South Beach. The sand is cold and empty. The sky over the water goes gray, then pink, then gold, and she sits with her knees pulled up and her head on your shoulder.
 
 (display:"gasngo v date3")
-<div class='options'>(link:"Next")[(set:$npc to 0)(display:"gasngo key")(set:$gasngo_show_key to $gasngo_key)(display:"gasngo check in")(redirect:"advance time")]</div>]]
+(display:"gasngo trust note")<div class='options'>(link:"Next")[(set:$npc to 0)(display:"gasngo key")(set:$gasngo_show_key to $gasngo_key)(display:"gasngo check in")(redirect:"advance time")]</div>]]
 
 :: gasngo ask
 {(set:$gasngo_ask_day to $day)}You come through the door, and $her_name is already out from behind the counter, standing in the middle of the chip aisle with her hands twisted together, like she's been rehearsing.
@@ -742,3 +771,58 @@ She stares at you, and then she starts to cry, and then she starts to laugh, and
 
 :: gasngo grad leave now
 {(display:"gasngo grad leave")}
+
+:: gasngo pump car
+{
+(set:_pc_model to "none")
+(if:(datatype:$car_health_car) is string)[(if:(a:"countach","special edition countach","stepdad-jalopy") contains $car_health_car)[(set:_pc_model to $car_health_car)]]
+(set:_pc_tank to (cond:_pc_model is "stepdad-jalopy",14,16))
+(set:_pc_fuel to 100)
+(if:_pc_model is not "none" and (datatype:$car_fuel_by_car) is datamap)[(set:_pc_fuel to (max:0,(min:100,(safeget:$car_fuel_by_car,_pc_model,"num",100))))]
+(set:_pc_ppg to (flying_a:"price") * 2)
+(set:_pc_room to ((100 - _pc_fuel) / 100) * _pc_tank)
+(set:_pc_cost to 0)
+(if:_pc_room >= 0.05)[(set:_pc_cost to (max:1,(round:_pc_room * _pc_ppg)))]
+}
+
+:: gasngo pump pic
+{(if:$time is 2)[(pic:"dragonmods/wharf/places/GasNGoDay.jpg")](else:)[(pic:"dragonmods/wharf/places/GasNGo.jpg")]}
+
+:: gasngo pump
+{
+(if:$gasngo_pump_from is "street")[(display:"gasngo named men")(display:"gasngo make")(display:"gasngo shift")(if:$gasngo_on is "true")[(display:"gasngo her")(if:$gasngo_here is not "true")[(set:$gasngo_on to "false")]]]
+(display:"gasngo pump car")
+}(display:"gasngo pump pic")
+<div class='options'><h3>Gas N Go</h3></div>The price board over the pumps says (flying_a:"money",_pc_ppg) a gallon. That's twice what Flying A charges, and somebody has scratched DALE SUCKS into the paint under it.(if:_pc_model is "none")[ This car's gas isn't yours to buy, so you leave the pump alone.](else:)[ The gauge says the tank is (print:(round:_pc_fuel))% full.(if:_pc_cost is 0)[ The needle's already on F.]]
+<div class='options'>(if:_pc_model is not "none" and _pc_cost > 0)[(if:(money:) >= 1)[(link:"Fill it up (" + (flying_a:"money",(min:_pc_cost,(floor:(money:)))) + ")")[(cs:"gasngo pump result")]](else:)[<button class="buttonlink" disabled>Fill it up ((flying_a:"money",_pc_cost))</button>]](link:"Back")[(display:"gasngo pump back")]</div>
+
+:: gasngo pump result
+{
+(display:"gasngo pump car")
+(set:_pr_ok to false)
+(set:_pr_partial to false)
+(set:_pr_pay to 0)
+(if:_pc_model is not "none" and _pc_cost > 0 and (money:) >= 1)[
+	(set:_pr_ok to true)
+	(set:_pr_pay to _pc_cost)
+	(set:_pr_gal to _pc_room)
+	(if:(money:) < _pc_cost)[(set:_pr_pay to (floor:(money:)))(set:_pr_gal to (min:_pc_room,_pr_pay / _pc_ppg))(set:_pr_partial to true)]
+	(pay_money:_pr_pay)
+	(display:"refresh stats")
+	(set:_pr_new to (round:(min:100,_pc_fuel + (_pr_gal / _pc_tank) * 100) * 100) / 100)
+	(if:(datatype:$car_fuel_by_car) is not datamap)[(set:$car_fuel_by_car to (dm:))]
+	(set:$car_fuel_by_car to it + (dm:_pc_model,_pr_new))
+]
+(set:_pr_her to $gasngo_on is "true" and $gasngo_here is "true")
+}(display:"gasngo pump pic")
+<div class='options'><h3>Gas N Go</h3></div>(if:not _pr_ok)[The pump clicks off. Nothing.](else-if:_pr_her)[(if:$gasngo_met is "true")[$her_name](else:)[The girl from the counter] bangs out through the door before you can get the nozzle off the hook, waving both hands at you.
+
+(display:"gasngo v pump")
+
+She jams the nozzle in upside down, fixes it, and holds the handle with both hands like it might get away from her. The numbers roll, the pump clunks off, and she hangs the nozzle back up on the second try.](else:)[You pump it yourself. The handle is sticky and the numbers roll slow, but they get there.](if:_pr_ok)[
+
+(if:_pr_partial)[You put in (flying_a:"money",_pr_pay) of gas, all you had on you.](else:)[You fill the tank for (flying_a:"money",_pr_pay).]]
+<div class='options'>(link:"Back")[(display:"gasngo pump back")]</div>
+
+:: gasngo pump back
+{(if:$gasngo_pump_from is "inside")[(cs:"gasngo inside")](else:)[(display:"gasngo key")(set:$gasngo_show_key to $gasngo_key)(display:"gasngo check in")(set:$npc to 0)(cs:(cond:$time is 1,"morning wharf gas n go",$time is 2,"wharf gas n go","night wharf gas n go"))]}

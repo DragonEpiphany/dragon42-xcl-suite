@@ -50,7 +50,11 @@
 	"dockworkers",(dm:"label","Dockworkers","kind","catalog","races",(a:),"bands",_tt_ages,"tags",(a:"blue collar"),"places",(a:"docks","bar","dive bar"),"min",3,"max",7,"pay",25,
 		"intro","Work boots and calloused hands, still smelling of salt and diesel from the end of a shift. They're tired, they're horny and they get right down to it.",
 		"first",(a:"The first one wipes his hands on his jeans, which doesn't help, and steps up to you."),
-		"lines",(a:"The next one's hands are rough as rope on your hips.","“Shift change,” the next one says, and the guys behind him laugh."))
+		"lines",(a:"The next one's hands are rough as rope on your hips.","“Shift change,” the next one says, and the guys behind him laugh.")),
+	"yarddogs",(dm:"label","The Yard Dogs","kind","catalog","races",(a:),"bands",(a:"middle","old"),"tags",(a:"convict","thug","blue collar","biker"),"places",(a:"alley","docks","dive bar","prison"),"min",3,"max",6,"pay",25,"fallback","convicts",
+		"intro","The Yard Dogs are the men who run the freight yard: ex-cons, old rail hands and a couple of drifters who sleep in the boxcars. This is their yard, and right now you're on their turf.",
+		"first",(a:"The oldest one, gray in the beard and missing a finger, takes his time getting up off the loading dock, and nobody else moves until he's standing in front of you."),
+		"lines",(a:"The next Yard Dog flicks his cigarette onto the tracks and steps up, already undoing his belt.","“Your turn, old man,” somebody calls, and the next one shuffles up, grinning with half his teeth.","The next one smells of creosote and cheap whiskey, and his hands are as hard as railroad ties."))
 ))
 (for: each _tt_r, "asian","black","latin","white")[
 	(for: each _tt_b, ..._tt_ages)[
@@ -108,6 +112,7 @@
 	(set:$trained_ids to (a:))
 ](else:)[
 	(set:$trained_spec to (safeget:$trained_themes,$trained_theme,"datamap",(dm:)))
+	(if:(datatype:$trained_avg) is not number)[(set:$trained_avg to 5)](else-if:$trained_avg < 3 or $trained_avg > 9)[(set:$trained_avg to 5)]
 	(set:_lb_n to $trained_want)
 	(if:_lb_n < 1)[(set:_lb_n to $trained_avg + (twist:0,5) - 2)(if:_lb_n < 2)[(set:_lb_n to 2)]]
 	(set:_lb_kind to (safeget:$trained_spec,"kind","str","catalog"))
@@ -138,13 +143,34 @@
 (set:_pc_races to (safeget:$trained_spec,"races","array",(a:)))
 (set:_pc_tags to (safeget:$trained_spec,"tags","array",(a:)))
 (set:_pc_found to "none")
+(set:_pc_spare to "none")
+(set:_pc_bw to (cond:(datatype:$trained_band_w) is datamap,$trained_band_w,(dm:)))
+(set:_pc_pa to (cond:(datatype:$trained_pref_age) is datamap,$trained_pref_age,(dm:)))
+(set:_pc_pr to (cond:(datatype:$trained_pref_race) is datamap,$trained_pref_race,(dm:)))
+(set:_pc_bl to (a:))
+(for: each _pc_bd, ..._pc_bands)[(set:_pc_w to (safeget:_pc_bw,_pc_bd,"num",1) * (safeget:_pc_pa,_pc_bd,"num",2))(if:_pc_w > 0)[(for: each _pc_n, ...(range:1,_pc_w))[(set:_pc_bl to it + (a:_pc_bd))]]]
+(if:_pc_bl's length is 0)[(set:_pc_bl to _pc_bands)]
+(set:_pc_rl to (a:))
+(set:_pc_rall to (a:"asian","black","latin","white"))
+(if:_pc_races's length > 0)[(set:_pc_rall to _pc_races)]
+(for: each _pc_rk, ..._pc_rall)[(set:_pc_w to (safeget:_pc_pr,_pc_rk,"num",2))(if:_pc_w > 0)[(for: each _pc_n, ...(range:1,_pc_w))[(set:_pc_rl to it + (a:_pc_rk))]]]
+(set:_pc_race to "any")
+(if:_pc_rl's length > 0)[(set:_pc_race to (either:..._pc_rl))]
+(set:_pc_spare2 to "none")
+(if:(datatype:$mf_enc_ready) is not datamap and (exists:"mf enc sets data"))[(display:"mf enc sets data")]
+(set:_pc_ready to (cond:(datatype:$mf_enc_ready) is datamap,$mf_enc_ready,(dm:)))
 (if:(exists:"mf make catalog") and (exists:"mf enc index data") and _pc_places's length > 0 and _pc_bands's length > 0)[
-	(for: each _pc_try, 1, 2, 3, 4, 5, 6)[
-		(if:_pc_found is "none")[
-			(set:_pc_b to (either:..._pc_places) + " " + (either:..._pc_bands))
+	(set:_pc_plist to _pc_places + _pc_places)
+	(if:_pc_places's length > 1)[(set:_pc_plist to (shuffled:..._pc_places) + (shuffled:..._pc_places))]
+	(set:_pc_tries to 0)
+	(for: each _pc_pl, ..._pc_plist)[
+		(set:_pc_tries to it + 1)
+		(if:_pc_found is "none" and _pc_tries <= 10)[
+			(set:_pc_b to _pc_pl + " " + (either:..._pc_bl))
 			(if:(exists:"mf enc bucket " + _pc_b))[
 				(display:"mf enc bucket " + _pc_b)
 				(set:_pc_ok to (a:))
+				(set:_pc_byr to (dm:))
 				(if:(datatype:$mf_enc_rows) is datamap)[
 					(for: each _pc_s, ...(dm-names:$mf_enc_rows))[
 						(set:_pc_r to $mf_enc_rows's _pc_s)
@@ -152,18 +178,30 @@
 						(if:(datatype:_pc_r) is array and _pc_r's length > 7)[
 							(if:(datatype:(6th of _pc_r)) is array)[(set:_pc_a to 6th of _pc_r)]
 							(set:_pc_go to not ($trained_used contains _pc_s) and not (_pc_a contains "cop") and (1st of _pc_r) is not "police station")
+							(if:_pc_go and (datatype:(7th of _pc_r)) is array and (7th of _pc_r)'s length > 0)[(if:(1st of (7th of _pc_r)) is "catalog new" and not (_pc_ready contains _pc_s))[(set:_pc_go to false)]]
 							(if:_pc_go and _pc_races's length > 0)[(set:_pc_go to _pc_races contains (4th of _pc_r))]
 							(if:_pc_go and _pc_tags's length > 0)[(set:_pc_go to _pc_a contains some of _pc_tags)]
-							(if:_pc_go)[(set:_pc_ok to it + (a:_pc_s))]
+							(if:_pc_go)[(set:_pc_ok to it + (a:_pc_s))(set:_pc_rr to (text:(4th of _pc_r)))(if:_pc_byr contains _pc_rr)[(set:_pc_byr's _pc_rr to it + (a:_pc_s))](else:)[(set:_pc_byr's _pc_rr to (a:_pc_s))]]
 						]
 					]
 				]
 				(set:$mf_enc_rows to 0)
-				(if:_pc_ok's length > 0)[(set:_pc_found to (either:..._pc_ok))]
+				(if:_pc_ok's length > 0)[
+					(if:_pc_race is "any")[(set:_pc_found to (either:..._pc_ok))]
+					(else-if:_pc_byr contains _pc_race)[(set:_pc_found to (either:...(_pc_byr's _pc_race)))]
+					(else:)[
+						(set:_pc_okw to (a:))
+						(for: each _pc_rk, ...(dm-names:_pc_byr))[(if:(safeget:_pc_pr,_pc_rk,"num",2) > 0)[(set:_pc_okw to it + (_pc_byr's _pc_rk))]]
+						(if:_pc_okw's length > 0 and _pc_spare is "none")[(set:_pc_spare to (either:..._pc_okw))]
+						(if:_pc_spare2 is "none")[(set:_pc_spare2 to (either:..._pc_ok))]
+					]
+				]
 			]
 		]
 	]
 ]
+(if:_pc_found is "none" and _pc_spare is not "none")[(set:_pc_found to _pc_spare)]
+(if:_pc_found is "none" and _pc_spare2 is not "none")[(set:_pc_found to _pc_spare2)]
 (if:_pc_found is not "none")[(set:$trained_used to it + (a:_pc_found))(set:$trained_pick to (dm:"kind","cat","key",_pc_found))]
 }
 

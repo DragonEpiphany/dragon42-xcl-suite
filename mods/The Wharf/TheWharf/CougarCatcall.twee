@@ -3,6 +3,7 @@
 (unless:(datatype:$cougar_memory) is datamap)[(set:$cougar_memory to (dm:))]
 (unless:$cougar_catcalls is "off")[(set:$cougar_catcalls to "on")]
 (set:$cougar_active to "false")
+(set:$cougar_after to "false")
 (unless:(datatype:$cougar_id) is string)[(set:$cougar_id to "none")]
 }
 :: cougar memory ensure
@@ -120,21 +121,58 @@
 (set:$cougar_place to "bar")
 (set:$cougar_bar to "End of the Road")
 (set:$cougar_home to "generic bar endroad")
-(set:$cougar_bar_pic to "places/bar/endroadwide.jpg")
+(set:$cougar_bar_pic to (safeget:$location_params,"main location image","str","places/bar/endroadwide.jpg"))
+(display:"cougar bartender gender")
 (set:$cougar_exit to "generic bar endroad")
 (display:"cougar load")
+(replace:?image)[(media:$any_location_normal)]
 (display:"cougar opener")
 (set:$options to "false")
 (display:"npc screen update")
 ]
 (display:"breathing ambience")
 }
+:: cougar bartender gender
+{
+(set:$cougar_bt_his to "his")(set:$cougar_bt_he to "he")(set:$cougar_bt_him to "him")
+(if:$bartender_management_installed is "true" and (datatype:$bar_girl_management) is datamap and (datatype:$bar_on_duty) is string)[(if:(dm-names:$bar_girl_management) contains $bar_on_duty)[(if:(safeget:$bar_girl_management's $bar_on_duty,"gender","str","male") is not "male")[(set:$cougar_bt_his to "her")(set:$cougar_bt_he to "she")(set:$cougar_bt_him to "her")]]]
+}
+:: cougar away bartender
+{
+(set:$cougar_bt_his to "his")(set:$cougar_bt_he to "he")(set:$cougar_bt_him to "him")
+(set:_cg_key to (cond:
+	$cougar_home is "generic bar endroad","End of the Road",
+	$cougar_home is "generic bar JazzBar","The Silk and Sax",
+	$cougar_home is "generic bar Loveboat","Loveboat Bar",
+	$cougar_home is "generic bar WhisperLounge","Whisper Lounge",
+	$cougar_home is "generic bar Nessus","Nessus",
+	$cougar_home is "generic bar Ettamogah","Ettamogah Pub",
+	$cougar_home is "generic bar WharfRat","Wharf Rat",
+	$cougar_home is "generic bar sirenscall","The Sirens Call",
+	"none"))
+(if:$bartender_management_installed is "true" and _cg_key is not "none" and (datatype:$bar_server_registry) is datamap and (datatype:$bar_girl_management) is datamap and (datatype:$bar_shift) is datamap)[(if:(dm-names:$bar_server_registry) contains _cg_key)[
+	(set:_cg_was to $current_location)
+	(set:$current_location to _cg_key)
+	(display:"bartender roll shift")
+	(set:$current_location to _cg_was)
+	(set:_cg_bt to "none")
+	(if:(dm-names:$bar_shift) contains _cg_key)[(set:_cg_bt to (safeget:$bar_shift's _cg_key,"bartender","str","none"))]
+	(if:(dm-names:$bar_girl_management) contains _cg_bt)[
+		(set:_cg_e to $bar_girl_management's _cg_bt)
+		(if:(safeget:_cg_e,"gender","str","male") is not "male")[(set:$cougar_bt_his to "her")(set:$cougar_bt_he to "she")(set:$cougar_bt_him to "her")]
+		(if:(safeget:_cg_e,"bar girl","str","false") is "true" and (safeget:_cg_e,"use bar art","str","true") is not "true")[
+			(set:_bt_art_for to _cg_bt)(display:"bartender server art")
+			(if:_bt_wide is not "")[(set:$cougar_bar_pic to _bt_wide)]
+		]
+	]
+]]
+}
 :: cougar street check [wharf_all_check]
 {
 (if:$cougar_catcalls is not "off" and $wharf_date is not "true")[(if:(is_male:))[
 	(display:"cougar memory ensure")
 	(unless:$today_events contains "cougar street")[
-		(set:_cg_odds to (cond:$time is 3, 6, 12))
+		(set:_cg_odds to (cond:$time is 3, 20, 30))
 		(if:(twist:1,_cg_odds) is 1)[
 			(display:"cougar available")
 			(display:"cougar pick")
@@ -151,6 +189,8 @@
 :: cougar street approach
 {
 (set:$cougar_place to "street")
+(set:$cougar_bt_his to "his")(set:$cougar_bt_he to "he")(set:$cougar_bt_him to "him")
+(set:$cougar_spot to (text:$wharf_nav_here))
 (unless:(passage_exists:$cougar_return))[(set:$cougar_return to (cond:$time is 1,"morning wharf pier one",$time is 3,"night wharf pier one","wharf pier one"))]
 (set:$cougar_exit to $cougar_return)
 (display:"cougar load")
@@ -163,7 +203,7 @@
 {
 (set:$cougar_entry to "catcall")
 (set:$select to $cougar_id)
-(display:"any bar cosplay load")
+(display:"cougar image load")
 (display:"load npc")
 (set:$npc_select to (npc:"id"))
 (display:"load relationship")
@@ -179,13 +219,27 @@
 (set:$cougar_push to 0)
 (set:$cougar_paid to "false")
 (set:$cougar_active to "false")
+(set:$cougar_after to "false")
 (set:$cougar_drink to (either:"tequila","whisky"))
 (set:$cougar_price to (cond:$cougar_drink is "tequila", 12, 14))
 (display:"cougar name set")
 }
 :: cougar images ensure
 {
-(unless:(datatype:$any_location_normal) is string and (datatype:$any_location_strip1) is string)[(set:$select to $cougar_id)(display:"any bar cosplay load")]
+(unless:(datatype:$any_location_normal) is string and (datatype:$any_location_strip1) is string)[(set:$select to $cougar_id)(display:"cougar image load")]
+}
+:: cougar image load
+{
+(if:$cougar_place is "street" and (exists:"cl catcall image load"))[(display:"cougar spot place")(display:"cl catcall image load")](else:)[(display:"any bar cosplay load")]
+}
+:: cougar spot place
+{
+(set:_cg_k to (cond:(datatype:$cougar_spot) is string,$cougar_spot,"none"))
+(set:$cl_catcall_place to (cond:
+	(a:"north_beach","south_beach","north_cove","south_cove") contains _cg_k,"beach",
+	(a:"pier_entrance","main_pier","private_dock","commercial_dock") contains _cg_k,"pier",
+	(a:"north_alley","south_alley","north_deadend","south_deadend","prison_alley","prison_alley_end","scu_alley") contains _cg_k,"alley",
+	"street"))
 }
 :: cougar name set
 {
@@ -215,11 +269,32 @@
 	(set:$cougar_bar to "the Whisper Lounge")(set:$cougar_home to "generic bar WhisperLounge")(set:$cougar_bar_pic to "places/bar/whisperloungewide.jpg")
 ](else-if:(a:"wharf first street two","wharf north beach","wharf beach five","wharf alley north","wharf alley bare bliss cove") contains _cg_s)[
 	(set:$cougar_bar to "Nessus")(set:$cougar_home to "generic bar Nessus")(set:$cougar_bar_pic to "places/bar/nessuswide.jpg")
+](else-if:_cg_s is "wharf beach one" and $Ettamogah_installed is "true")[
+	(set:$cougar_bar to "the Ettamogah Pub")(set:$cougar_home to "generic bar Ettamogah")(set:$cougar_bar_pic to (cond:$time is 3,"places/bar/ettamogahnightwide.jpg","places/bar/ettamogahwide.jpg"))
 ](else-if:(a:"wharf first street four","wharf south beach","wharf beach one","wharf first street alley","wharf first street alley dead end") contains _cg_s)[
 	(set:$cougar_bar to "the Wharf Rat")(set:$cougar_home to "generic bar WharfRat")(set:$cougar_bar_pic to "places/bar/wharfratwide.jpg")
 ](else-if:_cg_s is "wharf scu campus")[
 	(set:$cougar_bar to "the Siren's Call")(set:$cougar_home to "generic bar sirenscall")(set:$cougar_bar_pic to "places/bar/sirenswide.jpg")
 ]
+}
+:: cougar flash spot
+{
+(set:_cg_k to (cond:(datatype:$cougar_spot) is string,$cougar_spot,"none"))
+(set:_cg_k to (str-replaced:"_"," ",_cg_k))
+(set:_cg_ren to (dm:"beach walk main","main beach walk","lookout","lookout point","north deadend","north alley dead end","south deadend","south alley dead end","parking","parking lot","prison alley","prison road alley","prison alley end","prison road alley end","scu alley","scu service alley"))
+(if:_cg_ren contains _cg_k)[(set:_cg_k to _cg_ren's (_cg_k))]
+(set:$cougar_spot_pic to (cond:$time >= 3,"dragonmods/wharf/flashspots/CreepyAlleyNight.jpg","dragonmods/wharf/flashspots/CreepyAlleyDay.jpg"))
+(set:$cougar_spot_label to "a dark doorway off the street")
+(set:$wharf_sex_spot to 0)
+(if:(exists:"wharf flash spot pick"))[
+	(set:$wharf_flash_here to _cg_k)
+	(display:"wharf flash spot pick")
+	(if:(datatype:$wharf_sex_spot) is datamap)[
+		(set:$cougar_spot_pic to $wharf_sex_spot's "img")
+		(set:$cougar_spot_label to $wharf_sex_spot's "label")
+	]
+]
+(set:$wharf_sex_spot to 0)
 }
 :: cougar opener
 {
@@ -299,6 +374,7 @@
 }
 :: cougar drag
 {
+(display:"cougar away bartender")
 (media:$cougar_bar_pic)
 (twirl:
 "She hooks her arm through yours like you've been dating for years. “Come on, sweetie. $cougar_bar is right there, and you're buying.”",
@@ -308,7 +384,7 @@
 (nl:2)
 (twirl:
 "She shoulders the door open, sits you down at the bar with a hand on your shoulder, and takes the stool right beside you.",
-"$cougar_Her waves at the bartender like he's an old friend, and maybe he is. “Two,” she says, pointing at herself and then at you.")
+"$cougar_Her waves at the bartender like they go way back, and maybe they do. “Two,” she says, pointing at herself and then at you.")
 (set:$cougar_place to "dragged")
 (set:$cougar_exit to $cougar_home)
 <div class='options'>(link:"Next")[(cs:"cougar drinks ask")]</div>
@@ -442,7 +518,7 @@ You push it back across the bar. She lets the silence stretch, then shrugs and d
 :: cougar proposition
 {
 (media:$any_location_happy)
-(if:$cougar_place is "street")[“Nothing's open, and I'm not driving you anywhere. The alley's dark enough. Don't be a baby.”](else:)[(twirl:
+(if:$cougar_place is "street")[“Nothing's open, and I'm not driving you anywhere. I know a spot. Don't be a baby.”](else:)[(twirl:
 "She finishes her drink and stands, and takes you by the belt. “Back room. Now. Don't make me ask twice, I'm too old to ask twice.”",
 "“Here's what's going to happen, sweetie. We're going to walk to the back. You're going to let me take my time. And then you're going to call your friends and lie about how long you lasted.”",
 "“I've got a key to the back room. Don't ask how. Come on, baby, Mama's done waiting.”",
@@ -504,9 +580,11 @@ You push it back across the bar. She lets the silence stretch, then shrugs and d
 :: cougar back room
 {
 (if:$cougar_place is "street")[
+	(display:"cougar flash spot")
+	(pic:$cougar_spot_pic)
 	(twirl:
-	"She pulls you into the alley behind a dumpster and has your belt undone before your back even hits the brick.",
-	"“Keep an eye out, baby. Or don't. I don't really care who sees.” She backs you into the shadows with both hands on your belt.")
+	"“I know a spot, baby.” She hauls you off by the belt, and a minute later you're alone with her, $cougar_spot_label. Your pants are open before you catch your breath.",
+	"“Keep an eye out, baby. Or don't. I don't really care who sees.” She tows you off by the wrist to her spot, $cougar_spot_label, and has both hands on your belt before you've stopped walking.")
 ](else-if:$cougar_bar is "End of the Road")[
 	(pic:"places/bar/private room.jpg")
 	(twirl:
@@ -515,12 +593,12 @@ You push it back across the bar. She lets the silence stretch, then shrugs and d
 ](else:)[
 	(pic:"places/bar/private room.jpg")
 	(twirl:
-	"She has a word with the bartender, slips him something folded, and drags you through a door marked STAFF ONLY.",
+	"She has a word with the bartender, slips $cougar_bt_him something folded, and drags you through a door marked STAFF ONLY.",
 	"“They know me here,” she says, opening a door you didn't know existed. “They know to give me twenty minutes. Let's make it thirty.”")
 ]
 (if:(datatype:$endroad_npcs_present) is array)[(set:$endroad_npcs_present to it - (a:$cougar_id))]
 (set:$cougar_active to "true")
-<div class='options'>(link:"Next")[(set:$stage to 0)(display:"wharf pre girl fuck")(cs:"girl fuck")]</div>
+<div class='options'>(link:"Next")[(set:$cougar_after to "true")(set:$cougar_after_day to $day)(set:$cougar_after_time to $time)(set:$stage to 0)(display:"wharf pre girl fuck")(cs:"girl fuck")]</div>
 }
 :: cougar humiliate
 {
@@ -535,7 +613,7 @@ You push it back across the bar. She lets the silence stretch, then shrugs and d
 (nl:2)
 (if:$cougar_place is "street")[A couple on a bench stop talking to listen. The guy winces on your behalf. His girlfriend doesn't.](else:)[(twirl:
 "A couple of the women at the bar cackle into their drinks. One of them holds up her pinky and wiggles it at you.",
-"Somebody whistles low and sad. The bartender pretends not to hear, but his shoulders are shaking.",
+"Somebody whistles low and sad. The bartender pretends not to hear, but $cougar_bt_his shoulders are shaking.",
 "Heads turn. Two women at the end of the bar look you over, then look at each other, then burst out laughing.")]
 <div class='options'>
 (link:"Laugh it off")[(cs:"cougar humiliate laugh")]
@@ -562,6 +640,8 @@ You push it back across the bar. She lets the silence stretch, then shrugs and d
 }
 :: girl sex aftermath image [around]
 {(if:$cougar_active is "true")[(set:$cougar_active to "false")(if:(npc:"id") is $cougar_id)[(set:$cougar_result to (cond:$select is "happy","good",$select is "unhappy","bad","normal"))(display:"cougar memory record")]](display:_around)}
+:: advance time [around]
+{(if:$cougar_after is "true" and $cougar_after_day is $day and $cougar_after_time is $time)[(set:$cougar_after to "false")(set:$cougar_active to "false")(set:$girl_fuck_context to "none")(remove_meters:)(masteraudio:"stopall","music","fade",2500)(masteraudio:"stopall","ambience")(cs:$cougar_exit)](else:)[(set:$cougar_after to "false")(display:_around)]}
 :: cougar kicked out [girl_cock_reaction]
 {(if:$cougar_active is "true" and $continue is not "true")[(set:$cougar_active to "false")(if:(npc:"id") is $cougar_id)[(set:$cougar_result to "bad")(display:"cougar memory record")]]}
 :: cougar chat option [bar_girl_options]
@@ -579,7 +659,8 @@ You push it back across the bar. She lets the silence stretch, then shrugs and d
 			(set:$cougar_mode to "first")
 			(set:$cougar_bar to "End of the Road")
 			(set:$cougar_home to "generic bar endroad")
-			(set:$cougar_bar_pic to "places/bar/endroadwide.jpg")
+			(set:$cougar_bar_pic to (safeget:$location_params,"main location image","str","places/bar/endroadwide.jpg"))
+			(display:"cougar bartender gender")
 			(set:$cougar_exit to "generic bar endroad")
 			(display:"cougar images ensure")
 			(display:"cougar encounter start")
